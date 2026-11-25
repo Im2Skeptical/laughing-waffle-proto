@@ -253,8 +253,8 @@ void View::selectShopSource(ShopControl source)
             const auto span = offer ? std::ranges::find(offer->spans, i, &ShopSpan::origin) :
                 std::vector<ShopSpan>::const_iterator{};
             const auto width = piece ? piece->width : span == offer->spans.end() ? 1 : span->width;
-            auto consequence = std::string(offer ? "Build " : "Move ") + (offer ? offer->label : piece->label) +
-                " to " + (width == 1 ? "space " : "spaces ") + std::to_string(i + 1);
+            auto consequence = (offer ? offer->label + " in " : "Move " + piece->label + " to ") +
+                (width == 1 ? "space " : "spaces ") + std::to_string(i + 1);
             if (width > 1) consequence += "–" + std::to_string(i + width);
             for (const auto& other : shop.structures) {
                 if (piece && other.id == piece->id) continue;

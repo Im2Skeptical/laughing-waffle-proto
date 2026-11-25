@@ -195,7 +195,7 @@ void View::refreshResearch()
         button.SetInnerRML(researchHud_ = hud);
         button.SetAttribute("aria-label", "Research " + total + ", " + current + ". Open Research Library.");
         const auto next = nextMilestone(research_);
-        button.SetAttribute("data-help", "Research " + total + " · " + current + (next ? " · Next: " +
+        button.SetAttribute("data-help", "Research " + total + " · " + current + (next ? " · " +
             next->label + " at " + number(next->threshold) : " · All tiers unlocked"));
     }
     if (!libraryOpen_) return;
