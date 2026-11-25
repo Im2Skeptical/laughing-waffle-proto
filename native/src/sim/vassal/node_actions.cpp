@@ -950,12 +950,14 @@ ActionResult dispatch_node_action(RuntimeState& state, const Action& action)
 ChoicePrice quote_choice(const RuntimeState& state, const runtime::Vassal& actor,
                          const browser::LifeMapNodeState& node, const browser::LifeMapOption& option)
 {
-    const auto phases = node.family == "campaign" && !node.rewardAcquisition && option.id != "campaign-leave"
+    const bool encounter = node.family == "campaign" && !node.rewardAcquisition && option.id != "campaign-leave";
+    const auto phases = encounter
         ? (state.compiledContent->values.lifeMapGenerator.design.enabled
             ? phase_cost(state, actor, node, option.phaseCost) : option.phaseCost)
         : phase_cost(state, actor, node, option.phaseCost, option.locationRegionId.has_value());
-    return {prestige_cost(state, actor, option.prestigeCost),
-        phases * state.compiledContent->settings().phaseDurationSec};
+    const auto prestige = prestige_cost(state, actor, option.prestigeCost);
+    const auto pressure = encounter ? campaign_pressure_substitution(state, prestige) : 0.;
+    return {pressure ? 0. : prestige, phases * state.compiledContent->settings().phaseDurationSec, pressure};
 }
 
 ShopPracticeBoard read_shop_practices(const RuntimeState& state, const runtime::Site& site,
