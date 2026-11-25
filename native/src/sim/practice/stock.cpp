@@ -105,10 +105,31 @@ double terrain_component(const RuntimeState& state, RegionId region, Biome biome
     return double(reached.size());
 }
 
-double multiplier(const RuntimeState& state, const Site& site, const PracticeDefinition& def,
-                  const ModifierList& list, ModifierKind kind, bool scholar)
+template<class Observe>
+double matching_modifiers(const RuntimeState& state, const PracticeDefinition& def,
+    const ModifierList& list, ModifierKind kind, bool scholar, Observe observe)
 {
-    auto sum = sum_modifier(state, def, list, kind, scholar);
+    double sum = 0;
+    for (const auto& mod : list) {
+        if (mod.def->kind != kind || (mod.def->query && !matches(state, def, *mod.def->query, scholar))) continue;
+        sum += mod.amount;
+        observe(static_cast<std::size_t>(&mod - list.begin()), mod.amount);
+    }
+    return sum;
+}
+
+template<bool Record = false>
+double multiplier(const RuntimeState& state, const Site& site, const PracticeDefinition& def,
+    const ModifierList& list, ModifierKind kind, bool scholar, StockMultiplierReading* reading = nullptr,
+    std::span<const StructureId> structures = {})
+{
+    auto sum = matching_modifiers(state, def, list, kind, scholar, [&](auto index, double amount) {
+        if constexpr (Record) reading->sources.push_back({structures[index], {}, amount});
+    });
+    const auto add = [&](std::string_view source, double amount) {
+        sum += amount;
+        if constexpr (Record) if (amount != 0) reading->sources.push_back({{}, source, amount});
+    };
     const auto& tables = state.compiledContent->tables;
     if (def.stockMultipliers) for (const auto& contribution : tables.view(*def.stockMultipliers)) {
         const auto output = multiplier_pool(contribution) == MultiplierPool::outputMultiplier;
@@ -120,8 +141,9 @@ double multiplier(const RuntimeState& state, const Site& site, const PracticeDef
                 if (!current || !(m.seasonMask & mask_bit(*current))) return;
             }
             if (m.stockedTraitsAny && !stocked(state, site, tables.view(*m.stockedTraitsAny))) return;
-            sum += m.amount * (m.perRegion.value_or(false) && m.biome
-                ? terrain_component(state, site.regionId, *m.biome) : 1.0);
+            add(m.biome ? "Terrain" : m.seasonKeys ? "Season" : m.stockedTraitsAny ? "Local Stock" : "Practice",
+                m.amount * (m.perRegion.value_or(false) && m.biome
+                ? terrain_component(state, site.regionId, *m.biome) : 1.0));
         }, contribution);
     }
     const auto& scale = kind == ModifierKind::outputMultiplier ? def.keywordOutputScale : def.keywordCapacityScale;
@@ -142,7 +164,8 @@ double multiplier(const RuntimeState& state, const Site& site, const PracticeDef
                                             &slot, true, false)) ++score;
                     }
                 }
-                sum += std::min(scale->cap.value_or(INFINITY), std::floor(score / scale->per)) * scale->amount;
+                add(scale->keyword == Keyword::monsterTrophies ? "Monster Trophies" : "Synthesis",
+                    std::min(scale->cap.value_or(INFINITY), std::floor(score / scale->per)) * scale->amount);
             }
         }
     }
@@ -263,11 +286,11 @@ Assignment worker_for_slot(RuntimeState& state, const Site& site, std::size_t sl
     return (*cached)[slot];
 }
 
-ModifierList modifiers(const RuntimeState& state, const Site& site, unsigned kinds)
+static ModifierList board_modifiers(const RuntimeState& state, const Site& site, unsigned kinds,
+    std::span<const StructureCell> board, Buffer<StructureId, 96>* sources = nullptr)
 {
     ModifierList result;
-    if (!has_modifiers(state, site, kinds)) return result;
-    for (const auto& cell : state.tables.view(site.detailedState.structureSlots.origins)) {
+    for (const auto& cell : board) {
         if (cell.construction || cell.upkeepActive == false) continue;
         const auto& def = definition(state, cell.structureId);
         if (def.specialistGate.value_or(0) > 0) {
@@ -288,9 +311,16 @@ ModifierList modifiers(const RuntimeState& state, const Site& site, unsigned kin
                 amount += std::min(3.0 - static_cast<double>(def.minimumQuality), quality);
             else amount *= 1 + .25 * quality;
             result.push_back({&mod, amount});
+            if (sources) sources->push_back(cell.structureId);
         }
     }
     return result;
+}
+
+ModifierList modifiers(const RuntimeState& state, const Site& site, unsigned kinds)
+{
+    if (!has_modifiers(state, site, kinds)) return {};
+    return board_modifiers(state, site, kinds, state.tables.view(site.detailedState.structureSlots.origins));
 }
 
 bool matches(const RuntimeState& state, const PracticeDefinition& def, const ModifiersQuery& q, bool scholar)
@@ -326,10 +356,7 @@ bool matches(const RuntimeState& state, const PracticeDefinition& def, const Mod
 double sum_modifier(const RuntimeState& state, const PracticeDefinition& def,
                     const ModifierList& list, ModifierKind kind, bool scholar)
 {
-    double amount = 0;
-    for (const auto& mod : list)
-        if (mod.def->kind == kind && (!mod.def->query || matches(state, def, *mod.def->query, scholar))) amount += mod.amount;
-    return amount;
+    return matching_modifiers(state, def, list, kind, scholar, [](auto, auto) {});
 }
 
 Sources& stock_sources(const RuntimeState& state, const Site& site, bool localOnly, FactionId beneficiary)
@@ -567,4 +594,19 @@ double stock_output(const RuntimeState& state, const Site& site, const PracticeD
     return multiplier(state, site, def, list, ModifierKind::outputMultiplier, scholar);
 }
 
+}
+
+namespace waffle::sim::practice {
+StockMultiplierReading read_stock_multiplier(const RuntimeState& state, const runtime::Site& site,
+    const content::PracticeDefinition& def, content::ModifierKind kind, bool scholar,
+    std::optional<std::span<const runtime::StructureCell>> board)
+{
+    detail::Buffer<runtime::StructureId, 96> sources;
+    const auto& origins = site.detailedState.structureSlots.origins;
+    const auto list = detail::board_modifiers(state, site, content::mask_bit(kind),
+        board.value_or(state.tables.view(origins)), &sources);
+    StockMultiplierReading result;
+    result.factor = detail::multiplier<true>(state, site, def, list, kind, scholar, &result, sources.view());
+    return result;
+}
 }

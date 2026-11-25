@@ -36,6 +36,7 @@ std::vector<ShopQuote> quote_shop(const RuntimeState&, const runtime::Vassal&, c
 
 struct ShopPractice {
     std::string id, receipt;
+    std::string tier;
 };
 
 struct ShopPracticeBoard {

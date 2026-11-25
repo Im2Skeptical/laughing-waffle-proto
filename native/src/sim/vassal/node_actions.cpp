@@ -964,8 +964,11 @@ ShopPracticeBoard read_shop_practices(const RuntimeState& state, const runtime::
     const auto draft = practice_draft(state, site, node);
     if (!draft.result) return {};
     ShopPracticeBoard board{.capacity = draft.capacity};
-    for (const auto& slot : draft.pool)
-        board.order.push_back({std::string(slot.id), slot.incoming ? slot.incoming->offerId : std::string{}});
+    for (const auto& slot : draft.pool) {
+        auto tier = slot.confirmed ? qualityIds[static_cast<std::size_t>(state.tables.at(slot.confirmed).tier)] : qualityIds.front();
+        if (slot.incoming && slot.incoming->intervention.resultingTier) tier = *slot.incoming->intervention.resultingTier;
+        board.order.push_back({std::string(slot.id), slot.incoming ? slot.incoming->offerId : std::string{}, std::string(tier)});
+    }
     return board;
 }
 
