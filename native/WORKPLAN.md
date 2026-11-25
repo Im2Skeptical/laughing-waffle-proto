@@ -4742,6 +4742,13 @@ to an on-demand read reduced median settlement model p95 from 0.055 to
 
 ### N04q - Vassal decision and succession sequence
 
+**Paused for supervisor review.** The local implementation, Windows
+verification and paired benchmarks finished before Cam's pause arrived.
+Supervisor review and integration remain pending. On resume, review this
+branch against the N04q scope and use the reproduction commands below
+for any integration recheck. The control executable was removed and
+the worktree has no running native game or demo.
+
 Implemented on `t3/vassal-succession-sequence` from v1.1.85 (`4e5bb119`).
 Open **Life Map** and enter a node. Select a choice, read its settlement,
 cost, separate risk rolls and before-to-after estimates, then confirm.
