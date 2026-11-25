@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace waffle::connected {
 
@@ -15,13 +16,21 @@ SeriesValues plotValues(const timegraph::SummaryHeader& header, const timegraph:
         };
         return {static_cast<float>(site->population), static_cast<float>(site->food),
             static_cast<float>(site->currency), weight(villagers.faith, strangers.faith),
-            weight(villagers.happiness, strangers.happiness)};
+            weight(villagers.happiness, strangers.happiness), static_cast<float>(site->housing),
+            static_cast<float>(villagers.workers.population), static_cast<float>(strangers.workers.population),
+            static_cast<float>(villagers.workers.freeWorkers), static_cast<float>(strangers.workers.freeWorkers),
+            static_cast<float>(site->loyalSharePercent), static_cast<float>(site->holdingForce),
+            static_cast<float>(site->requiredForce), static_cast<float>(site->unrestYears)};
     }
     const auto& stats = header.chronicle;
     return {static_cast<float>(header.population), static_cast<float>(header.food),
-        static_cast<float>(header.currency), stats.faith, stats.happiness,
+        static_cast<float>(header.currency), stats.faith, stats.happiness, static_cast<float>(header.housing),
+        static_cast<float>(header.residency[0].population), static_cast<float>(header.residency[1].population),
+        static_cast<float>(header.residency[0].freeWorkers), static_cast<float>(header.residency[1].freeWorkers),
+        0, 0, 0, 0,
         static_cast<float>(header.prestige), static_cast<float>(stats.controlledRegions),
-        static_cast<float>(header.chaosPower), static_cast<float>(header.monsterCount)};
+        static_cast<float>(header.chaosPower), static_cast<float>(header.monsterCount),
+        static_cast<float>(header.chaosRawPressure), static_cast<float>(header.chaosResistance)};
 }
 
 void Band::append(float value)
@@ -44,6 +53,7 @@ void Chart::begin(const timegraph::Coverage& info)
     start = info.start;
     end = info.target;
     stride_ = civCols + info.regions * localCols;
+    previousSites_.resize(info.regions);
     // Reserve each level up front. Published terminal runs grow only as far
     // as they publish, with no per-frame reallocation of large vectors.
     const auto reserveRows = info.publishedThrough && info.completion != timegraph::Completion::running
@@ -70,7 +80,18 @@ void Chart::append(const timegraph::SummaryHeader& header, std::span<const timeg
         }
     };
     put(plotValues(header), civCols);
-    for (const auto& site : sites) put(plotValues(header, &site), localCols);
+    // Within a block, a repeated regional sample changes neither the last
+    // value nor either extreme. Every second still reaches the chart.
+    for (std::size_t i = 0; i < sites.size(); ++i) {
+        const auto& site = sites[i];
+        auto& previous = previousSites_[i];
+        if (index && std::memcmp(&site, &previous, sizeof(site)) == 0) {
+            dst += localCols;
+        } else {
+            previous = site;
+            put(plotValues(header, &site), localCols);
+        }
+    }
 
     if (index == blockSeconds - 1) {
         auto complete = (offset + 1) / blockSeconds;
@@ -105,6 +126,7 @@ void Chart::append(const timegraph::SummaryHeader& header, std::span<const timeg
         kinds |= succession;
     }
     if (kinds) {
+        if (kinds & vassalEnd) tenureEnds.push_back(second);
         if (kinds & ~(deaths | migration) || stats.deaths >= 3 || stats.migrations >= 3)
             landmarks.push_back(events.size());
         events.push_back({second, kinds, stats, header.terminal, delta});
@@ -153,6 +175,8 @@ void Chart::columns(Series series, std::size_t scope, Second first, Second last,
 std::size_t Chart::bytes() const
 {
     std::size_t total = events.capacity() * sizeof(ChronicleEvent) + landmarks.capacity() * sizeof(std::size_t) +
+        tenureEnds.capacity() * sizeof(Second) +
+        previousSites_.capacity() * sizeof(timegraph::SiteSummary) +
         levels_.capacity() * sizeof(levels_.front());
     for (const auto& level : levels_) total += level.capacity() * sizeof(Band);
     return total;

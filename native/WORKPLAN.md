@@ -4740,6 +4740,155 @@ to an on-demand read reduced median settlement model p95 from 0.055 to
 0.036 ms. The runner and reports are in `artifacts/n04p/run-paired.ps1` and
 `artifacts/n04p/paired-final/`.
 
+### N04s - Time inspection controls (paused WIP)
+
+Paused at Cam's request. The Sun/Moon wheels and reference, tenure focus
+and history markers, series chooser and legend, and opt-in SDL timeline audio
+are implemented. The last edit moves the rotating wheel artwork to the
+existing SDL card atlas and retains the RmlUi controls and text. This is a
+presentation change intended to reduce the work done on each restored frame.
+The paused tree builds with `cmake --build --preset optimized --parallel 5`.
+
+The next step is to run the inspection smoke and inspect captures at
+1120 × 640 and 640 × 360, including the atlas after a render-device reset.
+Then rebuild `optimized-clang`, run the verification matrix and alternate
+final `optimized` runs against a fresh `4e5bb119` control. The final frame
+budget is open. The benchmark and verification figures below are from the
+earlier RmlUi wheel renderer.
+
+Implementation on `t3/native-time-inspection-controls` from `4e5bb119`
+(v1.1.85). Drag either face clockwise to move forward or counterclockwise
+to rewind. A turn of the Sun is one year and a turn of the Moon is one Moon
+cycle. Tap a side or focus a face and use the arrow keys for one season or
+phase. Tap the Moon centre or **Moon** to read all six phases. The current
+phase is marked. Each reading shows Civilization totals from the viewed
+snapshot's current Moon when resolved, otherwise the previous Moon.
+
+**Tenure** focuses the Vassal at the viewed second. The adjacent chevrons
+select the previous or next recorded tenure, and the tenure button restores
+the full plot. Gold life-event pins show persisted labels and seek to their
+exact seconds. An open tenure uses the current forecast up to its first
+published end marker. Focus follows the committed Vassal ID across a
+decision. All time controls use the N04n request and the final poll before
+drawing, with generation checks at the restore boundary.
+
+**Series** combines groups and individual series. Civilization and local
+inspection keep independent choices during the app session. The legend
+pages through selected traces. The plot keeps both time lanes, and each
+trace has its own scale. Hover reads values for the visible legend page,
+and selecting a legend entry opens its help. Housing, residency, staffing,
+local holding and Chaos use existing summary fields and the same chart
+pyramid. The chart reuses the current block's bands for byte-identical
+successive site summaries. Each published second remains available for
+exact reads and restores.
+
+**Sound Off** is the default. The SDL stream samples the browser's
+24-second score against the viewed transport, including reverse and fast
+play. Hold, a pending restore, hidden windows and menus pause and clear
+the queue. A device-added event can reopen an enabled stream. The game uses
+the shared browser sprite sheet for wheel and phase art. The new controls
+are presentation-only and use the existing simulation, RNG, journal,
+save formats and replay.
+
+#### Verification
+
+Run from the worktree root in PowerShell after creating the toolchain junction.
+Use fresh capture directories. The two-tenure fixture rebuilds the browser's
+existing successor scenario at the second Vassal's appointment. The smoke
+checks Moon totals, forward and reverse pointer scrubs, Hold, keyboard
+steps, two independent sets of series, legend help, tenure pins, replay
+equality, forecast generation replacement while focused and dummy audio
+device recovery.
+
+```powershell
+. native/tools/env.ps1
+$d = 'artifacts/n04s'
+node native/reference/trace.mjs
+node native/reference/time-inspection-fixture.mjs "$d/time-inspection.json"
+node native/src/tests/life_ui_fixture.mjs "$d/life"
+node native/reference/territory-ui-fixture.mjs "$d/territory.json"
+# Prepare last-tenure.json and territorial-loss.json with the N04n recipe.
+foreach ($preset in 'optimized', 'optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset --parallel 5
+    ctest --preset $preset --output-on-failure --parallel 4
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+    foreach ($width in 1120, 640) {
+        $height = if ($width -eq 1120) { 640 } else { 360 }
+        $shots = "$d/tuned-$preset-${width}x${height}"
+        & $game --settlement-smoke --seed 42 --size $width $height
+        & $game --crest-smoke --seed 42 --size $width $height
+        & $game --interaction-smoke --seed 42 --size $width $height
+        & $game --run-smoke --seed 42 --size $width $height
+        & $game --life-smoke "$d/life" --size $width $height
+        & $game --territory-smoke "$d/territory.json" --size $width $height
+        & $game --run-smoke --load "$d/last-tenure.json" --size $width $height
+        & $game --run-smoke --load "$d/territorial-loss.json" --size $width $height
+        & $game --seed 42 --size $width $height --capture "$shots-standard"
+        & $game --time-inspection-smoke --load "$d/time-inspection.json" --size $width $height --capture "$shots-inspection"
+    }
+}
+npm run verify
+```
+
+Before the final atlas edit, both presets passed 59 CTests, including the
+two new inspection smokes. Each preset passed 30 step windows and 153
+comparisons with zero masks, plus 34 journals, 252 checkpoints and 55
+rejections. The earlier two-size Windows smoke matrix and captures passed.
+The comparable seed-42 screenshot is `01-regional-map.png` in
+`artifacts/n04s/before-1120x640` and `artifacts/n04s/before-640x360`,
+and in `artifacts/n04s/tuned-optimized-1120x640-standard` and
+`artifacts/n04s/tuned-optimized-640x360-standard`. The matching
+`-inspection` directories contain Moon reference, local series, legend
+help, tenure focus and full timeline captures.
+
+#### Frame measurements
+
+Build the base revision `4e5bb119` and the candidate with `optimized`.
+Alternate their `waffle_native_game.exe` at 1120 × 640 using
+`--size 1120 640 --bench 2400 <json> --long-benchmark`. Seven pairs ran
+with other workers active. The table shows medians of per-run percentiles
+in milliseconds. Control spread is the median absolute difference between
+successive control runs.
+
+| Measurement | Control p50 / p95 / p99 | N04s p50 / p95 / p99 | Median paired delta | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Frame | 4.395 / 5.620 / 5.987 | 4.823 / 6.186 / 6.905 | +0.431 / +0.393 / +0.920 | 0.463 / 2.264 / 6.564 |
+| Loaded scrub to present | 4.395 / 5.672 / 6.252 | 4.823 / 6.186 / 6.905 | +0.429 / +0.393 / +0.920 | 0.489 / 2.238 / 6.432 |
+
+All 625 candidate and 670 control loaded scrubs presented in one frame.
+Median 1,000-year replacement time was 447 ms control and 444 ms candidate.
+The candidate range was 338–468 ms. Every run reached second 32,192.
+Forecast storage was byte-identical at 212,391,143 charged bytes across
+both generations. The candidate's current chart cache was 18.4 MiB
+(6.7 MiB control). The narrower settlement-summary path lowered candidate
+summary transfer p95 from 0.772 ms in the initial pairs to 0.497 ms in the
+tuned pairs. Raw reports and the launcher are in `artifacts/n04s/paired-tuned`
+and `artifacts/n04s/bench-paired.ps1`.
+
+A quieter seven-pair repeat before the atlas edit measured frame medians
+of 2.696 / 3.035 / 3.279 ms control and 2.997 / 3.556 / 3.896 ms candidate.
+Loaded scrub medians were 2.696 / 3.035 / 3.279 ms control and
+3.029 / 3.556 / 3.896 ms candidate. The median paired frame deltas
+(+0.278 / +0.260 / +0.611 ms) exceeded the control spread
+(0.152 / 0.239 / 0.294 ms). All 659 loaded candidate scrubs presented in
+their requesting frame. The 1,000-year replacement median was 282 ms.
+The quieter reports are in `artifacts/n04s/paired-review`.
+
+**Cross-runtime handoff.** The existing [timegraph guardrails](../docs/timegraph-optimisation-guardrails.md)
+and [browser restore measurements](../docs/research/timegraph-performance-implementation.md)
+informed the use of immutable viewed snapshots, every-second summaries and
+published bounds. The native graph now has a second UI input for the same
+priority restore. The successor scenario exercises a cancelled request
+before a forecast-generation change. The new series can reuse existing
+summary aggregates without increasing forecast payload size.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

@@ -21,11 +21,19 @@ void envelopes()
     std::array<SiteSummary, 2> sites;
     sites[0].population = 99;
     sites[1].population = 24;
-    sites[1].residency[0] = {{18, 0}, 50, 100};
-    sites[1].residency[1] = {{6, 0}, 100, 0};
+    sites[1].residency[0] = {{18, 7}, 50, 100};
+    sites[1].residency[1] = {{6, 4}, 100, 0};
+    sites[1].requiredForce = 29;
+    header.residency[0] = {100, 23};
+    header.chaosRawPressure = 3;
     const auto values = plotValues(header, &sites[1]);
     expect(values[static_cast<std::size_t>(Series::faith)] == 62.5 &&
         values[static_cast<std::size_t>(Series::happiness)] == 75, "Settlement beliefs are not population weighted");
+    const auto total = plotValues(header);
+    expect(values[static_cast<std::size_t>(Series::villagerWorkers)] == 7 &&
+        values[static_cast<std::size_t>(Series::strangers)] == 6 &&
+        total[static_cast<std::size_t>(Series::villagerWorkers)] == 23 &&
+        total[static_cast<std::size_t>(Series::pressure)] == 3, "Series scopes lost residency or pressure values");
     std::vector<Column> columns;
     for (Second sec = 64; sec <= chart.end; ++sec) {
         header.second = static_cast<double>(sec);
@@ -44,6 +52,8 @@ void envelopes()
         "Decimation lost a single-second spike");
     chart.columns(Series::food, 1, 31900, chart.end, 40, columns);
     expect(!columns.empty() && columns.back().band.high == 0, "Settlement scopes share values");
+    chart.columns(Series::requiredForce, 2, 31900, chart.end, 40, columns);
+    expect(!columns.empty() && columns.back().band.high == 29, "Local Force series did not reach the chart");
     chart.columns(Series::population, 0, 31900, chart.end, 40, columns);
     max = std::ranges::max_element(columns, {}, [](const auto& col) { return col.band.high; });
     expect(max != columns.end() && max->band.high == 10000 && columns.back().band.last == 123,

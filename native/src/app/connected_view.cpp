@@ -1,6 +1,7 @@
 #include "connected_view.hpp"
 #include "connected_markup.hpp"
 #include "sdl_asset_file.hpp"
+#include "sdl_rml_renderer.hpp"
 
 #include <RmlUi/Core/Elements/ElementFormControl.h>
 
@@ -42,8 +43,8 @@ void show(Rml::Element& element, bool visible)
 }
 
 View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Selection& selection, Shell& shell,
-           Artwork art)
-    : context_(context), renderer_(renderer), session_(session), selection_(selection), shell_(shell),
+           Artwork art, SdlRmlRenderer& bridge)
+    : context_(context), renderer_(renderer), bridge_(bridge), session_(session), selection_(selection), shell_(shell),
       sprites_(std::move(art.sprites)), map_(std::move(art.map)), crests_(std::move(art.crests))
 {
     if (!Rml::LoadFontFace(WAFFLE_CONNECTED_FONT, "Lato", Rml::Style::FontStyle::Normal,
@@ -84,6 +85,21 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
     element("panel-content").SetInnerRML(
         "<div id=\"settlement-head\"></div><div id=\"settlement-time\"></div>"
         "<div id=\"settlement-scroll\" role=\"tabpanel\"></div>");
+    graphPlot_ = &element("plot");
+    calendarWheels_ = {&element("graph-sun"), &element("graph-moon")};
+    calendarLabels_ = {static_cast<Rml::ElementText*>(element("graph-season").GetChild(0)),
+        static_cast<Rml::ElementText*>(element("graph-phase").GetChild(0))};
+    tenureButtons_ = {&element("graph-tenure"), &element("graph-tenure-prev"), &element("graph-tenure-next")};
+    calendarSprites_[0] = art.calendarFrames.at("solar-wheel");
+    calendarSprites_[1] = art.calendarFrames.at("moon-wheel");
+    std::string phaseTabs;
+    for (std::size_t i = 0; i < moonPhases.size(); ++i) {
+        const auto& phase = moonPhases[i];
+        calendarSprites_[i + 2] = art.calendarFrames.at(phase.id);
+        phaseTabs += "<button class=\"tab\" id=\"moon-" + std::string(phase.id) +
+            "\" data-op=\"graph-moon-phase\" data-id=\"" + phase.id + "\">" + phase.name + "</button>";
+    }
+    element("graph-moon-tabs").SetInnerRML(phaseTabs);
 #if defined(__ANDROID__)
     document_->SetClass("touch-screen", true);
 #endif
@@ -104,13 +120,17 @@ View::~View()
 
 SDL_FRect View::bounds(const char* id) const
 {
-    auto& node = element(id);
+    return bounds(element(id));
+}
+
+SDL_FRect View::bounds(Rml::Element& node)
+{
     const auto offset = node.GetAbsoluteOffset(Rml::BoxArea::Content);
     const auto size = node.GetBox().GetSize();
     return {offset.x, offset.y, size.x, size.y};
 }
 
-SDL_FRect View::plot() const { return bounds("plot"); }
+SDL_FRect View::plot() const { return bounds(*graphPlot_); }
 
 void View::syncWindow()
 {
@@ -169,6 +189,8 @@ void View::refreshShell()
     auto& panel = element("shell-panel");
     if (shownScreen_ != screen) {
         if (graphicsOpen_) showGraphics(false);
+        showGraphInspector(false, false);
+        showSeriesHelp({});
         if (dialogClosedAt_) {
             show(element("reform-dialog"), false);
             dialogClosedAt_ = 0;
@@ -575,6 +597,25 @@ void View::prepareFrame()
             refreshLabels();
         }
     }
+    if (audio_.enabled()) refreshAudio();
+}
+
+void View::refreshAudio()
+{
+    const auto window = SDL_GetRenderWindow(renderer_);
+    const bool audible = shell_.screen() == Screen::game && session_.displayed() &&
+        !session_.opening() && !session_.suspended() && !dialog_ && !shownOutcome_ && !seriesMenu_ && !moonReport_ &&
+        !(session_.previewing() && !session_.previewReady()) &&
+        !(SDL_GetWindowFlags(window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED));
+    if (audible) audio_.update(session_.playbackTime(), session_.playbackRate());
+    else audio_.stop();
+    auto& button = element("graph-audio");
+    const auto text = audio_.enabled() ? audio_.available() ? "Sound On" : "Sound unavailable" : "Sound Off";
+    if (button.GetInnerRML() != text) {
+        button.SetInnerRML(text);
+        button.SetClass("on", audio_.enabled() && audio_.available());
+        button.SetAttribute("aria-pressed", audio_.enabled() ? "true" : "false");
+    }
 }
 
 void View::drawFrame()
@@ -601,7 +642,10 @@ void View::drawFrame()
     context_.Render();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
     SDL_SetRenderClipRect(renderer_, nullptr);
-    if (screen == Screen::game && !shownOutcome_) drawGraph();
+    if (screen == Screen::game && !shownOutcome_) {
+        drawGraph();
+        if (!loadingVisible_) drawCalendar();
+    }
 }
 
 }

@@ -6,9 +6,14 @@ namespace waffle::connected {
 
 using timegraph::Second;
 
-enum class Series { population, food, currency, faith, happiness, prestige, regions, chaos, monsters, count };
+enum class Series {
+    population, food, currency, faith, happiness, housing, villagers, strangers,
+    villagerWorkers, strangerWorkers, loyalShare, force, requiredForce, unrest,
+    prestige, regions, chaos, monsters, pressure, resistance, count
+};
 using SeriesValues = std::array<float, static_cast<std::size_t>(Series::count)>;
 inline constexpr std::size_t civilizationScope = 0; // Region ordinal + 1 for a settlement.
+inline constexpr std::size_t localSeriesCount = static_cast<std::size_t>(Series::prestige);
 SeriesValues plotValues(const timegraph::SummaryHeader& header, const timegraph::SiteSummary* site = nullptr);
 
 struct Band {
@@ -58,12 +63,14 @@ public:
     std::optional<sim::browser::RunEndReason> terminal;
     std::vector<ChronicleEvent> events;
     std::vector<std::size_t> landmarks;
+    std::vector<Second> tenureEnds;
 
 private:
-    static constexpr std::size_t localCols = static_cast<std::size_t>(Series::happiness) + 1;
+    static constexpr std::size_t localCols = localSeriesCount;
     static constexpr std::size_t civCols = std::tuple_size_v<SeriesValues>;
     std::size_t stride_{};
     std::vector<std::vector<Band>> levels_;
+    std::vector<timegraph::SiteSummary> previousSites_;
     timegraph::SummaryHeader previous_{};
 };
 

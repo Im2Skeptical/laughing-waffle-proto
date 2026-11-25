@@ -6,6 +6,7 @@
 #include "ui/forecast_chart.hpp"
 #include "ui/life_map.hpp"
 #include "ui/settlement_model.hpp"
+#include "ui/time_inspection.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -46,6 +47,7 @@ public:
     void updatePlayback(double elapsed);
     bool followingForecast() const { return followingForecast_; }
     int playbackRate() const { return playbackRate_; }
+    double playbackTime() const;
     std::optional<RunOutcome> projectedOutcome() const { return projectedOutcome_; }
     Second bestSurvivalYear() const { return bestSurvivalYear_; }
 
@@ -62,6 +64,8 @@ public:
     std::size_t readPlot(timegraph::GenerationId generation, std::size_t scope, Second first,
                          std::span<SeriesValues> values);
     std::array<Second, 4> calendarSteps() const;
+    PhaseTotals moonPhase(std::size_t phase) const;
+    const std::vector<Tenure>& tenures() const { return run_->tenures; }
     std::optional<Second> requested() const { return requested_; }
     bool opening() const { return opening_; }
     bool busy() const { return job_.valid(); }
@@ -91,6 +95,7 @@ private:
         sim::ActionJournal journal;
         timegraph::GenerationId generation{};
         Snapshot snapshot;
+        std::vector<Tenure> tenures;
         Second horizon{};
         std::optional<Second> divergence;
     };

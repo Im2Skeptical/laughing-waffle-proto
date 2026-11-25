@@ -77,10 +77,13 @@ set(WAFFLE_DEMO_SOURCES
 
 set(WAFFLE_CONNECTED_SOURCES
 	src/app/connected_art.cpp
+	src/app/connected_audio.cpp
+	src/app/connected_calendar.cpp
 	src/app/connected_controls.cpp
 	src/app/connected_crest_art.cpp
 	src/app/connected_crests.cpp
 	src/app/connected_graph.cpp
+	src/app/connected_graph_series.cpp
 	src/app/connected_run_view.cpp
 	src/app/connected_life_view.cpp
 	src/app/connected_map.cpp
@@ -89,6 +92,7 @@ set(WAFFLE_CONNECTED_SOURCES
 	src/app/connected_map_roads.cpp
 	src/app/connected_map_sites.cpp
 	src/app/connected_terrain.cpp
+	src/app/connected_tenure.cpp
 	src/app/connected_main.cpp
 	src/app/connected_save.cpp
 	src/app/connected_session.cpp
@@ -104,6 +108,7 @@ set(WAFFLE_CONNECTED_SOURCES
 	src/ui/forecast_chart.cpp
 	src/ui/life_map.cpp
 	src/ui/settlement_model.cpp
+	src/ui/time_inspection.cpp
 )
 
 if(ANDROID)
@@ -190,6 +195,10 @@ else()
 			ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 		find_program(WAFFLE_LIFE_TEST_NODE NAMES node)
 		if(WAFFLE_LIFE_TEST_NODE)
+			set(inspection_fixture "${CMAKE_CURRENT_BINARY_DIR}/time-inspection.json")
+			add_test(NAME time_inspection_fixture COMMAND "${WAFFLE_LIFE_TEST_NODE}"
+				"${CMAKE_CURRENT_LIST_DIR}/reference/time-inspection-fixture.mjs" "${inspection_fixture}")
+			set_tests_properties(time_inspection_fixture PROPERTIES FIXTURES_SETUP time_inspection TIMEOUT 60)
 			foreach(width IN ITEMS 1120 640)
 				if(width EQUAL 1120)
 					set(height 640)
@@ -204,6 +213,11 @@ else()
 					"-Dwidth=${width}" "-Dheight=${height}"
 					-P "${CMAKE_CURRENT_LIST_DIR}/src/tests/check_life_ui.cmake")
 				set_tests_properties(connected_life_map_${width} PROPERTIES TIMEOUT 60
+					ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+				add_test(NAME connected_time_inspection_${width} COMMAND waffle_native_game
+					--time-inspection-smoke --load "${inspection_fixture}" --size "${width}" "${height}")
+				set_tests_properties(connected_time_inspection_${width} PROPERTIES
+					FIXTURES_REQUIRED time_inspection TIMEOUT 60
 					ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 			endforeach()
 		endif()

@@ -54,12 +54,14 @@ void View::refreshHelp()
         focusHelp = true;
     }
     std::string text;
-    if (touch_ && pointerDown_ && !moved_ && (drag_ != Drag::graph || (graphPin_ && eventAt(pressed_))) &&
+    if (touch_ && pointerDown_ && !moved_ &&
+        (drag_ != Drag::graph || (graphPin_ && (eventAt(pressed_) || lifeEventAt(pressed_)))) &&
         now_ - pressedAt_ >= helpDelay)
         longPress_ = true;
     const bool pointerHelp = longPress_ || (!touch_ && !pointerDown_ && now_ - hoveredAt_ >= helpDelay);
     const bool showHelp = (drag_ == Drag::none || !moved_) && (focusHelp || pointerHelp);
-    if (showHelp && drag_ != Drag::graph && !lifeOpen_ && !dialog_ && shell_.screen() == Screen::game) {
+    if (showHelp && drag_ != Drag::graph && !overGraphInspector(pointer_) &&
+        !lifeOpen_ && !dialog_ && shell_.screen() == Screen::game) {
         const auto position = longPress_ ? pressed_ : pointer_;
         const auto* crest = pointerHelp && !hoveredRegion_.empty() ? crests_.hit(position) : nullptr;
         if (crest) focusHelp = false;
@@ -99,7 +101,10 @@ void View::refreshHelp()
         const auto x = std::clamp(at.x - safe.x + 8, 3.f, std::max(3.f, safe.w - (crestHelp ? 330.f : 254.f) * density_));
         auto y = at.y - safe.y + (focusHelp ? -40.f : 16.f);
         if (crestHelp) y = std::min(y, safe.h - 140.f * density_);
-        else if (y > safe.h - 55.f * density_) y = at.y - safe.y - 45.f;
+        else if (contains(bounds("timegraph"), {at.x, at.y})) {
+            const auto height = node.GetBox().GetSize(Rml::BoxArea::Border).y;
+            y = bounds("timegraph").y - safe.y - std::max(height, 45.f * density_) - 5.f;
+        } else if (y > safe.h - 55.f * density_) y = at.y - safe.y - 45.f;
         node.SetProperty("left", std::to_string(static_cast<int>(x)) + "px");
         node.SetProperty("top", std::to_string(static_cast<int>(std::max(3.f, y))) + "px");
     }
@@ -221,6 +226,8 @@ bool View::back()
         shell_.cancelOverwrite();
         closeConfirmation();
     } else if (shownOutcome_) hideRunOutcome(true);
+    else if (seriesMenu_ || moonReport_) showGraphInspector(false, false);
+    else if (seriesHelp_) showSeriesHelp({});
     else if (graphicsOpen_) showGraphics(false);
     else if (shell_.screen() == Screen::load) shell_.show(Screen::title);
     else if (shell_.screen() == Screen::save) shell_.show(Screen::game);
@@ -304,6 +311,10 @@ bool View::key(SDL_Event event)
             const auto area = bounds("map");
             map_.zoom(key == SDLK_MINUS ? -1.f : 1.f, {area.x + area.w / 2, area.y + area.h / 2}, area);
         }
+    } else if (focus == &element("graph-sun") || focus == &element("graph-moon")) {
+        if (key == SDLK_LEFT || key == SDLK_RIGHT)
+            stepCalendar(focus == &element("graph-moon"), key == SDLK_RIGHT ? 1 : -1);
+        if (key == SDLK_HOME) returnLive();
     } else if (focus == &element("plot") || focus == &element("graph-overview")) {
         graphKey(key, event.key.mod);
     }
@@ -312,6 +323,14 @@ bool View::key(SDL_Event event)
 
 bool View::input(SDL_Event event)
 {
+    if (event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED || event.type == SDL_EVENT_AUDIO_DEVICE_ADDED) {
+        if (!event.adevice.recording) {
+            if (event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED) audio_.removed(event.adevice.which);
+            else audio_.added();
+        }
+        return true;
+    }
+    if (event.type == SDL_EVENT_WINDOW_HIDDEN) silenceTimeline();
     if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) return false;
     if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) return key(event);
     if (event.type == SDL_EVENT_TEXT_INPUT) context_.ProcessTextInput(event.text.text);
@@ -373,7 +392,8 @@ void View::pointer(const SDL_Event& event)
         if (drag_ == Drag::graph) {
             moved_ |= std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) > 5;
             if (moved_ || !graphPin_) scrubAt(pointer_.x);
-        } else if (drag_ == Drag::overview) panGraph(pointer_.x);
+        } else if (drag_ == Drag::wheel) dragCalendar(pointer_);
+        else if (drag_ == Drag::overview) panGraph(pointer_.x);
         else if (drag_ == Drag::map) {
             moved_ |= std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) > 4;
             if (moved_) {
@@ -414,17 +434,21 @@ void View::pointer(const SDL_Event& event)
                 session_.setPlayback(0);
                 element("plot").Focus();
                 drag_ = Drag::graph;
-                if (const auto* marker = eventAt(pointer_)) graphPin_ = marker->second;
+                if (const auto* marker = lifeEventAt(pointer_)) graphPin_ = marker->second;
+                else if (const auto* marker = eventAt(pointer_)) graphPin_ = marker->second;
                 const auto* live = session_.liveSnapshot();
-                if (!graphPin_ && live && std::abs(xAt(live->second) - pointer_.x) <= 5.f &&
+                if (!graphPin_ && live && live->second >= graphWindow_.first && live->second <= graphWindow_.last &&
+                    std::abs(xAt(live->second) - pointer_.x) <= 5.f &&
                     pointer_.y >= plot().y + plot().h - 13.f) graphPin_ = live->second;
                 if (!graphPin_) scrubAt(pointer_.x);
+            } else if (game && !dialog_ && beginCalendar(pointer_)) {
+                drag_ = Drag::wheel;
             } else if (game && !dialog_ && !session_.opening() && contains(bounds("graph-overview"), pointer_)) {
                 drag_ = Drag::overview;
                 element("graph-overview").Focus();
                 panGraph(pointer_.x);
             } else if (game && !lifeOpen_ && !dialog_ && contains(bounds("map"), pointer_) &&
-                       !contains(bounds("map-tools"), pointer_) && !session_.opening()) {
+                       !contains(bounds("map-tools"), pointer_) && !overGraphInspector(pointer_) && !session_.opening()) {
                 element("map").Focus();
                 drag_ = Drag::map;
                 map_.beginPan();
@@ -432,17 +456,18 @@ void View::pointer(const SDL_Event& event)
             } else {
                 const auto* snapshot = session_.displayed();
                 const auto* site = selection_.selected(snapshot);
-                if (!dialog_ && touch_ && !(graphicsOpen_ && contains(bounds("map-graphics"), pointer_))) {
+                if (!dialog_ && touch_ && !overGraphInspector(pointer_) &&
+                    !(graphicsOpen_ && contains(bounds("map-graphics"), pointer_))) {
                     if (game && !lifeOpen_ && contains(bounds("settlement-scroll"), pointer_)) drag_ = Drag::panel;
                     if (game && lifeOpen_ && contains(bounds("life-inspector"), pointer_)) drag_ = Drag::lifePanel;
                     if (game && lifeOpen_ && life_.shop && !lifeRoute_ && contains(bounds("life-chart"), pointer_))
                         drag_ = Drag::lifeOffers;
                     if (shell_.screen() != Screen::game && contains(bounds("shell-panel"), pointer_)) drag_ = Drag::shell;
                 }
-                if (game && !touch_ && beginShopDrag()) drag_ = Drag::shop;
+                if (game && !touch_ && !overGraphInspector(pointer_) && beginShopDrag()) drag_ = Drag::shop;
                 if (const auto slot = game && !lifeOpen_ ? cardAt(pointer_) : std::nullopt;
                     !dialog_ && slot && snapshot && !selection_.destination && canStage(*snapshot, site) &&
-                    !(graphicsOpen_ && contains(bounds("map-graphics"), pointer_))) {
+                    !overGraphInspector(pointer_) && !(graphicsOpen_ && contains(bounds("map-graphics"), pointer_))) {
                     auto* card = element("board").GetChild(static_cast<int>(*slot));
                     draggedCard_ = card->GetAttribute<int>("data-id", static_cast<int>(*slot));
                     if (!site->cards[draggedCard_].id.empty()) drag_ = Drag::card;
@@ -459,6 +484,9 @@ void View::pointer(const SDL_Event& event)
                 pressedRegion_.clear();
             } else if (drag_ == Drag::graph) {
                 releaseGraph();
+            } else if (drag_ == Drag::wheel) {
+                if (moved_) dragCalendar(pointer_);
+                releaseCalendar();
             } else if (drag_ == Drag::overview) {
                 panGraph(pointer_.x);
             } else {
@@ -487,7 +515,8 @@ void View::pointer(const SDL_Event& event)
         const auto area = bounds("map");
         if (game && contains(plot(), at) && !session_.opening() && event.wheel.y != 0)
             zoomGraph(std::pow(1.65, -event.wheel.y), graphWindow_.at((at.x - plot().x) / plot().w));
-        else if (game && !lifeOpen_ && contains(area, at) && !session_.opening()) map_.zoom(event.wheel.y, at, area);
+        else if (game && !lifeOpen_ && contains(area, at) && !overGraphInspector(at) && !session_.opening())
+            map_.zoom(event.wheel.y, at, area);
         else context_.ProcessMouseWheel({-event.wheel.x, -event.wheel.y}, 0);
     }
     if (!pointerDown_ && event.type == SDL_EVENT_MOUSE_MOTION) {
@@ -521,6 +550,7 @@ void View::cancelInput()
     context_.ProcessMouseLeave();
     if (pointerDown_) context_.ProcessMouseButtonUp(0, 0);
     pointerDown_ = longPress_ = moved_ = false;
+    if (drag_ == Drag::wheel) element(moonDrag_ ? "graph-moon" : "graph-sun").SetClass("dragging", false);
     drag_ = Drag::none;
     if (shopPressed_) finishShopDrag({});
     markersDirty_ |= !hoveredRegion_.empty();
@@ -688,8 +718,11 @@ void View::activate(Rml::Element& control)
     } else if (op == "zoom-in" || op == "zoom-out") {
         const auto area = bounds("map");
         map_.zoom(op == "zoom-in" ? 1.f : -1.f, {area.x + area.w / 2, area.y + area.h / 2}, area);
+    } else if (op == "graph-audio") {
+        audio_.toggle();
+        refreshAudio();
     } else if (op.starts_with("graph-")) {
-        activateGraph(op);
+        activateGraph(op, id);
     } else if (op == "live") {
         returnLive();
     } else if (op == "card") {

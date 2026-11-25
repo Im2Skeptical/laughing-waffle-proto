@@ -1,5 +1,7 @@
 #pragma once
 
+#include <SDL3/SDL_rect.h>
+
 #include <map>
 #include <memory>
 #include <string>
@@ -13,6 +15,7 @@ struct CrestArtwork;
 struct Artwork {
     std::string css;
     std::map<std::string, std::string, std::less<>> sprites;
+    std::map<std::string, SDL_FRect, std::less<>> calendarFrames;
     std::vector<unsigned char> rgba;
     int width{}, height{};
     std::shared_ptr<const MapArtwork> map;

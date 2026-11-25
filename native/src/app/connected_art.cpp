@@ -5,6 +5,7 @@
 #include "sdl_asset_file.hpp"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <memory>
 #include <stb_image.h>
@@ -20,7 +21,7 @@ Artwork prepareArtwork()
     std::vector<unsigned char> titlePixels;
     int titleWidth{}, titleHeight{};
     for (const std::string name : {"full-map-content-prototype", "settlement-pieces-0",
-                                    "settlement-pieces-1", "settlement-pieces-2"}) {
+                                    "settlement-pieces-1", "settlement-pieces-2", "resource-language"}) {
         const auto manifest = core::json::parse(readAsset((directory + name + ".json").c_str()));
         const auto encoded = readAsset((directory + name + ".png").c_str());
         int width{}, height{};
@@ -32,8 +33,13 @@ Artwork prepareArtwork()
             const int index = static_cast<int>(art.sprites.size());
             const auto sprite = "card" + std::to_string(index);
             const auto key = std::filesystem::path(row.key).stem().string();
+            constexpr std::array wheelArt{"solar-wheel", "moon-wheel", "birth", "food",
+                "housing", "faith", "migration", "death"};
+            if (name == "resource-language" && std::ranges::find(wheelArt, key) == wheelArt.end()) continue;
             if (!art.sprites.emplace(key, sprite).second) continue;
             const int x = index % columns * tileWidth, y = index / columns * tileHeight;
+            if (name == "resource-language")
+                art.calendarFrames.emplace(key, SDL_FRect{static_cast<float>(x), static_cast<float>(y), tileWidth, tileHeight});
             if (y == art.height) {
                 art.height += tileHeight;
                 art.rgba.resize(static_cast<std::size_t>(art.width) * art.height * 4);

@@ -34,6 +34,7 @@ struct InteractionProbe {
     void settlement(Session& session);
     void crests(Session& session);
     void run(Session& session, const SaveSlots& store);
+    void timeInspection(Session& session);
     void territory(Session& session, const SaveSlots& store, const std::filesystem::path& fixture);
     bool reduced() const { return view.document_->IsClassSet("reduce-motion"); }
 
@@ -464,16 +465,20 @@ void InteractionProbe::forecast(Session& session)
         *session.divergence() < live, "Previous forecast and its divergence did not display after the reform");
     present("n04i-01-comparison");
 
+    click("#graph-choose-series");
     click("#graph-belief");
+    click("#graph-key-next");
     require(control("#graph-label-one").GetInnerRML() == "Faith" &&
-        control("#graph-label-two").GetInnerRML() == "Happiness", "Series switch did not update both lanes");
+        control("#graph-label-two").GetInnerRML() == "Happiness", "Legend did not page to the added Belief series");
     click("#graph-scope", true);
+    click("#graph-belief", true);
+    click("#graph-key-next");
     require(view.graphScope_ != civilizationScope && !view.graphColumns_[0].empty(), "Settlement scope did not publish local ink");
+    click("#graph-choose-series");
     present("n04i-02-settlement-belief");
-    click("#graph-realm");
-    require(view.graphScope_ == civilizationScope && control("#graph-label-two").GetInnerRML() == "Controlled",
-        "Realm did not switch to civilization totals");
-    click("#graph-people");
+    click("#graph-scope");
+    require(view.graphScope_ == civilizationScope && view.activeSeries_.size() == 4,
+        "Civilization scope did not remember the original series");
 
     const auto boundsBefore = view.graphWindow();
     click("#graph-in", true);
@@ -1882,6 +1887,165 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
 void runSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store)
 {
     InteractionProbe{view, frame}.run(session, store);
+}
+
+void InteractionProbe::timeInspection(Session& session)
+{
+    waitFor(session, [&] { return !session.opening(); }, present);
+    require(session.tenures().size() >= 2, "Time inspection needs the two-tenure fixture");
+    const auto live = session.liveSnapshot()->second;
+    const auto journal = session.journalDigest();
+    const auto verifySeek = [&](Second target) {
+        require(session.requested() == target, "Time control selected the wrong second");
+        waitFor(session, [&] { return session.previewReady(); }, [&](const char*) {
+            present(nullptr);
+            if (session.previewReady())
+                require(view.calendarShown_ == target && view.revision_ == session.viewRevision(),
+                    "A restored second was not reflected in the frame's calendar and map");
+        });
+        require(session.displayed()->second == target && session.displayedDigest() == session.replayDigest(target),
+            "Time inspection differs from authoritative replay");
+    };
+    const auto wheel = [&](const char* id, bool clockwise, bool touch) {
+        const auto at = center(control(id));
+        const auto radius = view.bounds(id + 1).w * .32f;
+        const SDL_FPoint top{at.x, at.y - radius};
+        const SDL_FPoint side{at.x + (clockwise ? radius : -radius), at.y};
+        const SDL_FPoint bottom{at.x, at.y + radius};
+        if (touch) {
+            finger(SDL_EVENT_FINGER_DOWN, 1, top);
+            finger(SDL_EVENT_FINGER_MOTION, 1, side);
+            finger(SDL_EVENT_FINGER_MOTION, 1, bottom);
+            finger(SDL_EVENT_FINGER_UP, 1, bottom);
+        } else {
+            pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, top);
+            pointer(SDL_EVENT_MOUSE_MOTION, side);
+            pointer(SDL_EVENT_MOUSE_BUTTON_UP, side);
+        }
+    };
+    const auto steps = session.calendarSteps();
+    const auto sunTarget = live + (steps[3] + 2) / 4;
+    wheel("#graph-sun", true, false);
+    verifySeek(sunTarget);
+    const auto moonTarget = sunTarget - steps[1] / 2;
+    wheel("#graph-moon", false, true);
+    verifySeek(moonTarget);
+    require(!session.playbackRate() && !session.followingForecast(), "Calendar scrub did not put transport on Hold");
+    const auto phaseTarget = moonTarget + steps[1] / moonPhases.size();
+    key(SDLK_RIGHT);
+    verifySeek(phaseTarget);
+    click("#graph-moon-reference");
+    require(view.moonReport_ && view.selectedPhase_ == view.activePhase_ &&
+        control("#graph-moon-reading").GetInnerRML().find("Current Moon") != std::string::npos,
+        "Moon reference did not open at the displayed phase");
+    click("#moon-death", true);
+    const auto death = control("#graph-moon-reading").GetInnerRML();
+    require(death.find("Food rotted") != std::string::npos && death.find("Previous Moon") != std::string::npos,
+        "Death reference did not show its totals");
+    present("n04s-01-moon-reference");
+    key(SDLK_ESCAPE);
+    click("#live");
+    require(session.journalDigest() == journal, "Read-only inspection wrote a journal entry");
+
+    click("#graph-choose-series");
+    click("#graph-people");
+    click("#graph-stock");
+    click("#graph-chaos");
+    const auto civilization = view.seriesChoices();
+    require(civilization.test(static_cast<std::size_t>(Series::strangers)) &&
+        civilization.test(static_cast<std::size_t>(Series::pressure)), "Series groups did not combine");
+    click("#graph-scope");
+    click("#graph-realm");
+    const auto local = view.seriesChoices();
+    require(local.test(static_cast<std::size_t>(Series::loyalShare)), "Local Territory series is missing");
+    const auto force = "#series-" + std::to_string(static_cast<std::size_t>(Series::force));
+    click(force.c_str());
+    require(view.seriesChoices() != local, "Individual series did not toggle");
+    const auto editedLocal = view.seriesChoices();
+    click("#graph-scope");
+    require(view.seriesChoices() == civilization, "Civilization choices were lost");
+    click("#graph-scope");
+    require(view.seriesChoices() == editedLocal, "Local choices were lost");
+    present("n04s-02-local-series");
+    click("#graph-choose-series");
+    click("#graph-key-next");
+    click("#graph-label-one", true);
+    require(view.legendPage_ == 1 && view.seriesHelp_, "Legend paging or help did not respond");
+    present("n04s-03-legend-help");
+    key(SDLK_ESCAPE);
+
+    click("#graph-tenure", true);
+    const auto current = session.tenures().back().id;
+    require(view.tenureId_ == current && view.graphWindow_.first == session.tenures().back().first,
+        "Graph did not focus the current Vassal tenure");
+    click("#graph-tenure-prev");
+    const auto& first = session.tenures().front();
+    verifySeek(first.first);
+    require(view.tenureId_ == first.id && !first.events.empty(), "Previous tenure or persisted events are missing");
+    const auto pin = first.events.front().second;
+    pointer(SDL_EVENT_MOUSE_MOTION, {view.xAt(pin), view.plot().y + 4});
+    present(nullptr);
+    require(view.currentReadout_.find(first.events.front().label) != std::string::npos,
+        "Focused tenure pin did not show the persisted event label");
+    present("n04s-04-tenure");
+    const auto area = view.plot();
+    const SDL_FPoint end{area.x + area.w - 2, area.y + area.h - 3};
+    const auto endSecond = view.secondAt(end.x);
+    pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, end);
+    pointer(SDL_EVENT_MOUSE_BUTTON_UP, end);
+    verifySeek(endSecond);
+    const SDL_FPoint event{view.xAt(pin), area.y + 4};
+    pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, event);
+    pointer(SDL_EVENT_MOUSE_BUTTON_UP, event);
+    verifySeek(pin);
+    click("#graph-tenure-next", true);
+    require(view.tenureId_ == current && session.displayed()->second == live && !session.previewing(),
+        "Next tenure did not return to the committed boundary");
+
+    const auto generation = session.generation();
+    wheel("#graph-sun", true, false); // Put a restore in flight, then cancel it via Back to Live.
+    click("#live");
+    const auto& choices = session.liveSnapshot()->choices;
+    const auto decision = std::ranges::find(choices, Decision::commission, &Choice::kind);
+    require(decision != choices.end() && session.choose(*decision), "Focused fixture could not select a Commission");
+    waitFor(session, [&] { return !session.busy() && session.generation() != generation &&
+        session.chart().through && *session.chart().through > live; }, present);
+    require(view.tenureId_ == current && !session.previewing() && session.displayed()->second == live &&
+        session.displayedDigest() == session.replayDigest(live) && session.journalDigest() != journal,
+        "A change of generation lost the focus, journal decision or committed snapshot");
+    key(SDLK_HOME);
+    click("#graph-tenure");
+    require(!view.tenureId_ && view.graphWindow_.first == session.chart().start, "Full timeline did not return");
+    present("n04s-05-timeline");
+    require(!view.audio_.enabled() && !view.audio_.available(), "Timeline audio must start off");
+    click("#graph-audio");
+    require(view.audio_.enabled() && view.audio_.available() && !view.audio_.playing(), "Audio should prepare silently on Hold");
+    click("#run-forward");
+    waitFor(session, [&] { return session.previewReady() && view.audio_.playing(); }, present);
+    auto soundEvent = SDL_Event{};
+    soundEvent.type = SDL_EVENT_AUDIO_DEVICE_REMOVED;
+    soundEvent.adevice.which = view.audio_.device();
+    require(view.input(soundEvent) && !view.audio_.playing() && !view.audio_.available(),
+        "Removing the audio device retained its stream");
+    soundEvent.type = SDL_EVENT_AUDIO_DEVICE_ADDED;
+    require(view.input(soundEvent) && view.audio_.available(), "Audio did not recover on device add");
+    click("#run-rewind");
+    waitFor(session, [&] { return view.audio_.playing() && session.playbackRate() == -1; }, present);
+    click("#run-hold");
+    require(!view.audio_.playing(), "Hold left timeline sound playing");
+    click("#run-forward");
+    waitFor(session, [&] { return session.previewReady() && view.audio_.playing(); }, present);
+    click("#save-game");
+    require(!view.audio_.playing() && view.shell_.screen() == Screen::save, "Menu did not silence timeline sound");
+    key(SDLK_ESCAPE);
+    click("#graph-audio");
+    require(!view.audio_.enabled() && !view.audio_.available(), "Sound Off retained the device stream");
+    std::puts("Time inspection smoke passed: Sun/Moon drag, reverse and Hold, Moon totals, series and legend, tenure replay, audio lifecycle.");
+}
+
+void timeInspectionSmoke(Session& session, View& view, const SmokeFrame& frame)
+{
+    InteractionProbe{view, frame}.timeInspection(session);
 }
 
 void saveSmoke(const Launch& launch, const std::filesystem::path& directory)

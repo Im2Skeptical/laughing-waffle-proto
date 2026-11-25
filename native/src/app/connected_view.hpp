@@ -2,21 +2,24 @@
 
 #include "connected_shell.hpp"
 #include "connected_art.hpp"
+#include "connected_audio.hpp"
 #include "connected_map.hpp"
 #include "connected_crests.hpp"
 #include "ui/demo_probe.hpp"
 
 #include <SDL3/SDL.h>
+#include <bitset>
 #include <map>
 
 namespace Rml { class ElementText; }
+class SdlRmlRenderer;
 
 namespace waffle::connected {
 
 class View final : public Rml::EventListener {
 public:
     View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Selection& selection, Shell& shell,
-         Artwork art);
+         Artwork art, SdlRmlRenderer& bridge);
     ~View() override;
     void prepareFrame();
     void drawFrame();
@@ -34,6 +37,7 @@ public:
     void setMapGraphics(MapGraphics graphics) { graphics_ = graphics; }
     bool liveMapTransitioning() const { return map_.transitioning(); }
     void cancelInput();
+    void silenceTimeline() { audio_.stop(); }
     void releaseTerrain() { map_.invalidateTerrain(); crests_.release(); }
     void syncWindow();
     void ProcessEvent(Rml::Event& event) override;
@@ -44,6 +48,7 @@ private:
 
     Rml::Element& element(const char* id) const { return *document_->GetElementById(id); }
     SDL_FRect bounds(const char* id) const;
+    static SDL_FRect bounds(Rml::Element& node);
     std::optional<std::string> hit(SDL_FPoint point) const;
     void hoverMap(SDL_FPoint point);
     void refreshMapCursor();
@@ -96,13 +101,31 @@ private:
     void refreshReadout();
     void refreshGraph(bool loading);
     void refreshRun();
+    void refreshAudio();
     void resetRun();
     void showRunOutcome(const RunOutcome& outcome, bool projected, bool emphasis);
     void hideRunOutcome(bool browse = false);
     bool activateRun(std::string_view operation, std::string_view id);
     void drawGraph();
     void resetGraph();
-    bool activateGraph(std::string_view op);
+    bool activateGraph(std::string_view op, std::string_view id = {});
+    bool activateSeries(std::string_view op, std::string_view id);
+    void refreshSeries();
+    void rebuildSeriesMenu();
+    void refreshCalendar(bool moving);
+    void drawCalendar();
+    void stepCalendar(bool moon, int direction);
+    bool beginCalendar(SDL_FPoint point);
+    void dragCalendar(SDL_FPoint point);
+    void releaseCalendar();
+    bool overGraphInspector(SDL_FPoint point) const;
+    void showGraphInspector(bool series, bool moon);
+    void showSeriesHelp(std::optional<Series>);
+    const Tenure* focusedTenure() const;
+    TimeWindow focusedBounds() const;
+    bool stepTenure(int direction);
+    void refreshTenure(bool moving);
+    const LifeMarker* lifeEventAt(SDL_FPoint) const;
     void graphKey(SDL_Keycode key, SDL_Keymod modifiers);
     void zoomGraph(double factor, Second anchor);
     void panGraph(float x);
@@ -134,6 +157,7 @@ private:
     Rml::ElementDocument* document_{};
     Rml::DataModelHandle bindings_;
     SDL_Renderer* renderer_;
+    SdlRmlRenderer& bridge_;
     Session& session_;
     Selection& selection_;
     Shell& shell_;
@@ -201,18 +225,41 @@ private:
     };
     ExactPlot exactCurrent_, exactPrevious_;
     TimeWindow graphWindow_, graphBounds_;
+    Rml::Element* graphPlot_{};
     timegraph::GenerationId graphGeneration_{};
     Second graphLive_{}, graphOldLive_{};
     Uint64 graphChangedAt_{};
     std::optional<Second> graphPin_;
     std::optional<Second> readoutSecond_;
-    std::size_t graphGroup_{}, graphScope_{}, readoutScope_{};
-    std::size_t graphPresentedGroup_ = ~std::size_t{};
+    static constexpr std::size_t seriesCount = std::tuple_size_v<SeriesValues>;
+    using SeriesSet = std::bitset<seriesCount>;
+    std::array<SeriesSet, 2> seriesChoices_{SeriesSet{3}, SeriesSet{3}};
+    const SeriesSet& seriesChoices() const { return seriesChoices_[localGraph_]; }
+    std::vector<Series> activeSeries_;
+    std::size_t graphScope_{}, readoutScope_{}, legendPage_{};
+    bool seriesDirty_{true}, seriesMenu_{}, moonReport_{};
+    std::optional<bool> seriesMenuLocal_;
+    std::optional<Series> seriesHelp_;
+    std::optional<std::string> tenureId_;
+    std::string graphTenureLabel_, calendarSeason_;
+    std::optional<Second> calendarShown_;
+    std::optional<bool> calendarEnabled_;
+    std::array<Rml::Element*, 2> calendarWheels_;
+    std::array<Rml::ElementText*, 2> calendarLabels_;
+    std::array<Rml::Element*, 3> tenureButtons_;
+    std::array<SDL_FRect, 2 + moonPhases.size()> calendarSprites_;
+    std::array<double, 2> calendarAngles_{};
+    std::size_t activePhase_{}, selectedPhase_{};
+    std::uint64_t moonReportedRevision_{};
+    TimelineAudio audio_;
+    std::optional<std::size_t> moonReportedPhase_;
+    bool moonDrag_{};
+    double wheelAngle_{}, wheelTarget_{};
     timegraph::GenerationId readoutGeneration_{};
     SeriesValues readoutValues_{};
     bool readoutExact_{}, localGraph_{}, graphZoomed_{}, graphWorking_{}, comparisonVisible_{};
     std::string graphScopeLabel_, graphComparisonLabel_;
-    std::array<std::vector<Column>, 4> graphColumns_;
+    std::array<std::vector<Column>, 2 * seriesCount> graphColumns_;
     std::vector<Column> overviewColumns_;
     std::vector<std::size_t> eventPins_;
     std::vector<SDL_Vertex> graphInk_;
@@ -249,7 +296,7 @@ private:
     double mapDrawMs_{};
     bool measureMapDraw_{};
     SDL_FPoint pointer_{}, last_{}, pressed_{};
-    enum class Drag { none, map, graph, overview, card, panel, shell, lifePanel, lifeOffers, shop, pinch };
+    enum class Drag { none, map, graph, wheel, overview, card, panel, shell, lifePanel, lifeOffers, shop, pinch };
     float density_ = 1;
     Drag drag_ = Drag::none;
     std::size_t draggedCard_{};
