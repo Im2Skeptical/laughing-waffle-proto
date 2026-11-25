@@ -32,7 +32,12 @@ public:
     bool choose(const Choice& choice);
     bool submit(const LifeCommand& command);
     ShopDraft shopDraft() const;
+    bool currentDraft(const ShopDraft& draft) const { return run_ && draft.belongsTo(run_->live); }
     std::string checkout(const ShopDraft&, const LifeCommand& command);
+    std::string commitLife(const ShopDraft&, const LifeCommand& command);
+    bool lifePending() const;
+    bool resumeLoadedLife() const { return run_ && run_->resumeLife; }
+    const LifeResolution* lifeResolution() const { return run_ && run_->recap ? &*run_->recap : nullptr; }
     LifeReading lifeMap(bool detail) const;
     SettlementReading settlement(const Region& region, SettlementTab tab,
         std::optional<std::size_t> slot, std::string_view stockDetail = {}) const;
@@ -93,6 +98,8 @@ private:
         Snapshot snapshot;
         Second horizon{};
         std::optional<Second> divergence;
+        std::optional<LifeResolution> recap;
+        bool resumeLife{};
     };
 
     void transact(std::vector<sim::Action> actions, bool resolve = false, std::optional<Second> target = {});

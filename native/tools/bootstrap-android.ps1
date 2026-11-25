@@ -194,7 +194,7 @@ $assetDir = Join-Path $assets "ui"
 $rmlSource = Join-Path $native "assets\ui\connected.rml"
 New-Item -ItemType Directory -Force -Path $assetDir | Out-Null
 Copy-Item -LiteralPath $rmlSource -Destination (Join-Path $assetDir "connected.rml") -Force
-foreach ($style in @("interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss")) {
+foreach ($style in @("interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss", "connected-vassal.rcss")) {
     Copy-Item -LiteralPath (Join-Path $native "assets\ui\$style") -Destination (Join-Path $assetDir $style) -Force
 }
 $gameAssets = Join-Path $assets "game"
@@ -232,7 +232,7 @@ if ($LASTEXITCODE -ne 0) { throw "font extract failed" }
 Copy-Item -LiteralPath (Join-Path $fontStage "RmlUi-6.3\Samples\assets\LatoLatin-Regular.ttf") -Destination (Join-Path $assetDir "LatoLatin-Regular.ttf") -Force
 Copy-Item -LiteralPath (Join-Path $fontStage "RmlUi-6.3\Samples\assets\LICENSE.txt") -Destination (Join-Path $assetDir "FONT-LICENSE.txt") -Force
 Remove-LocalTree $fontStage
-foreach ($name in @("connected.rml", "interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss", "LatoLatin-Regular.ttf", "FONT-LICENSE.txt")) {
+foreach ($name in @("connected.rml", "interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss", "connected-vassal.rcss", "LatoLatin-Regular.ttf", "FONT-LICENSE.txt")) {
 	$item = Get-Item -LiteralPath (Join-Path $assetDir $name)
 	if ($item.Length -lt 32) { throw "asset too small: $($item.FullName)" }
 }

@@ -37,11 +37,27 @@ std::string regionName(const RuntimeState& state, std::string_view id)
     return region ? std::string(state.topology->region_name(region)) : std::string(id);
 }
 
+std::string settlementName(const RuntimeState& state, std::string_view id)
+{
+    const auto area = regionName(state, id);
+    const auto region = state.find_id<sim::runtime::RegionId>(id);
+    if (const auto* site = sim::settlement::detailed_site(state, region)) {
+        const auto& name = read(state, site->name);
+        if (!name.empty() && name != "Free Settlement" && name != area) return area + " · " + name;
+    }
+    return area;
+}
+
 std::string statLabel(std::string_view id, std::string_view identity)
 {
     if (id == "cunning" && identity == "scholar") return "Ingenuity";
     if (id == "intelligence" && identity == "warrior") return "Prowess";
     return title(id);
+}
+
+double prestigeAccount(const RuntimeState& state, const Vassal& actor)
+{
+    return state.hot.rulesetId ? state.hot.civilization.prestige.value_or(0) : actor.prestige;
 }
 
 std::string nodeLabel(const sim::browser::LifeMapGraphNode& node)
@@ -91,39 +107,142 @@ std::string relicLabel(std::string_view id)
     return entry == std::end(heirloomDefs) ? title(id) : std::string(entry->label);
 }
 
-std::string optionDetail(const RuntimeState& state, const Vassal& actor,
-                         const sim::browser::LifeMapNodeState& node, const sim::browser::LifeMapOption& option)
+std::string durationLabel(const RuntimeState& state, double seconds)
+{
+    const auto season = state.hot.seasonDurationSec;
+    const auto year = season * static_cast<double>(state.hot.seasons.size());
+    const auto unit = [](double n, std::string_view word) {
+        return decimal(n) + " " + std::string(word) + (n == 1 ? "" : "s");
+    };
+    std::string result;
+    if (year > 0 && seconds >= year) {
+        result = unit(std::floor(seconds / year), "year");
+        seconds = std::fmod(seconds, year);
+    }
+    if (season > 0 && seconds >= season) {
+        if (!result.empty()) result += " ";
+        result += unit(std::floor(seconds / season), "season");
+        seconds = std::fmod(seconds, season);
+    }
+    if (seconds > 0 || result.empty()) {
+        if (!result.empty()) result += " ";
+        result += decimal(seconds) + " s";
+    }
+    return result;
+}
+
+std::string choiceRegion(const RuntimeState& state, const Vassal& actor, const sim::browser::LifeMapOption& option)
+{
+    const std::string origin(state.name(actor.locationRegionId));
+    if (option.intervention && option.intervention->kind == "connection") {
+        const auto& route = *option.intervention;
+        if (route.regionAId && route.regionBId) return *route.regionAId == origin ? *route.regionBId : *route.regionAId;
+    }
+    if (option.classAction && option.classAction->targetId) return *option.classAction->targetId;
+    return option.locationRegionId.value_or(option.regionId.value_or(origin));
+}
+
+LifePreview optionPreview(const RuntimeState& state, const Vassal& actor,
+                          const sim::browser::LifeMapNodeState& node, const sim::browser::LifeMapOption& option,
+                          bool selected = true)
 {
     const auto price = sim::vassal::quote_choice(state, actor, node, option);
-    std::string result = decimal(price.seconds) + " s";
-    const auto append = [&](std::string value) { result += " · " + std::move(value); };
-    if (price.prestige) append(decimal(price.prestige) + " Prestige");
-    if (option.foodCost.value_or(0)) append(decimal(*option.foodCost) + " Food");
-    if (option.classAction && option.classAction->currency.value_or(0))
-        append(decimal(*option.classAction->currency) + " Currency");
-    if (option.risk.value_or(0)) append(decimal(std::round(*option.risk * 1000) / 10) + "% encounter risk");
-    if (const auto risk = immediate_risk(state, actor, option); risk > 0)
-        append(decimal(std::round(risk * 1000) / 10) + "% immediate death");
+    const auto initialAge = sim::vassal::mortality_at(state, actor, state.hot.tSec).age;
     const auto mortality = sim::vassal::mortality_at(state, actor, state.hot.tSec + price.seconds);
-    if (mortality.chance > 0)
-        append(decimal(std::round(mortality.chance * 1000) / 10) + "% age risk at " + decimal(mortality.age));
-    if (option.force && option.defense) append(decimal(*option.force) + " force / " + decimal(*option.defense) + " defense");
-    if (option.prestigeDelta.value_or(0))
-        append(std::string(*option.prestigeDelta > 0 ? "+" : "") + decimal(*option.prestigeDelta) + " Prestige");
-    if (option.statDelta && option.statId)
-        append(std::string(*option.statDelta > 0 ? "+" : "") + decimal(*option.statDelta) + " " +
-            option.statLabel.value_or(title(*option.statId)));
-    if (option.lossStatDelta && option.lossStatId)
-        append(decimal(*option.lossStatDelta) + " " + option.lossStatLabel.value_or(title(*option.lossStatId)));
+    LifePreview preview{settlementName(state, choiceRegion(state, actor, option)), durationLabel(state, price.seconds)};
+    const auto percent = [](double chance) { return decimal(std::round(chance * 10) / 10) + "%"; };
+    if (price.prestige) preview.costs.push_back(decimal(price.prestige) + " Prestige");
+    if (price.pressure) preview.costs.push_back(decimal(price.pressure) + " Monster pressure");
+    if (option.foodCost.value_or(0)) preview.costs.push_back(decimal(*option.foodCost) + " Food");
+    if (option.classAction && option.classAction->currency.value_or(0))
+        preview.costs.push_back(decimal(*option.classAction->currency) + " Currency");
+    if (option.risk) preview.risks.push_back("Encounter failure " + percent(*option.risk));
+    if (option.baseDanger || option.immediateDeathChance)
+        preview.risks.push_back("Immediate mortality " + percent(immediate_risk(state, actor, option) * 100));
+    preview.risks.push_back("Age roll at " + decimal(mortality.age) + " · " + percent(mortality.chance));
+    if (!selected) return preview;
+    preview.effects.push_back({"Age", decimal(initialAge), decimal(mortality.age)});
+
+    const auto identity = actor.classId ? class_name(actor) : actor.founderClassId
+        ? state.name(*actor.founderClassId) : std::string_view{};
+    auto projected = actor;
+    const auto statEffect = [&](const auto& id, const auto& delta, const auto& label) {
+        if (!id || !delta) return;
+        const auto index = std::ranges::find(statIds, *id);
+        if (index == statIds.end()) return;
+        auto& value = projected.stats.*statMembers[index - statIds.begin()];
+        const auto before = value;
+        value = std::max(0., whole(value) + std::floor(*delta));
+        preview.effects.push_back({label.value_or(statLabel(*id, identity)), decimal(before), decimal(value)});
+    };
+    statEffect(option.statId, option.statDelta, option.statLabel);
+    statEffect(option.lossStatId, option.lossStatDelta, option.lossStatLabel);
+
+    const auto account = prestigeAccount(state, actor);
+    const bool encounter = node.campaign && option.id != "campaign-leave";
+    const auto gains = encounter ? sim::vassal::ResolutionGains{} : sim::vassal::resolution_gains(state, projected, node.family);
+    const auto exp = actor.developmentProgress + gains.exp;
+    auto delta = !option.classAction && !encounter ? std::floor(option.prestigeDelta.value_or(0)) : 0.;
+    if (node.family == "patronage" && delta > 0 &&
+        std::ranges::any_of(read(state, actor.heirlooms).equipped, [](const auto& item) {
+            return item && item->definitionId == "courtiersBrooch";
+        })) delta *= 2;
+    if (state.hot.rulesetId && option.legacyReward && option.legacyReward->kind != "stat")
+        delta += option.legacyReward->amount;
+    preview.effects.push_back({"Prestige", decimal(account),
+        decimal(std::max(0., account - price.prestige + delta) + gains.prestige)});
+    preview.effects.push_back({"EXP", decimal(actor.developmentProgress) + "/10",
+        decimal(std::fmod(exp, sim::vassal::development_threshold)) + "/10"});
+    if (exp >= sim::vassal::development_threshold)
+        preview.consequences.push_back(decimal(std::floor(exp / sim::vassal::development_threshold)) + " level-up choices on completion");
+    preview.note = "Estimated on completion. Encounter rewards, Commission payouts and changes during elapsed time can affect the result.";
+    if (encounter) preview.note = "Shows the time and spending for this encounter. Encounter rewards depend on the roll.";
+    if (option.description) preview.consequences.push_back(*option.description);
+    if (option.foodCost.value_or(0) && option.regionId && *option.regionId != state.name(actor.locationRegionId))
+        preview.consequences.push_back("Food is drawn from " + regionName(state, state.name(actor.locationRegionId)) + ".");
+    if (option.classAction) {
+        const auto& action = *option.classAction;
+        if (action.count && action.classId)
+            preview.consequences.push_back("Train up to " + decimal(*action.count) + " " + title(*action.classId) + "s.");
+        if (action.research) preview.consequences.push_back("+" + decimal(*action.research) + " Research");
+        if (action.destinationId)
+            preview.consequences.push_back("Destination · " + regionName(state, *action.destinationId));
+    }
+    if (option.force && option.defense && option.mode) {
+        const auto force = sim::vassal::campaign_force(state, actor, *option.mode);
+        std::string breakdown = decimal(force.prowess) + " Prowess";
+        if (*option.mode != "duel") breakdown += " + " + decimal(force.retinue) + " Retinue";
+        if (*option.mode == "attack") breakdown += " + " + decimal(force.warriors) + " eligible Warriors";
+        preview.consequences.push_back("Force " + decimal(*option.force) + " · " + breakdown);
+        auto defense = "Defense " + decimal(*option.defense);
+        if (option.stage == "alliance" && state.hot.rulesetId && option.regionId) {
+            const auto region = state.find_id<sim::runtime::RegionId>(*option.regionId);
+            const auto garrison = sim::territory::military(state, region, sim::territory::region_at(state, region).controller);
+            if (*option.defense > garrison.defense) defense += " · Settlement baseline";
+            else defense += " · " + decimal(garrison.defense - garrison.received) + " local + " +
+                decimal(garrison.received) + " road support";
+        } else if (option.stage == "nest") defense += " · Creep defense + 4 nest defense";
+        preview.consequences.push_back(std::move(defense));
+    }
+    if (option.locationRegionId)
+        preview.effects.push_back({"Seat", settlementName(state, state.name(actor.locationRegionId)), preview.settlement});
+    if (option.expedition.value_or(false)) preview.consequences.push_back("Expedition without a road.");
+    if (option.intervention && option.intervention->kind == "connection")
+        preview.effects.push_back({"Road", "No direct road", "Connect " + regionName(state, state.name(actor.locationRegionId)) +
+            " and " + preview.settlement});
+    if (option.randomReward.has_key() && option.randomReward.value())
+        preview.consequences.push_back(percent(option.randomReward.value()->relicChance * 100) + " chance to find a Relic.");
     if (option.legacyReward) {
         const auto& reward = *option.legacyReward;
-        append("+" + decimal(reward.amount) + (reward.statId ? " successor " + statLabel(*reward.statId,
-            actor.classId ? class_name(actor) : std::string_view{}) : " legacy Prestige"));
+        preview.consequences.push_back("+" + decimal(reward.amount) + (reward.statId ? " successor " + statLabel(*reward.statId,
+            identity) : " legacy Prestige"));
     }
-    if (option.legacyStartingPrestigeBonus) append("+" + decimal(*option.legacyStartingPrestigeBonus) + " successor Prestige");
-    if (option.locationRegionId) append(regionName(state, *option.locationRegionId));
-    if (option.description) append(*option.description);
-    return result;
+    if (option.legacyStartingPrestigeBonus)
+        preview.consequences.push_back("+" + decimal(*option.legacyStartingPrestigeBonus) + " successor Prestige");
+    if (option.effects) for (const auto& effect : *option.effects)
+        if (const auto* pressure = std::get_if<sim::browser::PracticeEffectaddMonsterPressure>(&effect))
+            preview.consequences.push_back("+" + decimal(pressure->amount) + " Monster pressure");
+    return preview;
 }
 
 void confirmChoice(LifeReading& view, const RuntimeState& state, const Vassal& actor,
@@ -133,8 +252,8 @@ void confirmChoice(LifeReading& view, const RuntimeState& state, const Vassal& a
     const auto commands = [&](std::string label, Value::Object payload = {}) {
         auto command = nodeCommand("vassalConfirmLifeNode", node.nodeId, "Choice committed");
         if (!payload.empty()) command.payload.emplace_back("acquire", Value(std::move(payload)));
-        addChoice(view, state, {std::move(label), optionDetail(state, actor, node, option), {}, option.definitionId.value_or(""), std::move(command)},
-            actionable);
+        addChoice(view, state, {std::move(label), {}, {}, option.definitionId.value_or(""), std::move(command),
+            false, {}, {}, optionPreview(state, actor, node, option)}, actionable);
     };
     if ((node.family != "relic" && !node.rewardAcquisition) || option.emptyRelic.value_or(false)) {
         commands("Confirm " + option.label);
@@ -328,8 +447,11 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
             auto draft = state;
             const auto result = sim::apply_action(draft, {state.hot.tSec, delve.kind, Value(delve.payload), {}});
             if (!result) reason = actionReason(result.reason);
-            else if (const auto& pending = draft.tables.at(draft.indexes.currentVassal).value.lifeMap.pendingResolution)
-                detail = decimal(pending->resolveSec - state.hot.tSec) + " s · Refresh the offers.";
+            else if (const auto& pending = draft.tables.at(draft.indexes.currentVassal).value.lifeMap.pendingResolution) {
+                const auto risk = sim::vassal::mortality_at(state, actor, pending->resolveSec);
+                detail = "Delve time · " + durationLabel(state, pending->resolveSec - state.hot.tSec) +
+                    " · Age roll at " + decimal(risk.age) + " · " + decimal(std::round(risk.chance * 1000) / 10) + "%";
+            }
         }
         view.choices.push_back({"Delve", std::move(detail), std::move(reason), {}, std::move(delve)});
     }
@@ -350,13 +472,14 @@ void activeChoices(LifeReading& view, const RuntimeState& state, const Vassal& a
         }
         return;
     }
+    view.atlasDecision = node.family == "crossroads" || node.campaign.has_value();
     if (node.campaign && node.campaign->lastResult) view.decisionDetail = node.campaign->lastResult->text;
     if (node.rewardAcquisition) {
         view.decisionDetail = "Claim your reward: " + node.rewardAcquisition->label;
         confirmChoice(view, state, actor, node, *node.rewardAcquisition, actionable);
         return;
     }
-    if (node.campaign) {
+    if (node.campaign && !node.campaign->failed) {
         for (const auto* mode : {"attack", "duel", "quest"}) {
             addChoice(view, state, {title(mode), {}, {}, {}, nodeCommand("vassalSelectLifeOption", node.nodeId,
                 "Campaign mode set", {{"optionId", Value(std::string("campaign-mode:") + mode)}}),
@@ -365,11 +488,15 @@ void activeChoices(LifeReading& view, const RuntimeState& state, const Vassal& a
     }
     const sim::browser::LifeMapOption* selected = nullptr;
     for (const auto& option : node.options) {
+        if (node.campaign && option.mode && *option.mode != node.campaign->mode && node.selectedOptionId != option.id) continue;
         const bool chosen = node.selectedOptionId == option.id;
         if (chosen) selected = &option;
-        addChoice(view, state, {option.label, optionDetail(state, actor, node, option), {}, option.definitionId.value_or(""),
+        const bool road = option.intervention && option.intervention->kind == "connection";
+        const auto target = road || option.locationRegionId || option.regionId ? choiceRegion(state, actor, option) : "";
+        addChoice(view, state, {option.label, {}, {}, option.definitionId.value_or(""),
             nodeCommand("vassalSelectLifeOption", node.nodeId, "Option selected", {{"optionId", Value(option.id)}}),
-            chosen}, actionable);
+            chosen, target, road ? std::string(state.name(actor.locationRegionId)) : "",
+            optionPreview(state, actor, node, option, chosen)}, actionable);
     }
     if (selected) confirmChoice(view, state, actor, node, *selected, actionable);
 }
@@ -393,6 +520,119 @@ void readEvents(LifeReading& view, const RuntimeState& state, const Vassal& acto
     std::ranges::reverse(view.events);
 }
 
+LifeMoment moment(const RuntimeState& state, const Vassal& actor)
+{
+    const auto seasons = state.tables.view(state.hot.seasons);
+    const auto season = static_cast<std::size_t>(state.hot.currentSeasonIndex);
+    return {static_cast<Second>(state.hot.tSec),
+        sim::vassal::mortality_at(state, actor, actor.endSec.value_or(state.hot.tSec)).age,
+        prestigeAccount(state, actor), actor.developmentProgress,
+        (season < seasons.size() ? title(state.name(seasons[season])) + " · " : "") + "Year " + decimal(state.hot.year)};
+}
+
+VassalStatus status(const RuntimeState& state, const Vassal& actor, std::string_view identity)
+{
+    VassalStatus hud;
+    hud.portrait = identity.empty() ? "" : "/images/dark-fantasy/vassal-class-v1/" +
+        std::string(identity) + "-founder.png";
+    hud.age = sim::vassal::mortality_at(state, actor, actor.endSec.value_or(state.hot.tSec)).age;
+    hud.level = std::max(0., actor.nextDevelopmentChoiceId - 1);
+    hud.exp = actor.developmentProgress;
+    for (std::size_t i = 0; i < statIds.size(); ++i)
+        hud.stats.emplace_back(statLabel(statIds[i], identity), actor.stats.*statMembers[i]);
+    const auto& heirlooms = read(state, actor.heirlooms);
+    const auto add = [&](const auto& slots, std::string_view location) {
+        for (const auto& item : slots) if (item)
+            hud.heirlooms.emplace_back(item->definitionId, relicLabel(item->definitionId) + " · " + std::string(location));
+    };
+    add(heirlooms.equipped, "Equipped");
+    add(heirlooms.carry, "Carried");
+    if (actor.commission.has_key() && actor.commission.value()) {
+        const auto& commission = *actor.commission.value();
+        hud.commission = read(state, commission.label);
+        hud.commissionDetail = (commission.amount ? decimal(commission.progress) + "/" + decimal(*commission.amount) : "In progress") +
+            " · " + decimal(commission.prestige) + " Prestige";
+        hud.commissionHelp = read(state, commission.description);
+    } else if (actor.classId == sim::browser::SpecialistClass::warrior) {
+        hud.retinue = "Retinue +" + decimal(sim::territory::retinue(state, actor)) +
+            " · Next at " + decimal((std::floor(std::max(0., prestigeAccount(state, actor)) / 10) + 1) * 10) + " Prestige";
+    }
+    return hud;
+}
+
+}
+
+LifeResolution readLifeResolution(const RuntimeState& before, const RuntimeState& accepted,
+    std::string_view command, bool resumed)
+{
+    if (!before.indexes.currentVassal) return {};
+    const auto& actor = before.tables.at(before.indexes.currentVassal).value;
+    const auto& after = accepted.tables.at(before.indexes.currentVassal).value;
+    const auto& pending = after.lifeMap.pendingResolution;
+    const auto nodeId = pending ? std::optional(pending->nodeId) : actor.lifeMap.currentNodeId;
+    if (!nodeId) return {};
+    const auto& graph = read(before, actor.lifeMap.graph);
+    const auto node = std::ranges::find(graph.nodes, before.name(*nodeId), &sim::browser::LifeMapGraphNode::id);
+    const auto& nodes = read(accepted, after.lifeMap.nodeStates);
+    const auto active = std::ranges::find(nodes, before.name(*nodeId), &sim::browser::LifeMapNodeStates::value_type::first);
+    const bool delve = command == "vassalRerollShop" ||
+        (pending && pending->kind == sim::browser::PendingLifeMapKind::shopDelve);
+    const bool atlas = active != nodes.end() && (active->second.family == "crossroads" || active->second.campaign);
+    auto region = std::string(accepted.name(after.locationRegionId));
+    if (active != nodes.end()) {
+        const auto& decision = active->second;
+        const auto choice = std::ranges::find(decision.options, decision.selectedOptionId.value_or(""),
+            &sim::browser::LifeMapOption::id);
+        if (choice != decision.options.end()) region = choiceRegion(before, actor, *choice);
+    }
+    const auto start = pending ? pending->startSec : before.hot.tSec;
+    LifeResolution resolution{.actor = std::string(before.name(actor.vassalId)),
+        .title = delve ? "Delve" : node != graph.nodes.end() ? nodeLabel(*node) : "Life decision",
+        .region = settlementName(accepted, region),
+        .before = moment(before, actor), .delve = delve, .resumed = resumed, .atlas = atlas,
+        .start = static_cast<Second>(start), .node = std::string(before.name(*nodeId))};
+    if (!pending && (after.endedReason || !after.lifeMap.currentNodeId || (accepted.hot.runStatus && accepted.hot.runStatus->complete)))
+        finishLifeResolution(resolution, accepted);
+    return resolution;
+}
+
+void finishLifeResolution(LifeResolution& recap, const RuntimeState& state)
+{
+    const auto& lineage = state.hot.civilization.vassalLineage;
+    const auto id = state.find_id<sim::runtime::VassalId>(recap.actor);
+    const auto actors = state.tables.view(lineage.vassalsById);
+    const auto actor = std::ranges::find_if(actors, [&](const auto& entry) { return entry.value.vassalId == id; });
+    if (actor == actors.end()) return;
+    const auto& vassal = actor->value;
+    recap.after = moment(state, vassal);
+    recap.ended = vassal.endedReason.has_value();
+    const auto& nodes = read(state, vassal.lifeMap.nodeStates);
+    const auto node = std::ranges::find(nodes, recap.node, &sim::browser::LifeMapNodeStates::value_type::first);
+    if (recap.ended) {
+        recap.result = std::string(state.name(vassal.archetype)) + (vassal.isDead ? " died" : " retired");
+        if (vassal.deathCause) recap.result += " · " + title(state.name(*vassal.deathCause));
+        if (lineage.lastInheritanceReport) {
+            const auto& inheritance = read(state, *lineage.lastInheritanceReport);
+            if (inheritance.vassalId == recap.actor)
+                for (const auto& item : inheritance.entries)
+                    recap.events.push_back(item.label + " · " + title(item.outcome));
+        }
+    } else if (recap.delve) recap.result = "The Shop has new offers.";
+    else {
+        if (vassal.lifeMap.currentNodeId && node != nodes.end() && node->second.campaign && node->second.campaign->lastResult)
+            recap.result = node->second.campaign->lastResult->text;
+        if (recap.result.empty()) recap.result = "Decision resolved.";
+    }
+    if (node != nodes.end() && node->second.resolvedSec == state.hot.tSec && node->second.mortality) {
+        const auto& age = *node->second.mortality;
+        if (age.chance > 0) recap.events.push_back("Age roll " + decimal(std::round(age.roll * 1000) / 10) +
+            " against " + decimal(std::round(age.chance * 1000) / 10) + "% mortality");
+        if (node->second.resolutionResult == "mandatePrevented") recap.events.push_back("Mandate of Heaven prevented death.");
+    }
+    const auto& queue = read(state, vassal.developmentChoiceQueue);
+    if (!recap.ended && !queue.empty())
+        recap.events.push_back(queue.size() == 1 ? "Level up ready" : std::to_string(queue.size()) + " level-ups ready");
+    recap.ready = true;
 }
 
 std::string actionReason(std::string_view code)
@@ -476,14 +716,13 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
     if (!actor) return view;
     view.actor = state.name(actor->vassalId);
     view.name = state.name(actor->archetype);
-    view.location = regionName(state, state.name(actor->locationRegionId));
+    view.location = settlementName(state, state.name(actor->locationRegionId));
     const auto identity = actor->classId ? class_name(*actor) : actor->founderClassId
         ? state.name(*actor->founderClassId) : std::string_view{};
-    const auto age = sim::vassal::mortality_at(state, *actor, actor->endSec.value_or(state.hot.tSec)).age;
-    view.summary = "Age " + decimal(age) + " / " + decimal(state.hot.civilization.prestige.value_or(actor->prestige)) + " Prestige · " +
-        decimal(actor->developmentProgress) + " Development";
-    if (identity == "warrior") view.summary += " · " + decimal(sim::territory::retinue(state, *actor)) + " Retinue";
-    if (detail) readEvents(view, state, *actor);
+    if (detail) {
+        view.status = status(state, *actor, identity);
+        readEvents(view, state, *actor);
+    }
     const auto& map = actor->lifeMap;
     const auto& graph = read(state, map.graph);
     const auto& available = read(state, map.availableNodeIds);
@@ -521,8 +760,6 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
         view.progress.emplace(static_cast<Second>(pending.startSec), static_cast<Second>(pending.resolveSec));
         view.decisionDetail = pending.kind == sim::browser::PendingLifeMapKind::shopDelve ? "Delve in progress" :
             pending.kind == sim::browser::PendingLifeMapKind::campaignEncounter ? "Campaign encounter in progress" : "Resolution in progress";
-        view.choices.push_back({"Advance to " + decimal(pending.resolveSec) + " s", {}, {}, {},
-            {{}, {}, "Resolution complete", true}});
     } else if (lineage.pendingHeirloomLoadout) {
         view.decision = "Successor's Heirlooms";
         view.decisionDetail = "Choose up to three Heirlooms from the vault, then confirm the loadout.";
@@ -530,18 +767,32 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
             if (item) view.choices.push_back({relicLabel(item->definitionId), {}, {}, item->definitionId,
                 {"vassalConfirmHeirloomLoadout", {{"instanceId", Value(item->instanceId)}}, {}}});
     } else if (const auto& queue = read(state, actor->developmentChoiceQueue); !queue.empty()) {
-        view.decision = "Development";
-        view.decisionDetail = "Choose the stat to improve.";
-        for (const auto& id : queue.front().offeredStatIds)
-            view.choices.push_back({statLabel(id, identity), {}, {}, {}, {"vassalChooseDevelopmentStat",
-                {{"choiceId", Value(queue.front().choiceId)}, {"statId", Value(id)}}, "Stat improved"}});
+        view.decision = "Level up";
+        view.decisionDetail = "Choose a stat to unlock the next node." +
+            (queue.size() > 1 ? " " + std::to_string(queue.size()) + " upgrades queued." : "");
+        for (const auto& id : queue.front().offeredStatIds) {
+            const auto stat = std::ranges::find(statIds, id);
+            if (stat == statIds.end()) continue;
+            const auto value = actor->stats.*statMembers[stat - statIds.begin()];
+            const auto label = statLabel(id, identity);
+            LifePreview preview{view.location};
+            preview.effects.push_back({label, decimal(value), decimal(whole(value) + 1)});
+            view.choices.push_back({label, {}, {}, {}, {"vassalChooseDevelopmentStat",
+                {{"choiceId", Value(queue.front().choiceId)}, {"statId", Value(id)}}, "Stat improved"},
+                false, {}, {}, std::move(preview)});
+        }
     } else if (actor->commissionOffers && actor->commissionOffers->size()) {
         view.decision = "Commission";
-        view.decisionDetail = "Choose a goal for this tenure.";
-        for (const auto& offer : state.tables.view(*actor->commissionOffers))
-            view.choices.push_back({read(state, offer.label), read(state, offer.description) + " · " +
-                decimal(offer.prestige) + " Prestige", {}, {}, {"vassalChooseCommission",
-                {{"offerId", Value(std::string(state.name(offer.offerId)))}}, "Commission accepted"}});
+        view.decisionDetail = "Accept a Commission to unlock the next node.";
+        for (const auto& offer : state.tables.view(*actor->commissionOffers)) {
+            LifePreview preview{offer.locationLabel ? read(state, *offer.locationLabel) : view.location};
+            preview.effects.push_back({"Commission", "Open offer", "Active"});
+            preview.consequences.push_back(read(state, offer.description));
+            preview.consequences.push_back("Reward on completion · " + decimal(offer.prestige) + " Prestige");
+            view.choices.push_back({read(state, offer.label), {}, {}, {}, {"vassalChooseCommission",
+                {{"offerId", Value(std::string(state.name(offer.offerId)))}}, "Commission accepted"},
+                false, {}, {}, std::move(preview)});
+        }
     } else if (!view.current.empty()) {
         const auto node = std::ranges::find(states, view.current, &sim::browser::LifeMapNodeStates::value_type::first);
         if (node != states.end()) activeChoices(view, state, *actor, node->second, actionable);

@@ -1,0 +1,42 @@
+/* Keep the incumbent visible while the choices or the Shop scroll. */
+#life-hud { display: none; position: absolute; left: 0; right: 0; top: 0; height: 56dp; }
+#life-screen.with-hud #life-hud { display: block; }
+#life-screen.with-hud #life-chart, #life-screen.with-hud #life-inspector { top: 62dp; }
+#life-screen.atlas-decision { pointer-events: none; }
+#life-screen.atlas-decision #life-chart { display: none; }
+#life-screen.atlas-decision #life-inspector { pointer-events: auto; }
+#map.life-atlas { width: 61.4%; margin-top: 62dp; }
+#map.life-atlas .marker.life-target { border: 2dp #cad698; color: #faf3cc; }
+#map.life-atlas .marker.life-target.selected { border-color: #ffda88; }
+.vassal-hud { height: 100%; display: flex; align-items: center; gap: 10dp; padding: 0 7dp;
+  background-color: #242820; border: 1dp #877050; box-sizing: border-box; font-size: 13dp; }
+.vassal-hud-head { display: flex; align-items: center; gap: 6dp; padding-right: 8dp; border-right: 1dp #625339; }
+.vassal-hud-portrait { width: 45dp; height: 48dp; }
+.vassal-hud-identity h2 { font-size: 16dp; }
+.vassal-hud-identity p { white-space: nowrap; }
+.vassal-hud-identity .progress { height: 3dp; margin-top: 2dp; }
+.vassal-stats { display: flex; flex-wrap: wrap; gap: 4dp 8dp; max-width: 215dp; }
+.vassal-stats span { white-space: nowrap; }
+.vassal-stats strong, .vassal-effect strong { color: #f7dfac; }
+.vassal-heirlooms { display: flex; align-items: center; gap: 3dp; }
+.vassal-relic { display: block; border: 1dp #716147; }
+.vassal-relic-image { width: 24dp; height: 28dp; }
+.vassal-goal { flex: 1; min-width: 0; color: #cdd5a9; max-height: 48dp; overflow: hidden; }
+.vassal-preview, .vassal-recap { background-color: #2c2c22; border: 1dp #837256; padding: 6dp 8dp;
+  margin: 4dp 0 7dp; }
+.vassal-preview p, .vassal-recap p { margin: 3dp 0; }
+.vassal-risk { color: #f0c6ab; }
+.vassal-effect { display: flex; justify-content: space-between; gap: 5dp; border-top: 1dp #544d38; padding: 3dp 0; }
+.life-choice.primary { color: #242218; }
+.with-hud .life-choice { white-space: normal; }
+.life-node.available, .life-node.current { z-index: 1; }
+.life-node.chosen { z-index: 2; }
+@media (max-width: 820px) {
+  #life-hud { height: 44dp; }
+  #life-screen.with-hud #life-chart, #life-screen.with-hud #life-inspector { top: 49dp; }
+  #map.life-atlas { width: 58.6%; margin-top: 49dp; }
+  .vassal-hud { gap: 6dp; padding: 0 4dp; font-size: 12dp; }
+  .vassal-hud-portrait { width: 34dp; height: 42dp; }
+  .vassal-stats { max-width: 166dp; gap: 2dp 6dp; }
+  .vassal-relic-image { width: 16dp; height: 22dp; }
+}

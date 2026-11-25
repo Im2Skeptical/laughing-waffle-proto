@@ -63,6 +63,13 @@ private:
     std::string practiceBoard(const Snapshot& snapshot, const Region& site, bool editable) const;
     std::string structureBoard(const StructureReading* structures);
     void refreshLife(const Snapshot& snapshot);
+    void refreshLifeFlow();
+    void syncLifeAtlas(bool atlas);
+    void stageLife(const LifeCommand&);
+    bool chooseLifeRegion(const std::string&);
+    void refreshLifeTargets(const Snapshot&);
+    void drawLifeRoute(const Snapshot&);
+    void continueLife();
     void setLifeOpen(bool open);
     void activateLife(std::string_view op, const std::string& id);
     void submitLife(const LifeCommand& command);
@@ -230,7 +237,7 @@ private:
     bool lifeOpen_{}, lifeDirty_{true}, lifeReadOnly_{}, lifeBusy_{};
     std::uint64_t lifeRevision_ = ~std::uint64_t{};
     LifeReading life_;
-    std::string lifeChartMarkup_, lifeInspectorMarkup_;
+    std::string lifeChartMarkup_, lifeInspectorMarkup_, lifeHudMarkup_;
     std::string lifeNode_, lifeFeedback_, shopNode_, shopError_;
     ShopDraft shopDraft_;
     ShopControl shopSource_;
@@ -239,6 +246,12 @@ private:
     Rml::ObserverPtr<Rml::Element> shopHoveredTarget_;
     bool shopDragStarted_{}, shopConstruction_{}, shopInsert_{}, shopFocusBoard_{};
     bool lifeRoute_{};
+    bool lifeAtlas_{}, lifeChartOverview_{};
+    timegraph::GenerationId lifeAdvanceAttempt_{}, lifePendingSeen_{}, dismissedLifeRecap_{};
+    ShopDraft lifeDraft_;
+    std::optional<std::size_t> lifePick_;
+    std::string lifeTarget_;
+    std::vector<std::size_t> lifeTargets_;
     std::vector<std::size_t> heirloomPicks_;
     std::optional<LifeCommand> lifeConfirm_;
     RegionalMap map_;

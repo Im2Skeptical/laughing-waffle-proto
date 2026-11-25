@@ -59,7 +59,7 @@ void View::refreshHelp()
         longPress_ = true;
     const bool pointerHelp = longPress_ || (!touch_ && !pointerDown_ && now_ - hoveredAt_ >= helpDelay);
     const bool showHelp = (drag_ == Drag::none || !moved_) && (focusHelp || pointerHelp);
-    if (showHelp && drag_ != Drag::graph && !lifeOpen_ && !dialog_ && shell_.screen() == Screen::game) {
+    if (showHelp && drag_ != Drag::graph && (!lifeOpen_ || lifeAtlas_) && !dialog_ && shell_.screen() == Screen::game) {
         const auto position = longPress_ ? pressed_ : pointer_;
         const auto* crest = pointerHelp && !hoveredRegion_.empty() ? crests_.hit(position) : nullptr;
         if (crest) focusHelp = false;
@@ -227,7 +227,12 @@ bool View::back()
     else if (shell_.screen() == Screen::title) return false;
     else if (noticeError_) notify("");
     else if (session_.previewing()) returnLive();
-    else if (lifeOpen_) setLifeOpen(false);
+    else if (lifeOpen_) {
+        const auto* recap = session_.lifeResolution();
+        if (recap && recap->ready && dismissedLifeRecap_ != session_.generation() && !session_.previewing())
+            continueLife();
+        else setLifeOpen(false);
+    }
     else if (selection_.destination && pendingAction_ != "reform") selection_.destination.reset();
     else if (pendingAction_ == "reform") return true;
     else if (backSettlement()) return true;
@@ -300,6 +305,8 @@ bool View::key(SDL_Event event)
     if (keySettlement(key, focus)) return true;
     if (focus == &element("map")) {
         if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN) navigateMap(key);
+        if (lifeAtlas_ && !event.key.repeat && (key == SDLK_RETURN || key == SDLK_SPACE))
+            chooseLifeRegion(selection_.region);
         if (key == SDLK_PLUS || key == SDLK_EQUALS || key == SDLK_MINUS) {
             const auto area = bounds("map");
             map_.zoom(key == SDLK_MINUS ? -1.f : 1.f, {area.x + area.w / 2, area.y + area.h / 2}, area);
@@ -351,7 +358,7 @@ void View::hoverMap(SDL_FPoint point)
 void View::refreshMapCursor()
 {
     SDL_Cursor* next = nullptr;
-    if (!touch_ && !dialog_ && !shownOutcome_ && !lifeOpen_ && shell_.screen() == Screen::game) {
+    if (!touch_ && !dialog_ && !shownOutcome_ && (!lifeOpen_ || lifeAtlas_) && shell_.screen() == Screen::game) {
         if (drag_ == Drag::map && moved_) next = mapPan_.get();
         else if (!hoveredRegion_.empty()) next = mapHand_.get();
     }
@@ -423,7 +430,7 @@ void View::pointer(const SDL_Event& event)
                 drag_ = Drag::overview;
                 element("graph-overview").Focus();
                 panGraph(pointer_.x);
-            } else if (game && !lifeOpen_ && !dialog_ && contains(bounds("map"), pointer_) &&
+            } else if (game && (!lifeOpen_ || lifeAtlas_) && !dialog_ && contains(bounds("map"), pointer_) &&
                        !contains(bounds("map-tools"), pointer_) && !session_.opening()) {
                 element("map").Focus();
                 drag_ = Drag::map;
@@ -454,7 +461,7 @@ void View::pointer(const SDL_Event& event)
             if (drag_ == Drag::map) {
                 const auto distance = std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y);
                 if (!moved_ && !longPress_ && distance <= 4.f && !pressedRegion_.empty() &&
-                    !chooseGarrison(pressedRegion_))
+                    !chooseLifeRegion(pressedRegion_) && !chooseGarrison(pressedRegion_))
                     selectRegion(pressedRegion_);
                 pressedRegion_.clear();
             } else if (drag_ == Drag::graph) {
@@ -487,7 +494,8 @@ void View::pointer(const SDL_Event& event)
         const auto area = bounds("map");
         if (game && contains(plot(), at) && !session_.opening() && event.wheel.y != 0)
             zoomGraph(std::pow(1.65, -event.wheel.y), graphWindow_.at((at.x - plot().x) / plot().w));
-        else if (game && !lifeOpen_ && contains(area, at) && !session_.opening()) map_.zoom(event.wheel.y, at, area);
+        else if (game && (!lifeOpen_ || lifeAtlas_) && contains(area, at) && !session_.opening())
+            map_.zoom(event.wheel.y, at, area);
         else context_.ProcessMouseWheel({-event.wheel.x, -event.wheel.y}, 0);
     }
     if (!pointerDown_ && event.type == SDL_EVENT_MOUSE_MOTION) {

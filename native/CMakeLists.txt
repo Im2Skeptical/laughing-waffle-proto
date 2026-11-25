@@ -83,6 +83,7 @@ set(WAFFLE_CONNECTED_SOURCES
 	src/app/connected_graph.cpp
 	src/app/connected_run_view.cpp
 	src/app/connected_life_view.cpp
+	src/app/connected_vassal_view.cpp
 	src/app/connected_map.cpp
 	src/app/connected_map_art.cpp
 	src/app/connected_atmosphere.cpp
@@ -196,15 +197,21 @@ else()
 				else()
 					set(height 360)
 				endif()
-				add_test(NAME connected_life_map_${width} COMMAND "${CMAKE_COMMAND}"
-					"-Dnode=${WAFFLE_LIFE_TEST_NODE}"
-					"-Dgame=$<TARGET_FILE:waffle_native_game>"
-					"-Dgenerator=${CMAKE_CURRENT_LIST_DIR}/src/tests/life_ui_fixture.mjs"
-					"-Dfixture=${CMAKE_CURRENT_BINARY_DIR}/life-exhibits-${width}"
-					"-Dwidth=${width}" "-Dheight=${height}"
-					-P "${CMAKE_CURRENT_LIST_DIR}/src/tests/check_life_ui.cmake")
-				set_tests_properties(connected_life_map_${width} PROPERTIES TIMEOUT 60
-					ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+				foreach(flow IN ITEMS life vassal)
+					set(flow_test "connected_${flow}_${width}")
+					if(flow STREQUAL "life")
+						set(flow_test "connected_life_map_${width}")
+					endif()
+					add_test(NAME "${flow_test}" COMMAND "${CMAKE_COMMAND}"
+						"-Dnode=${WAFFLE_LIFE_TEST_NODE}"
+						"-Dgame=$<TARGET_FILE:waffle_native_game>"
+						"-Dgenerator=${CMAKE_CURRENT_LIST_DIR}/src/tests/${flow}_ui_fixture.mjs"
+						"-Dfixture=${CMAKE_CURRENT_BINARY_DIR}/${flow}-exhibits-${width}"
+						"-Dsmoke=--${flow}-smoke" "-Dwidth=${width}" "-Dheight=${height}"
+						-P "${CMAKE_CURRENT_LIST_DIR}/src/tests/check_life_ui.cmake")
+					set_tests_properties("${flow_test}" PROPERTIES TIMEOUT 60
+						ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+				endforeach()
 			endforeach()
 		endif()
 		add_test(NAME connected_slice_import COMMAND waffle_native_game --smoke

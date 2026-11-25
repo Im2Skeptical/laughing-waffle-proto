@@ -22,6 +22,8 @@ void territorySmoke(Session& session, View& view, const SmokeFrame& frame, const
                     const std::filesystem::path& fixture);
 void lifeMapSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store,
                   const std::filesystem::path& shop);
+void vassalDecisionSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store,
+                         const std::filesystem::path& fixtures);
 void saveSmoke(const Launch& launch, const std::filesystem::path& directory);
 
 }
