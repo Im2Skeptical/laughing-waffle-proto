@@ -3,6 +3,7 @@
 #include "connected_save.hpp"
 #include "timegraph/forecast.hpp"
 #include "ui/connected_model.hpp"
+#include "ui/card_model.hpp"
 #include "ui/forecast_chart.hpp"
 #include "ui/life_map.hpp"
 #include "ui/settlement_model.hpp"
@@ -36,6 +37,10 @@ public:
     LifeReading lifeMap(bool detail) const;
     SettlementReading settlement(const Region& region, SettlementTab tab,
         std::optional<std::size_t> slot, std::string_view stockDetail = {}) const;
+    sim::vassal::ResearchProgression research() const;
+    ResearchLibrary researchLibrary() const;
+    std::optional<CardReading> card(std::string_view id, std::string_view tier = {}) const;
+    std::string calendarCost(double seconds) const;
     bool reorder(std::string_view region, std::size_t from, std::size_t to);
     std::optional<Second> advanceTarget() const;
     bool advanceLive(Second confirmed);

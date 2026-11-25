@@ -60,13 +60,33 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
     directory.resize(directory.find_last_of('/') + 1);
     rml.replace(rml.find(styles), styles.size(), "<style>" + waffle::readAsset((directory + "interaction.rcss").c_str()) +
         waffle::readAsset((directory + "connected-layout.rcss").c_str()) +
-        waffle::readAsset((directory + "connected-settlement.rcss").c_str()) + R"(
+        waffle::readAsset((directory + "connected-settlement.rcss").c_str()) +
+        waffle::readAsset((directory + "connected-cards.rcss").c_str()) + R"(
         #map-graphics { display: none; position: absolute; z-index: 2; right: 2%; top: 12%; width: 200dp; padding: 10dp; }
         #map-graphics .toggle { display: block; width: 100%; box-sizing: border-box; text-align: left;
             height: 32dp; margin-top: 3dp; }
         </style>)");
     rml.insert(rml.find("    <button id=\"life-toggle\""),
         R"(<button id="graphics" class="toggle" data-op="graphics" aria-expanded="false">Graphics</button>)");
+    rml.insert(rml.find("<div id=\"clock\">"), R"(
+        <button id="research-hud" class="button" data-op="cards-library" aria-haspopup="dialog"
+            data-help="Open the Research Library.">Research</button>)");
+    rml.insert(rml.find("<div id=\"notice\""), R"(
+        <div id="cards-layer">
+            <div id="research-library" class="panel card-window" role="dialog" aria-modal="true" aria-label="Research Library">
+                <div class="card-window-head"><h2>Research Library</h2>
+                    <button class="button" id="library-close" data-op="cards-close">Close</button></div>
+                <div id="research-progress"></div>
+                <div id="research-filters"></div>
+                <div id="research-results" role="status"></div>
+                <div id="research-scroll" class="card-window-scroll"></div>
+            </div>
+            <div id="card-window" class="panel card-window" role="dialog" aria-modal="true" aria-label="Card inspector">
+                <div class="card-window-head"><h2 id="card-window-title"></h2>
+                    <button class="button" id="card-close" data-op="cards-close">Back</button></div>
+                <div id="card-window-scroll" class="card-window-scroll"></div>
+            </div>
+        </div>)");
     rml.insert(rml.find("<div id=\"opening\""), R"(
         <div id="map-graphics" class="panel" role="group" aria-label="Map graphics">
             <button id="graphics-fog" class="toggle on" data-op="graphics-fog" aria-pressed="true">Fog On</button>
@@ -88,6 +108,7 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
     document_->SetClass("touch-screen", true);
 #endif
     document_->AddEventListener(Rml::EventId::Click, this);
+    document_->AddEventListener(Rml::EventId::Change, this);
     document_->Show(Rml::ModalFlag::None, Rml::FocusFlag::Document);
     mapHand_.reset(SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER));
     mapPan_.reset(SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE));
@@ -98,6 +119,7 @@ View::~View()
 {
     if (mapCursor_) SDL_SetCursor(SDL_GetDefaultCursor());
     document_->RemoveEventListener(Rml::EventId::Click, this);
+    document_->RemoveEventListener(Rml::EventId::Change, this);
     document_->Close();
     context_.RemoveDataModel("connected");
 }
@@ -536,7 +558,7 @@ void View::refresh()
 void View::prepareFrame()
 {
     now_ = SDL_GetTicks();
-    if (runFrameAt_ && shell_.screen() == Screen::game && !dialog_ && !shownOutcome_ &&
+    if (runFrameAt_ && shell_.screen() == Screen::game && !dialog_ && !shownOutcome_ && !cardOverlayOpen() &&
         (session_.playbackRate() || session_.followingForecast())) {
         const auto requested = session_.requested();
         session_.updatePlayback(static_cast<double>(std::min<Uint64>(now_ - runFrameAt_, 100)) / 1000.);
@@ -558,6 +580,8 @@ void View::prepareFrame()
             refreshSettlementTime();
             refreshGraph(loadingVisible_);
             refreshRun();
+            refreshResearch();
+            if (lifeOpen_ && life_.shop) refreshShopSupport();
             refreshReadout();
         }
         refreshHelp();
@@ -601,7 +625,7 @@ void View::drawFrame()
     context_.Render();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
     SDL_SetRenderClipRect(renderer_, nullptr);
-    if (screen == Screen::game && !shownOutcome_) drawGraph();
+    if (screen == Screen::game && !shownOutcome_ && !cardOverlayOpen()) drawGraph();
 }
 
 }

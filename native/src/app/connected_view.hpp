@@ -55,6 +55,23 @@ private:
     void refreshSettlementTime();
     bool backSettlement();
     bool keySettlement(SDL_Keycode key, Rml::Element* focus);
+    bool cardOverlayOpen() const { return libraryOpen_ || inspectedCard_.has_value(); }
+    bool backCards();
+    void activateCards(std::string_view op, const std::string& id);
+    void refreshResearch();
+    void refreshLibraryCards();
+    void changeLibraryFilter(Rml::Element& control);
+    void openCard(CardReading card, std::string detail = {});
+    void openSettlementCard();
+    std::string cardIcon(std::string_view icon) const;
+    std::string cardFace(const CardReading&) const;
+    std::string cardInspector(const CardReading&) const;
+    std::string cardProgress(double current, double limit) const;
+    std::string multiplierFittings(double output, double capacity) const;
+    std::string multiplierLedger(std::span<const Reading>) const;
+    std::string costMarkup(const ShopCost&, bool blocked = false) const;
+    std::string supportMarkup(std::span<const SupportChange>) const;
+    void refreshShopSupport();
     void syncOverview(const Region& region, const SettlementOverview& reading, bool comparable);
     void activateSettlement(std::string_view op, const std::string& id);
     void cycleSettlement(bool next);
@@ -77,7 +94,7 @@ private:
     std::string shopOffers(bool disabled) const;
     std::string shopDetail(bool disabled) const;
     std::string shopBoard(std::string_view op, bool disabled) const;
-    std::string shopArt(std::string_view id) const;
+    std::string shopArt(std::string_view id, std::string_view fit = "fill") const;
     std::string shopPieceControl(std::string_view op, std::string id, std::string caption,
         const ShopPiece* piece, bool locked, bool disabled, bool continuation = false) const;
     const ShopTarget* shopTarget(const ShopControl&) const;
@@ -154,6 +171,14 @@ private:
     Uint64 runFrameAt_{};
     bool outcomeProjected_{}, runStripVisible_{};
     std::string panelMarkup_, currentReadout_, currentHelp_;
+    bool libraryOpen_{};
+    std::uint64_t researchRevision_ = ~std::uint64_t{};
+    std::string researchHud_;
+    sim::vassal::ResearchProgression research_;
+    ResearchLibrary library_;
+    ResearchFilters researchFilters_;
+    std::optional<CardReading> inspectedCard_;
+    Rml::ObserverPtr<Rml::Element> libraryOpener_, cardOpener_;
     std::string notice_, lastError_, pendingAction_, hoveredRegion_;
     std::string settlementHeader_, settlementTime_;
     SettlementTab settlementTab_{SettlementTab::overview};
@@ -235,6 +260,11 @@ private:
     ShopDraft shopDraft_;
     ShopControl shopSource_;
     std::vector<ShopTarget> shopTargets_;
+    std::vector<SupportChange> stagedSupport_;
+    std::optional<ShopControl> supportHover_;
+    std::string shopSupportMarkup_;
+    Rml::ObserverPtr<Rml::Element> shopSupportElement_;
+    bool shopSupportDirty_{true};
     std::optional<ShopControl> shopPressed_;
     Rml::ObserverPtr<Rml::Element> shopHoveredTarget_;
     bool shopDragStarted_{}, shopConstruction_{}, shopInsert_{}, shopFocusBoard_{};
@@ -249,7 +279,7 @@ private:
     double mapDrawMs_{};
     bool measureMapDraw_{};
     SDL_FPoint pointer_{}, last_{}, pressed_{};
-    enum class Drag { none, map, graph, overview, card, panel, shell, lifePanel, lifeOffers, shop, pinch };
+    enum class Drag { none, map, graph, overview, card, panel, shell, lifePanel, lifeOffers, shop, cards, pinch };
     float density_ = 1;
     Drag drag_ = Drag::none;
     std::size_t draggedCard_{};

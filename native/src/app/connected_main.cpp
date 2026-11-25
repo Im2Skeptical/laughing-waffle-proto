@@ -26,6 +26,7 @@ using waffle::core::json::Value;
 struct Options {
     Launch launch;
     bool smoke{}, interactionSmoke{}, settlementSmoke{}, crestSmoke{}, runSmoke{}, direct{}, record{}, noMapEffects{};
+    bool researchSmoke{};
     std::filesystem::path lifeShop, territoryFixture;
     unsigned frames{};
     int width = 1120, height = 640;
@@ -49,6 +50,7 @@ bool parse(int argc, char** argv, Options& options)
         else if (arg == "--interaction-smoke") options.interactionSmoke = true;
         else if (arg == "--record") options.record = true;
         else if (arg == "--settlement-smoke") options.settlementSmoke = true;
+        else if (arg == "--research-smoke") options.researchSmoke = true;
         else if (arg == "--crest-smoke") options.crestSmoke = true;
         else if (arg == "--run-smoke") options.runSmoke = true;
         else if (arg == "--territory-smoke" && i + 1 < argc) options.territoryFixture = std::filesystem::u8path(argv[++i]);
@@ -71,7 +73,7 @@ bool parse(int argc, char** argv, Options& options)
             if (i + 1 < argc && !std::string_view(argv[i + 1]).starts_with("--")) options.report = argv[++i];
         } else return false;
     }
-    return !(options.frames && (options.smoke || options.interactionSmoke || options.settlementSmoke || options.crestSmoke || options.runSmoke ||
+    return !(options.frames && (options.smoke || options.interactionSmoke || options.settlementSmoke || options.researchSmoke || options.crestSmoke || options.runSmoke ||
         !options.lifeShop.empty() || !options.territoryFixture.empty() || !options.capture.empty())) &&
         (!options.record || (options.interactionSmoke && !options.capture.empty())) &&
         (!options.launch.longBenchmark || (options.frames && options.launch.save.empty())) &&
@@ -398,13 +400,13 @@ int run(const Options& options)
     Selection selection;
     const bool territory = !options.territoryFixture.empty();
     if (options.smoke && !options.interactionSmoke && !options.settlementSmoke && !options.crestSmoke &&
-        !options.runSmoke && !territory && options.lifeShop.empty() && options.capture.empty()) {
+        !options.researchSmoke && !options.runSmoke && !territory && options.lifeShop.empty() && options.capture.empty()) {
         session.open(options.launch);
         smoke(session, selection, {});
         return 0;
     }
     const bool lifeSmoke = !options.lifeShop.empty();
-    const bool scripted = options.interactionSmoke || options.settlementSmoke || options.crestSmoke || options.runSmoke || lifeSmoke || territory;
+    const bool scripted = options.interactionSmoke || options.settlementSmoke || options.researchSmoke || options.crestSmoke || options.runSmoke || lifeSmoke || territory;
     const bool automated = !options.capture.empty() || scripted || options.frames;
     waffle::SdlAssetFile files;
     System system;
@@ -508,6 +510,7 @@ int run(const Options& options)
         };
         if (lifeSmoke) lifeMapSmoke(session, view, frame, store, options.lifeShop);
         else if (options.settlementSmoke) settlementSmoke(session, view, frame);
+        else if (options.researchSmoke) researchSmoke(session, view, frame);
         else if (options.crestSmoke) crestSmoke(session, view, frame);
         else if (options.runSmoke) runSmoke(session, view, frame, store);
         else if (territory) territorySmoke(session, view, frame, store, options.territoryFixture);
@@ -565,7 +568,7 @@ int main(int argc, char** argv)
     Options options;
     if (!parse(argc, argv, options)) {
         std::fputs("Usage: waffle_native_game [--seed N | --load browser.json] [--size WIDTH HEIGHT] "
-                   "[--smoke | --interaction-smoke | --settlement-smoke | --crest-smoke | --run-smoke | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record] | --bench FRAMES [JSON] [--long-benchmark] [--no-map-effects]]\n", stderr);
+                   "[--smoke | --interaction-smoke | --settlement-smoke | --research-smoke | --crest-smoke | --run-smoke | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record] | --bench FRAMES [JSON] [--long-benchmark] [--no-map-effects]]\n", stderr);
         return 2;
     }
     try {

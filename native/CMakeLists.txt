@@ -94,6 +94,7 @@ set(WAFFLE_CONNECTED_SOURCES
 	src/app/connected_session.cpp
 	src/app/connected_settlement_view.cpp
 	src/app/connected_shop_view.cpp
+	src/app/connected_card_view.cpp
 	src/app/connected_shell.cpp
 	src/app/connected_smoke.cpp
 	src/app/connected_view.cpp
@@ -103,6 +104,7 @@ set(WAFFLE_CONNECTED_SOURCES
 	src/ui/crest_model.cpp
 	src/ui/forecast_chart.cpp
 	src/ui/life_map.cpp
+	src/ui/card_model.cpp
 	src/ui/settlement_model.cpp
 )
 
@@ -183,6 +185,8 @@ else()
 		add_test(NAME connected_interaction_compact COMMAND waffle_native_game --interaction-smoke --seed 42 --size 640 360)
 		add_test(NAME connected_settlement_desktop COMMAND waffle_native_game --settlement-smoke --seed 42)
 		add_test(NAME connected_settlement_compact COMMAND waffle_native_game --settlement-smoke --seed 42 --size 640 360)
+		add_test(NAME connected_research_desktop COMMAND waffle_native_game --research-smoke --seed 42 --size 1120 640)
+		add_test(NAME connected_research_compact COMMAND waffle_native_game --research-smoke --seed 42 --size 640 360)
 		add_test(NAME connected_crests_desktop COMMAND waffle_native_game --crest-smoke --seed 42)
 		add_test(NAME connected_crests_compact COMMAND waffle_native_game --crest-smoke --seed 42 --size 640 360)
 		set_tests_properties(connected_interaction_smoke connected_interaction_compact

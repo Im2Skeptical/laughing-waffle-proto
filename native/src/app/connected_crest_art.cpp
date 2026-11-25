@@ -31,7 +31,8 @@ void prepareSymbols(CrestArtwork& art, int& index)
     if (!image) throw std::runtime_error("Could not decode the resource icon sheet");
     for (const auto& row : manifest.find("frames")->as_object()) {
         const auto key = std::filesystem::path(row.key).stem().string();
-        if (key != "prestige" && key != "stock" && !key.starts_with("stock-")) continue;
+        if (key != "prestige" && key != "stock" && key != "housing" && key != "phase" && key != "death" &&
+            !key.starts_with("stock-")) continue;
         const auto& frame = *row.value.find("frame");
         const auto read = [&](std::string_view fields) { return static_cast<int>(frame.find(fields)->as_number()); };
         const MapRect source{read("x"), read("y"), read("w"), read("h")};
