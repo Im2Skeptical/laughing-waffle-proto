@@ -112,18 +112,74 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/bootstrap-andro
 
 The script downloads and verifies pinned JDK/SDK/NDK and build tools into
 ignored `native/.tools`, accepts SDK licenses in that local SDK, generates a
-local debug key, stages the slice's referenced PNG sheets from the shared art,
-and builds `native/android/app/build/outputs/apk/debug/app-debug.apk`.
+local debug key, stages package inputs with `tools/android-stage.ps1`, and
+builds the full app at
+`native/android/app/build/outputs/apk/full/debug/app-full-debug.apk`.
 It also copies the APK and package inspection to
 `artifacts/grok-nov14-spend/android-bootstrap/`. It does not install the APK.
+`-SetupOnly` stops after toolchain, staging and signing setup.
 First setup needs network access and several GB of disk space. An existing native
 workspace cache can be reused with `-ToolsRoot <absolute-path-to-native/.tools>`;
 the selected tools path is recorded only in ignored `android/local.properties`.
+A worktree can also link `native/.tools` to the primary checkout's cache.
 
 The optional CMake `android` preset builds native libraries with the default
 project-local NDK; Gradle is the APK entry point. API 31/arm64 is the minimum,
 with compile/target API 35. N02 still owns physical Pixel 6 validation,
 touch, background/resume and graphics resource recovery.
+
+### Phone iteration
+
+Two variants install side by side. Their versionName and versionCode follow
+the root `package.json` (1.1.87 becomes versionCode 1001087):
+
+| Variant | Package | Launcher name | Assets |
+|---|---|---|---|
+| `full` | `org.waffle.nativedemo` | Laughing Waffle | Everything packed in the APK. Offline, and the build for honest startup and memory timings. |
+| `dev` | `org.waffle.nativedemo.dev` | Waffle Dev | Base UI packed in. Art, and any UI override, come from `/sdcard/Android/data/org.waffle.nativedemo.dev/files/overlay/`. |
+
+`android-stage.ps1` writes ignored `native/build/android-assets/base/` (UI, font,
+opening config) and `art/` (shared artwork, read-only). Gradle packs `base`
+into both variants and `art` only into `full`. In the dev variant
+(`WAFFLE_ASSET_OVERLAY`), each relative asset read checks the overlay first and
+falls back to the APK. Saves stay per app, so the two variants do not share them.
+
+`tools/phone.ps1` deploys over adb and picks the fastest lane. It reads the
+phone's `overlay/deploy.json` and redeploys only the stale lanes:
+
+| Lane | Inputs | Action |
+|---|---|---|
+| `code` | `native/src`, `native/cmake`, `CMakeLists.txt`, `android/` Gradle/Java/resources, `package.json` | Incremental `assembleDevDebug` on the Gradle daemon, then `adb install -r` |
+| `ui` | staged `base/` | Push only the changed files |
+| `art` | staged `art/` | Push only the changed files (everything on first deploy or beyond 24 changes) |
+
+```powershell
+# Sync every stale lane, restart Waffle Dev, capture its log.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1
+# Compare local inputs with the phone; changes nothing.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Lane status
+# One lane only (-Force redeploys even when it matches).
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Lane art
+# Build, archive and install the full app.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Lane full
+# Wireless debugging: pair once, then connect with the port the phone shows.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Pair <ip>:<pair-port> -NoLaunch
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Connect <ip>:<port>
+```
+
+`-Lane launch` restarts the dev app and `-Lane logs` captures its log. Each run
+writes `gradle-*.log`, `logcat.txt` (filtered), `logcat-full.txt` and the
+pushed `deploy.json` to `artifacts/phone/<timestamp>/`. The run exits 1 when the
+app is not running after `-LogSeconds` (default 10) or its log shows a fatal
+error. Full APKs are archived as
+`artifacts/phone/apks/v<version>-<code>-<art>-full.apk`. The Waffle Dev title
+screen shows the version, the channel and the deployed branch and lane hashes.
+Uninstalling either app deletes its saves, so the script never uninstalls.
+Stop Huawei HiSuite before using adb; it holds the interface.
+
+Wireless debugging works only while the phone is on Wi-Fi. Over Tailscale, use
+the phone's tailnet address with `-Connect`. On mobile data use the planned
+in-app updater (N02d), not adb.
 
 ## What we own
 

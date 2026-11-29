@@ -1,5 +1,7 @@
 #include "sdl_rml_renderer.hpp"
 
+#include "sdl_asset_file.hpp"
+
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #define STBI_NO_STDIO
@@ -69,7 +71,7 @@ Rml::TextureHandle SdlRmlRenderer::LoadTexture(Rml::Vector2i& dimensions, const 
 	}
 	// The RML uses root-relative artwork paths. SDL reads UTF-8 paths on Windows
 	// and the same relative paths from the Android asset manager.
-	const std::string path = art_root_ + source;
+	const std::string path = waffle::assetPath(art_root_ + source);
 	std::size_t size = 0;
 	const std::unique_ptr<void, decltype(&SDL_free)> encoded(SDL_LoadFile(path.c_str(), &size), SDL_free);
 	if (!encoded || size > static_cast<std::size_t>(std::numeric_limits<int>::max())) {

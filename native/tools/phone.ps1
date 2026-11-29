@@ -1,0 +1,399 @@
+<#
+.SYNOPSIS
+Deploys the native game to an Android phone over adb, choosing the fastest lane.
+
+.DESCRIPTION
+Two apps install side by side:
+  org.waffle.nativedemo      "Laughing Waffle", full: every asset packed in the APK.
+  org.waffle.nativedemo.dev  "Waffle Dev": reads UI and art from an overlay
+                             folder that this script keeps in sync.
+
+Lanes for the dev app (auto picks whichever are stale on the phone):
+  code  C++/Java/Gradle inputs changed: incremental Gradle build, adb install.
+  ui    RML/RCSS/font/opening config changed: push only the changed files.
+  art   Shared artwork changed: push only the changed files.
+Other actions:
+  full    Build and install the full app (archived under artifacts/phone/apks).
+  launch  Restart the dev app and capture its log.
+  logs    Capture the current log without restarting.
+  status  Compare local inputs with the phone's deploy record. Changes nothing.
+
+The phone's deploy record (overlay/deploy.json) stores per-lane hashes and the
+branch; the dev title screen shows them. Logs and records for each run go to
+artifacts/phone/<timestamp>/.
+
+.EXAMPLE
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1
+.EXAMPLE
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Connect 100.64.0.7:41234
+#>
+[CmdletBinding()]
+param(
+	[ValidateSet('auto', 'code', 'ui', 'art', 'full', 'launch', 'logs', 'status')]
+	[string]$Lane = 'auto',
+	[string]$Serial = $env:ANDROID_SERIAL,
+	# Wireless debugging: host:port shown under Developer options > Wireless debugging.
+	[string]$Connect,
+	# One-time wireless pairing: host:port from "Pair device with pairing code". adb asks for the code.
+	[string]$Pair,
+	[int]$LogSeconds = 10,
+	# Redeploy the selected lanes even when the phone's record matches.
+	[switch]$Force,
+	[switch]$NoLaunch,
+	# adb executable; defaults to the project SDK's platform-tools.
+	[string]$Adb
+)
+
+$ErrorActionPreference = 'Stop'
+$native = Split-Path -Parent $PSScriptRoot
+$repo = Split-Path -Parent $native
+$tools = Join-Path $native '.tools'
+$android = Join-Path $native 'android'
+$sdk = Join-Path $tools 'android-sdk'
+$adb = if ($Adb) { $Adb } else { Join-Path $sdk 'platform-tools\adb.exe' }
+$packages = @{ dev = 'org.waffle.nativedemo.dev'; full = 'org.waffle.nativedemo' }
+$activity = 'org.waffle.nativedemo.WaffleActivity'
+$overlay = "/sdcard/Android/data/$($packages.dev)/files/overlay"
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$outDir = Join-Path $repo "artifacts\phone\$stamp"
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+$clock = [Diagnostics.Stopwatch]::StartNew()
+
+function Write-Step([string]$Message) {
+	Write-Host ("[{0,6:0.0}s] {1}" -f $clock.Elapsed.TotalSeconds, $Message)
+}
+
+# ---- Toolchain -------------------------------------------------------------
+
+function Initialize-Toolchain {
+	$ready = (Test-Path -LiteralPath (Join-Path $android 'local.properties')) -and
+		(Test-Path -LiteralPath (Join-Path $tools 'android-debug.keystore')) -and
+		(Test-Path -LiteralPath (Join-Path $tools 'src\SDL3-3.4.20\android-project')) -and
+		(Test-Path -LiteralPath (Join-Path $sdk 'platforms\android-35\android.jar'))
+	if (-not $ready) {
+		Write-Step 'toolchain incomplete; running bootstrap-android.ps1 -SetupOnly'
+		& (Join-Path $PSScriptRoot 'bootstrap-android.ps1') -SetupOnly -OutputDirectory (Join-Path $outDir 'bootstrap')
+	}
+	if (-not (Test-Path -LiteralPath $adb)) {
+		Write-Step 'installing platform-tools (adb)'
+		$sdkmanager = Join-Path $sdk 'cmdline-tools\latest\bin\sdkmanager.bat'
+		cmd.exe /c "`"$sdkmanager`" --sdk_root=`"$sdk`" platform-tools > `"$(Join-Path $outDir 'platform-tools.log')`" 2>&1"
+		if (-not (Test-Path -LiteralPath $adb)) { throw "platform-tools install failed; see $outDir\platform-tools.log" }
+	}
+	$env:JAVA_HOME = Join-Path $tools 'jdk-17.0.21+9'
+	$env:ANDROID_HOME = $sdk
+	$env:ANDROID_SDK_ROOT = $sdk
+	$env:GRADLE_USER_HOME = Join-Path $tools 'gradle-user'
+	$env:PATH = "$(Join-Path $env:JAVA_HOME 'bin');$(Join-Path $tools 'cmake\bin');$(Join-Path $tools 'ninja');$env:PATH"
+}
+
+# ---- Hashing ---------------------------------------------------------------
+
+$hashCachePath = Join-Path $native 'build\android-assets\.phone-hash-cache.json'
+$hashCache = @{}
+$hashCacheDirty = $false
+if (Test-Path -LiteralPath $hashCachePath) {
+	try {
+		(Get-Content -LiteralPath $hashCachePath -Raw | ConvertFrom-Json).PSObject.Properties |
+			ForEach-Object { $hashCache[$_.Name] = $_.Value }
+	} catch { $hashCache = @{} }
+}
+
+function Get-FileSha([IO.FileInfo]$File) {
+	$key = "$($File.FullName)|$($File.Length)|$($File.LastWriteTimeUtc.Ticks)"
+	if ($hashCache.ContainsKey($key)) { return $hashCache[$key] }
+	$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $File.FullName).Hash.ToLowerInvariant()
+	$hashCache[$key] = $hash
+	$script:hashCacheDirty = $true
+	return $hash
+}
+
+function Get-TextSha([string]$Text) {
+	$sha = [Security.Cryptography.SHA256]::Create()
+	try {
+		return -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text)) | ForEach-Object { $_.ToString('x2') })
+	} finally { $sha.Dispose() }
+}
+
+# Returns @{ hash = aggregate; files = ordered relative path -> sha256 }.
+function Get-Manifest([string]$Root, [IO.FileInfo[]]$Files) {
+	$prefix = [IO.Path]::GetFullPath($Root).TrimEnd('\') + '\'
+	$entries = @{}
+	foreach ($file in $Files) {
+		$entries[$file.FullName.Substring($prefix.Length).Replace('\', '/')] = Get-FileSha $file
+	}
+	$keys = [string[]]@($entries.Keys)
+	[Array]::Sort($keys, [StringComparer]::Ordinal)
+	$ordered = [ordered]@{}
+	$lines = foreach ($key in $keys) { $ordered[$key] = $entries[$key]; "$key $($entries[$key])" }
+	return @{ hash = (Get-TextSha ($lines -join "`n")); files = $ordered }
+}
+
+function Get-CodeManifest {
+	$skip = '\\android\\(app\\build|app\\\.cxx|\.gradle|build)\\'
+	$files = @(
+		Get-ChildItem -LiteralPath (Join-Path $native 'src'), (Join-Path $native 'cmake'), (Join-Path $android 'app\src') -Recurse -File
+		Get-Item -LiteralPath (Join-Path $native 'CMakeLists.txt'), (Join-Path $repo 'package.json'),
+			(Join-Path $android 'build.gradle'), (Join-Path $android 'settings.gradle'),
+			(Join-Path $android 'gradle.properties'), (Join-Path $android 'app\build.gradle')
+	) | Where-Object { $_.FullName -notmatch $skip }
+	$manifest = Get-Manifest $repo $files
+	return @{ hash = $manifest.hash }
+}
+
+# ---- adb -------------------------------------------------------------------
+
+$deviceArgs = @()
+
+function Invoke-AdbRaw {
+	$previous = $ErrorActionPreference
+	$ErrorActionPreference = 'Continue'
+	try {
+		$all = @(& $adb @script:deviceArgs @args 2>&1)
+		$code = $LASTEXITCODE
+	} finally { $ErrorActionPreference = $previous }
+	# Keep stdout separate so stderr warnings never leak into parsed values.
+	$output = @($all | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+	$errors = @($all | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+	return [pscustomobject]@{ Code = $code; Output = $output; Text = (@($output) + @($errors)) -join "`n" }
+}
+
+function Invoke-Adb {
+	$result = Invoke-AdbRaw @args
+	if ($result.Code -ne 0) { throw "adb $($args -join ' ') failed ($($result.Code)):`n$($result.Text)" }
+	return $result.Output
+}
+
+function Select-Device {
+	if ($Pair) {
+		Write-Step "pairing with $Pair (enter the code shown on the phone)"
+		& $adb pair $Pair
+		if ($LASTEXITCODE -ne 0) { throw "adb pair $Pair failed" }
+	}
+	if ($Connect) {
+		$result = Invoke-AdbRaw connect $Connect
+		Write-Step "adb connect $Connect -> $($result.Text.Trim())"
+		if ($result.Text -notmatch 'connected to') { throw "Could not connect to $Connect. Check Wireless debugging is on and the port is current." }
+		if (-not $Serial) { $script:Serial = $Connect }
+	}
+	$lines = Invoke-Adb devices -l
+	$online = @($lines | ForEach-Object { if ($_ -match '^(\S+)\s+device(\s|$)') { $Matches[1] } })
+	$unauthorized = @($lines | Where-Object { $_ -match '\sunauthorized(\s|$)' })
+	if (-not $online.Count) {
+		$hints = @('No online adb device.')
+		if ($unauthorized.Count) { $hints += 'A phone is connected but unauthorized: accept the USB debugging prompt on the phone.' }
+		if (Get-Process -Name 'HiSuite*' -ErrorAction SilentlyContinue) { $hints += 'Huawei HiSuite is running and may hold the adb interface. Stop it first.' }
+		$hints += 'Enable Developer options > USB debugging, or use -Connect host:port for Wireless debugging.'
+		throw ($hints -join "`n")
+	}
+	if (-not $Serial -and $online.Count -eq 1) { $script:Serial = $online[0] }
+	if (-not $Serial -or $Serial -notin $online) {
+		throw "Several devices are online ($($online -join ', ')). Pick one with -Serial or ANDROID_SERIAL."
+	}
+	$script:deviceArgs = @('-s', $Serial)
+	$abi = (Invoke-Adb shell getprop ro.product.cpu.abi | Select-Object -First 1).Trim()
+	$api = [int]((Invoke-Adb shell getprop ro.build.version.sdk | Select-Object -First 1).Trim())
+	$model = (Invoke-Adb shell getprop ro.product.model | Select-Object -First 1).Trim()
+	if ($abi -ne 'arm64-v8a' -or $api -lt 31) { throw "Expected an API 31+ arm64 device, got API $api / $abi." }
+	Write-Step "device $Serial ($model, API $api)"
+}
+
+function Get-DeviceRecord {
+	$result = Invoke-AdbRaw shell cat "$overlay/deploy.json"
+	if ($result.Code -ne 0 -or -not $result.Text.Trim().StartsWith('{')) { return $null }
+	try { return $result.Text | ConvertFrom-Json } catch { return $null }
+}
+
+function Test-Installed([string]$Package) {
+	return (Invoke-AdbRaw shell pm path $Package).Text -match 'package:'
+}
+
+# ---- Build and deploy ------------------------------------------------------
+
+function Invoke-Gradle([string]$Task) {
+	$log = Join-Path $outDir "gradle-$($Task.Replace(':', '')).log"
+	Write-Step "gradle $Task (log: $log)"
+	# The daemon keeps later incremental builds fast; gradle.properties disables
+	# it for the one-off bootstrap build. Redirecting to files through
+	# Start-Process keeps the long-lived daemon from inheriting this script's
+	# output pipe, which would otherwise hang any caller that captures output.
+	$process = Start-Process -FilePath (Join-Path $android 'gradlew.bat') -WorkingDirectory $android `
+		-ArgumentList @($Task, '--daemon', '--console=plain') -NoNewWindow -Wait -PassThru `
+		-RedirectStandardOutput $log -RedirectStandardError "$log.err"
+	if ($process.ExitCode -ne 0) {
+		Get-Content -LiteralPath $log -Tail 30 | Write-Host
+		Get-Content -LiteralPath "$log.err" -Tail 20 | Write-Host
+		throw "gradle $Task failed ($($process.ExitCode)); see $log"
+	}
+}
+
+function Install-Apk([string]$Apk) {
+	$mb = [math]::Round((Get-Item -LiteralPath $Apk).Length / 1MB, 1)
+	Write-Step "adb install $([IO.Path]::GetFileName($Apk)) ($mb MB)"
+	$result = Invoke-AdbRaw install -r $Apk
+	if ($result.Code -ne 0 -or $result.Text -notmatch 'Success') {
+		if ($result.Text -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') {
+			throw "The installed app has a different signing key. Uninstalling deletes its saves, so do it by hand if intended:`n  adb uninstall <package>`n$($result.Text)"
+		}
+		throw "adb install failed:`n$($result.Text)"
+	}
+}
+
+function Sync-Overlay([string]$Name, [string]$Root, $Manifest, $Previous) {
+	$remoteFiles = @{}
+	if ($Previous -and $Previous.files) { $Previous.files.PSObject.Properties | ForEach-Object { $remoteFiles[$_.Name] = $_.Value } }
+	$changed = @($Manifest.files.Keys | Where-Object { $remoteFiles[$_] -ne $Manifest.files[$_] })
+	$removed = @($remoteFiles.Keys | Where-Object { -not $Manifest.files.Contains($_) })
+	Invoke-Adb shell mkdir -p $overlay | Out-Null
+	if (-not $remoteFiles.Count -or $changed.Count -gt 24) {
+		$mb = [math]::Round(((Get-ChildItem -LiteralPath $Root -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1)
+		Write-Step "$Name lane: pushing all $($Manifest.files.Count) files ($mb MB)"
+		foreach ($entry in Get-ChildItem -LiteralPath $Root) { Invoke-Adb push $entry.FullName "$overlay/" | Out-Null }
+	} else {
+		Write-Step "$Name lane: pushing $($changed.Count) changed, removing $($removed.Count)"
+		$dirs = @($changed | ForEach-Object { "$overlay/" + ($_ -replace '/[^/]+$', '') } | Sort-Object -Unique)
+		if ($dirs.Count) { Invoke-Adb shell mkdir -p @dirs | Out-Null }
+		foreach ($relative in $changed) {
+			Invoke-Adb push (Join-Path $Root $relative.Replace('/', '\')) "$overlay/$relative" | Out-Null
+		}
+	}
+	foreach ($relative in $removed) { Invoke-Adb shell rm -f "$overlay/$relative" | Out-Null }
+}
+
+function Get-GitText([string[]]$GitArgs) {
+	$previous = $ErrorActionPreference
+	$ErrorActionPreference = 'Continue'
+	try { $text = (& git -C $repo @GitArgs 2>$null | Select-Object -First 1) } finally { $ErrorActionPreference = $previous }
+	if ($text) { return "$text".Trim() } else { return '' }
+}
+
+function Save-DeviceRecord($Lanes) {
+	$dirty = (& git -C $repo status --porcelain 2>$null | Select-Object -First 1)
+	$record = [ordered]@{
+		format     = 'waffle-phone-deploy'
+		version    = 1
+		appVersion = (Get-Content -LiteralPath (Join-Path $repo 'package.json') -Raw | ConvertFrom-Json).version
+		branch     = Get-GitText @('rev-parse', '--abbrev-ref', 'HEAD')
+		revision   = (Get-GitText @('rev-parse', '--short', 'HEAD')) + $(if ($dirty) { '+dirty' } else { '' })
+		deployedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+		lanes      = $Lanes
+	}
+	$path = Join-Path $outDir 'deploy.json'
+	[IO.File]::WriteAllText($path, ($record | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
+	Invoke-Adb push $path "$overlay/deploy.json" | Out-Null
+}
+
+function Start-App([string]$Package) {
+	Invoke-Adb shell am force-stop $Package | Out-Null
+	Invoke-Adb logcat -c | Out-Null
+	Write-Step "starting $Package"
+	Invoke-Adb shell am start -W -n "$Package/$activity" | Out-Null
+	Save-Log $Package $LogSeconds
+}
+
+function Save-Log([string]$Package, [int]$Wait) {
+	if ($Wait -gt 0) {
+		Write-Step "capturing log for $Wait s"
+		Start-Sleep -Seconds $Wait
+	}
+	$running = (Invoke-AdbRaw shell pidof $Package).Text.Trim()
+	$all = Invoke-Adb logcat -d -v threadtime
+	$full = Join-Path $outDir 'logcat-full.txt'
+	$filtered = Join-Path $outDir 'logcat.txt'
+	[IO.File]::WriteAllLines($full, [string[]]$all)
+	$relevant = @($all | Where-Object { $_ -match "SDL|N04E|AndroidRuntime|DEBUG|libc|waffle|$([regex]::Escape($Package))" })
+	[IO.File]::WriteAllLines($filtered, [string[]]$relevant)
+	$crash = @($relevant | Where-Object { $_ -match 'FATAL EXCEPTION|Fatal signal|Abort message|Could not read|terminate called|Exception' })
+	if ($crash.Count) {
+		Write-Host "PROBLEM: $Package logged errors. First lines:" -ForegroundColor Red
+		$crash | Select-Object -First 8 | Write-Host
+	}
+	$state = if ($running) { "running (pid $running)" } else { 'NOT running' }
+	Write-Step "$Package is $state. Log: $filtered"
+	if (-not $running -or $crash.Count) { $script:exitCode = 1 }
+}
+
+# ---- Main ------------------------------------------------------------------
+
+$exitCode = 0
+Initialize-Toolchain
+Select-Device
+
+if ($Lane -eq 'logs') { Save-Log $packages.dev 0; exit $exitCode }
+if ($Lane -eq 'launch') { Start-App $packages.dev; exit $exitCode }
+
+$staged = & (Join-Path $PSScriptRoot 'android-stage.ps1') -ToolsRoot $tools
+$local = @{
+	code = Get-CodeManifest
+	ui   = Get-Manifest $staged.Base (Get-ChildItem -LiteralPath $staged.Base -Recurse -File)
+	art  = Get-Manifest $staged.Art (Get-ChildItem -LiteralPath $staged.Art -Recurse -File)
+}
+if ($hashCacheDirty) {
+	[IO.File]::WriteAllText($hashCachePath, ($hashCache | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
+}
+Write-Step ('local code {0} - ui {1} - art {2}' -f $local.code.hash.Substring(0, 7), $local.ui.hash.Substring(0, 7), $local.art.hash.Substring(0, 7))
+
+if ($Lane -eq 'full') {
+	Invoke-Gradle ':app:assembleFullDebug'
+	$apk = Join-Path $android 'app\build\outputs\apk\full\debug\app-full-debug.apk'
+	$version = (Get-Content -LiteralPath (Join-Path $repo 'package.json') -Raw | ConvertFrom-Json).version
+	$archive = Join-Path $repo "artifacts\phone\apks\v$version-$($local.code.hash.Substring(0, 7))-$($local.art.hash.Substring(0, 7))-full.apk"
+	New-Item -ItemType Directory -Force -Path (Split-Path -Parent $archive) | Out-Null
+	Copy-Item -LiteralPath $apk -Destination $archive -Force
+	Write-Step "archived $archive"
+	Install-Apk $apk
+	if (-not $NoLaunch) { Start-App $packages.full }
+	Write-Step 'done'
+	exit $exitCode
+}
+
+$installed = Test-Installed $packages.dev
+$record = if ($installed) { Get-DeviceRecord } else { $null }
+$remote = @{}
+foreach ($name in 'code', 'ui', 'art') {
+	$remote[$name] = if ($record -and $record.lanes -and $record.lanes.$name) { $record.lanes.$name } else { $null }
+}
+$differs = @{}
+$stale = @{}
+foreach ($name in 'code', 'ui', 'art') {
+	$differs[$name] = -not $remote[$name] -or $remote[$name].hash -ne $local[$name].hash
+	$stale[$name] = $Force -or $differs[$name]
+}
+if (-not $installed) { $differs.code = $true; $stale.code = $true }
+
+if ($Lane -eq 'status') {
+	Write-Host ("dev app installed: {0}; record: {1}" -f $installed, $(if ($record) { "$($record.branch) $($record.revision) at $($record.deployedAt)" } else { 'none' }))
+	foreach ($name in 'code', 'ui', 'art') {
+		$there = if ($remote[$name]) { $remote[$name].hash.Substring(0, 7) } else { '-------' }
+		Write-Host ("  {0,-4} local {1} phone {2} {3}" -f $name, $local[$name].hash.Substring(0, 7), $there, $(if ($differs[$name]) { 'STALE' } else { 'ok' }))
+	}
+	exit 0
+}
+
+$selected = if ($Lane -eq 'auto') { @('code', 'ui', 'art') | Where-Object { $stale[$_] } } else { @($Lane) | Where-Object { $stale[$_] } }
+if ($Lane -ne 'auto' -and $Lane -ne 'code' -and -not $installed) { throw 'The dev app is not installed. Run phone.ps1 without -Lane first.' }
+if ($Lane -eq 'code' -and ($differs.ui -or $differs.art)) { Write-Host 'Note: ui/art on the phone are also stale; run without -Lane to sync everything.' -ForegroundColor Yellow }
+
+$lanes = [ordered]@{}
+foreach ($name in 'code', 'ui', 'art') { if ($remote[$name]) { $lanes[$name] = $remote[$name] } }
+if (-not @($selected).Count) {
+	Write-Step 'phone is up to date'
+} else {
+	Write-Step "deploying: $(@($selected) -join ', ')"
+	$now = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+	if ('code' -in $selected) {
+		Invoke-Gradle ':app:assembleDevDebug'
+		Install-Apk (Join-Path $android 'app\build\outputs\apk\dev\debug\app-dev-debug.apk')
+		$lanes.code = [ordered]@{ hash = $local.code.hash; at = $now }
+	}
+	foreach ($name in 'ui', 'art') {
+		if ($name -notin $selected) { continue }
+		$root = if ($name -eq 'ui') { $staged.Base } else { $staged.Art }
+		Sync-Overlay $name $root $local[$name] $remote[$name]
+		$lanes[$name] = [ordered]@{ hash = $local[$name].hash; at = $now; files = $local[$name].files }
+	}
+	Save-DeviceRecord $lanes
+}
+if (-not $NoLaunch) { Start-App $packages.dev }
+Write-Step 'done'
+exit $exitCode

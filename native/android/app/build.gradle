@@ -8,6 +8,11 @@ file("${rootDir}/local.properties").withInputStream { localTools.load(it) }
 def toolsDir = localTools.getProperty('waffle.tools.dir', "${rootDir}/../.tools")
 def sdlJava = file("${toolsDir}/src/SDL3-3.4.20/android-project/app/src/main/java")
 def debugStore = file("${toolsDir}/android-debug.keystore")
+// android-stage.ps1 output. base/ goes into every APK, art/ only into full.
+def stagedAssets = file("${rootDir}/../build/android-assets")
+// The app version follows the root package.json: 1.1.86 -> versionCode 1001086.
+def appVersion = new groovy.json.JsonSlurper().parse(file("${rootDir}/../../package.json")).version
+def versionParts = appVersion.tokenize('.').collect { it as int }
 
 android {
     namespace = "org.waffle.nativedemo"
@@ -20,8 +25,8 @@ android {
         applicationId "org.waffle.nativedemo"
         minSdkVersion 31
         targetSdkVersion 35
-        versionCode 1
-        versionName "1.0"
+        versionCode versionParts[0] * 1000000 + versionParts[1] * 1000 + versionParts[2]
+        versionName appVersion
         externalNativeBuild {
             cmake {
                 arguments "-DANDROID_PLATFORM=android-31", "-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release"
@@ -42,6 +47,24 @@ android {
         }
     }
 
+    // full: the regular installed app with all artwork packed in.
+    // dev: installs beside it as org.waffle.nativedemo.dev and reads assets
+    // from the overlay that native/tools/phone.ps1 pushes, so art and UI
+    // changes do not need a new APK.
+    flavorDimensions = ["channel"]
+    productFlavors {
+        full {
+            dimension "channel"
+            externalNativeBuild { cmake { arguments "-DWAFFLE_BUILD_CHANNEL=full" } }
+        }
+        dev {
+            dimension "channel"
+            applicationIdSuffix ".dev"
+            versionNameSuffix "-dev"
+            externalNativeBuild { cmake { arguments "-DWAFFLE_BUILD_CHANNEL=dev", "-DWAFFLE_ASSET_OVERLAY=ON" } }
+        }
+    }
+
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
@@ -49,8 +72,14 @@ android {
         }
     }
 
-    sourceSets.main {
-        java.srcDirs += [sdlJava]
+    sourceSets {
+        main {
+            java.srcDirs += [sdlJava]
+            assets.srcDirs = [file("${stagedAssets}/base")]
+        }
+        full {
+            assets.srcDirs += [file("${stagedAssets}/art")]
+        }
     }
 
     androidResources {

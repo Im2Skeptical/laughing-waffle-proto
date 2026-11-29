@@ -104,6 +104,14 @@ from the repository root. It uses project-local tools, assets and debug signing;
 see README for cache reuse and output paths. Building a package is not evidence
 of device runtime, lifecycle recovery or performance.
 
+To deploy to a phone over adb, run
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1`.
+It builds and installs the dev app ("Waffle Dev") and pushes only the stale
+code/ui/art lanes. `-Lane full` installs the regular app, and `-Lane status`
+changes nothing. See [phone iteration](README.md#phone-iteration). It exits 1
+when the app is not running or logged a fatal error after launch. A fake-adb
+run is not device evidence.
+
 Before a PR, review the diff for unrelated edits, verify the task, apply the
 required repository version bump and provide a local handoff. This directory
 does not grant permission to merge, publish Pages, replace the live game, or

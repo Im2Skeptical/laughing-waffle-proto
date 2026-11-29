@@ -1,5 +1,6 @@
 #include "connected_view.hpp"
 #include "connected_markup.hpp"
+#include "build_identity.hpp"
 #include "sdl_asset_file.hpp"
 
 #include <RmlUi/Core/Elements/ElementFormControl.h>
@@ -213,7 +214,10 @@ void View::refreshShell()
             html += button("start", {}, "New Game", shell_.latest() ? "menu-choice" : "primary menu-choice",
                         "Start a new world with the seed above.") +
                 button("load", {}, "Load", "menu-choice", "Browse Autosave and the manual slots.") + "</div>"
-                "<p id=\"shell-status\" class=\"toast\" role=\"status\"></p></div>";
+                "<p id=\"shell-status\" class=\"toast\" role=\"status\"></p>";
+            const auto& build = buildLabel();
+            html += "<p class=\"build-badge\">" + escape(build.version) +
+                (build.detail.empty() ? std::string() : "<br />" + escape(build.detail)) + "</p></div>";
         } else if (!game) {
             const bool saving = screen == Screen::save;
             html = "<div class=\"slot-page enter\"><div class=\"slot-head\"><h2>" +

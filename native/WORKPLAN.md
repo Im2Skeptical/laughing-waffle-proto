@@ -2,6 +2,11 @@
 
 ## Handoff
 
+- **29 Nov 2026, v1.1.87:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-desktop-verified-device-run-pending)
+  is on `t3/mobile-build-iteration`. It is desktop-verified, and its first
+  device run waits for Cam's phone. [N02d](#n02d---in-app-dev-updater-over-tailscale-planned)
+  (in-app updater over Tailscale) is next. This does not resume the paused
+  wave below.
 - **Paused 26 Nov 2026** at main v1.1.85 (`4e5bb119`). Don't resume or
   integrate until Cam says so. Wave-4 branches from `4e5bb119`, not merged:
   - N04q Vassal decision and succession: `t3/vassal-succession-sequence`
@@ -420,6 +425,89 @@ pause/resume and surface/resource recreation. Record frame tails, memory,
 startup and thermal behavior, and set provisional frame-tail, scrub-latency and
 memory budgets for N04. An emulator result does not satisfy this item. A
 scripted adb install/run/log-capture helper may be prepared beforehand.
+N02c provides it: run `native/tools/phone.ps1 -Lane full` for this item's
+measurements, and the default dev lanes while fixing what the device finds.
+
+## N02c - Phone iteration lanes (desktop-verified; device run pending)
+
+Owner: Claude session on `t3/mobile-build-iteration` (Cam asked for it on
+29 Nov 2026). Objective: a fast, repeatable path from a C++, UI or art change
+to the phone. The paused wave-4 branches in the Handoff are untouched.
+
+What exists (see [README phone iteration](README.md#phone-iteration)):
+
+- Gradle `full` and `dev` flavors install side by side (`org.waffle.nativedemo`
+  and `.dev`). versionName/versionCode follow `package.json`.
+- `tools/android-stage.ps1` stages `base/` (UI, font, opening config) and `art/`
+  under ignored `native/build/android-assets`. `bootstrap-android.ps1` uses it,
+  gains `-SetupOnly`, and now builds `full`.
+- Dev builds define `WAFFLE_ASSET_OVERLAY`. `waffle::assetPath` makes
+  `readAsset`, the RmlUi file interface and RmlUi texture loads read
+  `<external files>/overlay/<path>` first, then the APK. Other builds return the
+  path unchanged.
+- `tools/phone.ps1` hashes the code inputs and the staged trees. It compares
+  them with the phone's `overlay/deploy.json` and redeploys only the stale
+  lanes:
+  - `code`: incremental `assembleDevDebug` on the daemon, then `adb install -r`;
+  - `ui` and `art`: per-file pushes.
+
+  It then restarts the dev app and saves its logcat to `artifacts/phone/`. It
+  also has `status`, `launch`, `logs` and `full` (archived APK), wireless
+  `-Pair`/`-Connect`, and an `-Adb` override.
+- The title screen shows `v<version> - <channel>`. Dev installs add the branch
+  and per-lane hashes from the deploy record.
+
+Impact: presentation and tooling only. No simulation, RNG, schema, save-format
+or replay change. The overlay applies only to dev APKs. Asset reads are
+presentation inputs, and captured run definitions are unaffected.
+
+Verification, 29 Nov 2026, desktop only (no phone attached):
+
+- Desktop dev build of `waffle_native_game` and `waffle_native_demo`;
+  `ctest --preset dev -R connected_`: 12/12 passed. The title capture shows the
+  badge.
+- `phone.ps1` against a scripted fake adb that simulates the phone's
+  filesystem and package list (scratch only, not committed):
+  - fresh device: all three lanes. Dev APK 13.2 MiB (the full APK is
+    75.2 MiB); first dev build 4 m 31 s; 43 art and 7 base files pushed.
+  - `-Lane status` after one RCSS edit: only `ui` stale.
+  - The auto run then pushed one file and relaunched in 4 s.
+  - `-Lane code -Force` with no change: Gradle 7 s, run 10 s. After a
+    one-file C++ edit: Gradle 15 s, run 18 s.
+  - `-Lane full`, first build: 4 m 22 s for a 75.2 MiB APK, archived as
+    `artifacts/phone/apks/v1.1.87-66da0a8-def2f22-full.apk`.
+  - Zip inspection:
+    - dev: `assets/` holds `game` and `ui` only, and `libmain.so` has the
+      overlay path and `v1.1.87 · dev`;
+    - full: 43 `images` assets, no overlay, `v1.1.87 · full`;
+    - `aapt2` badging: `org.waffle.nativedemo.dev`, versionCode 1001087,
+      versionName `1.1.87-dev`.
+- Fixed during verification: Gradle's daemon inherited the script's output
+  pipe, so a caller that captured output waited forever.
+  `Start-Process` redirection now isolates it.
+
+Not verified, and needs Cam and the Pixel:
+
+- real adb install;
+- adb writing to `/sdcard/Android/data/<pkg>/files` (expected for the shell
+  user on Android 11+; otherwise switch the transport to `run-as`);
+- `SDL_GetAndroidExternalStoragePath` overlay reads;
+- the dev app's start-up and title badge.
+
+Next ready action: with the phone on USB or Wireless debugging, run
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1`,
+and record the timings and any logcat failure here. Then N02b.
+
+## N02d - In-app dev updater over Tailscale (planned)
+
+Waffle Dev fetches a build list and file manifest from the always-on desktop
+over the tailnet. It downloads changed `ui`/`art` files into the same overlay
+and writes the same `deploy.json`. For a changed `code` lane it downloads the
+dev APK and opens the Android installer, and it can do the same for the full
+app. It uploads crash logs to the desktop. The server listens only on the
+tailnet, and the app checks SHA-256 against the manifest. Needs `INTERNET` and
+`REQUEST_INSTALL_PACKAGES` in the dev flavor only. Mobile data then works
+without adb.
 
 ## N03a - Core foundations (done)
 

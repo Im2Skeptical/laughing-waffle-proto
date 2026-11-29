@@ -22,6 +22,7 @@ body { width: 100%; height: 100%; margin: 0; }
 .menu-choice, .slot-action { min-height: 28dp; line-height: 28dp; }
 .menu-choice { min-width: 78dp; text-align: center; }
 .continue-note { margin: 4dp 0 12dp; }
+.build-badge { margin-top: 14dp; color: #a99f8b; font-size: 12dp; line-height: 1.4; }
 .seed-row { display: flex; align-items: center; gap: 10dp; margin: 3dp 0 8dp; }
 #seed {
   display: block; width: 108dp; padding: 6dp 8dp;

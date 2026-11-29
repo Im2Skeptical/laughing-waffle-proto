@@ -72,10 +72,22 @@ target_include_directories(waffle_demo_probe PUBLIC src/ui)
 set(WAFFLE_DEMO_SOURCES
 	src/app/main.cpp
 	src/app/demo_benchmark.cpp
+	src/app/sdl_asset_file.cpp
 	src/app/sdl_rml_renderer.cpp
 )
 
+# Build identity shown on the title screen. The version follows the root
+# package.json; the channel and asset overlay are set per Android flavor.
+file(READ "${CMAKE_CURRENT_LIST_DIR}/../package.json" WAFFLE_PACKAGE_JSON)
+string(JSON WAFFLE_APP_VERSION GET "${WAFFLE_PACKAGE_JSON}" version)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/../package.json")
+set(WAFFLE_BUILD_CHANNEL "desktop" CACHE STRING "Build channel label: desktop, dev or full")
+option(WAFFLE_ASSET_OVERLAY "Android dev builds read assets from the external files overlay first" OFF)
+set_source_files_properties(src/app/build_identity.cpp PROPERTIES COMPILE_DEFINITIONS
+	"WAFFLE_APP_VERSION=\"${WAFFLE_APP_VERSION}\";WAFFLE_BUILD_CHANNEL=\"${WAFFLE_BUILD_CHANNEL}\"")
+
 set(WAFFLE_CONNECTED_SOURCES
+	src/app/build_identity.cpp
 	src/app/connected_art.cpp
 	src/app/connected_controls.cpp
 	src/app/connected_crest_art.cpp
@@ -120,6 +132,9 @@ if(ANDROID)
 		"WAFFLE_CONNECTED_RML=\"ui/connected.rml\""
 		"WAFFLE_CONNECTED_FONT=\"ui/LatoLatin-Regular.ttf\""
 		"WAFFLE_OPENING_CONFIG=\"game/opening.json\"")
+	if(WAFFLE_ASSET_OVERLAY)
+		target_compile_definitions(waffle_native_game PRIVATE WAFFLE_ASSET_OVERLAY)
+	endif()
 else()
 	add_executable(waffle_native_headless
 		src/tests/headless_rmlui_test.cpp

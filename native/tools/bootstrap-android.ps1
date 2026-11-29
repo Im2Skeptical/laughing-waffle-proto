@@ -1,4 +1,4 @@
-param([string]$ToolsRoot = "", [string]$OutputDirectory = "")
+param([string]$ToolsRoot = "", [string]$OutputDirectory = "", [switch]$SetupOnly)
 
 # Project-local Android debug APK build. Does not change user or machine environment.
 # Pins and the SDL 3.4.20 packaging path are recorded in THIRD_PARTY.md.
@@ -189,53 +189,11 @@ Get-ChildItem -LiteralPath (Join-Path $sdlRoot "android-project\app\src\main\res
 	Copy-Item -Path (Join-Path $_.FullName "*") -Destination $dest -Force
 }
 
-$assets = Join-Path $android "app\src\main\assets"
-$assetDir = Join-Path $assets "ui"
-$rmlSource = Join-Path $native "assets\ui\connected.rml"
-New-Item -ItemType Directory -Force -Path $assetDir | Out-Null
-Copy-Item -LiteralPath $rmlSource -Destination (Join-Path $assetDir "connected.rml") -Force
-foreach ($style in @("interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss")) {
-    Copy-Item -LiteralPath (Join-Path $native "assets\ui\$style") -Destination (Join-Path $assetDir $style) -Force
-}
-$gameAssets = Join-Path $assets "game"
-New-Item -ItemType Directory -Force -Path $gameAssets | Out-Null
-Copy-Item -LiteralPath (Join-Path $native "reference\fixtures\seed-1\state-0.json") -Destination (Join-Path $gameAssets "opening.json") -Force
-# The connected app builds its card atlas from these read-only sprite sheets.
-$artPaths = foreach ($sheet in @("full-map-content-prototype", "settlement-pieces-0", "settlement-pieces-1", "settlement-pieces-2")) {
-	foreach ($extension in @("json", "png")) { "images/sprite-sheets/$sheet.$extension" }
-}
-$artPaths += 'images/sprite-sheets/resource-language.json', 'images/sprite-sheets/resource-language.png'
-$artPaths += @(
-    "images/dark-fantasy/vassal-class-v1/scholar-founder.png",
-    "images/dark-fantasy/vassal-class-v1/warrior-founder.png"
-)
-$artPaths += Get-ChildItem -LiteralPath (Join-Path $repo "images/dark-fantasy/heirlooms-v1") -File -Filter "*.png" |
-    ForEach-Object { "images/dark-fantasy/heirlooms-v1/$($_.Name)" }
-$mapArtRoot = "images/dark-fantasy/map-generation-prototype/assets/runtime"
-$artPaths += "cloud-banks-v2", "cloud-banks-v3", "cloud-cumulus-v1" | ForEach-Object {
-    "images/dark-fantasy/map-generation-prototype/$_.png"
-}
-$artPaths += foreach ($atlas in @("terrain-kit-v1", "monster-ground-v1", "relief-v1", "settlement-buildings-v1", "crown-modular-v1", "landmarks-v1")) {
-    foreach ($extension in @("json", "webp")) { "$mapArtRoot/$atlas.$extension" }
-}
-$artPaths += "$mapArtRoot/bank-profiles-v1.webp"
-foreach ($art in $artPaths) {
-	$destination = Join-Path $assets $art
-	New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
-	Copy-Item -LiteralPath (Join-Path $repo $art) -Destination $destination -Force
-}
-$fontStage = Join-Path $tools "_stage_font"
-if (Test-Path $fontStage) { Remove-LocalTree $fontStage }
-New-Item -ItemType Directory -Force -Path $fontStage | Out-Null
-& tar.exe -xzf $rmlTar -C $fontStage "RmlUi-6.3/Samples/assets/LatoLatin-Regular.ttf" "RmlUi-6.3/Samples/assets/LICENSE.txt"
-if ($LASTEXITCODE -ne 0) { throw "font extract failed" }
-Copy-Item -LiteralPath (Join-Path $fontStage "RmlUi-6.3\Samples\assets\LatoLatin-Regular.ttf") -Destination (Join-Path $assetDir "LatoLatin-Regular.ttf") -Force
-Copy-Item -LiteralPath (Join-Path $fontStage "RmlUi-6.3\Samples\assets\LICENSE.txt") -Destination (Join-Path $assetDir "FONT-LICENSE.txt") -Force
-Remove-LocalTree $fontStage
-foreach ($name in @("connected.rml", "interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss", "LatoLatin-Regular.ttf", "FONT-LICENSE.txt")) {
-	$item = Get-Item -LiteralPath (Join-Path $assetDir $name)
-	if ($item.Length -lt 32) { throw "asset too small: $($item.FullName)" }
-}
+# Package inputs are staged under ignored native/build/android-assets. The full
+# APK packs base and art; the dev APK packs base and reads art from the overlay.
+$staged = & (Join-Path $PSScriptRoot "android-stage.ps1") -ToolsRoot $tools
+$artPaths = $staged.ArtFiles
+Write-Phase "staged $($staged.BaseFiles.Count) base and $($artPaths.Count) art files"
 
 function ConvertTo-SdkProperty([string]$Path) {
 	$value = ([IO.Path]::GetFullPath($Path)).Replace("\", "\\")
@@ -255,13 +213,18 @@ if (-not (Test-Path $keystore)) {
 	if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
 }
 
-Write-Phase "gradle assembleDebug"
-$gradleLog = Join-Path $logDir "gradle-assembleDebug.log"
+if ($SetupOnly) {
+	Write-Phase "android setup finished (-SetupOnly: no APK build)"
+	return
+}
+
+Write-Phase "gradle assembleFullDebug"
+$gradleLog = Join-Path $logDir "gradle-assembleFullDebug.log"
 Push-Location $android
 try {
 	$previousPreference = $ErrorActionPreference
 	$ErrorActionPreference = "Continue"
-	& .\gradlew.bat :app:assembleDebug --no-daemon --console=plain > $gradleLog 2>&1
+	& .\gradlew.bat :app:assembleFullDebug --no-daemon --console=plain > $gradleLog 2>&1
 	$gradleExit = $LASTEXITCODE
 	$ErrorActionPreference = $previousPreference
 } finally {
@@ -270,14 +233,14 @@ try {
 if ($gradleExit -ne 0) {
 	Write-Phase "FAILED gradle exit $gradleExit"
 	Get-Content -LiteralPath $gradleLog -Tail 60
-	throw "gradle assembleDebug failed: $gradleExit"
+	throw "gradle assembleFullDebug failed: $gradleExit"
 }
-Write-Phase "gradle assembleDebug exit 0"
+Write-Phase "gradle assembleFullDebug exit 0"
 
-$apk = Join-Path $android "app\build\outputs\apk\debug\app-debug.apk"
+$apk = Join-Path $android "app\build\outputs\apk\full\debug\app-full-debug.apk"
 if (-not (Test-Path $apk)) { throw "missing $apk" }
 $apkHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $apk).Hash.ToLower()
-Copy-Item -LiteralPath $apk -Destination (Join-Path $logDir "app-debug.apk") -Force
+Copy-Item -LiteralPath $apk -Destination (Join-Path $logDir "app-full-debug.apk") -Force
 Write-Phase "apk $apk"
 Write-Phase "apk sha256 $apkHash"
 
