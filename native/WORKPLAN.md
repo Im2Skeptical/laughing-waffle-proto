@@ -2,6 +2,40 @@
 
 ## Handoff
 
+- **Wave 6 (v1.1.90, 29 Nov 2026)** starts N05.
+  - N05a Windows Full game package: run
+    `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1`.
+    It writes a self-contained folder and `Laughing-Waffle-win64.zip` (about
+    79 MiB) to `native/build/optimized/package/`. Assets resolve beside the
+    executable, with a named-file error when the package is incomplete.
+    Saves and preferences stay in per-user AppData, and the title and
+    `--version` show the version and commit. The supervisor extracted the zip
+    into Temp with only system folders on `PATH`; `--version`, the connected
+    smoke and the compact settlement smoke passed.
+  - N04y coverage finish and polish:
+    - the context-aware Atlas/Life Map/Settlement/Locate dock;
+    - shared cost icons on Life Map choices;
+    - a Motion-aware forecast reveal that keeps the previous scope and series;
+    - swaying Creep sprites;
+    - the 640×360 Coming Dark overlap fixed;
+    - dimmed graph and wheels kept behind modals;
+    - toolbar layout trimmed.
+  - Verification of the v1.1.90 tip, on MSVC and clang:
+    - 67/67 CTests;
+    - 80 app smoke runs;
+    - 30 windows / 153 comparisons and 34 journals / 252 checkpoints;
+    - `npm run verify` and `check:docs`.
+  - Seven MSVC pairs against a `0d7f4c0e` (v1.1.89) control, with a worker
+    building concurrently so spreads were wide: median paired frame deltas of
+    −0.341 / −0.308 / −0.331 ms at p50 / p95 / p99. Every scrub presented in
+    its requesting frame. This recovers wave 5's p50 cost. Raw reports are in
+    `artifacts/int-wave6/bench-wave6/`.
+  - N05b development iteration loop (live RML/RCSS/art/help reload, F5 forced
+    reload and an F8 diagnostics overlay) is reviewed but not merged. It
+    conflicts with N05a's asset resolution. Its worker is reconciling it so the
+    dev profile reads source files while packages read beside the executable.
+  - Native CI awaits Cam's decision on GitHub runner use.
+
 - **Wave 5 (v1.1.89, 29 Nov 2026)** covers the inventory's remaining Partial
   rows.
   - N04u Vassal identity: founder introduction and dossier with locked class
