@@ -44,7 +44,12 @@ body { width: 100%; height: 100%; margin: 0; }
 .slot-action { min-width: 61dp; text-align: center; }
 #header { position: absolute; left: 2%; right: 2%; top: 2%; bottom: 89%; border-bottom: 1dp #655439; }
 #header h1 { line-height: 37dp; }
-#header-controls { position: absolute; top: 0; right: 0; display: flex; gap: 6dp; }
+/* Give the two right-aligned toolbars their available width so layout
+   doesn't first measure every button to shrink-wrap the group. Only the
+   controls take pointer input across this shared horizontal space. */
+#header-controls { position: absolute; top: 0; left: 0; right: 0; display: flex; gap: 6dp;
+  justify-content: flex-end; pointer-events: none; }
+#header-controls > *, #graph-navigation > * { pointer-events: auto; }
 #clock { color: #dfc798; padding: 8dp; white-space: nowrap; }
 #run-advance { display: none; white-space: nowrap; }
 #run-strip { display: none; position: absolute; left: 2%; right: 2%; top: 50dp; height: 37dp;
@@ -109,12 +114,12 @@ body { width: 100%; height: 100%; margin: 0; }
 .reduce-motion #timegraph { transition: none; }
 #graph-series, #graph-navigation { position: absolute; top: 5dp; display: flex; gap: 3dp; }
 #graph-series { left: 7dp; }
-#graph-navigation { right: 7dp; }
+#graph-navigation { left: 7dp; right: 7dp; justify-content: flex-end; pointer-events: none; }
 #timegraph button { padding: 0 7dp; height: 31dp; line-height: 31dp; white-space: nowrap; }
 #graph-scope { width: 102dp; overflow: hidden; text-overflow: ellipsis; text-align: left; color: #f4ce84; }
 #graph-navigation button { min-width: 23dp; text-align: center; }
 #live { width: 84dp; }
-#graph-calendar { position: absolute; left: 6dp; top: 43dp; display: flex; gap: 3dp; }
+#graph-calendar { position: absolute; left: 6dp; top: 43dp; width: 109dp; display: flex; gap: 3dp; }
 .calendar-face { width: 53dp; text-align: center; }
 #timegraph .calendar-wheel { position: relative; box-sizing: border-box; width: 51dp; height: 51dp;
   padding: 0; border-radius: 26dp; border: 1dp #907957; background-color: #211d17; cursor: move; }

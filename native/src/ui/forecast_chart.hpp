@@ -68,8 +68,22 @@ public:
 private:
     static constexpr std::size_t localCols = localSeriesCount;
     static constexpr std::size_t civCols = std::tuple_size_v<SeriesValues>;
-    std::size_t stride_{};
-    std::vector<std::vector<Band>> levels_;
+    using CivBands = std::array<Band, civCols>;
+    using LocalBands = std::array<Band, localCols>;
+    struct Level {
+        std::vector<CivBands> civilization;
+        // Block-major region indices. Consecutive identical envelopes for a
+        // settlement share a record, including at coarser resolutions.
+        std::vector<std::size_t> indices;
+        static constexpr std::size_t pageSize = 128;
+        std::vector<std::vector<LocalBands>> pages;
+        const LocalBands& record(std::size_t index) const { return pages[index / pageSize][index % pageSize]; }
+        void appendLocal(const LocalBands& bands, std::size_t regionCount);
+    };
+    std::vector<Level> levels_;
+    CivBands currentCiv_{};
+    std::vector<LocalBands> currentSites_;
+    void finishBlock();
     std::vector<timegraph::SiteSummary> previousSites_;
     timegraph::SummaryHeader previous_{};
 };

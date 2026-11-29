@@ -92,6 +92,9 @@ void View::refreshRun()
         graphWorking_, active, live->terminal};
     if (runHudKey_ == key) return;
     const bool returnChanged = !runHudKey_ || runHudKey_->preview != key.preview || runHudKey_->terminal != key.terminal;
+    const bool showAdvance = active && advance.has_value();
+    if (!runHudKey_ || (runHudKey_->active && runHudKey_->advance.has_value()) != showAdvance)
+        visible(element("run-advance"), showAdvance);
     runHudKey_ = key;
 
     if (live->outcome && seenOutcome_ != live->outcome && active) {
@@ -153,7 +156,6 @@ void View::refreshRun()
     auto& follow = element("run-follow");
     pressed(follow, key.follow);
     disabled(follow, !active || live->terminal || session_.chart().through <= live->second);
-    visible(element("run-advance"), active && advance.has_value());
 }
 
 void View::showRunOutcome(const RunOutcome& outcome, bool projected, bool emphasis)
