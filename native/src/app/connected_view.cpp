@@ -2,6 +2,9 @@
 #include "connected_markup.hpp"
 #include "sdl_asset_file.hpp"
 #include "sdl_rml_renderer.hpp"
+#if WAFFLE_DEVELOPMENT
+#include "connected_dev.hpp"
+#endif
 
 #include <RmlUi/Core/Elements/ElementFormControl.h>
 
@@ -42,22 +45,16 @@ void show(Rml::Element& element, bool visible)
 
 }
 
-View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Selection& selection, Shell& shell,
-           Artwork art, SdlRmlRenderer& bridge)
-    : context_(context), renderer_(renderer), bridge_(bridge), session_(session), selection_(selection), shell_(shell),
-      sprites_(std::move(art.sprites)), map_(std::move(art.map)), crests_(std::move(art.crests))
+std::string View::documentMarkup(const std::string& path, const std::string& atlasCss)
 {
-    if (!Rml::LoadFontFace(WAFFLE_CONNECTED_FONT, "Lato", Rml::Style::FontStyle::Normal,
-            Rml::Style::FontWeight::Auto, true))
-        throw std::runtime_error("Could not load native UI font");
-    auto model = context_.CreateDataModel("connected");
-    if (!model || !model.Bind("clock", &currentClock_) || !model.Bind("status", &currentStatus_) ||
-        !model.Bind("progress", &currentProgress_))
-        throw std::runtime_error("Could not bind the connected view");
-    bindings_ = model.GetModelHandle();
-    auto rml = waffle::readAsset(WAFFLE_CONNECTED_RML);
+    auto rml = waffle::readAsset(path.c_str());
+    const auto before = [&](std::string_view id) {
+        const auto at = rml.find("id=\"" + std::string(id) + '"');
+        if (at == std::string::npos) throw std::runtime_error("Missing RML anchor: " + std::string(id));
+        return rml.rfind('<', at);
+    };
     constexpr std::string_view styles = "<!-- interaction styles -->";
-    std::string directory = WAFFLE_CONNECTED_RML;
+    std::string directory = path;
     directory.resize(directory.find_last_of('/') + 1);
     rml.replace(rml.find(styles), styles.size(), "<style>" + waffle::readAsset((directory + "interaction.rcss").c_str()) +
         waffle::readAsset((directory + "connected-layout.rcss").c_str()) +
@@ -68,12 +65,12 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
         #map-graphics .toggle { display: block; width: 100%; box-sizing: border-box; text-align: left;
             height: 32dp; margin-top: 3dp; }
         </style>)");
-    rml.insert(rml.find("    <button id=\"life-toggle\""),
+    rml.insert(before("life-toggle"),
         R"(<button id="graphics" class="toggle" data-op="graphics" aria-expanded="false">Graphics</button>)");
-    rml.insert(rml.find("<div id=\"clock\">"), R"(
+    rml.insert(before("clock"), R"(
         <button id="research-hud" class="button" data-op="cards-library" aria-haspopup="dialog"
             data-help="Open the Research Library.">Research</button>)");
-    rml.insert(rml.find("<div id=\"notice\""), R"(
+    rml.insert(before("notice"), R"(
         <div id="cards-layer">
             <div id="research-library" class="panel card-window" role="dialog" aria-modal="true" aria-label="Research Library">
                 <div class="card-window-head"><h2>Research Library</h2>
@@ -89,7 +86,7 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
                 <div id="card-window-scroll" class="card-window-scroll"></div>
             </div>
         </div>)");
-    rml.insert(rml.find("<div id=\"opening\""), R"(
+    rml.insert(before("opening"), R"(
         <div id="map-graphics" class="panel" role="group" aria-label="Map graphics">
             <button id="graphics-fog" class="toggle on" data-op="graphics-fog" aria-pressed="true">Fog On</button>
             <button id="graphics-clouds" class="toggle on" data-op="graphics-clouds" aria-pressed="true">Clouds On</button>
@@ -98,12 +95,35 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
             <button id="graphics-water" class="toggle on" data-op="graphics-water" aria-pressed="true">Water animation On</button>
         </div>)");
     constexpr std::string_view marker = "<!-- atlas styles -->";
-    rml.replace(rml.find(marker), marker.size(), art.css);
-    rml.insert(rml.find("<div id=\"life-chart\""), "<div id=\"life-hud\" role=\"group\" aria-label=\"Vassal status\"></div>");
+    rml.replace(rml.find(marker), marker.size(), atlasCss);
+    rml.insert(before("life-chart"), "<div id=\"life-hud\" role=\"group\" aria-label=\"Vassal status\"></div>");
     rml.insert(rml.find("</body>"),
         "<div style=\"position:absolute;width:1px;height:1px;decorator:image(card0 fill);\"></div>");
+    return rml;
+}
+
+View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Selection& selection, Shell& shell,
+           Artwork art, SdlRmlRenderer& bridge)
+    : context_(context), renderer_(renderer), bridge_(bridge), session_(session), selection_(selection), shell_(shell),
+      sprites_(std::move(art.sprites)), map_(std::move(art.map)), crests_(std::move(art.crests))
+{
+    if (!Rml::LoadFontFace(WAFFLE_CONNECTED_FONT, "Lato", Rml::Style::FontStyle::Normal,
+            Rml::Style::FontWeight::Auto, true))
+        throw std::runtime_error("Could not load native UI font");
+    auto model = context_.CreateDataModel("connected");
+    if (!model || !model.Bind("clock", &currentClock_) || !model.Bind("status", &currentStatus_) ||
+        !model.Bind("progress", &currentProgress_))
+        throw std::runtime_error("Could not bind the connected view");
+    bindings_ = model.GetModelHandle();
+    const auto rml = documentMarkup(WAFFLE_CONNECTED_RML, art.css);
     document_ = context.LoadDocumentFromMemory(rml, "connected.rml");
     if (!document_) throw std::runtime_error("Could not load the connected view");
+    std::string presentationPath = WAFFLE_CONNECTED_RML;
+    presentationPath.replace(presentationPath.find_last_of('/') + 1, std::string::npos, "presentation.json");
+    loadPresentationText(presentationPath);
+#if WAFFLE_DEVELOPMENT
+    development_ = std::make_unique<DevelopmentUi>(*this, rml, std::move(art.css));
+#endif
     element("panel-content").SetInnerRML(
         "<div id=\"settlement-head\"></div><button id=\"settlement-time\" data-op=\"help-pin\" data-id=\"Settlement time\""
         " data-help=\"The settlement shows the viewed second. Only Live permits decisions.\" aria-label=\"Settlement time help\"></button>"
@@ -152,6 +172,9 @@ Rml::Element& View::element(const char* id) const
     if (found != elements_.end()) {
         if (auto* node = found->second.get()) return *node;
     }
+#if WAFFLE_DEVELOPMENT
+    development_->searched();
+#endif
     auto* node = document_->GetElementById(id);
     if (!node) throw std::runtime_error(std::string("Missing connected control: ") + id);
     elements_.insert_or_assign(id, node->GetObserverPtr());
@@ -199,7 +222,7 @@ void View::syncWindow()
     root.SetProperty("width", number(end.x - start.x) + "px");
     root.SetProperty("height", number(end.y - start.y) + "px");
     markersDirty_ = true;
-    context_.Update();
+    updateLayout();
 }
 
 std::optional<std::string> View::hit(SDL_FPoint point) const
@@ -301,7 +324,7 @@ void View::positionMarkers()
     const auto* snapshot = session_.displayed();
     if (!snapshot || !markers.GetNumChildren()) return;
     if (markerSizesDirty_) {
-        context_.Update();
+        updateLayout();
         markerSizesDirty_ = false;
     }
     const auto area = bounds("map");
@@ -476,6 +499,15 @@ void View::refresh()
     if (!notice_.empty() && !noticeError_ && now_ >= noticeUntil_) notify("");
 }
 
+void View::updateLayout()
+{
+#if WAFFLE_DEVELOPMENT
+    development_->layout();
+#else
+    context_.Update();
+#endif
+}
+
 void View::prepareFrame()
 {
     now_ = SDL_GetTicks();
@@ -493,7 +525,7 @@ void View::prepareFrame()
     // finish. Update the seek labels only after this poll, so a ready snapshot
     // can replace the transient request before those labels trigger layout.
     if (session_.previewing() && !session_.previewReady()) {
-        context_.Update();
+        updateLayout();
         const auto revision = session_.viewRevision();
         session_.updatePreview();
         if (session_.viewRevision() != revision) refresh();
@@ -509,7 +541,7 @@ void View::prepareFrame()
             refreshReadout();
         }
         refreshHelp();
-        context_.Update();
+        updateLayout();
     };
     refreshLabels();
     // Last chance before drawing: a restore that finished during layout is
@@ -547,6 +579,9 @@ void View::refreshAudio()
 
 void View::drawFrame()
 {
+#if WAFFLE_DEVELOPMENT
+    development_->beginRender();
+#endif
     SDL_SetRenderClipRect(renderer_, nullptr);
     colour(renderer_, {22, 24, 20, 255});
     SDL_RenderClear(renderer_);
@@ -576,6 +611,9 @@ void View::drawFrame()
         drawGraph();
         if (!loadingVisible_) drawCalendar();
     }
+#if WAFFLE_DEVELOPMENT
+    development_->endRender();
+#endif
 }
 
 }

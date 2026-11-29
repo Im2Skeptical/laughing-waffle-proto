@@ -178,6 +178,13 @@ else()
 
 	if(WIN32)
 		add_executable(waffle_native_game ${WAFFLE_CONNECTED_SOURCES} src/app/demo_metrics_windows.cpp)
+		if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+			target_sources(waffle_native_game PRIVATE src/app/connected_dev.cpp)
+			target_compile_definitions(waffle_native_game PRIVATE WAFFLE_DEVELOPMENT=1)
+			add_test(NAME connected_dev_reload COMMAND waffle_native_game --reload-smoke --seed 42)
+			set_tests_properties(connected_dev_reload PROPERTIES TIMEOUT 90
+				ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+		endif()
 		target_link_libraries(waffle_native_game PRIVATE psapi)
 		target_compile_definitions(waffle_native_game PRIVATE
 			"WAFFLE_ART_ROOT=\"${CMAKE_CURRENT_LIST_DIR}/../\""

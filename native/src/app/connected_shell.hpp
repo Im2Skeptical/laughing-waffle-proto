@@ -51,6 +51,9 @@ public:
     bool guidedOpening() const { return guidedOpening_; }
     bool choosingFile() const { return fileChoice_.valid(); }
     bool saving() const { return autosaving_.valid(); }
+#if WAFFLE_DEVELOPMENT
+    bool freshLaunch() const { return launch_.save.empty() && !launch_.nativeSave; }
+#endif
     void updateAutosave(std::chrono::steady_clock::time_point now);
     void backFromSlots();
 

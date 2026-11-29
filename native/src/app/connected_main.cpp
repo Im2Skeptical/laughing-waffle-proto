@@ -32,6 +32,9 @@ struct Options {
     int width = 1120, height = 640;
     std::string capture, report;
     std::filesystem::path saveSmokeDirectory;
+#if WAFFLE_DEVELOPMENT
+    bool reloadSmoke{};
+#endif
 };
 
 template<class T>
@@ -46,6 +49,9 @@ bool parse(int argc, char** argv, Options& options)
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
         if (arg == "--smoke") options.smoke = true;
+#if WAFFLE_DEVELOPMENT
+        else if (arg == "--reload-smoke") options.reloadSmoke = true;
+#endif
         else if (arg == "--no-map-effects") options.noMapEffects = true;
         else if (arg == "--interaction-smoke") options.interactionSmoke = true;
         else if (arg == "--shell-smoke") options.shellSmoke = true;
@@ -81,6 +87,9 @@ bool parse(int argc, char** argv, Options& options)
     return !(options.frames && (options.smoke || options.interactionSmoke || options.shellSmoke || options.shellPreferences ||
         options.settlementSmoke || options.researchSmoke || options.crestSmoke || options.runSmoke ||
         options.timeInspectionSmoke || options.chaosSmoke || !options.lifeShop.empty() || !options.territoryFixture.empty() || !options.capture.empty())) &&
+#if WAFFLE_DEVELOPMENT
+        (!options.reloadSmoke || (!options.frames && !options.smoke && options.capture.empty() && options.launch.save.empty())) &&
+#endif
         (!options.shellPreferences || !options.capture.empty()) &&
         (!options.timeInspectionSmoke || !options.launch.save.empty()) &&
         (!options.record || (options.interactionSmoke && !options.capture.empty())) &&
@@ -434,6 +443,9 @@ int run(const Options& options)
     const bool lifeSmoke = !options.lifeShop.empty();
     const bool scripted = options.interactionSmoke || options.settlementSmoke || options.researchSmoke || options.crestSmoke ||
         options.runSmoke || options.timeInspectionSmoke || options.shellSmoke || options.shellPreferences ||
+#if WAFFLE_DEVELOPMENT
+        options.reloadSmoke ||
+#endif
         options.chaosSmoke || lifeSmoke || vassalSmoke || territory;
     const bool automated = !options.capture.empty() || scripted || options.frames;
     waffle::SdlAssetFile files;
@@ -495,6 +507,12 @@ int run(const Options& options)
     };
     present();
     const auto first = elapsed(start);
+#if WAFFLE_DEVELOPMENT
+    if (options.reloadSmoke) {
+        view.developmentSmoke(temporary.directory);
+        return 0;
+    }
+#endif
     if (scripted || !options.capture.empty()) {
         if (!options.capture.empty()) std::filesystem::create_directories(std::filesystem::u8path(options.capture));
         const auto recording = std::filesystem::u8path(options.capture) / "frames";
@@ -603,12 +621,22 @@ int run(const Options& options)
             SDL_Delay(25);
             continue;
         }
+#if WAFFLE_DEVELOPMENT
+        view.beginDevelopmentFrame();
+        view.pollDevelopment();
+#endif
         lifecycle.update();
         const bool opening = shell.screen() == Screen::game && session.opening();
         if (opening && !openingStart) openingStart = SDL_GetTicksNS();
         shell.update();
         paint(view, system.clock, start);
+#if WAFFLE_DEVELOPMENT
+        const auto presentStart = SDL_GetTicksNS();
+#endif
         const bool displayed = SDL_RenderPresent(graphics.renderer);
+#if WAFFLE_DEVELOPMENT
+        view.developmentPresent(presentStart);
+#endif
         const bool recovering = SDL_HasEvent(SDL_EVENT_RENDER_DEVICE_RESET) || SDL_HasEvent(SDL_EVENT_RENDER_TARGETS_RESET) ||
             SDL_HasEvent(SDL_EVENT_RENDER_DEVICE_LOST);
         if (recovering) continue;
@@ -633,6 +661,9 @@ int main(int argc, char** argv)
     Options options;
     if (!parse(argc, argv, options)) {
         std::fputs("Usage: waffle_native_game [--seed N | --load browser.json] [--size WIDTH HEIGHT] "
+#if WAFFLE_DEVELOPMENT
+                   "[--reload-smoke] "
+#endif
                    "[--smoke | --interaction-smoke | --shell-smoke | --shell-preferences --capture DIR | --settlement-smoke | --chaos-smoke | --research-smoke | --crest-smoke | --run-smoke | --time-inspection-smoke --load SAVE_JSON | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --vassal-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record] | --bench FRAMES [JSON] [--long-benchmark] [--no-map-effects]]\n", stderr);
         return 2;
     }

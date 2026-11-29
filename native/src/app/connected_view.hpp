@@ -16,6 +16,10 @@ class SdlRmlRenderer;
 
 namespace waffle::connected {
 
+#if WAFFLE_DEVELOPMENT
+class DevelopmentUi;
+#endif
+
 class View final : public Rml::EventListener {
 public:
     View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Selection& selection, Shell& shell,
@@ -44,6 +48,12 @@ public:
     void syncWindow();
     void ProcessEvent(Rml::Event& event) override;
     double settlementModelMs() const { return settlementModelMs_; }
+#if WAFFLE_DEVELOPMENT
+    void pollDevelopment();
+    void beginDevelopmentFrame();
+    void developmentPresent(Uint64 start);
+    void developmentSmoke(const std::filesystem::path& temporary);
+#endif
 
 private:
     friend struct InteractionProbe;
@@ -65,6 +75,7 @@ private:
     void toggleGraphic(std::string_view op);
     void persistPreferences();
     void activateHelp(std::string_view op, Rml::Element& control);
+    void renderHelpPage();
     void closeHelp();
     std::string cardGlossary(std::string_view term = {}) const;
     void setOpeningGuide(bool visible);
@@ -137,6 +148,7 @@ private:
     void finishShopDrag(std::optional<ShopControl>);
     void refreshMarkers(const Snapshot* snapshot);
     void positionMarkers();
+    void updateLayout();
     void refreshHelp();
     void refreshReadout();
     void refreshGraph(bool loading);
@@ -196,6 +208,15 @@ private:
     void pointer(const SDL_Event& event);
     void touch(const SDL_TouchFingerEvent& event);
 
+    static std::string documentMarkup(const std::string& path, const std::string& atlasCss);
+    void loadPresentationText(const std::string& path);
+    std::string helpCopy(std::string_view topic, std::string fallback) const;
+#if WAFFLE_DEVELOPMENT
+    friend class DevelopmentUi;
+    std::unique_ptr<DevelopmentUi> development_;
+#endif
+    std::vector<std::pair<std::string, std::string>> glossary_;
+    std::map<std::string, std::string, std::less<>> helpCopy_;
     Rml::Context& context_;
     Rml::ElementDocument* document_{};
     mutable std::map<std::string, Rml::ObserverPtr<Rml::Element>, std::less<>> elements_;

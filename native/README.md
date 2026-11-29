@@ -166,6 +166,35 @@ during bootstrap. Keep build outputs and native saves separate from browser
 outputs and saves. Fresh native saves are acceptable; obsolete-save migration
 is outside this rebuild.
 
+### Development iteration on Windows
+
+Build and run `native/build/dev/waffle_native_game.exe`. The running game checks
+for edits to `native/assets/ui/connected.rml` and the five RCSS files beside it
+every 500 ms. It also checks the shared sprite sheets and the runtime map
+atlases. **F5** reloads immediately and repacks the artwork on a background
+thread. The current screen, selection, viewed second and scroll positions stay
+in place. Retain the existing control IDs, element types and data bindings
+when rearranging the RML. Scroll offsets are clamped if the edited content
+becomes shorter. Art sources remain shared with the browser.
+
+Edit `native/assets/ui/presentation.json` for the shared glossary and named
+help topics. Help uses a control's `data-id` as the topic key. These edits show
+up in the open inspector and help panel. Card descriptions and other fields in
+the opening `gameConfig` are captured by each New Game. The development build
+shows a New Game notice when `native/reference/fixtures/seed-1/state-0.json`
+changes. Existing saves and forecasts continue to use their captured definitions.
+
+**F8** toggles the development overlay. It measures application update, time
+spent in RmlUi updates that include layout, render submission and the preceding
+present. It also shows the latest successful preview request-to-ready latency,
+published forecast coverage, estimated resident texture bytes, RmlUi update
+count and control ID cache misses. The optimized presets read these assets
+on launch. They compile out the file polling, reload hotkey and diagnostics.
+
+`ctest --preset dev -R connected_dev_reload --output-on-failure` edits temporary
+asset copies in a run scrubbed to second 8. See the [N05b results](WORKPLAN.md#n05b---development-iteration-loop)
+for build and reload timings.
+
 ## First playable target
 
 Regional map -> settlement -> inspect/change a Practice -> forecast -> scrub

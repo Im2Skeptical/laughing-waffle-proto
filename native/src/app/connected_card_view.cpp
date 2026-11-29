@@ -1,5 +1,6 @@
 #include "connected_view.hpp"
 #include "connected_markup.hpp"
+#include "sdl_asset_file.hpp"
 
 #include <RmlUi/Core/Elements/ElementFormControl.h>
 
@@ -48,24 +49,34 @@ std::string segmented(double current, double limit)
 
 }
 
+void View::loadPresentationText(const std::string& path)
+{
+    const auto data = core::json::parse(readAsset(path.c_str()));
+    const auto* glossary = data.find("glossary");
+    const auto* help = data.find("help");
+    if (!glossary || !help) throw std::runtime_error("Presentation text requires glossary and help objects");
+    decltype(glossary_) terms;
+    decltype(helpCopy_) topics;
+    for (const auto& entry : glossary->as_object()) terms.emplace_back(entry.key, entry.value.as_string());
+    for (const auto& entry : help->as_object()) topics.emplace(entry.key, entry.value.as_string());
+    glossary_ = std::move(terms);
+    helpCopy_ = std::move(topics);
+}
+
+std::string View::helpCopy(std::string_view topic, std::string fallback) const
+{
+    const auto found = helpCopy_.find(topic);
+    return found == helpCopy_.end() ? std::move(fallback) : found->second;
+}
+
 std::string View::cardGlossary(std::string_view selected) const
 {
-    constexpr std::pair<std::string_view, std::string_view> terms[] = {
-        {"Activation", "When the Practice checks its requirements and attempts its recipe."},
-        {"Charge & Discharge", "Charge is private to its Practice. Triggers fill it. Discharge spends Charge to run an eligible recipe."},
-        {"Stock & Trait", "Stock lives with its producer. A matching Trait lets it fulfill a recipe's requirements or consumption."},
-        {"Output & Capacity", "Output multiplies Stock produced. Capacity multiplies how much Stock this Practice can hold."},
-        {"Construction cycle", "One paid step toward completing a Structure. Its support begins when construction finishes and its conditions are met."},
-        {"Synthesis", "Counts other adequately supplied Scholar-staffed Practices in this settlement while a Scholar Vassal serves."},
-        {"Monster Trophies", "Record defeated Monsters. Certain Warrior cards scale with the civilization's trophy count."},
-        {"Research", "A civilization-wide total that unlocks card tiers and changes natural Practice offer chances."}
-    };
     if (!selected.empty()) {
-        const auto it = std::ranges::find_if(terms, [&](const auto& item) { return item.first == selected; });
-        return it == std::end(terms) ? "" : "<p>" + escape(it->second) + "</p>";
+        const auto it = std::ranges::find_if(glossary_, [&](const auto& item) { return item.first == selected; });
+        return it == glossary_.end() ? "" : "<p>" + escape(it->second) + "</p>";
     }
     std::string html = "<div class=\"card-glossary\">";
-    for (const auto& [term, detail] : terms) {
+    for (const auto& [term, detail] : glossary_) {
         html += "<p>" + button("help-term", term, term, "help-term", detail) +
             "<span class=\"quiet\"> " + escape(detail) + "</span></p>";
     }

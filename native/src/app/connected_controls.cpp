@@ -1,4 +1,7 @@
 #include "connected_view.hpp"
+#if WAFFLE_DEVELOPMENT
+#include "connected_dev.hpp"
+#endif
 
 #include <RmlUi/Core/StringUtilities.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
@@ -267,6 +270,15 @@ bool View::key(SDL_Event event)
 {
     const auto key = event.key.key;
     const bool down = event.type == SDL_EVENT_KEY_DOWN;
+#if WAFFLE_DEVELOPMENT
+    if (key == SDLK_F5 || key == SDLK_F8) {
+        if (down && !event.key.repeat) {
+            if (key == SDLK_F5) development_->reloadRequested = true;
+            else development_->overlay = !development_->overlay;
+        }
+        return true;
+    }
+#endif
     auto* focus = context_.GetFocusElement();
     if ((key == SDLK_ESCAPE || key == SDLK_AC_BACK) && down) return event.key.repeat || back();
     if (key == SDLK_TAB && down) {
