@@ -534,6 +534,7 @@ void View::refreshPanel(const Snapshot* snapshot)
 {
     const auto* site = selection_.selected(snapshot);
     const bool sameRegion = selectedRegion_ == selection_.region;
+    if (!site && sameRegion && !settlementDirty_ && !settlementReadSecond_) return;
     const auto before = settlementReadSecond_;
     const bool sameReading = sameRegion && !settlementDirty_ && (settlementTab_ != SettlementTab::practices ||
         selectedCard_ == selection_.card) && settlementReadGeneration_ == session_.generation();
@@ -547,8 +548,9 @@ void View::refreshPanel(const Snapshot* snapshot)
         markersDirty_ = true;
     }
     const bool canManage = canManageGarrison(session_, snapshot);
-    const bool wasChoosing = document_->GetElementById("garrison-picker") != nullptr;
-    const bool wasStock = document_->GetElementById("stock-drilldown") != nullptr;
+    const auto* section = body.GetChild(0);
+    const bool wasChoosing = section && section->GetId() == "garrison-picker";
+    const bool wasStock = section && section->GetId() == "stock-drilldown";
     if (!canManage || !sameRegion || settlementTab_ != SettlementTab::overview) garrisonChoosing_ = false;
     if (document_->IsClassSet("settlement-selected") != (site != nullptr))
         markerSizesDirty_ = true;
@@ -689,7 +691,7 @@ void View::refreshPanel(const Snapshot* snapshot)
     }
     replace(context_, head, settlementHeader_, std::move(header), !dialog_);
     if (headerChanged || tabChanged) {
-        auto* tabs = document_->GetElementById("settlement-tabs");
+        auto* tabs = head.GetElementById("settlement-tabs");
         body.SetClass("has-settlement-tabs", tabs != nullptr);
         if (tabs) {
             for (int i = 0; i < tabs->GetNumChildren(); ++i) {
@@ -801,7 +803,11 @@ void View::refreshSettlementTime()
         text = std::string(mode) + " · s " + std::to_string(snapshot->second);
     }
     auto& time = element("settlement-time");
-    if (text != settlementTime_) time.SetInnerRML(settlementTime_ = std::move(text));
+    if (text != settlementTime_) {
+        settlementTime_ = std::move(text);
+        if (auto* child = time.GetChild(0)) static_cast<Rml::ElementText*>(child)->SetText(settlementTime_);
+        else if (!settlementTime_.empty()) time.SetInnerRML(settlementTime_);
+    }
     time.SetClass("preview-time", session_.previewing());
 }
 

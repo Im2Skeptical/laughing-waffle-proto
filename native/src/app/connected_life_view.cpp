@@ -42,13 +42,34 @@ void View::setLifeOpen(bool open)
     lifeRevision_ = ~std::uint64_t{};
     element("life-screen").SetProperty("display", open ? "block" : "none");
     element("map").SetProperty("display", open ? "none" : "block");
-    element("panel").SetProperty("display", open ? "none" : "block");
-    element("screen-title").SetInnerRML(open ? "Vassal Chronicle" : "Regional Map");
-    element("life-toggle").SetAttribute("data-help", open ? "Return to the regional map." : "Open the Vassal Life Map.");
-    element("life-toggle").SetClass("on", open);
-    element("life-toggle").SetInnerRML(open ? "Atlas" : "Life Map");
-    element("life-toggle").SetAttribute("aria-pressed", open ? "true" : "false");
+    document_->SetClass("life-open", open);
+    refreshDock(session_.displayed());
     if (!open) element("life-toggle").Focus();
+}
+
+void View::refreshDock(const Snapshot* snapshot)
+{
+    const bool settlement = selection_.selected(snapshot) != nullptr;
+    const auto update = [&](const char* id, bool current, bool available) {
+        auto& button = element(id);
+        if (button.IsClassSet("on") != current || !button.HasAttribute("aria-pressed")) {
+            button.SetClass("on", current);
+            button.SetAttribute("aria-pressed", current ? "true" : "false");
+        }
+        if (button.HasAttribute("disabled") == available) {
+            if (available) button.RemoveAttribute("disabled");
+            else button.SetAttribute("disabled", "");
+        }
+    };
+    update("dock-atlas", !lifeOpen_ && !settlement, snapshot);
+    update("life-toggle", lifeOpen_, snapshot);
+    update("dock-settlement", !lifeOpen_ && settlement, snapshot);
+    auto& locate = element("dock-vassal");
+    const bool available = snapshot && !snapshot->vassalRegion.empty();
+    if (locate.HasAttribute("disabled") == available) {
+        if (available) locate.RemoveAttribute("disabled");
+        else locate.SetAttribute("disabled", "");
+    }
 }
 
 namespace {
@@ -449,13 +470,24 @@ void View::activateLife(std::string_view op, const std::string& id)
         setLifeOpen(!lifeOpen_);
         return;
     }
-    if (!lifeOpen_) return;
-    if (op == "life-location") {
-        const auto region = life_.region;
-        setLifeOpen(false);
-        focusVassalRegion(region);
+    if (op == "life-atlas" || op == "life-settlement" || op == "life-location") {
+        const auto* snapshot = session_.displayed();
+        if (!snapshot || session_.opening()) return;
+        const auto previous = selection_.region;
+        if (lifeOpen_) setLifeOpen(false);
+        if (op == "life-atlas") {
+            selectRegion({});
+            map_.overview();
+            markersDirty_ = true;
+        } else if (op == "life-location") focusVassalRegion(snapshot->vassalRegion);
+        else if (!previous.empty()) focusVassalRegion(previous);
+        else focusVassalRegion(snapshot->capital);
+        if (op == "life-atlas") element("dock-atlas").Focus();
+        else if (op == "life-location") element("dock-vassal").Focus();
+        else element("dock-settlement").Focus();
         return;
     }
+    if (!lifeOpen_) return;
     if (op == "life-prestige" || op == "life-heirlooms" || op == "life-close-inspection") {
         prestigeLedger_ = op == "life-prestige";
         inspectedHeirloom_ = op == "life-heirlooms" ? id : "";

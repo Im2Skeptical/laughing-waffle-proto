@@ -100,15 +100,25 @@ void View::refreshHelp()
         const auto safe = bounds("safe-content");
         const auto at = crestAnchor ? Rml::Vector2f(crestAnchor->x, crestAnchor->y) :
             focusHelp && target ? target->GetAbsoluteOffset(Rml::BoxArea::Border) : Rml::Vector2f(pointer_.x, pointer_.y);
-        const auto x = std::clamp(at.x - safe.x + 8, 3.f, std::max(3.f, safe.w - (crestHelp ? 330.f : 254.f) * density_));
+        const auto width = (crestHelp ? 330.f : 254.f) * density_;
+        const auto x = std::clamp(at.x - safe.x + 8, 3.f, std::max(3.f, safe.w - width));
+        const auto height = std::max(node.GetBox().GetSize(Rml::BoxArea::Border).y, 45.f * density_);
         auto y = at.y - safe.y + (focusHelp ? -40.f : 16.f);
         if (crestHelp) y = std::min(y, safe.h - 140.f * density_);
-        else if (contains(bounds("timegraph"), {at.x, at.y})) {
-            const auto height = node.GetBox().GetSize(Rml::BoxArea::Border).y;
-            y = bounds("timegraph").y - safe.y - std::max(height, 45.f * density_) - 5.f;
-        } else if (y > safe.h - 55.f * density_) y = at.y - safe.y - 45.f;
-        node.SetProperty("left", std::to_string(static_cast<int>(x)) + "px");
-        node.SetProperty("top", std::to_string(static_cast<int>(std::max(3.f, y))) + "px");
+        else if (contains(bounds("timegraph"), {at.x, at.y}))
+            y = bounds("timegraph").y - safe.y - height - 5.f;
+        else if (y > safe.h - 55.f * density_) y = at.y - safe.y - 45.f;
+        if (!notice_.empty()) {
+            const auto notice = bounds("notice");
+            const SDL_FRect help{x + safe.x, y + safe.y, width, height};
+            if (SDL_HasRectIntersectionFloat(&help, &notice)) y = notice.y - safe.y - height - 5.f;
+        }
+        const Rml::Vector2i position{static_cast<int>(x), static_cast<int>(std::max(3.f, y))};
+        if (helpPosition_.x != position.x)
+            node.SetProperty(Rml::PropertyId::Left, Rml::Property(static_cast<float>(position.x), Rml::Unit::PX));
+        if (helpPosition_.y != position.y)
+            node.SetProperty(Rml::PropertyId::Top, Rml::Property(static_cast<float>(position.y), Rml::Unit::PX));
+        helpPosition_ = position;
     }
 }
 
@@ -524,6 +534,8 @@ void View::pointer(const SDL_Event& event)
                 panGraph(pointer_.x);
             } else if (game && (!lifeOpen_ || lifeAtlas_) && !dialog_ && contains(bounds("map"), pointer_) &&
                        !contains(bounds("map-tools"), pointer_) &&
+                       !contains(bounds("atlas-totals"), pointer_) &&
+                       !(graphicsOpen_ && contains(bounds("map-graphics"), pointer_)) &&
                        !(openingGuide_ && contains(bounds("opening-guide"), pointer_)) &&
                        !overGraphInspector(pointer_) && !session_.opening() &&
                        !(chaosOpen_ && contains(bounds("chaos-panel"), pointer_))) {

@@ -67,14 +67,17 @@ body { width: 100%; height: 100%; margin: 0; }
   to { background-color: #9b7b4f; }
 }
 .reduce-motion .prestige-ink { animation: none; }
-#atlas-totals { margin-right: auto; white-space: nowrap; border-color: #776242; color: #f5d599; }
+#atlas-totals { position: absolute; left: 6dp; top: 6dp; box-sizing: border-box; width: 187dp;
+  white-space: nowrap; border-color: #776242; color: #f5d599; }
+#screen-dock { display: flex; gap: 3dp; align-items: stretch; margin-right: auto; }
+#screen-dock button { white-space: nowrap; padding: 0 6dp; }
 #game-menu { box-sizing: border-box; height: 35dp; min-width: 103dp; padding: 0 4dp;
   line-height: 30dp; white-space: nowrap; text-align: center; }
 #game-menu.has-save-time { line-height: 15dp; }
 #game-menu .save-time { display: block; font-size: 12dp; line-height: 13dp; }
 #game-menu .card-icon { width: 12dp; height: 12dp; }
 #run-advance { display: none; white-space: nowrap; }
-#run-strip { display: none; position: absolute; left: 2%; right: 2%; top: 50dp; height: 37dp;
+#run-strip { display: none; position: absolute; left: 2%; right: 2%; top: 50dp; height: 37dp; padding-right: 288dp;
   align-items: center; gap: 5dp; background-color: #24251e; border: 1dp #66563c; }
 .run-reading { box-sizing: border-box; padding: 1dp 5dp; line-height: 16dp;
   font-size: 14dp; white-space: nowrap; }
@@ -88,15 +91,17 @@ body { width: 100%; height: 100%; margin: 0; }
 #run-mode { flex: 1; min-width: 117dp; border-left: 1dp #66563c; color: #f4ce84; text-align: left; }
 #run-mode span { display: block; }
 #run-mode.read-only { color: #c6e9f5; border-left-color: #7ca3b4; }
-#run-range { min-width: 79dp; text-align: right; }
-#run-controls { display: flex; gap: 3dp; margin-right: 4dp; }
-#run-controls button { box-sizing: border-box; height: 32dp; min-width: 36dp; padding: 0 4dp;
+#run-range { width: 112dp; text-align: right; }
+#run-controls { position: absolute; top: 2dp; right: 4dp; width: 280dp; display: flex; gap: 3dp; }
+#run-controls button { box-sizing: border-box; height: 32dp; width: 36dp; padding: 0;
   text-align: center; line-height: 30dp; font-size: 13dp; }
+#run-controls #run-rewind-fast, #run-controls #run-forward-fast { width: 46dp; }
+#run-controls #run-hold { width: 40dp; }
 #run-controls button.on { color: #e1f5fc; border-color: #9cc6d6; background-color: #304751; }
 #run-controls button.key-down, #run-controls button:active { border-color: #ffe195; background-color: #655031; }
-#run-follow { margin-left: 4dp; min-width: 62dp; }
+#run-controls #run-follow { margin-left: 4dp; width: 57dp; }
 
-#map { position: absolute; left: 2%; width: 56%; top: 13%; bottom: 28%; border: 1dp #877050;
+#map { position: absolute; left: 2%; width: 96%; top: 13%; bottom: 28%; border: 1dp #877050;
   overflow: hidden; clip: always; tab-index: auto; }
 #map:focus-visible { border-color: #fff0b9; }
 #markers { position: absolute; width: 100%; height: 100%; pointer-events: none; }
@@ -113,16 +118,17 @@ body { width: 100%; height: 100%; margin: 0; }
 .player-key { color: #c3d391; }
 .crown-key { color: #e4b28b; }
 .creep-key { color: #e6a194; }
-#map-tools { position: absolute; top: 6dp; right: 6dp; display: flex; gap: 4dp; }
-#map-tools button { min-width: 16dp; text-align: center; }
-#map-tools #chaos-control { width: 110dp; height: 29dp; padding: 0 5dp; color: #f3c4ad;
+#map-tools { position: absolute; top: 6dp; right: 6dp; width: 182dp; display: flex; gap: 4dp; }
+#map-tools button { box-sizing: border-box; width: 32dp; height: 32dp; line-height: 30dp; padding: 0;
+  text-align: center; }
+#map-tools #chaos-control { width: 110dp; padding: 3dp 5dp; line-height: 16dp; color: #f3c4ad;
   border-color: #9b6659; background-color: #37251f; white-space: nowrap; font-size: 12dp; }
 #map-tools #chaos-control:hover, #map-tools #chaos-control.on, #map-tools #chaos-control:focus-visible {
   border-color: #f1b08e; background-color: #58342a;
 }
 #chaos-meter { background-color: #221517; height: 3dp; margin: 1dp 0 0; }
 #chaos-fill { height: 100%; background-color: #dd7867; transform-origin: left center; transform: scaleX(0); }
-#chaos-panel { display: none; position: absolute; right: 6dp; top: 40dp; bottom: 6dp;
+#chaos-panel { display: none; position: absolute; right: 6dp; top: 44dp; bottom: 6dp;
   width: 224dp; padding: 7dp 10dp; z-index: 2; overflow: auto;
   border-color: #9b6659; background-color: #27201cfa; }
 #chaos-panel.chaos-open { display: block; }
@@ -145,8 +151,10 @@ body { width: 100%; height: 100%; margin: 0; }
 }
 .reduce-motion .committed-ink { animation: none; }
 
-#panel { position: absolute; left: 59.3%; right: 2%; top: 13%; bottom: 28%;
+#panel { display: none; position: absolute; left: 59.3%; right: 2%; top: 13%; bottom: 28%;
   padding: 11dp; overflow-y: auto; overflow-x: hidden; }
+.settlement-selected #panel { display: block; }
+.life-open #panel { display: none; }
 #board { display: flex; gap: 5dp; margin: 10dp 0 9dp; }
 #board .card { flex: 1; min-width: 0; height: 102dp; }
 #inspector { border-top: 1dp #706045; padding: 8dp 0 3dp; }
@@ -165,10 +173,14 @@ body { width: 100%; height: 100%; margin: 0; }
 #timegraph.preview { background-color: #202b32; border-color: #7ca3b4; }
 .reduce-motion #timegraph { transition: none; }
 #graph-series, #graph-navigation { position: absolute; top: 5dp; display: flex; gap: 3dp; }
-#graph-series { left: 7dp; }
+#graph-series { left: 7dp; width: 238dp; }
 #graph-navigation { left: 7dp; right: 7dp; justify-content: flex-end; pointer-events: none; }
 #timegraph button { padding: 0 7dp; height: 31dp; line-height: 31dp; white-space: nowrap; }
 #graph-scope { width: 102dp; overflow: hidden; text-overflow: ellipsis; text-align: left; color: #f4ce84; }
+#graph-series button { box-sizing: border-box; }
+#graph-series #graph-scope { width: 118dp; }
+#graph-series #graph-choose-series { width: 60dp; }
+#graph-series #graph-moon-reference { width: 54dp; }
 #graph-navigation button { min-width: 23dp; text-align: center; }
 #live { width: 84dp; }
 #graph-calendar { position: absolute; left: 6dp; top: 43dp; width: 109dp; display: flex; gap: 3dp; }
@@ -178,6 +190,8 @@ body { width: 100%; height: 100%; margin: 0; }
 #timegraph .calendar-wheel:hover, #timegraph .calendar-wheel:focus-visible { border-color: #f1ce84; }
 #timegraph .calendar-wheel.dragging { background-color: #495047; border-color: #b5e6ef; }
 #timegraph .calendar-wheel:disabled { cursor: default; }
+#timegraph.timeline-backdrop { background-color: transparent; transition: none; }
+#timegraph.timeline-backdrop .calendar-wheel { background-color: transparent; }
 .wheel-needle { position: absolute; left: 45%; top: 0; width: 5dp; height: 3dp;
   background-color: #ffe5ac; pointer-events: none; }
 .calendar-face .quiet { font-size: 12dp; line-height: 14dp; margin-top: 1dp; color: #f4ce84; }
@@ -201,9 +215,18 @@ body { width: 100%; height: 100%; margin: 0; }
   overflow: hidden; text-overflow: ellipsis; }
 #graph-status.terminal { color: #f3ae99; }
 #timegraph.preview #graph-status { color: #c6e9f5; }
-#graph-comparison { display: none; max-width: 104dp; white-space: nowrap; overflow: hidden;
+#timegraph #graph-comparison { display: none; max-width: 104dp; height: 17dp; line-height: 15dp;
+  white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; font-size: 11dp; background-color: #26231f;
-  color: #cec0ad; border-left: 2dp #a89585; padding: 1dp 4dp; pointer-events: none; }
+  color: #cec0ad; border-left: 2dp #a89585; padding: 1dp 4dp; pointer-events: auto; }
+#timegraph #graph-comparison:hover, #timegraph #graph-comparison:focus-visible { border-color: #e8cb94; }
+@media (min-width: 1000px) {
+  #screen-dock { position: absolute; left: 0; top: 0; width: 270dp; }
+  #screen-dock button { box-sizing: border-box; text-align: center; }
+  #dock-atlas, #dock-vassal { width: 55dp; }
+  #life-toggle { width: 69dp; }
+  #dock-settlement { width: 82dp; }
+}
 #readout { position: absolute; display: none; bottom: 100%; width: 238dp; }
 .graph-inspector { display: none; position: absolute; z-index: 2; bottom: 102%; left: 6dp; width: 484dp;
   padding: 9dp; background-color: #29241c; border-top: 2dp #c19a55; }
@@ -269,21 +292,24 @@ body { width: 100%; height: 100%; margin: 0; }
   #shell-panel.slot-book { top: 7%; max-height: 89%; }
   #shell-panel.pause-menu { left: 15%; right: 15%; }
   #clock { padding: 8dp 3dp; }
+  #header-controls { gap: 3dp; }
   #header-controls button { padding-left: 5dp; padding-right: 5dp; white-space: nowrap; }
-  #atlas-totals { box-sizing: border-box; height: 35dp; padding-top: 1dp; padding-bottom: 1dp;
+  #atlas-totals { width: 102dp; height: 35dp; padding-top: 1dp; padding-bottom: 1dp;
     line-height: 14dp; text-align: left; }
   #atlas-settlements, #atlas-souls { display: block; }
   #atlas-totals .atlas-separator { display: none; }
   .title-menu { padding: 11dp 18dp; }
   .title-menu h1 { font-size: 32dp; }
-  #map { width: 51%; }
-  #run-strip { gap: 2dp; }
+  #run-strip { gap: 2dp; padding-right: 268dp; }
   #run-calendar { width: 64dp; }
   #run-tenures { width: 100dp; }
   #run-outcome { width: 132dp; }
   #run-mode { min-width: 110dp; }
-  #run-range { min-width: 75dp; }
-  #run-controls { gap: 2dp; }
+  #run-range { width: 94dp; }
+  #run-controls { gap: 2dp; width: 260dp; }
+  #run-controls button { width: 34dp; }
+  #run-controls #run-rewind-fast, #run-controls #run-forward-fast { width: 42dp; }
+  #run-controls #run-follow { width: 54dp; }
   #outcome-dialog { top: 12%; left: 16%; right: 16%; padding: 18dp; }
   #outcome-title { font-size: 30dp; }
   #panel { left: 54.5%; padding: 8dp; }
@@ -295,10 +321,16 @@ body { width: 100%; height: 100%; margin: 0; }
   #timegraph { top: 70%; }
   #map, #panel, #play #life-screen, #notice { bottom: 32%; }
   #modal-dimmer { bottom: 30%; }
-  #graph-scope { width: 88dp; }
+  #graph-series { width: 204dp; }
+  #graph-series #graph-scope { width: 100dp; }
+  #graph-series #graph-choose-series { width: 52dp; }
+  #graph-series #graph-moon-reference { width: 46dp; }
   #timegraph button { padding: 0 5dp; }
   #graph-navigation button { min-width: 21dp; }
   #timegraph .calendar-wheel { width: 44dp; height: 44dp; border-radius: 22dp; }
+  #graph-overview { right: 372dp; }
+  #axis-end { right: 288dp; }
+  #graph-footer-status { width: 270dp; }
   #live { width: 75dp; }
 }
 /* Life Map shares the atlas frame and leaves the timegraph visible. */

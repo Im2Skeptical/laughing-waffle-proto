@@ -376,6 +376,25 @@ void InteractionProbe::mapTransition(Session& session)
     require(draw(exact, {1130, 5, true, true}) == initial &&
         draw(advanced, {1140, 6, true, true}) == restored && !map.transitioning(),
         "Reduced motion eased a Live state change");
+    if (!map.monsterSprites_.empty()) {
+        const auto sprite = map.monsterSprites_.front();
+        const auto planted = map.buildings_[sprite.first + 2].position.x;
+        std::array<Uint64, 240> costs{};
+        bool moved = false;
+        for (std::size_t i = 0; i < costs.size(); ++i) {
+            const auto start = SDL_GetTicksNS();
+            map.moveMonsterSprites(i + 1);
+            costs[i] = SDL_GetTicksNS() - start;
+            moved |= map.buildings_[sprite.first].position.x != sprite.left;
+        }
+        require(moved && map.buildings_[sprite.first + 2].position.x == planted,
+            "Ambient sprite motion did not preserve the terrain contact");
+        map.moveMonsterSprites(0);
+        require(map.buildings_[sprite.first].position.x == sprite.left, "Disabling sprite motion did not restore the frame");
+        std::ranges::sort(costs);
+        std::printf("Ambient sprite CPU update for %zu sprites, p50 %.4f ms / p95 %.4f ms\n",
+            map.monsterSprites_.size(), costs[costs.size() / 2] / 1e6, costs[costs.size() * 95 / 100] / 1e6);
+    }
     present(nullptr);
 }
 
@@ -941,6 +960,15 @@ void InteractionProbe::chaos(Session& session)
     click("#chaos-control", true);
     require(view.chaosOpen_ && control("#chaos-control").GetAttribute<Rml::String>("aria-expanded", "") == "true",
         "Touch did not expand the Coming Dark");
+    const auto bounds = [](Rml::Element& node) {
+        const auto at = node.GetAbsoluteOffset(Rml::BoxArea::Border);
+        const auto size = node.GetBox().GetSize(Rml::BoxArea::Border);
+        return SDL_FRect{at.x, at.y, size.x, size.y};
+    };
+    const auto panelBounds = bounds(control("#chaos-panel"));
+    const auto zoomBounds = bounds(control("[data-op=zoom-in]"));
+    require(!SDL_HasRectIntersectionFloat(&panelBounds, &zoomBounds),
+        "Coming Dark overlaps the map zoom controls");
     present("n04w-06-coming-dark-opening");
     require(session.scrub(end), "Could not restore the end to inspect Chaos");
     waitFor(session, [&] { return session.previewReady(); }, present);
@@ -1819,7 +1847,11 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     };
     idle();
     present("01-atlas");
-    selectCapital(session, view.selection_);
+    require(control("#dock-atlas").IsClassSet("on") && control("#dock-vassal").HasAttribute("disabled"),
+        "Atlas dock did not reflect the opening view");
+    click("#dock-settlement", true);
+    require(view.selection_.region == session.displayed()->capital && control("#dock-settlement").IsClassSet("on"),
+        "Settlement shortcut did not open the capital");
     present(nullptr);
     const auto atlas = view.bounds("map");
     for (const auto& shape : session.shapes()) {
@@ -1856,6 +1888,11 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     click("[data-op=life-candidate][data-id='0']");
     apply("[data-op=life-appoint]", true);
     require(!view.life_.actor.empty(), "Vassal appointment did not show its graph");
+    const auto vassalRegion = session.displayed()->vassalRegion;
+    click("#dock-vassal");
+    require(!view.lifeOpen_ && !vassalRegion.empty() && view.selection_.region == vassalRegion,
+        "Locate shortcut did not show the viewed Vassal");
+    click("#life-toggle");
     present("03-life-route");
     apply("[data-op=life-enter]", true);
     present("04-specialty");

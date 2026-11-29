@@ -203,15 +203,25 @@ std::string vassalHud(const LifeReading& life)
     return html + "</div>";
 }
 
-std::string decisionCard(std::size_t index, const LifeChoice& choice, bool selected, bool disabled)
+std::string View::lifeCostMarkup(const LifePreview& preview, bool blocked) const
+{
+    if (preview.duration.empty() && preview.costs.empty()) return {};
+    std::string html = blocked ? "<p class=\"card-cost blocked-reason\">" : "<p class=\"card-cost gold\">";
+    const auto add = [&](std::string_view icon, const std::string& value) {
+        html += "<span class=\"card-price\">" + cardIcon(icon) + escape(value) + "</span>";
+    };
+    if (!preview.duration.empty()) add("hourglass", preview.duration);
+    for (const auto& cost : preview.costs) add(cost.icon, cost.text);
+    return html + "</p>";
+}
+
+std::string View::decisionCard(std::size_t index, const LifeChoice& choice, bool selected, bool disabled) const
 {
     const bool confirm = choice.command.kind == "vassalConfirmLifeNode";
     const auto& preview = choice.preview;
-    auto detail = preview && !confirm ? preview->duration : choice.detail;
+    auto detail = preview && !confirm ? std::string{} : choice.detail;
     if (preview && preview->incoming && !confirm)
         detail = preview->incoming->rarity + " · " + preview->incoming->effect;
-    if (preview && !confirm) for (const auto& cost : preview->costs)
-        detail += (detail.empty() ? "" : " · ") + cost;
     if (preview && !confirm && !preview->consequences.empty() && detail.empty())
         detail = preview->consequences.front();
     auto label = choice.label;
@@ -223,17 +233,17 @@ std::string decisionCard(std::size_t index, const LifeChoice& choice, bool selec
         (selected ? "true" : "false") + (disabled ? "\" disabled=\"disabled" : "") +
         "\">" + (choice.art.empty() ? "" : relicArt(choice.art, "life-choice-art")) +
         "<div>" + escape(label) + "</div>" + (detail.empty() ? "" : "<p class=\"quiet\">" + escape(detail) + "</p>") +
+        (preview ? lifeCostMarkup(*preview, !choice.reason.empty()) : "") +
         (preview && preview->displaced ? "<p class=\"quiet life-displaced\">" + escape(preview->displaced->rarity) + " · " +
             escape(preview->displaced->effect) + "</p>" : "") +
         (choice.reason.empty() ? "" : "<p class=\"blocked-reason\">" + escape(choice.reason) + "</p>") + "</button>";
 }
 
-std::string decisionPreview(const LifePreview& preview)
+std::string View::decisionPreview(const LifePreview& preview) const
 {
     std::string html = "<div class=\"vassal-preview\">";
     if (!preview.settlement.empty()) html += "<p class=\"gold\">" + escape(preview.settlement) + "</p>";
-    if (!preview.duration.empty()) html += "<p>Time · " + escape(preview.duration) + "</p>";
-    for (const auto& line : preview.costs) html += "<p>Cost · " + escape(line) + "</p>";
+    html += lifeCostMarkup(preview, false);
     for (const auto& line : preview.risks) html += "<p class=\"vassal-risk\">" + escape(line) + "</p>";
     for (const auto& line : preview.consequences) html += "<p>" + escape(line) + "</p>";
     if (preview.incoming) html += heirloomFace(*preview.incoming, "Incoming Relic");

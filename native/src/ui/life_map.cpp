@@ -190,11 +190,11 @@ LifePreview optionPreview(const RuntimeState& state, const Vassal& actor,
     const auto mortality = sim::vassal::mortality_at(state, actor, state.hot.tSec + price.seconds);
     LifePreview preview{settlementName(state, choiceRegion(state, actor, option)), durationLabel(state, price.seconds)};
     const auto percent = [](double chance) { return decimal(std::round(chance * 10) / 10) + "%"; };
-    if (price.prestige) preview.costs.push_back(decimal(price.prestige) + " Prestige");
-    if (price.pressure) preview.costs.push_back(decimal(price.pressure) + " Monster pressure");
-    if (option.foodCost.value_or(0)) preview.costs.push_back(decimal(*option.foodCost) + " Food");
+    if (price.prestige) preview.costs.push_back({"prestige", decimal(price.prestige) + " Prestige"});
+    if (price.pressure) preview.costs.push_back({"pressure", decimal(price.pressure) + " Monster pressure"});
+    if (option.foodCost.value_or(0)) preview.costs.push_back({"stock-food", decimal(*option.foodCost) + " Food"});
     if (option.classAction && option.classAction->currency.value_or(0))
-        preview.costs.push_back(decimal(*option.classAction->currency) + " Currency");
+        preview.costs.push_back({"stock-currency", decimal(*option.classAction->currency) + " Currency"});
     if (option.risk) preview.risks.push_back("Encounter failure " + percent(*option.risk));
     if (option.baseDanger || option.immediateDeathChance)
         preview.risks.push_back("Immediate mortality " + percent(immediate_risk(state, actor, option) * 100));
