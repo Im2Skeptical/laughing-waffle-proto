@@ -31,6 +31,18 @@ bool sameArea(SDL_FRect a, SDL_FRect b)
     return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
 }
 
+SDL_FPoint offset(SDL_FPoint at, SDL_FPoint unit, SDL_FPoint local)
+{
+    return {at.x + unit.x * local.x - unit.y * local.y, at.y + unit.y * local.x + unit.x * local.y};
+}
+
+SDL_FPoint direction(SDL_FPoint from, SDL_FPoint to, float scale)
+{
+    const auto dx = to.x - from.x, dy = to.y - from.y;
+    const auto length = std::hypot(dx, dy);
+    return length > 0 ? SDL_FPoint{dx * scale / length, dy * scale / length} : SDL_FPoint{scale, 0};
+}
+
 }
 
 void RegionalMap::prepare(std::shared_ptr<const MapGeography> geography, const Snapshot& opening)
@@ -484,8 +496,56 @@ void RegionalMap::moveMonsterSprites(Uint64 phase)
     }
 }
 
+void RegionalMap::ferry(SDL_FRect area, const std::vector<MapTerrain::FerryStop>& stops, float scale, float alpha)
+{
+    const auto first = project(stops.front().at, area), last = project(stops.back().at, area);
+    const auto dock = [&](SDL_FPoint at, SDL_FPoint toward) {
+        const auto unit = direction(at, toward, scale);
+        stroke(offset(at, unit, {-1.6f, .25f}), offset(at, unit, {3.1f, .25f}), 2.8f * scale, withAlpha(seam, alpha));
+        stroke(offset(at, unit, {-1.6f, 0}), offset(at, unit, {2.7f, 0}), 1.7f * scale, {.69f, .60f, .44f, alpha});
+        for (float x : {-.8f, .3f, 1.4f})
+            stroke(offset(at, unit, {x, -.85f}), offset(at, unit, {x, .85f}), .22f * scale, {.40f, .34f, .24f, alpha});
+    };
+    dock(first, project(stops[1].at, area));
+    dock(last, project(stops[stops.size() - 2].at, area));
+
+    // The browser's timber hull, sail and wake are drawn geometry. Keep its
+    // local vertices so a new pose can update the existing atlas submission.
+    const auto start = mesh_.size();
+    stroke({-2.3f, .6f}, {1.8f, .6f}, 2.4f, {.06f, .17f, .19f, .6f * alpha});
+    stroke({-2.1f, -.8f}, {-3.7f, -1.65f}, .25f, {.84f, .89f, .80f, .7f * alpha});
+    stroke({-2.1f, .8f}, {-3.7f, 1.65f}, .25f, {.84f, .89f, .80f, .7f * alpha});
+    stroke({-1.9f, 0}, {1.2f, 0}, 2.65f, withAlpha(seam, alpha));
+    const SDL_FColor timber{.69f, .54f, .35f, alpha};
+    stroke({-1.9f, 0}, {1.2f, 0}, 2.15f, timber);
+    triangle({1.2f, -1.075f}, {2.5f, 0}, {1.2f, 1.075f}, timber);
+    triangle({-1.9f, -1.075f}, {-2.5f, 0}, {-1.9f, 1.075f}, timber);
+    triangle({-.6f, -1}, {1.5f, 0}, {-.6f, 1}, {.96f, .91f, .77f, alpha});
+    ferries_.push_back({start, mesh_.size(), &stops, scale});
+    for (std::size_t i = start; i < mesh_.size(); ++i) ferryVertices_.push_back(mesh_[i].position);
+}
+
+void RegionalMap::moveFerries(SDL_FRect area, Second second)
+{
+    ferrySecond_ = second;
+    const auto phase = static_cast<double>(second % 48);
+    const bool forward = phase < 24;
+    const auto progress = (forward ? phase : 48 - phase) / 24;
+    std::size_t vertex = 0;
+    for (const auto& sprite : ferries_) {
+        const auto& stops = *sprite.stops;
+        const auto distance = progress * stops.back().distance;
+        const auto next = std::ranges::lower_bound(stops.begin() + 1, stops.end(), distance, {}, &MapTerrain::FerryStop::distance);
+        const auto a = project(std::prev(next)->at, area), b = project(next->at, area);
+        const auto span = next->distance - std::prev(next)->distance;
+        const auto at = between(a, b, static_cast<float>((distance - std::prev(next)->distance) / span));
+        const auto unit = direction(a, b, forward ? sprite.scale : -sprite.scale);
+        for (auto i = sprite.first; i < sprite.end; ++i) mesh_[i].position = offset(at, unit, ferryVertices_[vertex++]);
+    }
+}
+
 void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const std::vector<RegionShape>& shapes,
-    std::string_view selected, std::string_view hovered, bool pressed, float t)
+    std::string_view selected, std::string_view hovered, bool pressed, float t, Second ferrySecond)
 {
     mesh_.clear();
     occupation_.clear();
@@ -493,6 +553,8 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
     buildings_.clear();
     monsterSprites_.clear();
     monsterPhase_ = 0;
+    ferries_.clear();
+    ferryVertices_.clear();
     const auto at = [&](Point p) { return project(p, area); };
     const auto paint = [&](std::size_t i) { return changedAt_ ? blend(from_[i], ink_[i], t) : ink_[i]; };
     if (baked_) for (const auto& strip : baked_->bones) {
@@ -571,6 +633,13 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
             a = b;
         }
     }
+    const auto texelOrigin = baked_ ? at(baked_->min) : SDL_FPoint{};
+    const auto texelEnd = baked_ ? at(baked_->max) : SDL_FPoint{};
+    const auto texelWidth = baked_ ? (texelEnd.x - texelOrigin.x) / baked_->full.width : 0.f;
+    const auto texelHeight = baked_ ? (texelEnd.y - texelOrigin.y) / (baked_->full.height / 2) : 0.f;
+    // Keep the clean ink silhouette in the overview. At close zoom both
+    // projected axes must also resolve a full source texel.
+    const bool closeRoads = camera_.zoom >= 1.75f && std::min(texelWidth, texelHeight) >= 1.f;
     const auto drawRoad = [&](Road road, float amount) {
         if (amount <= 0) return;
         const auto segment = [&](SDL_FPoint a, SDL_FPoint b, MapTerrain::Surface surface, MapTerrain::Surface previous) {
@@ -588,14 +657,35 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
             const auto it = baked_->roads.find(road);
             if (it != baked_->roads.end()) {
                 const auto& path = it->second;
+                const auto& artwork = baked_->roadArtwork.at(road);
+                if (closeRoads && !artwork.stencil.empty()) {
+                    const auto lo = at(artwork.stencilMin), hi = at(artwork.stencilMax);
+                    if (hi.x >= area.x && hi.y >= area.y && lo.x < area.x + area.w && lo.y < area.y + area.h)
+                        for (const auto& pixel : artwork.stencil) {
+                            if (pixel.progress > amount) continue;
+                            const auto x = texelOrigin.x + pixel.x * texelWidth, y = texelOrigin.y + pixel.y * texelHeight;
+                            if (x + texelWidth < area.x || y + texelHeight < area.y ||
+                                x >= area.x + area.w || y >= area.y + area.h) continue;
+                            const SDL_FPoint a{x, y}, b{x + texelWidth, y}, c{x, y + texelHeight}, d{b.x, c.y};
+                            const auto rgba = pixel.rgba;
+                            const SDL_FColor color{(rgba >> 24) / 255.f, (rgba >> 16 & 255) / 255.f,
+                                (rgba >> 8 & 255) / 255.f, (rgba & 255) / 255.f * amount};
+                            triangle(a, b, c, color);
+                            triangle(c, b, d, color);
+                        }
+                }
                 const auto through = amount * static_cast<float>(path.size() - 1);
                 auto a = at(path.front().at);
                 for (std::size_t j = 1; j < path.size() && j - 1 < through; ++j) {
                     const auto b = at(path[j].at);
-                    segment(a, between(a, b, std::min(1.f, through - static_cast<float>(j - 1))),
-                        path[j].surface, path[j - 1].surface);
+                    const auto surface = path[j].surface;
+                    if (!closeRoads || artwork.stencil.empty() || surface == MapTerrain::Surface::sea || surface == MapTerrain::Surface::pool)
+                        segment(a, between(a, b, std::min(1.f, through - static_cast<float>(j - 1))),
+                            surface, artwork.ferries.empty() ? path[j - 1].surface : surface);
                     a = b;
                 }
+                const auto scale = std::sqrt(texelWidth * texelHeight);
+                for (const auto& stops : artwork.ferries) ferry(area, stops, scale, amount);
                 return;
             }
             return; // An unroutable connection has no painted land route.
@@ -620,6 +710,7 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
     } else {
         for (const auto& road : roads_) drawRoad(road, 1.f);
     }
+    if (!ferries_.empty()) moveFerries(area, ferrySecond);
     const auto drawHighlight = [&](std::size_t i, float weight, SDL_FColor color) {
         const auto& border = borders_[i];
         auto a = at(border.back());
@@ -722,11 +813,12 @@ void RegionalMap::draw(SDL_Renderer* renderer, SDL_FRect area, const Snapshot& s
             display.graphics, display.reduced);
         atmosphere_.drawWater(renderer, destination);
     }
+    const auto ferrySecond = display.reduced || display.graphics == stillMap ? 0 : snapshot.second;
     if (dirty_ || changedAt_ || !sameArea(area, drawnArea_) || camera_ != drawnCamera_ ||
         selected_ != selected || hovered_ != hovered || pressed_ != pressed ||
         !std::ranges::equal(garrisonTargets_, display.garrisonTargets)) {
         garrisonTargets_.assign(display.garrisonTargets.begin(), display.garrisonTargets.end());
-        buildOverlay(area, snapshot, shapes, selected, hovered, pressed, progress(display.now));
+        buildOverlay(area, snapshot, shapes, selected, hovered, pressed, progress(display.now), ferrySecond);
         selected_ = selected;
         hovered_ = hovered;
         pressed_ = pressed;
@@ -738,6 +830,7 @@ void RegionalMap::draw(SDL_Renderer* renderer, SDL_FRect area, const Snapshot& s
         SDL_RenderGeometry(renderer, terrain, occupation_.data(), static_cast<int>(occupation_.size()), nullptr, 0);
     if (terrainCoarse_ && !occupationCoarse_.empty())
         SDL_RenderGeometry(renderer, terrainCoarse_.get(), occupationCoarse_.data(), static_cast<int>(occupationCoarse_.size()), nullptr, 0);
+    if (!ferries_.empty() && ferrySecond_ != ferrySecond) moveFerries(area, ferrySecond);
     const auto* vertices = &mesh_;
     if (reveal < 1.f) {
         faded_ = mesh_;

@@ -825,7 +825,7 @@ ReliefChoice chooseRelief(const std::vector<Piece>& pieces, const MapTerrain& te
             p.silhouette = &silhouettes.get(atlas, p);
             if (!fitsRelief(p, terrain, regions, sites, adjacent, natural)) continue;
             const auto join = previous ? reliefOverlap(p, *previous) : 0.;
-            if (previous && (join < (ridge ? .12 : .06) || join > .46)) continue;
+            if (previous && (join < (ridge || family == "mountains" ? .12 : .06) || join > .46)) continue;
             double overlap{};
             const auto limit = canopy ? .82 : .58;
             for (const auto* existing : nearby) {
@@ -1027,7 +1027,7 @@ void placeInteriors(std::vector<Piece>& pieces, const MapTerrain& terrain, const
 
 void relief(MapTerrain& terrain, const MapArtwork& art, const Snapshot& snapshot,
     const MapGeography& geography, const std::vector<std::vector<Point>>& outlines, const std::vector<int>& regions,
-    std::span<const std::uint8_t> siteMask)
+    std::span<const std::uint8_t> siteMask, const TileFrames& tiles)
 {
     const int width = terrain.full.width, height = terrain.full.height / 2;
     ReliefSilhouettes silhouettes;
@@ -1045,6 +1045,20 @@ void relief(MapTerrain& terrain, const MapArtwork& art, const Snapshot& snapshot
                 for (const auto p : line.points) path.push_back(terrain.pixel(p));
                 joinRelief(pieces, terrain, art.relief, silhouettes, regions, exclusions, path, {}, "ridge-border",
                     static_cast<int>(i), line.neighbor, geography.seed, 3001u + id * 991u);
+            }
+            // Authored ridges have first claim. The browser follows them with
+            // directional relief on the other shared mountain contacts.
+            edgeIndex = 0;
+            for (std::size_t i = 0; i < geography.shapes.size(); ++i) for (const auto& line : geography.shapes[i].ink) {
+                const auto id = edgeIndex++;
+                if (line.neighbor < 0 || i >= static_cast<std::size_t>(line.neighbor) ||
+                    line.feature == RegionShape::Feature::ridge || line.feature == RegionShape::Feature::river) continue;
+                const auto a = snapshot.regions[i].biome, b = snapshot.regions[line.neighbor].biome;
+                if (a != 1 && b != 1) continue;
+                std::vector<Point> path;
+                for (const auto p : line.points) path.push_back(terrain.pixel(p));
+                joinRelief(pieces, terrain, art.relief, silhouettes, regions, exclusions, path, {}, "ridge-border",
+                    static_cast<int>(i), line.neighbor, geography.seed, 20003u + id * 919u);
             }
         }
         for (std::size_t i = 0; i < outlines.size(); ++i) {
@@ -1116,7 +1130,38 @@ void relief(MapTerrain& terrain, const MapArtwork& art, const Snapshot& snapshot
                 ++placed;
             }
         }
-        if (!occupied) placeInteriors(pieces, terrain, art, silhouettes, geography, snapshot, outlines, regions, exclusions);
+        if (!occupied) {
+            placeInteriors(pieces, terrain, art, silhouettes, geography, snapshot, outlines, regions, exclusions);
+            // Ground the range before compositing any silhouettes. As in the
+            // browser, the foundation follows local material across the divide.
+            constexpr std::array<std::array<int, 5>, 7> variants{{
+                {0, 2, 4, 9, 15}, {0, 2, 6, 8, 12}, {0, 1, 4, 6, 8}, {0, 2, 4, 9, 15},
+                {1, 6, 11, 13, 1}, {1, 6, 7, 10, 14}, {0, 2, 4, 9, 15}}};
+            for (const auto& p : pieces) {
+                if (p.family != "ridge-border" && p.family != "mountains") continue;
+                const auto box = footprint(p);
+                const auto cx = p.x, cy = p.y;
+                const auto rx = box.w * .63 + 10, ry = box.h * .35 + 12;
+                const auto y0 = cy + box.h * .16;
+                for (int y = std::max(0, static_cast<int>(y0 - ry * 1.22)); y < height && y <= y0 + ry * 1.22; ++y)
+                    for (int x = std::max(0, static_cast<int>(cx - rx * 1.22)); x < width && x <= cx + rx * 1.22; ++x) {
+                        const auto index = y * width + x;
+                        if (regions[index] < 0 || terrain.surfaces[index] != ground || siteMask[index]) continue;
+                        const auto dx = (x - cx) / rx, dy = (y - y0) / ry;
+                        const auto radius2 = dx * dx + dy * dy;
+                        if (radius2 >= 1.22 * 1.22) continue;
+                        const auto grain = noise(geography.seed ^ 51937u, x, y, 18);
+                        const auto extent = .72 + grain * .5;
+                        if (radius2 >= extent * extent) continue;
+                        const auto weight = std::min(.52, (extent - std::sqrt(radius2)) * .64) * (.62 + grain * .38);
+                        const auto biome = snapshot.regions[regions[index]].biome;
+                        const auto color = sample(art.ground, tiles[biome][variants[biome][p.variant % 5]],
+                            static_cast<int>(terrain.origin[0]) + x, static_cast<int>(terrain.origin[1]) + y);
+                        auto* pixel = terrain.full.at(x, y);
+                        paint(pixel, mix(rgb(pixel), color, weight));
+                    }
+            }
+        }
         std::ranges::stable_sort(pieces, {}, [](const Piece& p) { const auto box = footprint(p); return box.y + box.h; });
         for (const auto& p : pieces) {
             const auto box = footprint(p);
@@ -1125,7 +1170,8 @@ void relief(MapTerrain& terrain, const MapArtwork& art, const Snapshot& snapshot
                 const auto* source = reliefTexel(art.relief, p, box, x, y);
                 if (!solidRelief(p, source, 65) || (occupied && regions[dy * width + dx] != p.region)) continue;
                 auto* pixel = terrain.full.at(dx, dy + height * occupied);
-                paint(pixel, mix(rgb(pixel), gradeRelief(source, p.family), source[3] / 255.));
+                const auto foot = std::min(1., (box.h - y) / std::max(3., box.h * .22));
+                paint(pixel, mix(rgb(pixel), gradeRelief(source, p.family), foot * source[3] / 255.));
             }
         }
     }
@@ -1360,9 +1406,9 @@ MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, 
     paintHinterland(terrain, art, geography, snapshot, boundary, regions);
     planMapSites(terrain, art, geography, snapshot, regions);
     const auto exclusions = siteExclusions(terrain);
-    relief(terrain, art, snapshot, geography, outlines, regions, exclusions);
+    relief(terrain, art, snapshot, geography, outlines, regions, exclusions, tiles);
     planBones(terrain, art, geography, regions);
-    planMapRoads(terrain, geography, snapshot, regions);
+    planMapRoads(terrain, art, geography, snapshot, regions);
     prepareWeather(terrain, regions, seaDistance, geography.seed);
     reduceTerrain(terrain.full, terrain.compact);
     for (int i = 0; i < static_cast<int>(terrain.coarse.size()); ++i)

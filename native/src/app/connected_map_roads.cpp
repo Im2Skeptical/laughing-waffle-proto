@@ -239,9 +239,118 @@ std::vector<MapTerrain::RoadSample> samples(const RouteGrid& grid, const std::ve
     return result;
 }
 
+bool openWater(Surface surface) { return surface == Surface::sea || surface == Surface::pool; }
+
+MapTerrain::RoadArtwork paintRoad(const RouteGrid& grid, const MapArtwork& art,
+    const Snapshot& snapshot, const std::vector<int>& regions, const std::vector<MapTerrain::RoadSample>& route,
+    unsigned& bridgeVariant)
+{
+    MapTerrain::RoadArtwork result;
+    const auto& terrain = grid.terrain;
+    const auto width = terrain.full.width, height = terrain.full.height / 2;
+    std::vector<Point> points;
+    for (std::size_t i = 1; i < route.size(); ++i) {
+        const auto a = terrain.pixel(route[i - 1].at), b = terrain.pixel(route[i].at);
+        const auto steps = static_cast<int>(std::ceil(distance(a, b)));
+        for (int j = 0; j < steps; ++j) points.push_back(mix(a, b, double(j) / steps));
+    }
+    points.push_back(terrain.pixel(route.back().at));
+    const auto wet = [&](std::size_t i) { return openWater(terrain.surfaceAt(points[i])); };
+    for (std::size_t first = 0; first < points.size();) {
+        if (!wet(first)) { ++first; continue; }
+        auto last = first;
+        while (last + 1 < points.size() && wet(last + 1)) ++last;
+        if (first > 0 && last + 1 < points.size()) {
+            auto& stops = result.ferries.emplace_back();
+            stops.push_back({world(terrain, points[first - 1]), 0.});
+            for (auto n = first; n <= last + 1; ++n)
+                stops.push_back({world(terrain, points[n]), stops.back().distance + distance(points[n - 1], points[n])});
+        }
+        first = last + 1;
+    }
+
+    std::map<int, MapTerrain::RoadTexel> pixels;
+    const auto dot = [&](int x, int y, std::uint32_t color, unsigned alpha, std::size_t step, bool bridge = false) {
+        if (x < 0 || y < 0 || x >= width || y >= height || !alpha) return;
+        const auto key = y * width + x;
+        if (regions[key] < 0 || openWater(terrain.surfaces[key])) return;
+        if (!bridge && terrain.surfaces[key] == Surface::river) return;
+        pixels[key] = {x, y, color << 8 | alpha, static_cast<float>(step) / std::max<std::size_t>(1, points.size() - 1)};
+    };
+    constexpr std::array<std::string_view, 7> biomes{"plains", "mountains", "forest", "plains", "islands", "swamp", "plains"};
+    constexpr std::array<std::array<unsigned, 2>, 7> colours{{
+        {0xa28d65, 0xc3b18a}, {0x8b7161, 0xbfa991}, {0x6b6446, 0xa49b70}, {0xa28d65, 0xc3b18a},
+        {0xa7a27a, 0xd0c6a0}, {0x6e6958, 0xaaa18b}, {0xa28d65, 0xc3b18a}}};
+    std::array<std::array<MapRect, 2>, biomes.size()> stamps;
+    for (std::size_t i = 0; i < stamps.size(); ++i) {
+        const auto prefix = "road-" + std::string(biomes[i]);
+        stamps[i] = {art.ground.frame(prefix + "-5"), art.ground.frame(prefix + "-10")};
+    }
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const auto p = points[i];
+        const auto x = static_cast<int>(std::lround(p[0])), y = static_cast<int>(std::lround(p[1]));
+        for (const auto d : {-1, 1}) {
+            dot(x + d, y, 0x695338, 205, i);
+            dot(x, y + d, 0x695338, 205, i);
+        }
+    }
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const auto p = points[i], a = points[i < 2 ? 0 : i - 2], b = points[std::min(points.size() - 1, i + 2)];
+        const auto x = static_cast<int>(std::lround(p[0])), y = static_cast<int>(std::lround(p[1]));
+        if (x < 0 || y < 0 || x >= width || y >= height) continue;
+        const auto region = regions[y * width + x];
+        if (region < 0) continue;
+        const auto biome = snapshot.regions[region].biome;
+        const auto horizontal = std::abs(b[0] - a[0]) > std::abs(b[1] - a[1]);
+        const auto stamp = stamps[biome][horizontal];
+        const auto along = static_cast<int>(i % 32);
+        const auto* texel = art.ground.pixels.at(stamp.x + (horizontal ? along : 15),
+            stamp.y + (horizontal ? 15 : along));
+        const auto base = colours[biome][i % 11 >= 3];
+        unsigned colour{};
+        for (int channel = 0; channel < 3; ++channel)
+            colour = colour << 8 | static_cast<unsigned>(std::lround(
+                std::lerp(double(base >> (16 - 8 * channel) & 255), double(texel[channel]), .42)));
+        dot(x, y, colour, 255, i);
+    }
+    for (std::size_t first = 0; first < points.size();) {
+        if (terrain.surfaceAt(points[first]) != Surface::river) { ++first; continue; }
+        auto last = first;
+        while (last + 1 < points.size() && terrain.surfaceAt(points[last + 1]) == Surface::river) ++last;
+        const auto a = points[first > 2 ? first - 3 : 0], b = points[std::min(points.size() - 1, last + 3)];
+        first = last + 1;
+        const auto length = distance(a, b);
+        if (length < 1) continue;
+        const auto stamp = art.relief.frame("terrain-bridge-" + std::to_string(bridgeVariant++ % 8));
+        const auto span = length + 1.28, depth = std::min(2.56, span * stamp.h / stamp.w);
+        const auto centre = mix(a, b, .5);
+        const auto dx = (b[0] - a[0]) / length, dy = (b[1] - a[1]) / length;
+        for (int y = static_cast<int>(std::floor(centre[1] - std::abs(dy) * span / 2 - depth)); y <= centre[1] + std::abs(dy) * span / 2 + depth; ++y)
+            for (int x = static_cast<int>(std::floor(centre[0] - std::abs(dx) * span / 2 - depth)); x <= centre[0] + std::abs(dx) * span / 2 + depth; ++x) {
+                const auto ox = x + .5 - centre[0], oy = y + .5 - centre[1];
+                const auto u = .5 + (ox * dx + oy * dy) / span, v = .5 + (oy * dx - ox * dy) / depth;
+                if (u < 0 || v < 0 || u >= 1 || v >= 1) continue;
+                const auto* p = art.relief.pixels.at(stamp.x + static_cast<int>(u * stamp.w), stamp.y + static_cast<int>(v * stamp.h));
+                dot(x, y, unsigned(p[0]) << 16 | unsigned(p[1]) << 8 | p[2], p[3], last, true);
+            }
+    }
+    result.stencil.reserve(pixels.size());
+    int minX = width, minY = height, maxX = 0, maxY = 0;
+    for (const auto& [key, pixel] : pixels) {
+        result.stencil.push_back(pixel);
+        minX = std::min(minX, pixel.x);
+        minY = std::min(minY, pixel.y);
+        maxX = std::max(maxX, pixel.x + 1);
+        maxY = std::max(maxY, pixel.y + 1);
+    }
+    result.stencilMin = world(terrain, {double(minX), double(minY)});
+    result.stencilMax = world(terrain, {double(maxX), double(maxY)});
+    return result;
 }
 
-void planMapRoads(MapTerrain& terrain, const MapGeography& geography, const Snapshot& snapshot,
+}
+
+void planMapRoads(MapTerrain& terrain, const MapArtwork& art, const MapGeography& geography, const Snapshot& snapshot,
     const std::vector<int>& regions)
 {
     const RouteGrid grid(terrain, geography, snapshot, regions);
@@ -255,6 +364,7 @@ void planMapRoads(MapTerrain& terrain, const MapGeography& geography, const Snap
             }
     std::vector<int> starts;
     for (const auto& site : terrain.sites) starts.push_back(grid.nearest(terrain.pixel(site.entrance)));
+    auto bridgeVariant = geography.seed;
     for (const auto& [a, b] : edges) {
         auto path = grid.search(starts[a], starts[b], false);
         if (path.empty()) path = grid.search(starts[a], starts[b], true);
@@ -264,7 +374,10 @@ void planMapRoads(MapTerrain& terrain, const MapGeography& geography, const Snap
         // its road anchor directly without crossing a foundation or water.
         if (grid.passable(from, false) && grid.passable(mix(from, path.front(), .5), false)) path.front() = from;
         if (grid.passable(to, false) && grid.passable(mix(to, path.back(), .5), false)) path.back() = to;
-        terrain.roads.emplace(MapTerrain::Road{a, b}, samples(grid, shapeRoute(grid, path)));
+        const auto edge = MapTerrain::Road{a, b};
+        auto route = samples(grid, shapeRoute(grid, path));
+        terrain.roadArtwork.emplace(edge, paintRoad(grid, art, snapshot, regions, route, bridgeVariant));
+        terrain.roads.emplace(edge, std::move(route));
     }
     for (auto& site : terrain.sites) std::vector<Point>{}.swap(site.foundations);
 }

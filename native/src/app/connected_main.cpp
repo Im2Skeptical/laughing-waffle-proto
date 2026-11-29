@@ -27,7 +27,7 @@ using waffle::core::json::Value;
 struct Options {
     Launch launch;
     bool smoke{}, interactionSmoke{}, settlementSmoke{}, crestSmoke{}, runSmoke{}, direct{}, record{}, noMapEffects{};
-    bool researchSmoke{}, timeInspectionSmoke{}, shellSmoke{}, shellPreferences{}, chaosSmoke{};
+    bool researchSmoke{}, timeInspectionSmoke{}, shellSmoke{}, shellPreferences{}, chaosSmoke{}, atlasStudy{}, benchmarkReduced{};
     std::filesystem::path lifeShop, vassalFixture, territoryFixture;
     unsigned frames{};
     int width = 1120, height = 640;
@@ -54,6 +54,8 @@ bool parse(int argc, char** argv, Options& options)
         else if (arg == "--reload-smoke") options.reloadSmoke = true;
 #endif
         else if (arg == "--no-map-effects") options.noMapEffects = true;
+        else if (arg == "--bench-reduced-motion") options.benchmarkReduced = true;
+        else if (arg == "--atlas-study") options.atlasStudy = true;
         else if (arg == "--interaction-smoke") options.interactionSmoke = true;
         else if (arg == "--shell-smoke") options.shellSmoke = true;
         else if (arg == "--shell-preferences") options.shellPreferences = true;
@@ -99,6 +101,8 @@ bool parse(int argc, char** argv, Options& options)
         (!options.record || (options.interactionSmoke && !options.capture.empty())) &&
         (!options.launch.longBenchmark || (options.frames && options.launch.save.empty())) &&
         (!options.noMapEffects || options.frames) &&
+        (!options.benchmarkReduced || options.frames) &&
+        (!options.atlasStudy || !options.capture.empty()) &&
         (options.startupProfile.empty() || (!options.frames && !options.smoke && !options.interactionSmoke &&
             !options.shellSmoke && !options.shellPreferences && !options.settlementSmoke && !options.researchSmoke &&
             !options.crestSmoke && !options.runSmoke && !options.timeInspectionSmoke && !options.chaosSmoke &&
@@ -510,7 +514,7 @@ int run(const Options& options, Uint64 start)
     auto art = preparingArt.get();
     installArtworkTextures(*graphics.bridge, art);
     View view(*context, graphics.renderer, session, selection, shell, std::move(art), *graphics.bridge);
-    if (options.frames) view.setBenchmarkDisplay(options.noMapEffects ? stillMap : MapGraphics{});
+    if (options.frames) view.setBenchmarkDisplay(options.noMapEffects ? stillMap : MapGraphics{}, options.benchmarkReduced);
     const auto present = [&] {
         paint(view, system.clock, start);
         check(graphics.bridge->error().empty() && system.clock.last_error.empty(),
@@ -600,7 +604,8 @@ int run(const Options& options, Uint64 start)
             check(SDL_RenderPresent(graphics.renderer), SDL_GetError());
             if (label == "08-return-to-live") recordActive = false;
         };
-        if (lifeSmoke) lifeMapSmoke(session, view, frame, store, options.lifeShop);
+        if (options.atlasStudy) atlasCapture(session, view, frame);
+        else if (lifeSmoke) lifeMapSmoke(session, view, frame, store, options.lifeShop);
         else if (vassalSmoke) vassalDecisionSmoke(session, view, frame, store, options.vassalFixture);
         else if (options.settlementSmoke) settlementSmoke(session, view, frame);
         else if (options.chaosSmoke) chaosSmoke(session, view, frame);
@@ -711,7 +716,7 @@ int main(int argc, char** argv)
 #if WAFFLE_DEVELOPMENT
                    "[--reload-smoke] "
 #endif
-                   "[--smoke | --interaction-smoke | --shell-smoke | --shell-preferences --capture DIR | --settlement-smoke | --chaos-smoke | --research-smoke | --crest-smoke | --run-smoke | --time-inspection-smoke --load SAVE_JSON | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --vassal-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record] | --profile-startup JSON | --bench FRAMES [JSON] [--long-benchmark] [--no-map-effects]]\n", stderr);
+                   "[--smoke | --interaction-smoke | --shell-smoke | --shell-preferences --capture DIR | --settlement-smoke | --chaos-smoke | --research-smoke | --crest-smoke | --run-smoke | --time-inspection-smoke --load SAVE_JSON | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --vassal-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record | --atlas-study] | --profile-startup JSON | --bench FRAMES [JSON] [--long-benchmark] [--no-map-effects] [--bench-reduced-motion]]\n", stderr);
         return 2;
     }
     try {

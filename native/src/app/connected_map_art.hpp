@@ -50,6 +50,17 @@ struct MapTerrain {
         std::vector<Point> foundations; // Raster-space contacts, consumed by the road planner.
     };
     struct RoadSample { Point at; Surface surface; };
+    struct RoadTexel {
+        int x, y;
+        std::uint32_t rgba;
+        float progress;
+    };
+    struct FerryStop { Point at; double distance; };
+    struct RoadArtwork {
+        std::vector<RoadTexel> stencil;
+        std::vector<std::vector<FerryStop>> ferries;
+        Point stencilMin{}, stencilMax{};
+    };
     struct BoneStrip {
         std::size_t region;
         int neighbor;
@@ -74,6 +85,7 @@ struct MapTerrain {
     std::vector<SitePlan> sites;
     std::vector<BoneStrip> bones;
     std::map<Road, std::vector<RoadSample>> roads;
+    std::map<Road, RoadArtwork> roadArtwork;
     double bakeMs{};
 
     Point world(Point pixel) const;
@@ -85,7 +97,7 @@ std::shared_ptr<const MapArtwork> prepareMapArtwork();
 MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, const Snapshot& opening);
 void planMapSites(MapTerrain& terrain, const MapArtwork& art, const MapGeography& geography,
     const Snapshot& snapshot, const std::vector<int>& regions);
-void planMapRoads(MapTerrain& terrain, const MapGeography& geography, const Snapshot& snapshot,
+void planMapRoads(MapTerrain& terrain, const MapArtwork& art, const MapGeography& geography, const Snapshot& snapshot,
     const std::vector<int>& regions);
 double decorationRandom(std::uint32_t seed, std::uint32_t index);
 
