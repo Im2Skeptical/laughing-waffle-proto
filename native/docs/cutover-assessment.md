@@ -231,8 +231,8 @@ spans several workflows or platforms.
 
 | Priority | Worker scope | Size | Completion evidence |
 | ---: | --- | --- | --- |
-| 1 | Finish N05c emulator validation, then run the installed full-art build on the Pixel 6 Pro. | M | Record offline launch, touch, safe-area, resume, graphics recovery, file picker and a sustained forecast session. Capture startup, atlas memory, frame tails, scrub-to-visible latency and current native hash agreement with Windows. |
-| 2 | Finish N05d and prepare the native CI matrix for the runner decision. | M | Reproduce packages and supported parity from a clean checkout using the documented dependencies. Save compiler, package and test evidence. |
+| 1 | Run the installed full-art build on the Pixel 6 Pro. N05c already validated the APK on an emulator, and the arm64 debug APK is ready. | M | Record offline launch, touch, safe-area, resume, graphics recovery, file picker and a sustained forecast session. Capture startup, atlas memory, frame tails, scrub-to-visible latency and current native hash agreement with Windows. |
+| 2 | Decide on native CI. N05d proved clean-checkout packaging and profile parity, and N05g's `native/tools/verify-native.ps1` is the matrix a job would run. | S | Cam chooses runner use and triggers. A job runs `verify-native.ps1 -Quick` or the full matrix and keeps `summary.json`. |
 | 3 | Verify the Windows system picker in the installed game. | S | [N05f](../WORKPLAN.md#n05f---save-portability-upgrade-and-rollback) verified cross-version saves, browser import, backup recovery, Android system pickers, and APK reinstall. Repeat export and import through the Windows dialogs on an extracted build. |
 | 4 | Define distribution, signing and crash support for the chosen rollout. | M per channel | Verify a signed test package and an upgrade. Trace a controlled crash to the version, symbols and a useful report. |
 | 5 | Run the shared browser/native input-to-visible fixture on the Pixel 6 Pro. | M | Repeat the Windows fixture on the physical phone. Record display pacing, latency and memory scope for Chrome and the native APK. |
