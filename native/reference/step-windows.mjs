@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { REPO_ROOT } from "./corpus-lib.mjs";
+import { TRACE_ARTIFACT_DIR } from "./corpus-lib.mjs";
 import { stateFile } from "./diff.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -12,7 +12,7 @@ function main(args) {
   const binary = resolve(args[0]);
   const masks = join(here, "parity-masks.json");
   const scenarios = join(here, "scenarios");
-  const captures = join(REPO_ROOT, "artifacts", "native-reference", "windows");
+  const captures = join(TRACE_ARTIFACT_DIR, "windows");
   let windows = 0;
   let comparisons = 0;
   let gated = 0;
@@ -22,7 +22,7 @@ function main(args) {
       const id = String(startSec) + (paused ? "-paused" : "");
       const directory = join(captures, scenario.id, id);
       const from = scenario.start.anchorSec ?? 0;
-      const trace = join(REPO_ROOT, "artifacts", "native-reference", "traces", scenario.id);
+      const trace = join(TRACE_ARTIFACT_DIR, "traces", scenario.id);
       const actions = paused ? [] : scenario.actions.filter(action => action.tSec < startSec + count);
       const kinds = [...new Set(actions.map(action => action.kind))];
       console.log(scenario.id + "/" + id + (kinds.length ? " applies " + kinds.join(", ") : ""));
