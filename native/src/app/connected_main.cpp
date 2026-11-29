@@ -26,7 +26,7 @@ using waffle::core::json::Value;
 struct Options {
     Launch launch;
     bool smoke{}, interactionSmoke{}, settlementSmoke{}, crestSmoke{}, runSmoke{}, direct{}, record{}, noMapEffects{};
-    bool researchSmoke{}, timeInspectionSmoke{};
+    bool researchSmoke{}, timeInspectionSmoke{}, chaosSmoke{};
     std::filesystem::path lifeShop, vassalFixture, territoryFixture;
     unsigned frames{};
     int width = 1120, height = 640;
@@ -50,6 +50,7 @@ bool parse(int argc, char** argv, Options& options)
         else if (arg == "--interaction-smoke") options.interactionSmoke = true;
         else if (arg == "--record") options.record = true;
         else if (arg == "--settlement-smoke") options.settlementSmoke = true;
+        else if (arg == "--chaos-smoke") options.chaosSmoke = true;
         else if (arg == "--research-smoke") options.researchSmoke = true;
         else if (arg == "--crest-smoke") options.crestSmoke = true;
         else if (arg == "--run-smoke") options.runSmoke = true;
@@ -76,7 +77,8 @@ bool parse(int argc, char** argv, Options& options)
         } else return false;
     }
     return !(options.frames && (options.smoke || options.interactionSmoke || options.settlementSmoke || options.researchSmoke || options.crestSmoke || options.runSmoke ||
-        options.timeInspectionSmoke || !options.lifeShop.empty() || !options.territoryFixture.empty() || !options.capture.empty())) &&
+        options.timeInspectionSmoke || options.chaosSmoke || !options.lifeShop.empty() ||
+        !options.territoryFixture.empty() || !options.capture.empty())) &&
         (!options.timeInspectionSmoke || !options.launch.save.empty()) &&
         (!options.record || (options.interactionSmoke && !options.capture.empty())) &&
         (!options.launch.longBenchmark || (options.frames && options.launch.save.empty())) &&
@@ -413,7 +415,7 @@ int run(const Options& options)
     }
     const bool lifeSmoke = !options.lifeShop.empty();
     const bool scripted = options.interactionSmoke || options.settlementSmoke || options.researchSmoke || options.crestSmoke ||
-        options.runSmoke || options.timeInspectionSmoke || lifeSmoke || vassalSmoke || territory;
+        options.runSmoke || options.timeInspectionSmoke || options.chaosSmoke || lifeSmoke || vassalSmoke || territory;
     const bool automated = !options.capture.empty() || scripted || options.frames;
     waffle::SdlAssetFile files;
     System system;
@@ -519,6 +521,7 @@ int run(const Options& options)
         if (lifeSmoke) lifeMapSmoke(session, view, frame, store, options.lifeShop);
         else if (vassalSmoke) vassalDecisionSmoke(session, view, frame, store, options.vassalFixture);
         else if (options.settlementSmoke) settlementSmoke(session, view, frame);
+        else if (options.chaosSmoke) chaosSmoke(session, view, frame);
         else if (options.researchSmoke) researchSmoke(session, view, frame);
         else if (options.crestSmoke) crestSmoke(session, view, frame);
         else if (options.runSmoke) runSmoke(session, view, frame, store);
@@ -579,7 +582,7 @@ int main(int argc, char** argv)
     Options options;
     if (!parse(argc, argv, options)) {
         std::fputs("Usage: waffle_native_game [--seed N | --load browser.json] [--size WIDTH HEIGHT] "
-                   "[--smoke | --interaction-smoke | --settlement-smoke | --research-smoke | --crest-smoke | --run-smoke | --time-inspection-smoke --load SAVE_JSON | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --vassal-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record] | --bench FRAMES [JSON] [--long-benchmark] [--no-map-effects]]\n", stderr);
+                   "[--smoke | --interaction-smoke | --settlement-smoke | --chaos-smoke | --research-smoke | --crest-smoke | --run-smoke | --time-inspection-smoke --load SAVE_JSON | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --vassal-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record] | --bench FRAMES [JSON] [--long-benchmark] [--no-map-effects]]\n", stderr);
         return 2;
     }
     try {

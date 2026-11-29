@@ -5368,6 +5368,138 @@ The toolbar measurement and breadth-first ID lookup costs are specific to
 RmlUi. Browser implementation, simulation, RNG, schemas, replay ordering
 and Android hardware measurements are outside this pass.
 
+### N04w - Settlement depth, the Coming Dark and feedback
+
+Native presentation on `t3/settlement-threat-feedback` from `96923091`
+(v1.1.88). **Overview** puts the two board summaries, Food, Housing,
+Currency, Force and roads together. **Census** shows age bars and an
+allegiance-by-specialty table, growth rates, Elder Order, token eligibility
+and the last complete local Moon. The read model groups immutable joint
+cohorts and uses the retained phase results and the native staffing query.
+
+Practice faces reuse the shared card figures, the live staffing and Charge
+readings, and the current second's bounded activation trace. The construction
+face combines the approved art with scaffold and blueprint ink and shows
+the cycle recipe beside the progress. Open the tile for the current site
+and completed Structure comparison. The atlas's **Creep** control opens
+**The Coming Dark**, with the viewed containment and pressure breakdown
+and the latest global Spawn. Touch drag, pointer wheel and keyboard scroll
+reach the rest of the panel.
+
+Committed feedback uses the actual treasury balance and gross income,
+decision source, elapsed time and outcome. The face and treasury cues use
+finite RCSS animations and static emphasis in Motion Reduced. Manual
+scrubs do not animate past activations. The native state layout, simulation,
+RNG, action journal, save format and replay inputs are unchanged. The
+cross-runtime performance handoff is the same revision-gated readout and
+finite animation policy. There is no browser timing claim from the native
+measurement.
+
+#### Reproduction
+
+```powershell
+. native/tools/env.ps1
+$d = 'artifacts/n04w'
+$f = "$d/fixtures"
+New-Item -ItemType Directory -Force $f | Out-Null
+node native/reference/settlement-depth-fixture.mjs "$f/settlement-depth.json"
+node native/src/tests/life_ui_fixture.mjs "$f/life"
+node native/src/tests/vassal_ui_fixture.mjs "$f/vassal"
+node native/reference/territory-ui-fixture.mjs "$f/territory.json"
+node native/reference/research-ui-fixture.mjs "$f/research"
+node native/reference/time-inspection-fixture.mjs "$f/time.json"
+foreach ($preset in 'optimized', 'optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset --parallel 5
+    ctest --preset $preset --output-on-failure --parallel 4
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+    foreach ($width in 1120, 640) {
+        $height = if ($width -eq 1120) { 640 } else { 360 }
+        $shots = "$d/$preset-matrix"
+        & $game --settlement-smoke --seed 42 --size $width $height --capture "$shots/settlement-$width"
+        & $game --settlement-smoke --load "$f/settlement-depth.json" --size $width $height --capture "$shots/depth-$width"
+        & $game --chaos-smoke --seed 42 --size $width $height --capture "$shots/chaos-$width"
+        & $game --crest-smoke --seed 42 --size $width $height
+        & $game --interaction-smoke --seed 42 --size $width $height
+        & $game --run-smoke --seed 42 --size $width $height
+        & $game --life-smoke "$f/life" --seed 42 --size $width $height --capture "$shots/life-$width"
+        & $game --vassal-smoke "$f/vassal" --seed 42 --size $width $height
+        & $game --territory-smoke "$f/territory.json" --seed 42 --size $width $height
+        & $game --time-inspection-smoke --load "$f/time.json" --size $width $height
+        & $game --research-smoke --seed 42 --size $width $height
+        foreach ($tier in 'silver','gold','diamond') {
+            & $game --research-smoke --load "$f/research/research-$tier.json" --size $width $height
+        }
+        foreach ($start in 'last-tenure','territorial-loss') {
+            & $game --run-smoke --load "$f/$start.json" --size $width $height
+        }
+        & $game --seed 42 --size $width $height --capture "$shots/capture-$width"
+    }
+}
+```
+
+Use the N04n prepared ending recipe for `last-tenure.json` and
+`territorial-loss.json`. Use the pinned browser corpus from N04t or generate
+it with `node native/reference/trace.mjs`. Base settlement captures are in
+`artifacts/n04w/before-1120` and `artifacts/n04w/before-640`.
+
+#### Verification and captures
+
+The MSVC and llvm-mingw Clang optimized builds passed 35 direct smoke
+invocations each, covering 1120 × 640 and 640 × 360. Each passed 65 CTest
+cases. CTest used `--test-dir native/build/<preset> --output-on-failure
+--parallel 4`. Clang added the two Chaos cases after reconfiguration with
+`ctest --preset optimized-clang -R connected_chaos --output-on-failure`.
+Each parity executable matched 153 comparisons in 30 step windows with
+zero masks, and 252 checkpoints in 34 replay journals with 55 matching
+rejections. Settlement and Chaos inspection preserve live and journal
+digests. The settlement smoke also verifies that manual scrubs skip pulses
+and forward playback accents the right Practice face. The Chaos smoke
+checks the restored Spawn, the reduced-motion outcome and a real Prestige
+gain. The Life Map smoke checks the paid Prestige price against the quote.
+
+The base captures with an underway Structure are in
+`artifacts/n04w/before-depth-1120` and `artifacts/n04w/before-depth-640`.
+In the matching `depth-1120` and `depth-640` directories under
+`artifacts/n04w/optimized-matrix`, use `02-structure-inspection.png` for the
+scaffold face and `n04w-03-site-comparison.png` for progress and completion.
+The `settlement-1120` and `settlement-640` directories contain the new
+Overview, census, board and activation captures. The `final-chaos-1120`
+and `final-chaos-640` directories contain Coming Dark, pressure, consequence
+and named Prestige gain captures. The `life-verified-1120` and
+`life-verified-640` directories under each matrix contain
+`n04w-13-prestige-price.png`.
+
+#### Frame budget
+
+Build one MSVC optimized control from `96923091`. Alternate control and
+candidate in reverse order on each successive pair. Run each executable
+with `--seed 42 --size 1120 640 --bench 2400 <json> --long-benchmark`.
+The final four pairs used Direct3D 11 on the RTX 3080. The table gives
+the median and full range of the four runs, in milliseconds.
+
+| Reading | Candidate median (range) | Control median (range) | Median paired delta |
+| --- | ---: | ---: | ---: |
+| Frame p50 | 5.786 (5.554–6.413) | 6.165 (5.176–7.055) | +0.026 |
+| Frame p95 | 7.434 (6.628–12.814) | 10.483 (6.591–19.678) | −0.601 |
+| Frame p99 | 8.483 (6.984–17.915) | 16.139 (10.458–30.552) | −5.861 |
+| Loaded scrub to present p50 | 5.798 (5.583–6.663) | 6.277 (5.180–7.242) | +0.045 |
+| Loaded scrub to present p95 | 7.534 (6.759–12.814) | 10.483 (6.591–26.578) | −0.500 |
+| Loaded scrub to present p99 | 8.737 (7.275–23.616) | 16.139 (10.458–46.026) | −5.607 |
+
+The candidate timings stay within the control's upper spread in this
+shared-machine sample. Two earlier runs had long stalls inside rendering
+and present. They remain in `artifacts/n04w/bench`. The final run data and
+counts are in `artifacts/n04w/bench-repeat`. The final layout keeps the
+closed threat panel out of layout, scales the Creep fill without changing
+its geometry and suppresses committed feedback while scrubbing.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

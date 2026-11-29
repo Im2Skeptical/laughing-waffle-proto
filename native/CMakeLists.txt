@@ -191,12 +191,15 @@ else()
 		add_test(NAME connected_interaction_compact COMMAND waffle_native_game --interaction-smoke --seed 42 --size 640 360)
 		add_test(NAME connected_settlement_desktop COMMAND waffle_native_game --settlement-smoke --seed 42)
 		add_test(NAME connected_settlement_compact COMMAND waffle_native_game --settlement-smoke --seed 42 --size 640 360)
+		add_test(NAME connected_chaos_desktop COMMAND waffle_native_game --chaos-smoke --seed 42)
+		add_test(NAME connected_chaos_compact COMMAND waffle_native_game --chaos-smoke --seed 42 --size 640 360)
 		add_test(NAME connected_research_desktop COMMAND waffle_native_game --research-smoke --seed 42 --size 1120 640)
 		add_test(NAME connected_research_compact COMMAND waffle_native_game --research-smoke --seed 42 --size 640 360)
 		add_test(NAME connected_crests_desktop COMMAND waffle_native_game --crest-smoke --seed 42)
 		add_test(NAME connected_crests_compact COMMAND waffle_native_game --crest-smoke --seed 42 --size 640 360)
 		set_tests_properties(connected_interaction_smoke connected_interaction_compact
-			connected_settlement_desktop connected_settlement_compact connected_crests_desktop connected_crests_compact PROPERTIES TIMEOUT 60
+			connected_settlement_desktop connected_settlement_compact connected_chaos_desktop connected_chaos_compact
+			connected_crests_desktop connected_crests_compact PROPERTIES TIMEOUT 60
 			ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 		find_program(WAFFLE_LIFE_TEST_NODE NAMES node)
 		if(WAFFLE_LIFE_TEST_NODE)
