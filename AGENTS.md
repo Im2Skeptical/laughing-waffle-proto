@@ -68,7 +68,7 @@ Local instructions for agents working in this repo.
   round Choose Vassal/Settlement buttons, the parchment timegraph, the Hold
   lever and the Sun/Moon compass, and decisions as overlays. Don't redesign
   where things go. Propose layout changes to Cam separately. The spec is
-  `native/docs/layout-parity.md` once it lands.
+  [native/docs/layout-parity.md](native/docs/layout-parity.md).
 - Native UX latitude covers how things feel, not where they go. Design real
   game interactions: hover/pressed/disabled/focus states, feedback,
   transitions. Improve visuals drawn in code (map shapes, charts, effects) in

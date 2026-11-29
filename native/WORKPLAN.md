@@ -2,6 +2,26 @@
 
 ## Handoff
 
+- **Layout rebuild (v1.1.95, 30 Nov 2026).** Cam flagged that native had
+  drifted into a generic desktop layout. Native layout now follows the
+  browser's arrangement (root `AGENTS.md`).
+  - N07a audited 33 screens at three sizes. The spec and rebuild plan are in
+    [layout-parity.md](docs/layout-parity.md).
+  - Cam approved the rebuild and decided the three browser issues:
+    - match the letterbox;
+    - replace the graph series picker with exclusive Chaos, Resources and
+      Population tabs, each with a fixed series basket and regional map
+      overlay;
+    - fix the compact save-slot page.
+  - The tabs design is Cam's 16 November browser iteration, which was never
+    committed. It is preserved as local branch
+    `wip/graph-tabs-map-overlays-20261116`.
+  - Order: N07b (Atlas, HUD, dock and transport) first. Then, in parallel:
+    Settlement, Vassal and Life Map, Shop and Library, Shell and outcome, and
+    graph tabs with overlays.
+  - Separately, N08a scopes native developer tools. The browser's Development
+    Lab, live workshop, test links and diagnostics have no native equivalent
+    yet.
 - **Wave 9 (v1.1.94, 29 Nov 2026)** reduces cutover risk.
   - **Standard pre-integration check:**
     `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`

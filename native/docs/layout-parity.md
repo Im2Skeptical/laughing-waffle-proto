@@ -156,18 +156,33 @@ Paths below are relative to the repository. Pack status refers to
 | Vassal, choices and heirlooms | `images/dark-fantasy/vassal-portraits-v1/`, `vassal-class-v1/`, `class-picker-frames-v1/` and `heirlooms-v1/`, under the same dark-fantasy directory. | Selected portraits, founder art, mystery and heirloom items listed. Class picker frame artwork absent. Add the used frame assets. |
 | Practice/Structures, offers and Library | `images/sprite-sheets/` contains the three settlement-pieces sheets, `full-map-content-prototype.png`, `full-map-chaos-dictator.png` and `piece-frames.png` | Illustrations listed. Piece-frame sheet absent from the connected manifest. Check shared demo staging before adding a duplicate. |
 
-## Browser issues to evaluate separately
+## Browser issues and Cam's decisions
 
-- At 1120×640 and 640×360 the fixed aspect produces empty bands of about
-  70 and 37 pixels above and below the game. Test whether native can reclaim
-  this space at 16:9 while keeping the relative anchors and touch positions.
-- At 640×360 the fixed 24-unit graph tab targets render at roughly 6 CSS px
-  high, and the 39-unit series button is about 10 CSS px wide. Keep the
-  cabinet geometry, but measure enlarged hit areas and an explicit compact
-  series entry before settling on a touch treatment.
-- At compact heights the browser slot book can put the second and third
-  slots and Back below the first view. Keep scrolling, and test a persistent
-  Back action and clear overflow cue with touch/keyboard.
+Cam decided these on 30 November 2026.
+
+- **Letterbox: match the browser.** At 1120×640 and 640×360 the fixed aspect
+  produces empty bands of about 70 and 37 pixels above and below the game.
+  Keep the browser's relative anchors. Propose reclaiming the space to Cam
+  separately.
+- **Graph controls: replace with three fixed tabs.** At 640×360 the browser's
+  24-unit graph tab targets render at roughly 6 CSS px high, and its 39-unit
+  series button is about 10 CSS px wide. Native does not port the
+  individual-series picker or combinable groups. It implements the exclusive
+  Chaos, Resources and Population tabs instead. Each tab has a fixed basket of
+  series and its own regional map overlay. The key shows one large icon and
+  label for the line under the pointer or the last tapped line. Tab targets
+  must be comfortable touch targets at compact size. The design is Cam's
+  16 November iteration, which never reached `main`. It is preserved as local
+  branch `wip/graph-tabs-map-overlays-20261116`. Read its
+  two design docs (`population-timegraph-tabs.md` and
+  `resources-overlay-iteration.md`) and its new view and metric files
+  (`line-selection.js`, `selected-series-key.js`, `regional-population.js`,
+  `regional-stock.js` and `economic-readout.js`) with `git show`. These are
+  reading selectors only and add no rules.
+- **Save-slot page: fix.** At compact heights the browser slot book can push
+  the second and third slots and Back below the first view. Keep the browser's
+  order and scrolling, but keep Back visible and show a clear overflow cue for
+  touch, mouse and keyboard.
 
 ## Rebuild plan
 
@@ -182,7 +197,10 @@ and asset-manifest additions once at the end.
 | Settlement | `connected_settlement_view.cpp`, `native/src/ui/settlement_model.cpp`, settlement-specific markup and stylesheet | Atlas route and common card inspection anchor. | Overview, Demographics and card inspection paired. Settlement and territory smokes, previous/next site and card return smoke. |
 | Vassal and Life Map | `connected_life_view.cpp`, `connected_vassal_view.cpp`, `native/src/ui/life_map.cpp`, Life Map-specific markup and stylesheet | Atlas navigation and overlay mounts. Agree Shop open/close and state ownership with the Shop item. | Candidate, founder, Life Map, node entry, general plus world decisions, recap, level-up, Commission and heirlooms paired. Life and Vassal smokes. |
 | Shop, Library and card inspector | `connected_shop_view.cpp`, Research and help portions of `connected_view.cpp` and scoped Shop/Library/inspection markup and stylesheet | Shared overlay mount, active node interface and settlement card reading interface. | Reform, Public Works checkout, Library/inspector and nested glossary paired. Life shop and Research smokes, staged undo and return-position checks. |
-| Shell and run outcome | `connected_shell.cpp`, `connected_shell_view.cpp`, `connected_run_view.cpp` and shell/outcome styles | Shared HUD graph and Present geometry, and founder handoff. Reuse saved state and add Gate art. | Title, new/load/save, pause, opening, both outcomes and Browse history paired. Shell, save and run smokes. |
+| Shell and run outcome | `connected_shell.cpp`, `connected_shell_view.cpp`, `connected_run_view.cpp` and shell/outcome styles | Shared HUD graph and Present geometry, and founder handoff. Reuse saved state and add Gate art. | Title, new/load/save, pause, opening, both outcomes and Browse history paired. Shell, save and run smokes. Compact save-slot page keeps Back visible and shows overflow. |
+| Graph tabs and regional overlays | Series baskets and key in `native/src/ui/` chart and graph-model code, tab and key markup, regional readouts in the map overlay layer | The Atlas item's parchment frame and tab sockets. The preserved 16 November design. | Each tab and its overlay at Civilization and selected-region scope. Hover, tap and overlap cycling on the key. Scrub and Hold unchanged. Paired summary/live reads and one-frame scrub. |
+
+The Atlas item lands first. The other five then run in parallel.
 
 Each item preserves action boundaries and uses view/layout state only. Check
 mouse, keyboard and touch at 1120×640, 640×360 and phone landscape, then run
