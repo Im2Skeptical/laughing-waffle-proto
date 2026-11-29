@@ -6,10 +6,16 @@ import { REPO_ROOT } from "./corpus-lib.mjs";
 import { loadScenario } from "./trace.mjs";
 
 function main([exe, ...ids]) {
-  if (!exe) throw new Error("Usage: node native/reference/replay-windows.mjs <waffle_parity> [scenario...]");
+  const usage = "Usage: node native/reference/replay-windows.mjs <waffle_parity> [--out-dir <path>] [scenario...]";
+  if (!exe) throw new Error(usage);
   const scenarios = fileURLToPath(new URL("./scenarios", import.meta.url));
   const traces = join(REPO_ROOT, "artifacts", "native-reference", "traces");
-  const output = join(REPO_ROOT, "artifacts", "native-reference", "replay");
+  let output = join(REPO_ROOT, "artifacts", "native-reference", "replay");
+  if (ids[0] === "--out-dir") {
+    if (!ids[1]) throw new Error(usage);
+    output = resolve(ids[1]);
+    ids = ids.slice(2);
+  }
   mkdirSync(output, { recursive: true });
   const names = ids.length ? ids : readdirSync(scenarios).filter(name => name.endsWith(".json"))
     .map(name => name.slice(0, -5)).sort();

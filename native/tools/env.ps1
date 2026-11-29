@@ -8,12 +8,11 @@ if (-not (Test-Path (Join-Path $cmakeBin "cmake.exe"))) {
 }
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-$msvcRoot = ""
-if (Test-Path $vswhere) {
-	$msvcRoot = & $vswhere -latest -products * -property installationPath
+$msvcRoot = if (Test-Path -LiteralPath $vswhere) {
+	& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 }
-$vcvars = Join-Path $msvcRoot "VC\Auxiliary\Build\vcvars64.bat"
-if (Test-Path $vcvars) {
+$vcvars = if ($msvcRoot) { Join-Path $msvcRoot "VC\Auxiliary\Build\vcvars64.bat" }
+if ($vcvars -and (Test-Path -LiteralPath $vcvars)) {
 	$env:PATH = "$(Split-Path $vswhere);$env:PATH"
 	$captured = [IO.Path]::GetTempFileName()
 	try {
@@ -26,6 +25,7 @@ if (Test-Path $vcvars) {
 			}
 		}
 	} finally { Remove-Item -LiteralPath $captured -Force }
+	Remove-Item Env:WAFFLE_TOOLCHAIN -ErrorAction SilentlyContinue
 	$env:PATH = "$cmakeBin;$ninjaDir;$env:PATH"
 	Write-Host "native tools on PATH; MSVC from $msvcRoot"
 } elseif (Test-Path (Join-Path $tools "llvm-mingw\bin\clang++.exe")) {
