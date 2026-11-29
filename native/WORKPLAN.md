@@ -2,9 +2,9 @@
 
 ## Handoff
 
-- **30 Nov 2026, v1.1.87:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-device-verified-visual-check-pending)
+- **30 Nov 2026, v1.1.87:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-device-verified)
   is on `t3/mobile-build-iteration`. All lanes deploy and run on Cam's Pixel 6
-  Pro. A visual check on an unlocked screen is still pending. [N02d](#n02d---in-app-dev-updater-over-tailscale-planned)
+  Pro, and the badge was checked on the device. [N02d](#n02d---in-app-dev-updater-over-tailscale-planned)
   (in-app updater over Tailscale) is next. This does not resume the paused
   wave below.
 - **Paused 26 Nov 2026** at main v1.1.85 (`4e5bb119`). Don't resume or
@@ -428,7 +428,7 @@ scripted adb install/run/log-capture helper may be prepared beforehand.
 N02c provides it: run `native/tools/phone.ps1 -Lane full` for this item's
 measurements, and the default dev lanes while fixing what the device finds.
 
-## N02c - Phone iteration lanes (device-verified; visual check pending)
+## N02c - Phone iteration lanes (device-verified)
 
 Owner: Claude session on `t3/mobile-build-iteration` (Cam asked for it on
 29 Nov 2026). Objective: a fast, repeatable path from a C++, UI or art change
@@ -516,11 +516,24 @@ Device run, 30 Nov 2026, Cam's Pixel 6 Pro (`raven`, API 37) over USB:
   a start-up measurement. `Start-App` now sends `KEYCODE_WAKEUP`. That does not
   get past a secure keyguard.
 
-Not verified yet: the title badge and the rendered game on an unlocked screen,
-and touch input.
+Unlocked check, 30 Nov 2026 (`phone.ps1 -Lane launch`):
 
-Next ready action: with the phone unlocked, run `phone.ps1 -Lane launch` and
-capture the title badge with `adb exec-out screencap -p`. Then N02b.
+- No `onPause` after launch; `N04E first_present_ms=811.6`.
+- The title art loads from the overlay.
+- A swipe scrolls the title card.
+- The badge reads `v1.1.87 · dev` and `t3/mobile-build-iteration · code
+  66da0a8 · ui 542f2e9 · art def2f22`.
+- Screenshots: `artifacts/phone/device-first/title-dev.png` and
+  `title-dev-scrolled.png` (ignored).
+
+The device run also found a layout issue for N02b, which predates N02c. On the
+3120x1440 (20:9) screen, the title draws in a centred 16:9-ish box with wide
+empty bands, and the card is taller than that box. "World seed", New Game, Load
+and the badge are below the fold until you scroll.
+
+Next ready action: N02b on the device with `phone.ps1`. Start with
+filling the 20:9 viewport and the title fit, then touch, pause/resume and frame
+tails. N02d (in-app updater) waits for Cam.
 
 ## N02d - In-app dev updater over Tailscale (planned)
 
