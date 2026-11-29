@@ -46,7 +46,10 @@ void Shell::refreshSlots()
     latest_.reset();
     double newest = 0;
     for (std::size_t i = 0; i < slots.size(); ++i) {
-        list_[i] = slots_.inspect(slots[i]);
+        auto info = slots_.inspect(slots[i]);
+        if (diagnostics_ && !info.error.empty() && info.error != list_[i].error)
+            diagnostics_->warning(slots[i] == Slot::autosave ? "Could not read <autosave>" : "Could not read <manual slot>");
+        list_[i] = std::move(info);
         if (const auto& meta = list_[i].metadata; meta && (!latest_ || meta->savedAtMs > newest)) {
             newest = meta->savedAtMs;
             latest_ = slots[i];
@@ -334,10 +337,16 @@ void Shell::pickFile(SDL_Window* window, bool exporting)
         else answer->set_value({*files ? *files : "", {}});
     };
     static constexpr SDL_DialogFileFilter backup[]{{"Native backup", "save"}};
-    static constexpr SDL_DialogFileFilter supported[]{{"Compatible saves", "save;json"}};
     if (exporting) SDL_ShowSaveFileDialog(callback, response.release(), window, backup, 1, "waffle-backup.save");
     else {
+#if defined(__ANDROID__)
+        // SDL drops extensions with unknown MIME types. SAF reports .save as
+        // application/octet-stream, so include all types and validate on import.
+        SDL_ShowOpenFileDialog(callback, response.release(), window, nullptr, 0, nullptr, false);
+#else
+        static constexpr SDL_DialogFileFilter supported[]{{"Compatible saves", "save;json"}};
         SDL_ShowOpenFileDialog(callback, response.release(), window, supported, 1, nullptr, false);
+#endif
         message("Choose a Native backup or a compatible browser save.");
     }
 }
