@@ -40,6 +40,14 @@ void envelopes()
         header.population = sec == 32063 ? 10000 : 123;
         sites[1].food = sec == 31997 ? 224 : 8;
         chart.append(header, sites);
+        if (sec >= 31997 && sec <= 32000) {
+            // Inspect the same spike while its leaf is growing, when it
+            // folds into a parent, and after the next leaf opens.
+            chart.columns(Series::food, 2, 31968, sec, 1, columns);
+            const auto peak = std::ranges::max_element(columns, {}, [](const auto& c) { return c.band.high; });
+            expect(peak != columns.end() && peak->band.high == 224 && columns.back().last == sec &&
+                columns.back().band.last == sites[1].food, "Regional envelope lost the growing or folded tail");
+        }
         if (sec == 321) {
             chart.columns(Series::food, 2, chart.start, chart.end, Chart::maxColumns, columns);
             expect(!columns.empty() && columns.back().last == 321, "Published partial block did not reach the last row");
