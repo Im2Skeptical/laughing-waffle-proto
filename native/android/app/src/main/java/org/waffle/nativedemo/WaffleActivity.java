@@ -26,6 +26,11 @@ public class WaffleActivity extends SDLActivity {
     @Override
     protected String[] getArguments() {
         if (debugBuild()) {
+            if (getIntent().getBooleanExtra("waffle_input_latency", false)) {
+                File directory = new File(getFilesDir(), "n06b");
+                return new String[]{"--input-latency", new File(directory, "fixture.json").getAbsolutePath(),
+                    new File(directory, "native.json").getAbsolutePath()};
+            }
             int frames = getIntent().getIntExtra("waffle_bench", 0);
             if (frames > 0) {
                 return new String[]{"--bench", Integer.toString(frames), "--long-benchmark"};

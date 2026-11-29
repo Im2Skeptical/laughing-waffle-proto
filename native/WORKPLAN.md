@@ -7352,6 +7352,44 @@ from this worktree after verification.
 
 Native CI remains pending Cam's decision.
 
+## N06b - Shared input-to-visible latency fixture
+
+The seed-42 fixture uses a single captured opening through terminal second
+5634 in both full-art atlases, including the overwritten Stock boundary at
+second 2. Native runs the probe in a dedicated SDL loop. Browser timing
+uses the existing test-link entry and observes the actual Pixi stage
+draw, the following animation callback, and Chromium presentation feedback
+where the frame ID matches.
+
+[Desktop and Pixel commands](docs/input-latency-fixture.md) and
+[assessment results](docs/cutover-assessment.md#shared-scrub-fixture-n06b).
+The Pixel recipe is for Cam's physical-device verification.
+
+Five alternating pairs on the shared Windows desktop produced 240 exact
+restores per runtime. Native SDL present p50 / p95 / p99 were
+13.71 / 14.03 / 14.54 ms, and Chrome compositor presentation was
+223.88 / 283.44 / 418.71 ms. The assessment records spread, frame
+counts, pacing and process memory. The full-art arm64 debug APK built
+and passed package inspection. Raw evidence is in `artifacts/n06b/`.
+
+The ordinary rendering loop has no per-frame probe. The existing
+vsync-off benchmark passed eight MSVC control/candidate pairs, alternating
+which binary ran first. Median paired frame deltas were +0.112 / −0.090 /
++0.006 ms at p50 / p95 / p99. Successive control differences were
+0.082 / 0.352 / 0.237 ms, so p50 retains a small unresolved shift on this
+host. An earlier fixed-order series recorded +1.027 ms at p99. That
+increase did not repeat in the counterbalanced runs. Both series are
+retained under `artifacts/n06b/paired*/`.
+
+Both Windows optimized presets passed all 68 CTests and the 40-run app
+smoke matrix with the dummy video and software test renderer. Each matched
+30 step windows with 153 comparisons and zero
+masks, plus 252 browser replay checkpoints and 55 expected rejections.
+Use the [N05b commands](#n05b---development-iteration-loop) for the app matrix,
+with save-slot smoke at both widths and a direct browser-state import.
+The pinned browser reference corpus was reused from the v1.1.93
+supervisor run.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

@@ -52,7 +52,7 @@ browser-only diagnostics and test links, and archived boards and save formats.
 
 ## Performance evidence
 
-### Desktop
+### Desktop baseline harnesses (N06a)
 
 Windows 11 Home, Intel Core i9-10900K, GeForce RTX 3080 and 32 GiB RAM.
 This was a shared machine with concurrent builds. Reports use the median
@@ -79,8 +79,8 @@ The native benchmark records application work through SDL present with
 vertical sync off. The browser's synchronous scrub probe times restore plus
 forced render on revealed data. Its script has no compositor timestamp or
 frame count for that operation. These measurements establish how each harness
-behaves on this desktop. A common input-to-visible test is needed for a
-cross-runtime latency ratio. The browser's synchronous scrub p95 exceeded the
+behaves on this desktop. The shared test below uses consistent input and
+timeline boundaries. The browser's synchronous scrub p95 exceeded the
 guardrail probe's 33 ms threshold in each run. Its steady animation callback
 maximum ranged from 39.1 to 92.7 ms against the 50 ms probe threshold.
 The startup tests use fresh processes and different seeds. The browser's
@@ -104,6 +104,69 @@ scrubbing. Time compute completion, reveal completion and the first visible
 frame independently when building a shared test. Seed 42 at second 2 has
 consecutive Stock batches and exercises packet recovery independently of the
 foreground scrub.
+
+### Shared scrub fixture (N06b)
+
+The full-art atlases use one GameState v53 opening with the ordinary seed-42
+settings and an empty action journal. Each runtime displays the same
+settled 0–5634 s timeline in a 1120 × 640 window or viewport. The 48
+synthetic pointer moves include three visits to the overwritten Stock
+boundary at second 2. The measurement covers the first frame showing
+the restored second during the held drag.
+
+The SDL measurement runs from the mouse-motion event timestamp through
+the return of the first correct `SDL_RenderPresent`. Chrome starts at the
+DOM pointer-event timestamp and records the first animation callback after
+the correct Pixi stage draw. The compositor trace can also identify
+presentation feedback for that draw. Both clocks start at software input.
+The physical display panel is outside the measurement boundary.
+[Fixture and desktop/Pixel commands](input-latency-fixture.md)
+
+Five alternating Windows runs per runtime each restored all 48 requested
+seconds. The shared machine ran Windows 11 Home build 26200 on an i9-10900K,
+RTX 3080 and 32 GiB RAM while other builds and tests ran. Native used MSVC
+`optimized`, D3D11 and vsync interval 1 at 144.01 Hz. Headed Chrome
+158.0.8127.88 used ANGLE/D3D11 and normal compositor pacing at DPR 1. Its
+1104 × 492 canvas backing buffer sat inside the 1120 × 640 viewport. Native
+rendered 1120 × 640. Chromium tracing matched all 240 inputs to presentation
+feedback. The first pair was a pilot before trace capture was enabled.
+
+Each cell is the across-run median of the indicated percentile, with the
+minimum and maximum across the five runs in parentheses. The nearest-rank
+p99 is the highest sample in each 48-move run.
+
+| Input endpoint | p50 (ms) | p95 (ms) | p99 (ms) | Application frames p50 / p95 / p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Native SDL present return | **13.71** (13.50–13.76) | **14.03** (13.95–15.81) | **14.54** (14.04–28.86) | 2 / 2 / 2 |
+| Chrome compositor presentation | **223.88** (191.83–251.53) | **283.44** (246.12–306.81) | **418.71** (352.18–440.45) | 1 / 1 / 1 |
+| Chrome next animation callback | 220.30 (188.40–244.70) | 274.40 (248.20–300.30) | 411.80 (344.10–438.50) | Same stage draws |
+
+At these endpoints Chrome took **16.3×** as long at p50 and **20.2×** at p95.
+The ratio covers this full-atlas held drag. SDL returns from the present
+call before any further Windows composition, while Chrome uses compositor
+presentation feedback. An application frame can span several display
+refresh intervals. Chrome drew all targets in its first application frame
+after input. Native restored 109 in one frame and 131 in two.
+
+| Pacing and process memory | Native Windows | Chrome on Windows |
+| --- | ---: | ---: |
+| Frame spacing p50 / p95 / p99 (ms) | 6.95 / 7.11 / 7.17 | 7.80 / 218.20 / 268.70 |
+| Settled working set (MiB) | 190.3 (185.7–195.8) | 2586.1 (2552.2–2665.6) |
+| Settled private bytes (MiB) | 236.4 (231.2–241.8) | 2706.7 (2597.7–2839.6) |
+
+Frame spacing is time between successive SDL presents or Pixi stage draws.
+Native memory covers its single process. Chrome sums the browser,
+renderers, GPU process and other helpers reported by DevTools. Shared
+pages can appear in several Chrome working sets. GPU residency and peak
+memory are outside these samples.
+
+**Cross-runtime handoff.** Use this fixture to check the first restored
+frame separately from forecast construction, reveal, or Stock recovery
+after release. The illustrated browser's long stage draws dominate the
+traced input-to-presentation times. The median draw-to-feedback p50 was
+6.39 ms. Test a physical Pixel with the same
+fixture before applying the desktop ratios to phone cutover. Raw runs and
+compositor traces are in `artifacts/n06b/final/`.
 
 ### Phone and emulator
 
@@ -172,7 +235,7 @@ spans several workflows or platforms.
 | 2 | Finish N05d and prepare the native CI matrix for the runner decision. | M | Reproduce packages and supported parity from a clean checkout using the documented dependencies. Save compiler, package and test evidence. |
 | 3 | Verify the Windows system picker in the installed game. | S | [N05f](../WORKPLAN.md#n05f---save-portability-upgrade-and-rollback) verified cross-version saves, browser import, backup recovery, Android system pickers, and APK reinstall. Repeat export and import through the Windows dialogs on an extracted build. |
 | 4 | Define distribution, signing and crash support for the chosen rollout. | M per channel | Verify a signed test package and an upgrade. Trace a controlled crash to the version, symbols and a useful report. |
-| 5 | Run a shared browser/native input-to-visible fixture on target hardware. | M | Use common seed, captured settings, timeline and visible end point. Record display-paced latency and memory scope, on desktop and on a physical phone. |
+| 5 | Run the shared browser/native input-to-visible fixture on the Pixel 6 Pro. | M | Repeat the Windows fixture on the physical phone. Record display pacing, latency and memory scope for Chrome and the native APK. |
 | 6 | Use playtest evidence to decide on further presentation fidelity (browser route geometry, individual scenery placement). | L | Identify what players miss. Check additional rendering against the frame and memory budgets. |
 
 ## Appendix — commands and raw evidence
