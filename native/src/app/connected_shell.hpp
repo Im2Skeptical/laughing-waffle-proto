@@ -92,7 +92,7 @@ private:
     void finishAutosave(bool wait);
     struct FileChoice { std::string path, error; };
     std::future<FileChoice> fileChoice_;
-    std::future<std::string> diagnosticsZip_;
+    std::future<void> diagnosticsZip_;
     std::future<SavedRun> importing_;
     std::optional<SavedRun> imported_;
     Launch launch_;

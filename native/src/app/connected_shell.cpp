@@ -134,7 +134,8 @@ void Shell::update()
     }
     if (ready(diagnosticsZip_)) {
         try {
-            message("Created " + diagnosticsZip_.get() + " in the diagnostics folder.");
+            diagnosticsZip_.get();
+            message("Diagnostics ZIP created.");
         } catch (const std::exception&) {
             message("Could not create the diagnostics ZIP.", true);
         }
@@ -403,7 +404,7 @@ void Shell::copyDiagnostics()
     if (!diagnosticsAvailable() || copyingDiagnostics()) return;
     try {
         diagnosticsZip_ = std::async(std::launch::async, [diagnostics = diagnostics_, preferences = preferences_] {
-            return diagnostics->bundle(preferences.json());
+            diagnostics->bundle(preferences.json());
         });
         message("Creating the diagnostics ZIP…");
     } catch (const std::exception&) {

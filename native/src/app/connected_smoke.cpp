@@ -1575,7 +1575,7 @@ void InteractionProbe::shell(Session& session, const SaveSlots& store)
             shell.update();
             return !shell.copyingDiagnostics();
         }, present);
-        require(!shell.messageError() && shell.message().starts_with("Created diagnostics-"),
+        require(!shell.messageError() && shell.message() == "Diagnostics ZIP created.",
             "The title screen did not create a diagnostics ZIP");
         present("n05e-diagnostics-created");
     }
