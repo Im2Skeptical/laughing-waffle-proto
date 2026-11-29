@@ -10,13 +10,19 @@
 <div id="header">
   <h1 id="screen-title">Regional Map</h1>
   <div id="header-controls">
+    <button id="atlas-totals" class="tab" data-op="help-pin" data-id="Holdings"
+      data-help="Settlements counts your holdings. Souls counts everyone residing in those holdings at the viewed second.">
+      <span id="atlas-settlements"></span><span class="atlas-separator"> · </span><span id="atlas-souls"></span>
+    </button>
     <div id="clock">{{clock}}</div>
     <button id="run-advance" class="button primary" data-op="run-advance"
       data-help="Commit time from Live before appointing a Vassal.">Advance Live</button>
     <button id="motion" class="toggle" data-op="motion" data-help="Reduce camera and interface motion.">Motion On</button>
     <button id="life-toggle" class="tab" data-op="life-toggle" data-help="Open the Vassal Life Map.">Life Map</button>
-    <button id="save-game" class="button" data-op="save" data-help="Save the current run to a manual slot.">Save</button>
-    <button id="title-game" class="button" data-op="title" data-help="Return to the title screen.">Title</button>
+    <button id="graph-audio" class="tab" data-op="graph-audio" aria-pressed="false"
+      data-help="Play the timeline score while time runs.">Sound Off</button>
+    <button id="game-menu" class="button" data-op="pause" aria-haspopup="dialog"
+      data-help="Pause here, manage saves and change device preferences.">Save &amp; menu</button>
   </div>
 </div>
 <div id="run-strip" role="group" aria-label="Civilization survival and viewed time">
@@ -25,7 +31,10 @@
   <button class="run-reading" id="run-outcome" data-op="run-outcome" aria-haspopup="dialog">
     <span id="run-cause"></span><span id="run-loss-year" class="quiet"></span>
   </button>
-  <div class="run-reading" id="run-mode"><div id="run-viewed"></div><div id="run-live-time" class="quiet"></div></div>
+  <button class="run-reading" id="run-mode" data-op="help-pin" data-id="Viewed time"
+    data-help="Viewed time follows the timeline cursor. Live marks the saved run's committed frontier. History and Forecast are read-only.">
+    <span id="run-viewed"></span><span id="run-live-time" class="quiet"></span>
+  </button>
   <div class="run-reading" id="run-range"><div id="run-bounds"></div><div id="run-transport-state" class="quiet"></div></div>
   <div id="run-controls" role="group" aria-label="Read-only time playback">
     <button id="run-rewind-fast" class="toggle" data-op="run-speed" data-id="-256" aria-label="Rewind at 256 times speed" data-help="Fast rewind through the timeline.">−256×</button>
@@ -55,8 +64,6 @@
     <button id="graph-choose-series" class="tab" data-op="graph-choose-series" aria-expanded="false">Series</button>
     <button id="graph-moon-reference" class="tab" data-op="graph-moon-reference" aria-expanded="false"
       data-help="Read rules and Civilization totals for all six Moon phases.">Moon</button>
-    <button id="graph-audio" class="tab" data-op="graph-audio" aria-pressed="false"
-      data-help="Play the timeline score while time runs.">Sound Off</button>
   </div>
   <div id="graph-navigation">
     <button id="graph-tenure-prev" class="button" data-op="graph-tenure-prev" aria-label="Previous tenure" data-help="Focus the previous Vassal tenure.">‹</button>
@@ -120,10 +127,30 @@
   <div id="graph-comparison" class="quiet"></div>
   <div id="readout" class="tooltip"></div>
 </div>
-<div id="opening" class="dialog">
-  <h2 id="loading-title">Preparing the forecast</h2>
-  <p id="loading-status" class="quiet">{{status}}</p>
-  <div class="progress" role="progressbar"><div class="progress-fill" data-style-width="progress"></div></div>
+<div id="opening">
+  <div id="opening-dialog" class="dialog" role="dialog" aria-labelledby="loading-title">
+    <h2 id="loading-title">Preparing the forecast</h2>
+    <p id="loading-status" class="quiet">{{status}}</p>
+    <div class="progress" role="progressbar"><div class="progress-fill" data-style-width="progress"></div></div>
+    <div class="shell-actions">
+      <button id="opening-cancel" class="button" data-op="opening-cancel">Cancel</button>
+      <button id="opening-retry" class="button primary" data-op="opening-retry">Retry</button>
+    </div>
+  </div>
+</div>
+<div id="opening-tour">
+  <div class="panel">
+    <div id="opening-tour-status" role="status">Foreseeing your civilization</div>
+    <button class="button" id="opening-skip" data-op="opening-skip">Skip to outcome</button>
+  </div>
+</div>
+<div id="opening-guide" class="panel">
+  <div class="quiet">The foreseen future is open to inspection.</div>
+  <div class="shell-actions">
+    <button class="button" id="opening-founder" data-op="opening-founder">Meet the founder</button>
+    <button class="button" id="opening-moon" data-op="opening-moon">Moon reference</button>
+    <button class="button" data-op="opening-dismiss" aria-label="Dismiss opening guidance">Close</button>
+  </div>
 </div>
 </div>
 <div id="shell" class="shell-overlay"><div id="shell-panel"></div></div>
@@ -150,6 +177,13 @@
 </div>
 <div id="notice" class="toast" role="status"></div>
 <div id="help" class="tooltip"></div>
+<div id="help-overlay">
+  <div id="help-pin-panel" class="dialog" role="dialog" aria-modal="true" aria-labelledby="help-pin-title">
+    <div class="slot-head"><h2 id="help-pin-title">Help</h2>
+      <button id="help-pin-close" class="button" data-op="help-close">Close</button></div>
+    <div id="help-pin-scroll"></div>
+  </div>
+</div>
 </div>
 </body>
 </rml>

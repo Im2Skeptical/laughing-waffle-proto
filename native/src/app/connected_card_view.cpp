@@ -46,23 +46,30 @@ std::string segmented(double current, double limit)
     return html + "</div>";
 }
 
-std::string glossary()
+}
+
+std::string View::cardGlossary(std::string_view selected) const
 {
     constexpr std::pair<std::string_view, std::string_view> terms[] = {
         {"Activation", "When the Practice checks its requirements and attempts its recipe."},
-        {"Charge &amp; Discharge", "Charge is private to its Practice. Triggers fill it. Discharge spends Charge to run an eligible recipe."},
-        {"Stock &amp; Trait", "Stock lives with its producer. A matching Trait lets it fulfill a recipe's requirements or consumption."},
-        {"Output &amp; Capacity", "Output multiplies Stock produced. Capacity multiplies how much Stock this Practice can hold."},
+        {"Charge & Discharge", "Charge is private to its Practice. Triggers fill it. Discharge spends Charge to run an eligible recipe."},
+        {"Stock & Trait", "Stock lives with its producer. A matching Trait lets it fulfill a recipe's requirements or consumption."},
+        {"Output & Capacity", "Output multiplies Stock produced. Capacity multiplies how much Stock this Practice can hold."},
         {"Construction cycle", "One paid step toward completing a Structure. Its support begins when construction finishes and its conditions are met."},
         {"Synthesis", "Counts other adequately supplied Scholar-staffed Practices in this settlement while a Scholar Vassal serves."},
         {"Monster Trophies", "Record defeated Monsters. Certain Warrior cards scale with the civilization's trophy count."},
         {"Research", "A civilization-wide total that unlocks card tiers and changes natural Practice offer chances."}
     };
-    std::string html = "<div class=\"card-glossary\"><h3>Glossary</h3>";
-    for (const auto& [term, detail] : terms)
-        html += "<p><strong>" + std::string(term) + "</strong><span class=\"quiet\"> &nbsp;" + escape(detail) + "</span></p>";
+    if (!selected.empty()) {
+        const auto it = std::ranges::find_if(terms, [&](const auto& item) { return item.first == selected; });
+        return it == std::end(terms) ? "" : "<p>" + escape(it->second) + "</p>";
+    }
+    std::string html = "<div class=\"card-glossary\">";
+    for (const auto& [term, detail] : terms) {
+        html += "<p>" + button("help-term", term, term, "help-term", detail) +
+            "<span class=\"quiet\"> " + escape(detail) + "</span></p>";
+    }
     return html + "</div>";
-}
 }
 
 std::string View::cardIcon(std::string_view icon) const
@@ -263,7 +270,9 @@ void View::openCard(CardReading card, std::string detail)
     element("research-library").SetClass("card-covered", libraryOpen_);
     element("card-window-title").SetInnerRML(escape(inspectedCard_->name));
     auto& body = element("card-window-scroll");
-    body.SetInnerRML(cardInspector(*inspectedCard_) + std::move(detail) + glossary());
+    body.SetInnerRML(button("help-pin", inspectedCard_->name, "Pin card help", "card-help-link",
+        "Read this card's rule and open definitions for its effects.") +
+        cardInspector(*inspectedCard_) + std::move(detail) + "<h3>Glossary</h3>" + cardGlossary());
     body.SetScrollTop(0);
     element("card-close").Focus(true);
 }

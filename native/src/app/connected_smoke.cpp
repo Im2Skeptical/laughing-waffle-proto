@@ -39,6 +39,8 @@ struct InteractionProbe {
     void crests(Session& session);
     void run(Session& session, const SaveSlots& store);
     void timeInspection(Session& session);
+    void shellRecovery(Session& session, const SaveSlots& store);
+    void shellPreferences(Session& session);
     void territory(Session& session, const SaveSlots& store, const std::filesystem::path& fixture);
     bool reduced() const { return view.document_->IsClassSet("reduce-motion"); }
 
@@ -100,6 +102,9 @@ struct InteractionProbe {
 
     void click(const char* selector, bool touch = false)
     {
+        const std::string_view target = selector;
+        if ((target == "#save-game" || target == "#title-game") && view.shell_.screen() == Screen::game)
+            click("#game-menu", touch);
         auto& button = control(selector);
         button.ScrollIntoView(Rml::ScrollAlignment::Nearest);
         present(nullptr);
@@ -1109,6 +1114,9 @@ void InteractionProbe::territory(Session& session, const SaveSlots& store, const
 
     view.element("settlement-scroll").SetScrollTop(0);
     present("06-garrison-choices");
+    const auto clock = view.bounds("settlement-time");
+    const auto overviewBack = view.bounds(control("[data-op=settlement-garrison-cancel]"));
+    require(clock.y + clock.h <= overviewBack.y + 1.f, "Overview button crowds the settlement clock");
     control(ally).Focus(true);
     key(SDLK_RETURN);
     present("07-garrison-confirm");
@@ -1363,7 +1371,7 @@ void InteractionProbe::shell(Session& session, const SaveSlots& store)
     auto& shell = view.shell_;
     const auto live = session.liveSnapshot()->second;
     click("#title-game");
-    require(view.dialog_ && shell.screen() == Screen::game, "Title bypassed confirmation for unsaved progress");
+    require(view.dialog_ && shell.screen() == Screen::pause, "Title bypassed confirmation for unsaved progress");
     present("09-return-confirm");
     key(SDLK_ESCAPE);
     require(!view.dialog_ && session.liveSnapshot()->second == live, "Cancel did not preserve the run");
@@ -1428,6 +1436,198 @@ void InteractionProbe::shell(Session& session, const SaveSlots& store)
 void shellSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store)
 {
     InteractionProbe{view, frame}.shell(session, store);
+}
+
+void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
+{
+    auto& shell = view.shell_;
+    const auto pump = [&](auto done) { waitFor(session, done, present); };
+    const auto ready = [&] { pump([&] { return !session.opening() && !session.busy(); }); };
+    ready();
+    require(session.choose(session.liveSnapshot()->choices.front()), "Could not commit the founder for the save test");
+    ready();
+    const auto digest = session.liveDigest();
+    const auto journal = session.journalDigest();
+    const auto frontier = session.liveSnapshot()->second;
+    require(session.actionCount() == 1 && digest == session.replayDigest(frontier), "Committed founder differs from replay");
+
+    selectCapital(session, view.selection_);
+    present(nullptr);
+    const auto selected = view.selection_.region;
+    const auto preview = std::min(frontier + 70, *session.chart().through);
+    require(session.scrub(preview), "Could not request a preview to pause");
+    pump([&] { return session.previewReady(); });
+    const auto viewedDigest = session.displayedDigest();
+    click("#game-menu", true);
+    present("n04v-01-pause");
+    require(shell.screen() == Screen::pause && session.displayedDigest() == viewedDigest &&
+        view.selection_.region == selected, "Pause changed the timeline or selection");
+    click("[data-op=resume]", true);
+    require(shell.screen() == Screen::game && session.requested() == preview && session.displayedDigest() == viewedDigest,
+        "Continue did not resume the held preview");
+
+    session.suspend();
+    view.releaseTerrain();
+    session.resume();
+    view.recoverDisplay("The game resumed after a display interruption.");
+    pump([&] { return session.previewReady() && !session.previousPreview(); });
+    present("n04v-02-display-recovery");
+    require(shell.screen() == Screen::pause && !shell.pauseReason().empty() &&
+        session.displayedDigest() == viewedDigest && view.selection_.region == selected,
+        "Display recovery did not preserve the viewed state and selection");
+    click("[data-op=resume]");
+    click("#atlas-totals", true);
+    require(view.helpPage_ == View::HelpPage::topic, "Touch did not pin the holdings readout");
+    click("#help-pin-scroll [data-op=help-glossary]");
+    require(view.helpPage_ == View::HelpPage::glossary, "Pinned help did not open the shared glossary");
+    present("n04v-03-glossary");
+    click("#help-pin-scroll [data-id='Research']", true);
+    require(view.helpPage_ == View::HelpPage::term && control("#help-pin-title").GetInnerRML() == "Research",
+        "Glossary term did not open its explanation");
+    click("#help-pin-scroll [data-op=help-back]");
+    click("#help-pin-scroll [data-op=help-back]");
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(view.helpPage_ == View::HelpPage::closed && view.selection_.region == selected,
+        "Closing help changed the selected settlement");
+
+    const auto blocked = store.path(Slot::autosave);
+    require(std::filesystem::create_directories(blocked), "Could not make the autosave failure fixture");
+    shell.updateAutosave(std::chrono::steady_clock::now() + std::chrono::seconds(21));
+    pump([&] { return !shell.saveFailure().empty(); });
+    click("#game-menu");
+    present("n04v-04-save-recovery");
+    require(view.element("last-save").GetInnerRML().find("yet") != std::string::npos &&
+        !control("#export-game").HasAttribute("disabled"), "Save failure has no visible recovery controls");
+    const auto backup = blocked.parent_path() / "portable.save";
+    shell.exportFile(backup.string());
+    require(sim::state_digest(readNativeSave(backup).live) == digest, "Portable export did not replay the committed run");
+    require(std::filesystem::remove(blocked), "Could not clear the autosave failure fixture");
+    present(nullptr);
+    click("[data-op=retry-save]", true);
+    require(shell.saveFailure().empty() && shell.lastSave() && shell.lastSave()->second == frontier &&
+        sim::state_digest(readNativeSave(blocked).live) == digest, "Retry did not recover the committed save");
+    click("[data-op=resume]");
+    require(view.element("game-menu").GetInnerRML().find("Saved ") != std::string::npos,
+        "Live play has no last-successful-save time");
+
+    click("#title-game");
+    click("[data-op=load]");
+    const auto invalid = blocked.parent_path() / "invalid.json";
+    std::ofstream(invalid, std::ios::binary) << "{\"timeline\":{},\"meta\":{\"schemaVersion\":32}}";
+    shell.importFile(invalid.string());
+    pump([&] { return shell.messageError(); });
+    require(shell.screen() == Screen::load && !store.inspect(Slot::first).metadata,
+        "An unsupported browser save altered a destination slot");
+    shell.importFile(backup.string());
+    pump([&] { return shell.screen() == Screen::import; });
+    present("n04v-05-import-destination");
+    click("[data-op=slot][data-id='1']", true);
+    require(shell.screen() == Screen::load && sim::state_digest(readNativeSave(store.path(Slot::first)).live) == digest,
+        "Imported native backup did not replay from the chosen slot");
+    click("[data-op=slot][data-id='1']");
+    ready();
+    require(session.liveDigest() == digest && session.journalDigest() == journal && shell.lastSave() &&
+        session.replayDigest(frontier) == digest, "Loading the imported slot changed the frontier or journal");
+    click("#title-game");
+    click("[data-op=load]");
+    const auto copied = readNativeSave(backup);
+    using core::json::Value;
+    const auto browser = blocked.parent_path() / "browser-runner.json";
+    std::ofstream(browser, std::ios::binary) << core::json::stringify(Value(Value::Object{
+        {"meta", Value(Value::Object{{"schemaVersion", Value(33.)}})},
+        {"timeline", Value(Value::Object{
+            {"baseStateData", sim::browser::export_game_state(sim::export_runtime(copied.base))},
+            {"actions", copied.journal.to_json()},
+            {"historyEndSec", Value(static_cast<double>(frontier))}, {"cursorSec", Value(0.)}
+        })}
+    }));
+    shell.importFile(browser.string());
+    pump([&] { return shell.screen() == Screen::import; });
+    click("[data-op=slot][data-id='1']");
+    require(view.dialog_ && shell.overwrite() == Slot::first, "Import replaced an occupied slot without confirmation");
+    click("#dialog-confirm");
+    require(sim::state_digest(readNativeSave(store.path(Slot::first)).live) == digest,
+        "Imported browser journal did not replay from its new slot");
+    click("[data-op=slot][data-id='1']");
+    ready();
+
+    click("#motion");
+    click("#graphics");
+    click("#graphics-fog");
+    click("#graphics-water", true);
+    require(reduced() && !view.graphics_.fog && !view.graphics_.water, "Preference controls did not change");
+    present("n04v-06-preferences");
+    click("#graphics");
+    click("#title-game");
+
+    Launch broken;
+    broken.save = blocked.parent_path() / "retry.save";
+    broken.nativeSave = true;
+    shell.open(broken);
+    const auto failureDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!shell.openingFailed() && std::chrono::steady_clock::now() < failureDeadline) {
+        present(nullptr);
+        SDL_Delay(1);
+    }
+    require(shell.openingFailed(), "Opening read failure did not reach the Retry screen");
+    present("n04v-07-opening-recovery");
+    std::filesystem::copy_file(backup, broken.save);
+    click("#opening-retry", true);
+    ready();
+    require(session.liveDigest() == digest, "Retry did not reopen the original launch");
+    click("#motion");
+    click("#title-game");
+    shell.start("42");
+    present(nullptr);
+    click("#opening-cancel", true);
+    pump([&] { return shell.screen() == Screen::title; });
+    shell.start("42");
+    pump([&] { return view.openingTour_ && session.previewReady(); });
+    require(session.displayed()->second < *session.chart().through, "Opening skipped the animated reveal");
+    present("n04v-08-opening-tour");
+    pump([&] { return view.openingGuide_ && session.previewReady(); });
+    const auto outcome = session.projectedOutcome();
+    require(session.liveSnapshot()->second == 0 && !session.actionCount() &&
+        session.displayed()->second == *session.chart().through &&
+        (!outcome || outcome->second == session.displayed()->second), "Opening tour did not reach the forecast outcome");
+    const auto settlements = std::ranges::count_if(session.displayed()->regions, [](const auto& region) {
+        return region.detailed && region.holder == Holder::player;
+    });
+    require(control("#atlas-settlements").GetInnerRML().starts_with(std::to_string(settlements) + " "),
+        "Atlas headline did not use the viewed holdings at the outcome");
+    present("n04v-09-opening-outcome");
+    click("#opening-moon", true);
+    require(view.moonReport_, "Opening Moon pointer did not open the phase reference");
+    key(SDLK_ESCAPE);
+    click("#game-menu");
+    click("#shell-panel [data-op=opening-founder]", true);
+    require(view.lifeOpen_ && !session.previewing(), "Founder pointer did not open the actual introduction");
+    present("n04v-10-founder");
+    click("#motion");
+    std::puts("Shell recovery passed: pause, lifecycle, pinned glossary, autosave retry, portable replay, import and opening");
+}
+
+void InteractionProbe::shellPreferences(Session& session)
+{
+    waitFor(session, [&] { return !session.opening(); }, present);
+    require(reduced() && !view.graphics_.fog && !view.graphics_.water && view.graphics_.shadows &&
+        view.graphics_.clouds && view.graphics_.wisps, "Restart did not read the saved device preferences");
+    click("#graphics");
+    require(control("#graphics-fog").GetInnerRML() == "Fog Off" &&
+        control("#graphics-water").GetInnerRML() == "Water animation Off", "Restarted graphics labels disagree with storage");
+    present("n04v-11-preferences-restarted");
+    std::puts("Shell preferences persisted across processes");
+}
+
+void shellRecoverySmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store)
+{
+    InteractionProbe{view, frame}.shellRecovery(session, store);
+}
+
+void shellPreferencesSmoke(Session& session, View& view, const SmokeFrame& frame)
+{
+    InteractionProbe{view, frame}.shellPreferences(session);
 }
 
 void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const std::filesystem::path& shop)
@@ -2344,6 +2544,8 @@ void InteractionProbe::timeInspection(Session& session)
     click("#save-game");
     require(!view.audio_.playing() && view.shell_.screen() == Screen::save, "Menu did not silence timeline sound");
     key(SDLK_ESCAPE);
+    present(nullptr);
+    click("[data-op=resume]");
     click("#graph-audio");
     require(!view.audio_.enabled() && !view.audio_.available(), "Sound Off retained the device stream");
     std::puts("Time inspection smoke passed: Sun/Moon drag, reverse and Hold, Moon totals, series and legend, tenure replay, audio lifecycle.");
@@ -2370,6 +2572,7 @@ void saveSmoke(const Launch& launch, const std::filesystem::path& directory)
     require(session.scrub(live + 1), "Could not enter preview before saving");
     waitFor(session, [&] { return session.previewReady(); }, {});
     require(session.displayedDigest() != digest, "Save test requires a distinct preview");
+    const auto previewDigest = session.displayedDigest();
     shell.show(Screen::save);
     shell.selectSlot(Slot::first);
     require(shell.screen() == Screen::game, "Manual save failed");
@@ -2383,11 +2586,13 @@ void saveSmoke(const Launch& launch, const std::filesystem::path& directory)
         manual->year == session.liveSnapshot()->year && !manual->savedAt.empty() && !manual->version.empty(),
         "Manual metadata does not describe the live state");
     session.suspend();
-    require(session.suspended() && !session.coverage() && !session.previewing(), "Suspend left forecast or preview active");
+    require(session.suspended() && !session.coverage() && session.displayedDigest() == previewDigest,
+        "Suspend did not pause forecast or retain the held frame");
     require(shell.autosave(), "Background autosave failed");
     session.resume();
-    waitFor(session, [&] { return session.chart().through.has_value(); }, {});
-    require(session.generation() > generation && session.displayedDigest() == digest, "Resume changed the live state");
+    waitFor(session, [&] { return session.previewReady() && !session.previousPreview(); }, {});
+    require(session.generation() > generation && session.liveDigest() == digest && session.displayedDigest() == previewDigest,
+        "Resume changed the live or held state");
 
     const auto verifyReopened = [&] {
         waitFor(session, [&] { return session.liveSnapshot() && !session.opening(); }, {});
@@ -2422,8 +2627,9 @@ void saveSmoke(const Launch& launch, const std::filesystem::path& directory)
             shell.update();
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
-        require(shell.screen() == Screen::title && shell.message().find(expected) != std::string::npos &&
-            !session.liveSnapshot(), "Invalid save was not reported to the title screen");
+        require(shell.screen() == Screen::game && shell.openingFailed() &&
+            session.error().find(expected) != std::string::npos && !session.liveSnapshot(),
+            "Invalid save did not offer opening recovery");
     }
     shell.open(launch);
     waitFor(session, [&] { return !session.opening(); }, {});

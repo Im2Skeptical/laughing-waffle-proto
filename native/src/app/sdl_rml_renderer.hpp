@@ -11,6 +11,8 @@
 class SdlRmlRenderer final : public Rml::RenderInterface {
 public:
 	SdlRmlRenderer(SDL_Renderer* renderer, std::string art_root);
+	void SetRenderer(SDL_Renderer* renderer) { renderer_ = renderer; error_.clear(); }
+	void ClearError() { error_.clear(); }
 	void SetPreparedAtlas(Rml::Vector2i size, std::vector<Rml::byte> pixels);
 	void DrawAtlasRegion(const SDL_FRect& sprite, const SDL_FRect& area, double angle = 0);
 

@@ -239,6 +239,10 @@ Snapshot snapshot(const RuntimeState& state, bool live)
         }
         region.ruin = site.simulationMode == state.territory.ruin;
         region.detailed = site.simulationMode == state.territory.detailed && !site.neutral;
+        if (region.holder == Holder::player && region.detailed) {
+            ++result.settlementCount;
+            result.souls += region.population;
+        }
         if (!region.detailed) continue;
         const auto& board = site.detailedState.practiceSlots.slots;
         for (std::size_t i = 0; i < board.size(); ++i) {
@@ -318,7 +322,9 @@ void Session::suspend()
         update();
     }
     if (run_) forecast_.cancel(run_->generation);
-    live();
+    // Keep the displayed preview while the same timeline is rebuilt.
+    suspendedView_ = requested_;
+    restore_ = {};
     suspended_ = true;
 }
 
@@ -334,6 +340,13 @@ void Session::resume()
     chart_ = {};
     previousChart_ = {};
     projectedOutcome_.reset();
+    if (suspendedView_) {
+        requested_.reset();
+        if (preview_) {
+            requested_ = preview_->second;
+            requestedGeneration_ = previewGeneration_;
+        }
+    }
 }
 
 void Session::close()
@@ -344,6 +357,8 @@ void Session::close()
     previousChart_ = {};
     projectedOutcome_.reset();
     bestSurvivalYear_ = 0;
+    suspendedView_.reset();
+    live();
     suspended_ = false;
     opening_ = true;
     error_.clear();
@@ -353,6 +368,21 @@ bool Session::save(const SaveSlots& slots, Slot slot) const
 {
     if (!run_ || busy()) return false;
     slots.write(slot, *run_->base, run_->journal, *run_->live);
+    return true;
+}
+
+std::function<SaveMetadata()> Session::saveTask(SaveSlots slots, Slot slot) const
+{
+    if (!run_ || busy()) return {};
+    return [run = run_, slots = std::move(slots), slot] {
+        return slots.write(slot, *run->base, run->journal, *run->live);
+    };
+}
+
+bool Session::exportSave(std::string_view location) const
+{
+    if (!run_ || busy()) return false;
+    writePortableSave(location, *run_->base, run_->journal, *run_->live);
     return true;
 }
 
@@ -582,6 +612,12 @@ void Session::update()
             if (info->completion == timegraph::Completion::failed) error_ = info->error;
             if (chart_.through == info->publishedThrough) opening_ = false;
         }
+        if (suspendedView_ && chart_.through &&
+            (*chart_.through >= *suspendedView_ || info->completion != timegraph::Completion::running)) {
+            const auto target = *suspendedView_;
+            suspendedView_.reset();
+            requestPreview(target, false);
+        }
     }
 }
 
@@ -707,6 +743,7 @@ bool Session::requestPreview(Second second, bool allowComparison)
 
 void Session::live()
 {
+    suspendedView_.reset();
     followingForecast_ = false;
     playbackRate_ = 0;
     requested_.reset();

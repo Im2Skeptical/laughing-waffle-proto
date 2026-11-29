@@ -15,6 +15,8 @@ void preparePracticeShop(Session& session, Selection& selection, const SmokeFram
 void waitFor(Session& session, const std::function<bool()>& condition, const SmokeFrame& frame);
 void smoke(Session& session, Selection& selection, const SmokeFrame& frame, View* view = nullptr);
 void shellSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store);
+void shellRecoverySmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store);
+void shellPreferencesSmoke(Session& session, View& view, const SmokeFrame& frame);
 void settlementSmoke(Session& session, View& view, const SmokeFrame& frame);
 void researchSmoke(Session& session, View& view, const SmokeFrame& frame);
 void crestSmoke(Session& session, View& view, const SmokeFrame& frame);
