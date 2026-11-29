@@ -6785,6 +6785,128 @@ Its appendix gives the commands. Raw measurements are in `artifacts/n06a/`.
 N05c emulator validation, N05d clean-checkout verification and the physical
 Pixel 6 Pro app run remain separate work. Cam owns any rollout decision.
 
+## N04z - Transfer packets at an overwritten Stock boundary
+
+Implemented on `t3/recover-stock-transfer-packets` from `8455dabd`
+(v1.1.92). The atlas presents the requested snapshot with its retained
+transfers. After a held graph or calendar scrub has presented and 150 ms have
+elapsed since the last scrub input, the session checks whether the Stock
+journal was replaced at that second. The forecast worker can then restore the
+preceding published second and read that batch's exact records. Only the
+atlas packet layer changes when recovery arrives. Motion Off keeps the held
+packet display static.
+
+The worker gives an interactive restore priority and checks cancellation
+between replay seconds. A new scrub clears pending and displayed recovery.
+Changing generations invalidates queued work and results. The job reuses the
+existing one-restore reserve and keeps one recovered batch at the view layer.
+There are no extra summary records, RNG draws, simulation changes, save fields
+or action-journal writes.
+
+The seed-42 crest smoke holds second 2 across a graph drag. It checks that the
+one R10 to R09 packet from second 1 appears only after settling, matches the
+preceding replay state and reaches the atlas pixels. It also verifies a new
+scrub cancels pending recovery, a new generation discards it, Motion Off
+retains the held packet and the displayed/live state and journal stay exact.
+
+#### Windows verification
+
+From the repo root with the toolchain linked, dot-source
+`native/tools/env.ps1`. Run `cmake --preset $preset`,
+`cmake --build --preset $preset` and
+`ctest --preset $preset --output-on-failure --parallel 4` from `native/`
+for `optimized` and `optimized-clang`. Use the
+[N05b fixture and smoke commands](#n05b---development-iteration-loop) and
+[N04n prepared starts](#n04n---run-time-outcome-and-restart). The crest
+command takes `--capture DIR` and writes `11-stock-before-recovery.png` and
+`12-stock-after-recovery.png` at the same held second.
+
+Run parity from the repo root:
+
+```powershell
+foreach ($preset in 'optimized', 'optimized-clang') {
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    $label = if ($preset -eq 'optimized') { 'optimized' } else { 'clang' }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity --out-dir "artifacts/n04z/$label-replay"
+}
+node native/tools/check-forecast-compiler-parity.mjs `
+    native/build/optimized/src/sim/waffle_parity.exe `
+    native/build/optimized-clang/src/sim/waffle_parity.exe `
+    artifacts/n04z/forecast-parity
+```
+
+Both presets passed 67 CTests and 37 explicit Windows game commands, including
+desktop and compact captures. Each matched 30 step windows with 153
+comparisons and zero masks, and 34 journals with 252 browser checkpoints and
+55 expected rejections. The compiler comparison matched 32,001 summaries and 501
+anchor-state digests per seed through second 32,000 for seeds 42, 1867 and 7.
+The browser and reference capture inputs matched `db34da8e`, the source of
+the reused browser corpus. The only reference-script change since that
+capture added the replay runner's output-directory flag.
+
+`npm run verify` completed the docs, architecture, reachability, asset and
+browser build checks before a Windows build-preview request timed out. The
+standalone `npm run test:build-preview` retry and
+`npm run test:graphics-options` passed. The checkout's LAN preview served the
+browser build after its cold startup.
+
+#### Recovery cost
+
+The desktop crest smoke times the frame that queues recovery, the frame that
+draws the packet and the worker turnaround for 24 limited second-1 restores.
+The MSVC sample at 1120 × 640 measured 1.339 ms median idle frame, 1.006 ms
+queue frame and 1.603 ms recovery frame through present. The worker
+turnaround was 0.259 ms p50 and 1.892 ms p95 in that sample. The Clang sample
+measured 1.117 / 1.184 / 1.319 ms for the three frame timings and
+0.139 / 0.333 ms for worker turnaround. These samples time a one-step
+restore on this fixture. The reconstructed state occupied 479,238 bytes
+on MSVC and 586,214 bytes on Clang. Forecast-charged storage grew by zero
+bytes. Cancellation is checked before each replay second. The worker can
+finish an anchor copy or replay second already in progress before it takes a
+new seek.
+
+#### Paired benchmark
+
+Use two Windows MSVC optimized executables with identical art, an unmodified
+`8455dabd` control and the N04z executable. Alternate order across pairs:
+
+```powershell
+& $game --seed 42 --size 1120 640 --bench 2400 $report --long-benchmark
+```
+
+The benchmark uses Direct3D 11 with vsync off on the i9-10900K and RTX 3080.
+All runs reached second 32,192 and charged 212,391,143 forecast bytes. In the
+first seven pairs, all 696 candidate and 785 control scrubs during forecasting
+presented in one frame. One candidate scrub after forecasting took two frames
+in a run with a 97.34 ms frame spike, of which 96.48 ms was render and present.
+A repeat during other Windows test runs reached six frames on the candidate
+and four on the control. A lower-contention set stayed within spread and had
+one two-frame candidate scrub among 765. All 783 control scrubs in that set
+presented in one frame.
+
+The final seven pairs had no concurrent native game tests at launch. Every
+one of the 814 candidate and 807 control scrubs presented in its requesting
+frame. The table gives median per-run p50 / p95 / p99 in milliseconds. Spread
+is the median absolute difference between successive controls.
+
+| Metric | v1.1.92 | N04z | Median paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 2.539 / 3.256 / 3.761 | 2.536 / 3.447 / 4.115 | −0.032 / +0.387 / +0.035 | 0.239 / 0.411 / 0.536 |
+| Loaded scrub to present | 2.539 / 3.256 / 3.761 | 2.536 / 3.447 / 4.115 | −0.035 / +0.387 / +0.035 | 0.237 / 0.390 / 0.536 |
+
+The paired deltas are within spread. Median replacement forecast time was
+295.25 ms on the control and 305.91 ms on N04z. Median process private memory
+was 425.1 MiB and 426.1 MiB respectively. Raw runs are in
+`artifacts/n04z/paired/`, `artifacts/n04z/paired-repeat/`,
+`artifacts/n04z/paired-quiet/` and `artifacts/n04z/paired-final/`.
+
+**Cross-runtime handoff.** The browser's
+[pointer settle gate](../src/views/ui-root/edge-transfer-scrub-gate.js) informs
+the native 150 ms guard. The native fixture at seed 42, second 2 can exercise
+the same consecutive Stock batches in browser latency and packet checks.
+Measure the requested frame separately from the optional packet frame.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
