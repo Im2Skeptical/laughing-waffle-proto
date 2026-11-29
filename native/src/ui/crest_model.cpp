@@ -243,16 +243,8 @@ void transfers(const RuntimeState& state, CrestAtlas& result)
     const auto second = state.hot.tSec;
     const auto recent = [second](double stamp) { return stamp > 0 && stamp <= second && second - stamp < 2; };
     using Resource = TransferReading::Resource;
-    if (const auto& batch = civ.practiceEvents.stockTransfers; batch && recent(batch->tSec)) {
-        state.histories.at(batch->transfers.row).for_each([&](const StockTransfersTransfersEntry& entry, const HistoryPayload& page) {
-            const auto traits = page.view(entry.traits);
-            const bool food = page.text.at(entry.resourceId.value) == "food";
-            result.transfers.push_back({entry.sourceRegionId.value, entry.destinationRegionId.value,
-                entry.boundarySec, entry.amount, food ? Resource::food : Resource::stock,
-                food ? "Edible" : traits.empty() ? "Stock" : std::string(state.name(traits.front())),
-                page.text.at(entry.kind.value) == "require"});
-        });
-    }
+    if (const auto& batch = civ.practiceEvents.stockTransfers; batch && recent(batch->tSec))
+        appendStockTransfers(state, batch->tSec, result.transfers);
     std::vector<TransferId> seen;
     const auto add = [&](const MigrationReport& report, double stamp) {
         if (!recent(stamp)) return;
@@ -279,6 +271,21 @@ void transfers(const RuntimeState& state, CrestAtlas& result)
     }
 }
 
+}
+
+void appendStockTransfers(const RuntimeState& state, double second, std::vector<TransferReading>& into)
+{
+    using Resource = TransferReading::Resource;
+    const auto& batch = state.hot.civilization.practiceEvents.stockTransfers;
+    if (!batch || batch->tSec != second || second <= 0) return;
+    state.histories.at(batch->transfers.row).for_each([&](const StockTransfersTransfersEntry& entry, const HistoryPayload& page) {
+        const auto traits = page.view(entry.traits);
+        const bool food = page.text.at(entry.resourceId.value) == "food";
+        into.push_back({entry.sourceRegionId.value, entry.destinationRegionId.value,
+            entry.boundarySec, entry.amount, food ? Resource::food : Resource::stock,
+            food ? "Edible" : traits.empty() ? "Stock" : std::string(state.name(traits.front())),
+            page.text.at(entry.kind.value) == "require"});
+    });
 }
 
 CrestAtlas readCrests(const sim::RuntimeState& state)

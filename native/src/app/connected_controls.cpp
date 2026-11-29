@@ -476,8 +476,11 @@ void View::pointer(const SDL_Event& event)
         if (drag_ == Drag::graph) {
             moved_ |= std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) > 5;
             if (moved_ || !graphPin_) scrubAt(pointer_.x);
-        } else if (drag_ == Drag::wheel) dragCalendar(pointer_);
-        else if (drag_ == Drag::overview) panGraph(pointer_.x);
+            else session_.noteScrubInput();
+        } else if (drag_ == Drag::wheel) {
+            session_.noteScrubInput();
+            dragCalendar(pointer_);
+        } else if (drag_ == Drag::overview) panGraph(pointer_.x);
         else if (drag_ == Drag::map) {
             moved_ |= std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) > 4;
             if (moved_) {
@@ -531,6 +534,7 @@ void View::pointer(const SDL_Event& event)
                 session_.setPlayback(0);
                 element("plot").Focus();
                 drag_ = Drag::graph;
+                session_.noteScrubInput();
                 if (const auto* marker = lifeEventAt(pointer_)) graphPin_ = marker->second;
                 else if (const auto* marker = eventAt(pointer_)) graphPin_ = marker->second;
                 const auto* live = session_.liveSnapshot();
@@ -540,6 +544,7 @@ void View::pointer(const SDL_Event& event)
                 if (!graphPin_) scrubAt(pointer_.x);
             } else if (game && !dialog_ && beginCalendar(pointer_)) {
                 drag_ = Drag::wheel;
+                session_.noteScrubInput();
             } else if (game && !dialog_ && !session_.opening() && contains(bounds("graph-overview"), pointer_)) {
                 drag_ = Drag::overview;
                 element("graph-overview").Focus();

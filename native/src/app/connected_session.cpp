@@ -327,6 +327,7 @@ void Session::suspend()
     }
     if (run_) forecast_.cancel(run_->generation);
     // Keep the displayed preview while the same timeline is rebuilt.
+    clearTransferRecovery();
     suspendedView_ = requested_;
     restore_ = {};
     suspended_ = true;
@@ -726,9 +727,53 @@ PhaseTotals Session::moonPhase(std::size_t phase) const
 
 bool Session::scrub(Second second)
 {
+    noteScrubInput();
     followingForecast_ = false;
     playbackRate_ = 0;
     return requestPreview(second, true);
+}
+
+void Session::noteScrubInput()
+{
+    transferInputAt_ = Clock::now();
+    clearTransferRecovery();
+}
+
+void Session::clearTransferRecovery()
+{
+    if (transferRestore_.valid()) {
+        forecast_.cancelBackgroundRestore();
+        transferRestore_ = {};
+    }
+    recoveredTransfers_.clear();
+    transferPreviewPrepared_ = false;
+    attemptedTransferRecovery_ = false;
+}
+
+void Session::updateTransferRecovery(bool dragging)
+{
+    if (!previewReady() || followingForecast_ || playbackRate_ || suspended_ || busy()) return;
+    // Even a slow foreground restore gets its own frame before recovery can start.
+    if (!transferPreviewPrepared_) {
+        transferPreviewPrepared_ = true;
+        return;
+    }
+    if (dragging) return;
+    const auto second = preview_->second;
+    if (ready(transferRestore_)) {
+        const auto result = transferRestore_.get();
+        if (result.state && result.generation == previewGeneration_ && result.second + 1 == second)
+            appendStockTransfers(*result.state, static_cast<double>(result.second), recoveredTransfers_);
+    }
+    if (attemptedTransferRecovery_ || second < 2 ||
+        Clock::now() - transferInputAt_ < std::chrono::milliseconds(150)) return;
+    attemptedTransferRecovery_ = true;
+    // Only a Stock batch at the displayed second can have overwritten
+    // the still-visible batch from the preceding one.
+    const auto& batch = previewState_->hot.civilization.practiceEvents.stockTransfers;
+    const auto& chart = previousPreview() ? previousChart_ : chart_;
+    if (batch && batch->tSec == second && second > chart.start)
+        transferRestore_ = forecast_.backgroundStateAtSecond(previewGeneration_, second - 1);
 }
 
 bool Session::requestPreview(Second second, bool allowComparison)
@@ -744,6 +789,7 @@ bool Session::requestPreview(Second second, bool allowComparison)
         second = std::clamp(second, chart_.start, *chart_.through);
     }
     if (requested_ == second && requestedGeneration_ == id) return false;
+    clearTransferRecovery();
     requested_ = second;
     requestedGeneration_ = id;
 #if WAFFLE_DEVELOPMENT
@@ -755,6 +801,7 @@ bool Session::requestPreview(Second second, bool allowComparison)
 
 void Session::live()
 {
+    clearTransferRecovery();
     suspendedView_.reset();
     followingForecast_ = false;
     playbackRate_ = 0;
@@ -770,6 +817,7 @@ bool Session::followForecast()
     if (!run_ || run_->snapshot.terminal || opening_ || busy() || suspended_ ||
         chart_.through <= run_->snapshot.second) return false;
     playbackRate_ = 0;
+    clearTransferRecovery();
     followingForecast_ = true;
     requestPreview(*chart_.through, false);
     return true;
@@ -780,6 +828,7 @@ bool Session::setPlayback(int rate)
     if (!run_ || opening_ || busy() || suspended_ || !browseThrough()) return false;
     followingForecast_ = false;
     playbackRate_ = rate;
+    if (rate) clearTransferRecovery();
     playbackSecond_ = static_cast<double>(requested_.value_or(displayed()->second));
     if (rate) requestPreview(static_cast<Second>(playbackSecond_), true);
     return true;

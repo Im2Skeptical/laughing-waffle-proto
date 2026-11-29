@@ -556,6 +556,7 @@ void View::prepareFrame()
         }
     }
     if (audio_.enabled()) refreshAudio();
+    session_.updateTransferRecovery(drag_ == Drag::graph || drag_ == Drag::wheel);
 }
 
 void View::refreshAudio()
@@ -596,7 +597,7 @@ void View::drawFrame()
         map_.draw(renderer_, bounds("map"), *snapshot, session_.shapes(), selection_.region, hoveredRegion_, pressed, display);
         if (lifeAtlas_) drawLifeRoute(*snapshot);
         crests_.draw(renderer_, map_, *snapshot, session_.shapes(), hoveredRegion_, pressed,
-            element("map").IsPseudoClassSet("focus-visible"), display);
+            element("map").IsPseudoClassSet("focus-visible"), display, session_.recoveredTransfers());
         drawVassalLocation();
         if (mapStart) mapDrawMs_ = static_cast<double>(SDL_GetTicksNS() - mapStart) / 1e6;
         for (const auto& [anchor, label] : markerLeaders_)

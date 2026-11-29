@@ -6,15 +6,15 @@ Native covers the ordinary game from a fresh opening through Vassal succession,
 settlement and Shop decisions, read-only time inspection and the end of a run.
 Windows has a verified offline ZIP. The native app opens the atlas faster in
 the desktop tests and completes the long forecast in about half a second with
-same-frame scrubs. The browser has its own illustrated atlas treatments,
-more complete transfer animations at Stock boundaries and the existing
-link-based access and release path.
+same-frame scrubs. The browser keeps the existing link-based access and release
+path.
 
 The Windows evidence supports evaluating a desktop beta. A replacement that
 serves phone players still needs a full-art physical-device run. Release
 signing, updates, reproducible builds and support also need owners. Cam can
-choose a rollout independently of the coverage milestone. The evidence below
-uses `44043640` (v1.1.91). [N06 scope](../WORKPLAN.md#n06---expand-coverage-and-assess-cutover-pending-n05)
+choose a rollout independently of the coverage milestone. Coverage includes
+N04z and N04aa. The baseline performance and package measurements use `44043640`
+(v1.1.91). [N06 scope](../WORKPLAN.md#n06---expand-coverage-and-assess-cutover-pending-n05)
 
 ## Player coverage
 
@@ -25,22 +25,20 @@ actions. The ordinary player subtotal excludes developer and legacy rows.
 | Area | Done | Partial | Missing |
 | --- | ---: | ---: | ---: |
 | Entry, saves, menus and guidance | 8 | 0 | 0 |
-| HUD and atlas | 14 | 1 | 0 |
+| HUD and atlas | 15 | 0 | 0 |
 | Settlement and cards | 12 | 0 | 0 |
 | Vassal selection, Life Map and Shop | 13 | 0 | 0 |
 | Ordinary journal actions | 15 | 0 | 0 |
 | Time controls, forecasts, outcome and feedback | 11 | 0 | 0 |
-| **Ordinary player subtotal** | **73** | **1** | **0** |
+| **Ordinary player subtotal** | **74** | **0** | **0** |
 | Excluded journal actions | 0 | 0 | 4 |
 | Excluded developer and legacy surfaces | 0 | 0 | 4 |
 
-| Remaining player-facing gap | Size | Player impact |
-| --- | --- | --- |
-| Transfer packets at an overwritten Stock boundary | M | Native animates the transfers retained by the displayed snapshot. Once the player settles on a scrubbed second, the browser can also recover the previous batch. A player can miss an animation at that boundary. Stock readings, route inspection and decisions remain available. |
-
-N04aa closes the atlas gap with directional mountain contacts, material
-foundations, road and bridge stencils at close zoom, and viewed-time ferries.
-The Stock animation gap leaves the ordinary workflows reachable on desktop.
+No player-facing inventory row remains Partial. N04aa closed the atlas gap
+with directional mountain contacts, material foundations, road and bridge
+stencils at close zoom, and viewed-time ferries. N04z closed the Stock
+animation gap by restoring the previous batch with a cancellable background
+request after a scrub settles. Device coverage is a separate question.
 Install, touch, safe areas, the system file picker and
 resume could block a phone player if they fail. The excluded actions are
 direct legacy Practice install and uninstall, debug cap and debug slot
@@ -49,8 +47,8 @@ browser-only diagnostics and test links, and archived boards and save formats.
 [Native relief](../src/app/connected_terrain.cpp),
 [native packet rendering](../src/app/connected_crests.cpp),
 [browser packet gate](../../src/views/ui-root/edge-transfer-scrub-gate.js),
-[N04m transfer trade-off](../WORKPLAN.md#n04m---settlement-crests-and-map-readouts),
-[N04aa atlas evidence](../WORKPLAN.md#n04aa---atlas-composition-fidelity)
+[N04aa atlas evidence](../WORKPLAN.md#n04aa---atlas-composition-fidelity),
+[N04z Stock packet recovery](../WORKPLAN.md#n04z---transfer-packets-at-an-overwritten-stock-boundary)
 
 ## Performance evidence
 
@@ -103,9 +101,9 @@ game remains unmeasured.
 
 **Cross-runtime handoff.** Preserve the guardrail that revealed coverage bounds
 scrubbing. Time compute completion, reveal completion and the first visible
-frame independently when building a shared test. The native transfer gap also
-shows why a shared scrub fixture should include a Stock boundary, where one
-extra restore can change both presentation and latency.
+frame independently when building a shared test. Seed 42 at second 2 has
+consecutive Stock batches and exercises packet recovery independently of the
+foreground scrub.
 
 ### Phone and emulator
 
@@ -175,7 +173,7 @@ spans several workflows or platforms.
 | 3 | Validate save portability and update/rollback on the supported platforms. | M | Exercise both OS pickers, a browser import, native backup/restore and a cross-version upgrade. Verify the committed state and journal after each recovery. |
 | 4 | Define distribution, signing and crash support for the chosen rollout. | M per channel | Verify a signed test package and an upgrade. Trace a controlled crash to the version, symbols and a useful report. |
 | 5 | Run a shared browser/native input-to-visible fixture on target hardware. | M | Use common seed, captured settings, timeline and visible end point. Record display-paced latency and memory scope, on desktop and on a physical phone. |
-| 6 | Decide whether to extend Stock packet retention. | M | Use playtest evidence to identify what players miss. Check extra retention against the scrub, memory and frame budgets. |
+| 6 | Use playtest evidence to decide on further presentation fidelity (browser route geometry, individual scenery placement). | L | Identify what players miss. Check additional rendering against the frame and memory budgets. |
 
 ## Appendix — commands and raw evidence
 

@@ -486,11 +486,11 @@ void CrestLayer::crest(const Placement& placement, const CrestReading& row, cons
     } else number("-", 75, 12, 18, 25, smoke);
 }
 
-void CrestLayer::packets(const RegionalMap& map, const Snapshot& snapshot,
+void CrestLayer::packets(const RegionalMap& map, std::span<const TransferReading> transfers,
     std::span<const RegionShape> shapes, double second)
 {
-    for (std::size_t i = 0; i < snapshot.crests.transfers.size(); ++i) {
-        const auto& transfer = snapshot.crests.transfers[i];
+    for (std::size_t i = 0; i < transfers.size(); ++i) {
+        const auto& transfer = transfers[i];
         if (transfer.source >= shapes.size() || transfer.destination >= shapes.size() || transfer.source == transfer.destination) continue;
         const auto elapsed = second - transfer.second;
         if (elapsed < 0 || elapsed >= 1.8) continue;
@@ -531,10 +531,12 @@ void CrestLayer::packets(const RegionalMap& map, const Snapshot& snapshot,
 
 void CrestLayer::draw(SDL_Renderer* renderer, const RegionalMap& map, const Snapshot& snapshot,
     std::span<const RegionShape> shapes, std::string_view hovered, bool pressed, bool focused,
-    RegionalMap::Display display)
+    RegionalMap::Display display, std::span<const TransferReading> recovered)
 {
     update(snapshot, display);
-    if (area_.w <= 0 || area_.h <= 0 || (placements_.empty() && snapshot.crests.transfers.empty())) return;
+    const bool hasRecovered = !recovered.empty();
+    const bool hasPackets = !snapshot.crests.transfers.empty() || hasRecovered;
+    if (area_.w <= 0 || area_.h <= 0 || (placements_.empty() && !hasPackets)) return;
     if (!texture_) {
         const auto& pixels = artwork_->atlas.pixels;
         texture_.reset(SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
@@ -552,10 +554,11 @@ void CrestLayer::draw(SDL_Renderer* renderer, const RegionalMap& map, const Snap
             const auto& monster = snapshot.crests.regions[placement.region].monster;
             return monster && monster->repelGain && snapshot.second - monster->repelSecond < 2;
         }));
-    if (dirty_ || changedAt_ || moving || lastMoving_ != moving ||
+    if (dirty_ || changedAt_ || moving || lastMoving_ != moving || hasRecovered_ != hasRecovered ||
         hovered_ != hovered || pressed_ != pressed || focused_ != focused) {
         vertices_.clear();
-        packets(map, snapshot, shapes, visualSecond);
+        packets(map, recovered, shapes, visualSecond);
+        packets(map, snapshot.crests.transfers, shapes, visualSecond);
         const auto progress = changedAt_ ? eased(display.now, changedAt_) : 1.f;
         for (const auto& placement : placements_ | std::views::reverse) {
             const auto& row = snapshot.crests.regions[placement.region];
@@ -587,17 +590,17 @@ void CrestLayer::draw(SDL_Renderer* renderer, const RegionalMap& map, const Snap
         pressed_ = pressed;
         focused_ = focused;
         lastMoving_ = moving;
+        hasRecovered_ = hasRecovered;
     }
     if (vertices_.empty()) return;
     // Badge placement is already bounded. Only packets follow routes offscreen.
-    const bool clipPackets = !snapshot.crests.transfers.empty();
-    if (clipPackets) {
+    if (hasPackets) {
         const SDL_Rect clip{static_cast<int>(area_.x), static_cast<int>(area_.y),
             static_cast<int>(area_.w), static_cast<int>(area_.h)};
         SDL_SetRenderClipRect(renderer, &clip);
     }
     SDL_RenderGeometry(renderer, texture_.get(), vertices_.data(), static_cast<int>(vertices_.size()), nullptr, 0);
-    if (clipPackets) SDL_SetRenderClipRect(renderer, nullptr);
+    if (hasPackets) SDL_SetRenderClipRect(renderer, nullptr);
 }
 
 }

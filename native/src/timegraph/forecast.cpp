@@ -3,6 +3,7 @@
 #include "timegraph/anchor.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
@@ -172,6 +173,9 @@ struct Request {
     Second second;
     GenerationId revision;
     std::promise<Restore> promise;
+    std::shared_ptr<std::atomic_bool> stop;
+
+    bool cancelled() const { return stop && stop->load(std::memory_order_relaxed); }
 
     void finish(RestoreStatus status, std::optional<sim::RuntimeState> state = {}, std::string error = {})
     {
@@ -198,8 +202,20 @@ struct Forecast::Impl {
 
     void supersedeRequest()
     {
+        cancelBackgroundRestore();
         if (request) request->finish(RestoreStatus::superseded);
         request.reset();
+    }
+
+    void cancelBackgroundRestore()
+    {
+        if (!backgroundStop) return;
+        backgroundStop->store(true, std::memory_order_relaxed);
+        if (request && request->stop == backgroundStop) {
+            request->finish(RestoreStatus::superseded);
+            request.reset();
+        }
+        backgroundStop.reset();
     }
 
     Generation* find(GenerationId generation) const
@@ -307,7 +323,18 @@ struct Forecast::Impl {
         try {
             state.emplace(anchor->copy());
             sim::ReplayCursor replay(session->actions, state->hot.tSec, true);
-            if (const auto result = replay.advance_to(*state, static_cast<double>(next.second)); !result) {
+            sim::ReplayResult result;
+            if (next.stop) {
+                // Anchors already include their boundary actions. Stop before
+                // starting another second so a new scrub can take the worker.
+                while (!next.cancelled() && state->hot.tSec < next.second) {
+                    result = replay.advance(*state);
+                    if (!result) break;
+                }
+            } else {
+                result = replay.advance_to(*state, static_cast<double>(next.second));
+            }
+            if (!result) {
                 status = RestoreStatus::failed;
                 error = replay_error(result);
                 state.reset();
@@ -318,10 +345,12 @@ struct Forecast::Impl {
             state.reset();
         }
         lock.lock();
-        if (stopping || revision != next.revision || !find(next.generation))
+        if (stopping || next.cancelled() || revision != next.revision || !find(next.generation)) {
             next.finish(RestoreStatus::superseded);
-        else
+            lock.unlock();
+        } else {
             next.finish(status, std::move(state), std::move(error));
+        }
     }
 
     void step(Job& job, std::size_t historyGrowth)
@@ -436,6 +465,7 @@ struct Forecast::Impl {
     std::shared_ptr<Generation> current, previous;
     std::unique_ptr<Job> pending;
     std::optional<Request> request;
+    std::shared_ptr<std::atomic_bool> backgroundStop;
     GenerationId revision{};
     bool stopping{};
     std::thread worker;
@@ -562,8 +592,24 @@ std::size_t Forecast::readSummaries(GenerationId generation, Second first, std::
 
 std::future<Restore> Forecast::stateAtSecond(GenerationId generation, Second second)
 {
+    return queueRestore(generation, second, false);
+}
+
+std::future<Restore> Forecast::backgroundStateAtSecond(GenerationId generation, Second second)
+{
+    return queueRestore(generation, second, true);
+}
+
+void Forecast::cancelBackgroundRestore()
+{
     const std::lock_guard lock(impl_->mutex);
-    Request next{generation, second, impl_->revision, {}};
+    impl_->cancelBackgroundRestore();
+}
+
+std::future<Restore> Forecast::queueRestore(GenerationId generation, Second second, bool background)
+{
+    const std::lock_guard lock(impl_->mutex);
+    Request next{generation, second, impl_->revision, {}, {}};
     auto future = next.promise.get_future();
     const auto* entry = impl_->find(generation);
     if (!entry || !entry->info.publishedThrough || second < entry->info.start ||
@@ -571,7 +617,12 @@ std::future<Restore> Forecast::stateAtSecond(GenerationId generation, Second sec
         next.finish(entry ? RestoreStatus::unavailable : RestoreStatus::superseded);
         return future;
     }
+    if (background && impl_->request && !impl_->request->stop) {
+        next.finish(RestoreStatus::superseded);
+        return future;
+    }
     impl_->supersedeRequest();
+    if (background) next.stop = impl_->backgroundStop = std::make_shared<std::atomic_bool>(false);
     impl_->request = std::move(next);
     impl_->progress.notify_all();
     return future;

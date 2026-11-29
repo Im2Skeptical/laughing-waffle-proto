@@ -2,9 +2,11 @@
 #include "connected_markup.hpp"
 #include "connected_view.hpp"
 #include "core/sha256.hpp"
+#include "frame_stats.hpp"
 #include "sdl_asset_file.hpp"
 #include "sim/practice/stock.hpp"
 #include "sim/territory/detail.hpp"
+#include "timegraph/anchor.hpp"
 
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
@@ -39,6 +41,7 @@ struct InteractionProbe {
     void chaos(Session& session);
     void research(Session& session);
     void crests(Session& session);
+    void stockRecovery(Session& session);
     void run(Session& session, const SaveSlots& store);
     void timeInspection(Session& session);
     void shellRecovery(Session& session, const SaveSlots& store);
@@ -1581,7 +1584,129 @@ void InteractionProbe::crests(Session& session)
 
 void crestSmoke(Session& session, View& view, const SmokeFrame& frame)
 {
-    InteractionProbe{view, frame}.crests(session);
+    InteractionProbe probe{view, frame};
+    probe.crests(session);
+    probe.stockRecovery(session);
+}
+
+void InteractionProbe::stockRecovery(Session& session)
+{
+    constexpr Second boundary = 2;
+    constexpr Second previous = boundary - 1;
+    const auto live = session.liveDigest();
+    const auto journal = session.journalDigest();
+    const auto earlier = session.replayStateForTest(previous);
+    const auto current = session.replayStateForTest(boundary);
+    std::vector<TransferReading> expected, retained;
+    appendStockTransfers(earlier, previous, expected);
+    appendStockTransfers(current, boundary, retained);
+    require(expected.size() == 1 && retained.size() == 1 &&
+        earlier.hot.world.regions.size() > std::max(expected.front().source, expected.front().destination) &&
+        session.displayed()->regions[expected.front().source].id == "R10" &&
+        session.displayed()->regions[expected.front().destination].id == "R09",
+        "Seed 42 no longer overwrites the R10 to R09 Stock batch at second 2");
+
+    waitFor(session, [&] { return view.terrainReady(); }, present);
+    view.graphWindow_ = {0, 32};
+    present(nullptr);
+    const auto plot = view.plot();
+    const auto at = [&](Second second) { return SDL_FPoint{view.xAt(second), plot.y + plot.h / 2}; };
+    const auto noRecovery = [&] {
+        return !session.transferRestore_.valid() && !session.attemptedTransferRecovery_ &&
+            session.recoveredTransfers().empty() && !view.crests_.hasRecovered_;
+    };
+    const auto restore = [&](Second second) {
+        waitFor(session, [&] { return session.previewReady() && session.displayed()->second == second; }, present);
+    };
+    pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, at(4));
+    for (const auto second : {previous, boundary, previous, boundary}) {
+        pointer(SDL_EVENT_MOUSE_MOTION, at(second));
+        restore(second);
+        SDL_Delay(45);
+        present(nullptr);
+        require(view.drag_ == View::Drag::graph && noRecovery(), "Stock recovery ran during a graph drag");
+    }
+    SDL_Delay(165);
+    present("11-stock-before-recovery");
+    require(noRecovery() && session.displayedDigest() == session.replayDigest(boundary) &&
+        std::ranges::equal(session.displayed()->crests.transfers, retained),
+        "A held pointer recovered Stock or changed the displayed boundary");
+    const auto area = view.bounds("map");
+    view.drawFrame();
+    const auto before = atlasPixels(view.renderer_, area);
+    pointer(SDL_EVENT_MOUSE_MOTION, at(boundary));
+    pointer(SDL_EVENT_MOUSE_BUTTON_UP, at(boundary));
+    present(nullptr);
+    require(noRecovery(), "Stock recovery ran before the scrub settled");
+
+    const auto frameMs = [](Uint64 since) { return (SDL_GetTicksNS() - since) / 1e6; };
+    std::vector<double> idleFrames;
+    double queuedFrame = 0, recoveredFrame = 0;
+    waitFor(session, [&] { return session.transferRestore_.valid(); }, [&](const char*) {
+        const auto start = SDL_GetTicksNS();
+        present(nullptr);
+        if (session.transferRestore_.valid()) queuedFrame = frameMs(start);
+        else idleFrames.push_back(frameMs(start));
+    });
+    const auto queued = SDL_GetTicksNS();
+    const auto charged = session.storage().chargedBytes();
+    waitFor(session, [&] { return view.crests_.hasRecovered_; }, [&](const char*) {
+        const auto start = SDL_GetTicksNS();
+        present(nullptr);
+        if (view.crests_.hasRecovered_) recoveredFrame = frameMs(start);
+    });
+    const auto queuedToDraw = frameMs(queued);
+    require(std::ranges::equal(session.recoveredTransfers(), expected) &&
+        std::ranges::equal(session.displayed()->crests.transfers, retained) &&
+        session.displayedDigest() == session.replayDigest(boundary),
+        "Recovered Stock differs from the previous batch or altered the displayed snapshot");
+    require(session.storage().chargedBytes() == charged, "Stock recovery grew the forecast's retained storage");
+    view.drawFrame();
+    require(atlasPixels(view.renderer_, area) != before, "Recovered Stock did not reach atlas pixels");
+    present("12-stock-after-recovery");
+    const bool motion = view.reduced_;
+    view.reduced_ = true;
+    present(nullptr);
+    require(view.crests_.hasRecovered_, "Motion Off hid the held Stock packets");
+    view.reduced_ = motion;
+
+    std::vector<double> workerMs;
+    std::size_t restoredBytes = 0;
+    for (int i = 0; i < 24; ++i) {
+        const auto start = SDL_GetTicksNS();
+        const auto result = session.forecast_.backgroundStateAtSecond(session.generation(), previous).get();
+        workerMs.push_back(frameMs(start));
+        require(result.status == timegraph::RestoreStatus::ready && result.state,
+            "Could not sample the previous Stock restore");
+        restoredBytes = timegraph::detail::runtime_bytes(*result.state);
+    }
+
+    pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, at(4));
+    pointer(SDL_EVENT_MOUSE_MOTION, at(boundary));
+    restore(boundary);
+    require(noRecovery(), "Starting a new scrub left the recovered packets in the atlas");
+    pointer(SDL_EVENT_MOUSE_BUTTON_UP, at(boundary));
+    waitFor(session, [&] { return session.transferRestore_.valid(); }, present);
+    pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, at(6));
+    pointer(SDL_EVENT_MOUSE_MOTION, at(7));
+    restore(7);
+    require(noRecovery(), "The new scrub did not cancel the pending Stock recovery");
+    pointer(SDL_EVENT_MOUSE_BUTTON_UP, at(7));
+    waitFor(session, [&] { return session.transferRestore_.valid(); }, present);
+    const auto generation = session.generation();
+    session.suspend();
+    session.resume();
+    require(session.generation() != generation && !session.transferRestore_.valid() && session.recoveredTransfers().empty(),
+        "A generation change retained the older Stock recovery");
+    require(session.liveDigest() == live && session.journalDigest() == journal,
+        "Stock recovery changed the live state or action journal");
+    const auto worker = SummarizeFrameTimes(workerMs);
+    const auto idleP50 = idleFrames.empty() ? 0. : SummarizeFrameTimes(idleFrames).p50;
+    std::printf("Stock recovery smoke passed: seed 42 s 2, R10 to R09 from s 1. "
+        "Frames idle p50 / queue / recovery %.3f / %.3f / %.3f ms, queue present to recovery present %.3f ms. "
+        "Worker turnaround p50 / p95 %.3f / %.3f ms, transient restore %zu B, retained charge delta 0 B.\n",
+        idleP50, queuedFrame, recoveredFrame, queuedToDraw,
+        worker.p50, worker.p95, restoredBytes);
 }
 
 void InteractionProbe::shell(Session& session, const SaveSlots& store)
