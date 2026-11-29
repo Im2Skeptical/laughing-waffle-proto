@@ -81,7 +81,7 @@ private:
 
     void updateInk(const Snapshot& snapshot, Display display);
     void buildOverlay(SDL_FRect area, const Snapshot& snapshot, const std::vector<RegionShape>& shapes,
-        std::string_view selected, std::string_view hovered, bool pressed, float progress);
+        std::string_view selected, std::string_view hovered, bool pressed, float progress, Second ferrySecond);
     void prepareTextures(SDL_Renderer* renderer, SDL_FRect area);
     void prepareTerrainComposite(SDL_Renderer* renderer);
     void limitCamera();
@@ -92,6 +92,8 @@ private:
         bool hovered, bool pressed);
     void buildings(SDL_FRect area, std::size_t index, Point anchor, const Territory& territory);
     void moveMonsterSprites(Uint64 phase);
+    void ferry(SDL_FRect area, const std::vector<MapTerrain::FerryStop>& stops, float scale, float alpha);
+    void moveFerries(SDL_FRect area, Second second);
     void sprite(const MapRect& frame, SDL_FPoint lo, SDL_FPoint hi, float alpha, bool mirror = false);
     static Territory blend(const Territory& from, const Territory& to, float progress);
     float progress(Uint64 now) const;
@@ -105,6 +107,14 @@ private:
     struct MonsterSprite { std::size_t first, region; float left, right, amplitude; };
     std::vector<MonsterSprite> monsterSprites_;
     Uint64 monsterPhase_{};
+    struct FerrySprite {
+        std::size_t first, end;
+        const std::vector<MapTerrain::FerryStop>* stops;
+        float scale;
+    };
+    std::vector<FerrySprite> ferries_;
+    std::vector<SDL_FPoint> ferryVertices_;
+    Second ferrySecond_{};
     std::vector<Territory> from_, ink_, incoming_;
     std::vector<Road> roads_, incomingRoads_;
     std::vector<RoadInk> roadInk_;

@@ -39,7 +39,12 @@ public:
     std::size_t crestTextureBytes() const { return crests_.textureBytes(); }
     bool terrainReady() const { return map_.terrainReady(); }
     void measureMapDraw() { measureMapDraw_ = true; }
-    void setBenchmarkDisplay(MapGraphics graphics) { graphics_ = graphics; reduced_ = false; updatePreferenceControls(); }
+    void setBenchmarkDisplay(MapGraphics graphics, bool reduced = false)
+    {
+        graphics_ = graphics;
+        reduced_ = reduced;
+        updatePreferenceControls();
+    }
     bool liveMapTransitioning() const { return map_.transitioning(); }
     void cancelInput();
     void silenceTimeline() { audio_.stop(); }

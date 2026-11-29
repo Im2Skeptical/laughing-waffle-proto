@@ -6785,6 +6785,143 @@ Its appendix gives the commands. Raw measurements are in `artifacts/n06a/`.
 N05c emulator validation, N05d clean-checkout verification and the physical
 Pixel 6 Pro app run remain separate work. Cam owns any rollout decision.
 
+## N04aa - Atlas composition fidelity
+
+Branch `t3/atlas-composition-fidelity` starts at v1.1.92 (`8455dabd`).
+The terrain worker places authored ridge lines first and joins directional
+paintings along the other shared mountain edges. Mountain spines use the
+browser's stricter silhouette join, and raised relief blends into sampled
+biome foundations before foot-ordered composition. The ground contact fades
+into the terrain. Crown and village footprints still reserve the dry site and
+its approaches.
+
+The worker samples the terrain-kit road strip along the baked route, clips it
+to dry land, and places a single illustrated bridge stamp over each river
+span. Close zoom uses these road texels when each source axis projects to at
+least one screen pixel. Overview and sub-texel views use continuous ink.
+Roads still follow the existing baked routes and reveal from their start.
+The stencil submits through the existing regional geometry batch and adds
+zero resident SDL texture bytes. The bridge and road sheets already appear
+in the Windows and Android asset manifest.
+
+The illustrated browser atlas animates ferries. Its animated hamlet and fire
+drawings belong to the browser's separate unillustrated map. Each native
+crossing retains dry docks and a timber boat with a wake. The boat takes 24
+viewed seconds each way. Motion Reduced berths the boat at its opening dock.
+Idle reduced-motion draws reuse the existing mesh. The pose samples the
+authoritative viewed second and lives entirely in presentation, alongside the
+existing Creep sway. The worker uses stateless decoration seeds. Simulation,
+map identity, gameplay RNG, schemas and replay are untouched.
+
+### Reproduction
+
+From the worktree root, build `optimized` and `optimized-clang` with the
+standard N04t matrix. Use the N04n prepared starts and run the shell recovery
+and preferences checks into the same capture folder. Explicit command logs
+and the fixture runner are under `artifacts/n04aa/verify-final-<preset>/` and
+`artifacts/n04aa/verify.ps1`.
+
+```powershell
+. native/tools/env.ps1
+foreach ($preset in 'optimized','optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure -j 2
+    Pop-Location
+    powershell -NoProfile -ExecutionPolicy Bypass -File artifacts/n04aa/verify.ps1 -Preset $preset
+    powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1 -Preset $preset
+}
+```
+
+Both presets passed 67 CTests and 39 explicit commands. Each parity run
+matched 30 windows and 153 step comparisons with zero masks, then matched
+252 checkpoints from 34 replay journals and 55 unchanged rejections. The
+two Windows ZIPs were extracted into separate Temp folders and passed
+`--version`, `--smoke --seed 42`, `--settlement-smoke --seed 42 --size 640 360`
+and `--crest-smoke --seed 42 --size 1120 640` with only system directories
+on PATH. The packaged executables report v1.1.92 at renderer commit
+`b74404bd`. The document, architecture, source-reachability and asset checks pass.
+
+```powershell
+foreach ($seed in 42,1867,7) {
+    foreach ($width in 1120,640) {
+        $height = if ($width -eq 1120) { 640 } else { 360 }
+        native/build/optimized/waffle_native_game.exe --seed $seed --size $width $height --atlas-study --capture "artifacts/n04aa/study-after-$seed-$width"
+    }
+}
+node artifacts/n04aa/matched-browser.mjs
+python artifacts/n04aa/compare.py
+```
+
+The comparison uses the browser's opening occupancy, second zero and the
+native atlas viewport at 1× and 3×. Both use still water and turn off the
+optional atmosphere for comparison. The browser view captures the underlying
+terrain and sites, and the native crop includes its normal crests and control
+ink. On seed 42 the close view shows the earthy road shoulders and timber
+crossings against the mountain and swamp. On 1867 the southern range grows
+into its contacts with the adjacent lowland. On the seed 7 overview the
+continuous ink keeps narrow forest and island approaches legible at 640 × 360.
+The control keeps the v1.1.92 renderer and uses the same capture and
+benchmark switches. Matched sheets are `artifacts/n04aa/comparison-1120.png`
+and `artifacts/n04aa/comparison-640.png`. Source images are under
+`browser-<seed>-<width>/`, `study-before-<seed>-<width>/` and
+`study-after-<seed>-<width>/` in the same folder.
+
+### Measurements
+
+Run alternating control and candidate pairs with `--seed 42 --size 1120 640
+--bench 2400 <json> --long-benchmark`. Add `--bench-reduced-motion` to each
+build's Motion Reduced run. The paired runner and JSON reports are under
+`artifacts/n04aa/`. The interaction smoke checks painted route availability
+and ferry turnaround and rewind, and times the in-place update independently.
+
+Five alternating MSVC pairs in each mode published second 32,192 on the
+i9-10900K, RTX 3080 and Direct3D 11, with vsync off. Times below are medians
+of the per-run percentiles in milliseconds.
+
+| Motion and build | Frame p50 / p95 / p99 | Loaded scrub-to-present p50 / p95 / p99 | Worker bake | Map texture bytes |
+| --- | ---: | ---: | ---: | ---: |
+| On, control | 5.196 / 27.779 / 52.717 | 5.225 / 38.154 / 72.850 | 832.41 | 3,333,816 |
+| On, N04aa | 5.109 / 15.611 / 35.915 | 5.199 / 17.015 / 35.915 | 853.88 | 3,333,816 |
+| Reduced, control | 5.228 / 6.310 / 6.681 | 5.264 / 6.310 / 6.681 | 858.40 | 3,265,820 |
+| Reduced, N04aa | 5.160 / 10.341 / 17.787 | 5.197 / 10.341 / 17.787 | 868.51 | 3,265,820 |
+
+Median paired frame deltas with Motion on were −0.051 / −12.168 / +20.722 ms.
+With reduced Motion they were −0.068 / +0.106 / +0.257 ms. They fell inside
+the median absolute difference between successive controls, 0.515 / 53.292 /
+66.254 ms on and 0.224 / 39.475 / 28.591 ms reduced. Other workers were active
+on the machine and control frame p99 ranged from 6.129 to 128.489 ms. Loaded
+scrubs took up to five harness frames in both builds with Motion on. The
+reduced runs took up to five in the control and two in the candidate. The
+paired bake deltas were +21.46 ms on and +17.24 ms reduced.
+
+A second five-pair repeat started after both verification suites and package
+smokes had finished. Every loaded scrub presented in one harness frame on
+both builds. Median paired frame deltas were −0.439 / −0.500 / −0.525 ms with
+Motion on and −0.125 / −0.501 / −0.716 ms reduced. The corresponding control
+spreads were 1.114 / 1.063 / 0.798 ms and 0.726 / 0.747 / 0.835 ms.
+
+| Motion and build | Frame p50 / p95 / p99 | Loaded scrub-to-present p50 / p95 / p99 | Worker bake |
+| --- | ---: | ---: | ---: |
+| On, control | 4.046 / 4.689 / 5.490 | 4.046 / 4.689 / 5.490 | 635.59 |
+| On, N04aa | 3.664 / 4.961 / 5.193 | 3.664 / 4.961 / 5.193 | 764.26 |
+| Reduced, control | 3.943 / 5.046 / 5.179 | 3.946 / 5.046 / 5.179 | 758.18 |
+| Reduced, N04aa | 3.000 / 4.017 / 4.477 | 3.014 / 4.017 / 4.477 | 677.67 |
+
+The repeat's texture payloads matched the first run exactly. Paired worker
+bake deltas were −30.47 ms on and −19.07 ms reduced. Native bake samples
+ranged from 523 to 832 ms, with the fastest in the N04l range. The spread
+leaves the absolute typical bake on a quiet machine open. A one-ferry pose
+update took 0.0002 ms at p95 on both compilers. Run the repeat with
+`artifacts/n04aa/bench.ps1 -Pairs 5 -Directory paired-repeat`. Both sets of
+raw reports are under `artifacts/n04aa/`.
+
+**Cross-runtime handoff.** Keep road appearance tied to texel coverage and
+keep the route geometry independent of the artwork. The native overview ink
+provides a browser comparison for compact road readability, and the same
+three-seed capture harness can check changes to the browser's road LOD.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

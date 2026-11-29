@@ -25,22 +25,23 @@ actions. The ordinary player subtotal excludes developer and legacy rows.
 | Area | Done | Partial | Missing |
 | --- | ---: | ---: | ---: |
 | Entry, saves, menus and guidance | 8 | 0 | 0 |
-| HUD and atlas | 13 | 2 | 0 |
+| HUD and atlas | 14 | 1 | 0 |
 | Settlement and cards | 12 | 0 | 0 |
 | Vassal selection, Life Map and Shop | 13 | 0 | 0 |
 | Ordinary journal actions | 15 | 0 | 0 |
 | Time controls, forecasts, outcome and feedback | 11 | 0 | 0 |
-| **Ordinary player subtotal** | **72** | **2** | **0** |
+| **Ordinary player subtotal** | **73** | **1** | **0** |
 | Excluded journal actions | 0 | 0 | 4 |
 | Excluded developer and legacy surfaces | 0 | 0 | 4 |
 
 | Remaining player-facing gap | Size | Player impact |
 | --- | --- | --- |
-| Illustrated atlas fidelity | L | Native uses illustrated relief with its own placement and code-drawn roads, bridges and lanes. Matching browser composition and road stencils would be a visual project. Players can pan, zoom, read ownership and select routes and destinations today. |
 | Transfer packets at an overwritten Stock boundary | M | Native animates the transfers retained by the displayed snapshot. Once the player settles on a scrubbed second, the browser can also recover the previous batch. A player can miss an animation at that boundary. Stock readings, route inspection and decisions remain available. |
 
-Both gaps leave the ordinary workflows reachable on desktop. Device coverage
-is a separate question. Install, touch, safe areas, the system file picker and
+N04aa closes the atlas gap with directional mountain contacts, material
+foundations, road and bridge stencils at close zoom, and viewed-time ferries.
+The Stock animation gap leaves the ordinary workflows reachable on desktop.
+Install, touch, safe areas, the system file picker and
 resume could block a phone player if they fail. The excluded actions are
 direct legacy Practice install and uninstall, debug cap and debug slot
 overrides. Excluded surfaces cover developer labs, the live workshop,
@@ -48,7 +49,8 @@ browser-only diagnostics and test links, and archived boards and save formats.
 [Native relief](../src/app/connected_terrain.cpp),
 [native packet rendering](../src/app/connected_crests.cpp),
 [browser packet gate](../../src/views/ui-root/edge-transfer-scrub-gate.js),
-[N04m atlas trade-off](../WORKPLAN.md#n04m---settlement-crests-and-map-readouts)
+[N04m transfer trade-off](../WORKPLAN.md#n04m---settlement-crests-and-map-readouts),
+[N04aa atlas evidence](../WORKPLAN.md#n04aa---atlas-composition-fidelity)
 
 ## Performance evidence
 
@@ -173,7 +175,7 @@ spans several workflows or platforms.
 | 3 | Validate save portability and update/rollback on the supported platforms. | M | Exercise both OS pickers, a browser import, native backup/restore and a cross-version upgrade. Verify the committed state and journal after each recovery. |
 | 4 | Define distribution, signing and crash support for the chosen rollout. | M per channel | Verify a signed test package and an upgrade. Trace a controlled crash to the version, symbols and a useful report. |
 | 5 | Run a shared browser/native input-to-visible fixture on target hardware. | M | Use common seed, captured settings, timeline and visible end point. Record display-paced latency and memory scope, on desktop and on a physical phone. |
-| 6 | Decide whether to extend Stock packet retention and atlas fidelity. | M / L | Use playtest evidence to identify what players miss. Check any extra retention or rendering against the scrub, memory and frame budgets. |
+| 6 | Decide whether to extend Stock packet retention. | M | Use playtest evidence to identify what players miss. Check extra retention against the scrub, memory and frame budgets. |
 
 ## Appendix — commands and raw evidence
 

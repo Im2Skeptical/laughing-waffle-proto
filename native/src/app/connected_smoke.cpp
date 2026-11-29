@@ -175,6 +175,7 @@ struct InteractionProbe {
     void forecast(Session& session);
     void mapInteraction(Session& session);
     void mapTransition(Session& session);
+    void atlasCapture(Session& session);
     void mapScrub(Session& session);
     void mapGraphics(Session& session);
 
@@ -320,6 +321,24 @@ void InteractionProbe::mapInteraction(Session& session)
     present(nullptr);
 }
 
+void InteractionProbe::atlasCapture(Session& session)
+{
+    view.setBenchmarkDisplay(stillMap, true);
+    waitFor(session, [&] { return !session.opening() && view.terrainReady(); }, present);
+    const auto area = view.bounds("map");
+    std::printf("Atlas viewport %.0f %.0f %.0f %.0f\n", area.x, area.y, area.w, area.h);
+    present("atlas-overview");
+    view.map_.focus({.5, .5}, 3.f);
+    view.map_.animate(SDL_GetTicks(), true);
+    view.markersDirty_ = true;
+    present("atlas-close");
+}
+
+void atlasCapture(Session& session, View& view, const SmokeFrame& frame)
+{
+    InteractionProbe{view, frame}.atlasCapture(session);
+}
+
 void InteractionProbe::mapTransition(Session& session)
 {
     const auto& exact = *session.displayed();
@@ -353,6 +372,8 @@ void InteractionProbe::mapTransition(Session& session)
         require(road != map.baked_->roads.end() && road->second.size() >= 2,
             "An opening connection has no terrain route");
     }
+    require(std::ranges::any_of(map.baked_->roadArtwork, [](const auto& entry) { return !entry.second.stencil.empty(); }),
+        "Opening terrain routes have no painted road stencils");
     if (area.w < 415.f) require(map.terrainLod_ >= 1, "Compact map uploaded the full terrain level");
     const auto draw = [&](const Snapshot& state, RegionalMap::Display display) {
         display.graphics = stillMap;
@@ -395,6 +416,28 @@ void InteractionProbe::mapTransition(Session& session)
         std::printf("Ambient sprite CPU update for %zu sprites, p50 %.4f ms / p95 %.4f ms\n",
             map.monsterSprites_.size(), costs[costs.size() / 2] / 1e6, costs[costs.size() * 95 / 100] / 1e6);
     }
+    // Use a bent crossing for the turnaround and rewind even when the seed
+    // has no connected island at its opening.
+    map.ferries_.clear();
+    map.ferryVertices_.clear();
+    const std::vector<MapTerrain::FerryStop> crossing{{{.32, .44}, 0}, {{.35, .45}, 10}, {{.37, .47}, 20}};
+    map.ferry(area, crossing, 1.f, 1.f);
+    const auto first = map.ferries_.front().first;
+    map.moveFerries(area, 0);
+    const auto berth = map.mesh_[first].position;
+    map.moveFerries(area, 24);
+    require(map.mesh_[first].position.x != berth.x, "Ferry never reached its far berth");
+    std::array<Uint64, 240> ferryCosts{};
+    for (std::size_t i = 0; i < ferryCosts.size(); ++i) {
+        const auto start = SDL_GetTicksNS();
+        map.moveFerries(area, i + 1);
+        ferryCosts[i] = SDL_GetTicksNS() - start;
+    }
+    require(map.mesh_[first].position.x == berth.x && map.mesh_[first].position.y == berth.y,
+        "Ferry pose did not restore after a complete trip");
+    std::ranges::sort(ferryCosts);
+    std::printf("Ferry CPU update for one sprite, p50 %.4f ms / p95 %.4f ms\n",
+        ferryCosts[ferryCosts.size() / 2] / 1e6, ferryCosts[ferryCosts.size() * 95 / 100] / 1e6);
     present(nullptr);
 }
 
