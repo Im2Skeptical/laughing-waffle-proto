@@ -2,9 +2,9 @@
 
 ## Handoff
 
-- **29 Nov 2026, v1.1.87:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-desktop-verified-device-run-pending)
-  is on `t3/mobile-build-iteration`. It is desktop-verified, and its first
-  device run waits for Cam's phone. [N02d](#n02d---in-app-dev-updater-over-tailscale-planned)
+- **30 Nov 2026, v1.1.87:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-device-verified-visual-check-pending)
+  is on `t3/mobile-build-iteration`. All lanes deploy and run on Cam's Pixel 6
+  Pro. A visual check on an unlocked screen is still pending. [N02d](#n02d---in-app-dev-updater-over-tailscale-planned)
   (in-app updater over Tailscale) is next. This does not resume the paused
   wave below.
 - **Paused 26 Nov 2026** at main v1.1.85 (`4e5bb119`). Don't resume or
@@ -428,7 +428,7 @@ scripted adb install/run/log-capture helper may be prepared beforehand.
 N02c provides it: run `native/tools/phone.ps1 -Lane full` for this item's
 measurements, and the default dev lanes while fixing what the device finds.
 
-## N02c - Phone iteration lanes (desktop-verified; device run pending)
+## N02c - Phone iteration lanes (device-verified; visual check pending)
 
 Owner: Claude session on `t3/mobile-build-iteration` (Cam asked for it on
 29 Nov 2026). Objective: a fast, repeatable path from a C++, UI or art change
@@ -486,17 +486,41 @@ Verification, 29 Nov 2026, desktop only (no phone attached):
   pipe, so a caller that captured output waited forever.
   `Start-Process` redirection now isolates it.
 
-Not verified, and needs Cam and the Pixel:
+Device run, 30 Nov 2026, Cam's Pixel 6 Pro (`raven`, API 37) over USB:
 
-- real adb install;
-- adb writing to `/sdcard/Android/data/<pkg>/files` (expected for the shell
-  user on Android 11+; otherwise switch the transport to `run-as`);
-- `SDL_GetAndroidExternalStoragePath` overlay reads;
-- the dev app's start-up and title badge.
+- Physical-phone evidence: real `adb install -r`, adb pushes into
+  `/sdcard/Android/data/org.waffle.nativedemo.dev/files/overlay`, and overlay
+  reads through `SDL_GetAndroidExternalStoragePath`. The dev app launched and
+  stayed running, with no fatal or error lines after the fix below.
+- Two fixes found on the device:
+  - The app could not enter the overlay folders, and the log showed `Could not
+    read images/sprite-sheets/full-map-content-prototype.json`. Cause: adb
+    creates folders as `shell:ext_data_rw 2770`, and the app process
+    (`Groups: 9997 20306 50306`) is not in `ext_data_rw`. The files themselves
+    were `666`. `Save-DeviceRecord` now runs `find overlay -type d -exec chmod
+    0771`. After that, a fresh run (overlay deleted) loaded all art cleanly.
+  - `Start-Process -Wait` in PowerShell 5.1 also waits for descendants, so a
+    run that started a new Gradle daemon hung after `BUILD SUCCESSFUL`.
+    `Invoke-Gradle` now waits on the gradlew process handle only. This was
+    re-checked with the daemon stopped first.
+- Timings (APK build plus install over USB):
+  - fresh device with the dev APK up to date: all lanes in 18 s; 7 base and
+    43 art files (62.2 MB) pushed in 2.4 s;
+  - one RCSS change: `ui` lane, one file, 1.2 s, no relaunch;
+  - one-line C++ change: `code` lane in 19.8 s (Gradle 16.6 s, install 2.5 s);
+  - revert of that change: 8 s to launch;
+  - `-Lane full`, APK already built: archived, installed the 75.3 MB
+    `org.waffle.nativedemo` alongside the dev app, launched, 28.7 s.
+- `first_present_ms` read about 5 s on every run. The phone was locked, so the
+  activity got `onPause`/`onStop` straight after `onCreate`; that figure is not
+  a start-up measurement. `Start-App` now sends `KEYCODE_WAKEUP`. That does not
+  get past a secure keyguard.
 
-Next ready action: with the phone on USB or Wireless debugging, run
-`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1`,
-and record the timings and any logcat failure here. Then N02b.
+Not verified yet: the title badge and the rendered game on an unlocked screen,
+and touch input.
+
+Next ready action: with the phone unlocked, run `phone.ps1 -Lane launch` and
+capture the title badge with `adb exec-out screencap -p`. Then N02b.
 
 ## N02d - In-app dev updater over Tailscale (planned)
 

@@ -217,9 +217,13 @@ function Invoke-Gradle([string]$Task) {
 	# it for the one-off bootstrap build. Redirecting to files through
 	# Start-Process keeps the long-lived daemon from inheriting this script's
 	# output pipe, which would otherwise hang any caller that captures output.
+	# Wait on the gradlew process handle only: Start-Process -Wait also waits for
+	# descendants, which includes a daemon this build starts.
 	$process = Start-Process -FilePath (Join-Path $android 'gradlew.bat') -WorkingDirectory $android `
-		-ArgumentList @($Task, '--daemon', '--console=plain') -NoNewWindow -Wait -PassThru `
+		-ArgumentList @($Task, '--daemon', '--console=plain') -NoNewWindow -PassThru `
 		-RedirectStandardOutput $log -RedirectStandardError "$log.err"
+	$null = $process.Handle
+	$process.WaitForExit()
 	if ($process.ExitCode -ne 0) {
 		Get-Content -LiteralPath $log -Tail 30 | Write-Host
 		Get-Content -LiteralPath "$log.err" -Tail 20 | Write-Host
@@ -281,12 +285,17 @@ function Save-DeviceRecord($Lanes) {
 	$path = Join-Path $outDir 'deploy.json'
 	[IO.File]::WriteAllText($path, ($record | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
 	Invoke-Adb push $path "$overlay/deploy.json" | Out-Null
+	# Folders adb creates are shell:ext_data_rw 2770 and the app is not in that
+	# group, so it could not enter them (seen on a Pixel 6 Pro, API 37).
+	Invoke-Adb shell find $overlay -type d -exec chmod 0771 '{}' + | Out-Null
 }
 
 function Start-App([string]$Package) {
 	Invoke-Adb shell am force-stop $Package | Out-Null
 	Invoke-Adb logcat -c | Out-Null
 	Write-Step "starting $Package"
+	# A dozing screen pauses the activity straight after launch.
+	Invoke-Adb shell input keyevent KEYCODE_WAKEUP | Out-Null
 	Invoke-Adb shell am start -W -n "$Package/$activity" | Out-Null
 	Save-Log $Package $LogSeconds
 }
