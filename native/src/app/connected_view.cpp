@@ -45,9 +45,9 @@ void show(Rml::Element& element, bool visible)
 View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Selection& selection, Shell& shell,
            Artwork art, SdlRmlRenderer& bridge)
     : context_(context), renderer_(renderer), bridge_(bridge), session_(session), selection_(selection), shell_(shell),
-      sprites_(std::move(art.sprites)), map_(std::move(art.map)), crests_(std::move(art.crests))
+      sprites_(std::move(art.sprites)), crests_(std::move(art.crests))
 {
-    if (!Rml::LoadFontFace(WAFFLE_CONNECTED_FONT, "Lato", Rml::Style::FontStyle::Normal,
+    if (!Rml::LoadFontFace(gameAssetPath("ui/LatoLatin-Regular.ttf"), "Lato", Rml::Style::FontStyle::Normal,
             Rml::Style::FontWeight::Auto, true))
         throw std::runtime_error("Could not load native UI font");
     auto model = context_.CreateDataModel("connected");
@@ -55,15 +55,13 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
         !model.Bind("progress", &currentProgress_))
         throw std::runtime_error("Could not bind the connected view");
     bindings_ = model.GetModelHandle();
-    auto rml = waffle::readAsset(WAFFLE_CONNECTED_RML);
+    auto rml = readGameAsset("ui/connected.rml");
     constexpr std::string_view styles = "<!-- interaction styles -->";
-    std::string directory = WAFFLE_CONNECTED_RML;
-    directory.resize(directory.find_last_of('/') + 1);
-    rml.replace(rml.find(styles), styles.size(), "<style>" + waffle::readAsset((directory + "interaction.rcss").c_str()) +
-        waffle::readAsset((directory + "connected-layout.rcss").c_str()) +
-        waffle::readAsset((directory + "connected-settlement.rcss").c_str()) +
-        waffle::readAsset((directory + "connected-vassal.rcss").c_str()) +
-        waffle::readAsset((directory + "connected-cards.rcss").c_str()) + R"(
+    rml.replace(rml.find(styles), styles.size(), "<style>" + readGameAsset("ui/interaction.rcss") +
+        readGameAsset("ui/connected-layout.rcss") +
+        readGameAsset("ui/connected-settlement.rcss") +
+        readGameAsset("ui/connected-vassal.rcss") +
+        readGameAsset("ui/connected-cards.rcss") + R"(
         #map-graphics { display: none; position: absolute; z-index: 2; right: 2%; top: 12%; width: 200dp; padding: 10dp; }
         #map-graphics .toggle { display: block; width: 100%; box-sizing: border-box; text-align: left;
             height: 32dp; margin-top: 3dp; }
@@ -95,8 +93,11 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
     constexpr std::string_view marker = "<!-- atlas styles -->";
     rml.replace(rml.find(marker), marker.size(), art.css);
     rml.insert(rml.find("<div id=\"life-chart\""), "<div id=\"life-hud\" role=\"group\" aria-label=\"Vassal status\"></div>");
-    rml.insert(rml.find("</body>"),
-        "<div style=\"position:absolute;width:1px;height:1px;decorator:image(card0 fill);\"></div>");
+    constexpr std::string_view play = "<div id=\"play\">";
+    // RmlUi owns the calendar texture, which the SDL wheel renderer also samples.
+    rml.insert(rml.find(play) + play.size(),
+        "<div style=\"position:absolute;width:1px;height:1px;pointer-events:none;"
+        "decorator:image(/connected-calendar fill);\"></div>");
     document_ = context.LoadDocumentFromMemory(rml, "connected.rml");
     if (!document_) throw std::runtime_error("Could not load the connected view");
     element("panel-content").SetInnerRML(

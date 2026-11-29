@@ -6087,6 +6087,127 @@ native sweep affects ink intensity only, leaving published coverage
 immediately interactive. RmlUi layout and SDL submission timings describe
 the native workload.
 
+## N05a - Windows Full game package
+
+The Windows `waffle_full_game` target installs the connected game, UI, font,
+opening configuration, third-party notices and full artwork into
+`native/build/optimized/package/Laughing-Waffle/`. It also creates the adjacent
+`Laughing-Waffle-win64.zip`. The Windows bootstrap and dependency pins are
+shared with the existing optimized builds. SDL3, RmlUi, FreeType and WebP
+are static in these builds. The MSVC package carries the Visual C++ runtime
+DLLs beside the executable.
+
+The game locates its assets through SDL's executable base path, validates
+the inventory at entry, and keeps the regular per-user save and preference
+paths. Android keeps the relative APK asset paths. The title and
+`--version` identify the source version and build commit. The title mural
+and calendar have their own texture uploads. RmlUi loads card and loose
+art as their views use them. The first world bake decodes atlas artwork
+on the map worker. The simulation, RNG, replay and schemas are unchanged.
+
+### Reproduction
+
+From the repository root, bootstrap and package, then extract the ZIP to a
+new directory outside the checkout. PowerShell commands below run all
+package probes from that directory. Use fresh output paths for captures.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1
+$local = (Resolve-Path native/build/optimized/package).Path
+$proof = New-Item -ItemType Directory (Join-Path $env:TEMP ("Waffle proof " + [guid]::NewGuid()))
+Copy-Item "$local/Laughing-Waffle-win64.zip" "$proof/portable.zip"
+tar.exe -xf "$proof/portable.zip" -C $proof
+Push-Location $proof
+try {
+    $game = "$proof/Laughing-Waffle/waffle_native_game.exe"
+    & $game --version
+    foreach ($w in 1120,640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        & $game --profile-startup "$proof/profile-$w.json" --seed 42 --size $w $h
+        & $game --smoke --seed 42 --size $w $h
+        & $game --shell-smoke --seed 42 --size $w $h --capture "$proof/shell-$w"
+        & $game --settlement-smoke --seed 42 --size $w $h --capture "$proof/settlement-$w"
+        & $game --seed 42 --size $w $h --capture "$proof/capture-$w"
+    }
+} finally {
+    Pop-Location
+}
+```
+
+Use the N04t verifier matrix and the N04n prepared starts on both optimized
+presets. Add `--chaos-smoke`, `--shell-smoke --capture DIR` and then
+`--shell-preferences --capture DIR` at each size. Use the same capture
+directory for the shell and preferences pair. The benchmark command is
+`waffle_native_game.exe --seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+Alternate control-first and candidate-first pairs against a fresh optimized
+build at `0d7f4c0e`. The raw commands and results are in `artifacts/n05a/`.
+
+### Windows evidence
+
+The MSVC ZIP was 82,486,273 bytes (78.66 MiB). The extracted game ran
+from Windows Temp with a Windows-only PATH. Startup and the connected
+smokes passed at both sizes while the checkout's RML, art directories
+and opening fixture were temporarily renamed. The files were restored.
+The shell and settlement smokes and standard captures also passed at
+both sizes from Temp. Removing the packaged hourglass PNG produced
+exit code 1 with a startup message naming that file. PE imports showed
+system DLLs and the Visual C++ runtime. Windows loaded all four imported
+Visual C++ DLLs from the extracted folder. All 78 packaged art files
+matched their browser originals by SHA-256.
+
+`ctest --preset optimized --output-on-failure` and
+`ctest --preset optimized-clang --output-on-failure` each passed 67 tests.
+Both 39-command matrices passed. Each compiler matched 153 comparisons
+across 30 step windows with zero masks, and 252 checkpoints across 34
+replay journals with 55 expected rejections. The Clang package target,
+`--version` and seed-42 smoke also passed. Title comparisons and package
+captures are in `artifacts/n05a/before-1120/`, `artifacts/n05a/before-640/`
+and `artifacts/n05a/final-proof/`.
+
+Browser docs, architecture, reachability, assets and build checks passed.
+The aggregate `npm run verify` stopped at the Node 24 Windows preview
+fixture with HTTP timeouts and a native process abort on retry. The
+checkout's regular `npm start` preview, build badge, artwork cache and
+graphics options checks passed separately. Android bootstrap script
+parsing passed. Android APK and device runs were outside this verification.
+
+Startup samples are from fresh extracted processes on Windows 11,
+i9-10900K, RTX 3080 and D3D11. Windows file caches were left in place.
+The first present and accepted New Game input measured 1,873.2 / 1,873.5 ms
+at 1120 × 640 and 1,277.2 / 1,277.5 ms at 640 × 360. Atlas samples wait
+for the opening forecast and illustrated terrain. The settlement sample
+follows a pointer selection of the capital. Texture bytes count resident
+RGBA8 payloads, including RmlUi, terrain, weather and crests.
+
+| Window | Screen | Texture bytes | Working set (bytes) | Private bytes |
+| --- | --- | ---: | ---: | ---: |
+| 1120 × 640 | Title | 1,024,688 | 77,139,968 | 87,523,328 |
+| | Atlas | 27,890,464 | 206,217,216 | 254,541,824 |
+| | Settlement | 28,706,720 | 206,503,936 | 260,575,232 |
+| 640 × 360 | Title | 795,312 | 77,369,344 | 86,573,056 |
+| | Atlas | 25,736,608 | 206,778,368 | 246,718,464 |
+| | Settlement | 25,891,520 | 207,044,608 | 247,701,504 |
+
+Seven alternating 1120 × 640 MSVC benchmark pairs reached second 32,192
+with terrain ready before timing. All values are milliseconds, except the
+scrub frame count. Control spread is the median absolute difference
+between consecutive control runs.
+
+| Metric | Control p50 / p95 / p99 | Package p50 / p95 / p99 | Median paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 5.345 / 6.242 / 6.836 | 5.394 / 6.314 / 6.474 | −0.097 / +0.030 / +0.003 | 0.240 / 0.228 / 0.381 |
+| Loaded scrub to present | 5.369 / 6.242 / 6.836 | 5.412 / 6.314 / 6.474 | +0.021 / +0.030 / +0.003 | 0.240 / 0.197 / 0.484 |
+
+All paired deltas were within control spread. The slowest loaded scrub
+took two frames in one control run and two package runs. Other worktrees
+were active during the measurements. Control frame p99 ranged from
+6.193 to 187.228 ms.
+
+**Cross-runtime handoff.** The Windows package reuses the approved browser
+assets read-only and shows the title with an independent mural texture.
+The staging, texture and startup figures apply to the native renderer.
+Browser artwork delivery and cache behavior are unchanged.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

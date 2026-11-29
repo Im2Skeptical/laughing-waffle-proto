@@ -9,16 +9,18 @@
 
 namespace waffle::connected {
 
-struct MapArtwork;
 struct CrestArtwork;
+
+struct ArtworkPixels {
+    std::vector<unsigned char> rgba;
+    int width{}, height{};
+};
 
 struct Artwork {
     std::string css;
     std::map<std::string, std::string, std::less<>> sprites;
     std::map<std::string, SDL_FRect, std::less<>> calendarFrames;
-    std::vector<unsigned char> rgba;
-    int width{}, height{};
-    std::shared_ptr<const MapArtwork> map;
+    ArtworkPixels cards, title, calendar;
     std::shared_ptr<const CrestArtwork> crests;
 };
 

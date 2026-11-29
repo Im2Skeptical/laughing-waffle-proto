@@ -11,10 +11,12 @@ body { width: 100%; height: 100%; margin: 0; }
 .title-menu { width: 54%; box-sizing: border-box; padding: 8% 24dp 20dp; }
 .title-menu h1 { font-size: 40dp; line-height: 1.08; margin-top: 14dp; }
 .title-motto { color: #ded0ad; margin-top: 7dp; }
+.title-build { font-size: 12dp; margin-top: 9dp; }
 .title-rule { width: 86dp; height: 2dp; background-color: #bb985c; margin: 17dp 0; }
 .title-mural {
   position: absolute; top: 0; right: 0; bottom: 0; width: 46%;
   background-color: #523f2d; border-left: 1dp #947b52; pointer-events: none;
+  decorator: image(/connected-title cover);
 }
 .mural-border {
   position: absolute; top: 9dp; right: 9dp; bottom: 9dp; left: 9dp;
