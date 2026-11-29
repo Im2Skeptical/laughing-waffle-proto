@@ -124,11 +124,6 @@ if(ANDROID)
 		CXX_VISIBILITY_PRESET default
 		VISIBILITY_INLINES_HIDDEN OFF
 	)
-	target_compile_definitions(waffle_native_game PRIVATE
-		"WAFFLE_ART_ROOT=\"\""
-		"WAFFLE_CONNECTED_RML=\"ui/connected.rml\""
-		"WAFFLE_CONNECTED_FONT=\"ui/LatoLatin-Regular.ttf\""
-		"WAFFLE_OPENING_CONFIG=\"game/opening.json\"")
 else()
 	add_executable(waffle_native_headless
 		src/tests/headless_rmlui_test.cpp
@@ -179,11 +174,6 @@ else()
 	if(WIN32)
 		add_executable(waffle_native_game ${WAFFLE_CONNECTED_SOURCES} src/app/demo_metrics_windows.cpp)
 		target_link_libraries(waffle_native_game PRIVATE psapi)
-		target_compile_definitions(waffle_native_game PRIVATE
-			"WAFFLE_ART_ROOT=\"${CMAKE_CURRENT_LIST_DIR}/../\""
-			"WAFFLE_CONNECTED_RML=\"${CMAKE_CURRENT_LIST_DIR}/assets/ui/connected.rml\""
-			"WAFFLE_CONNECTED_FONT=\"${WAFFLE_LATO_PATH}\""
-			"WAFFLE_OPENING_CONFIG=\"${CMAKE_CURRENT_LIST_DIR}/reference/fixtures/seed-1/state-0.json\"")
 		if(MINGW)
 			target_link_options(waffle_native_game PRIVATE -static)
 		endif()
@@ -256,7 +246,19 @@ endif()
 
 if(TARGET waffle_native_game)
 	target_compile_features(waffle_native_game PRIVATE cxx_std_20)
-	target_include_directories(waffle_native_game PRIVATE src)
+	target_include_directories(waffle_native_game PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 	target_link_libraries(waffle_native_game PRIVATE waffle_timegraph waffle_demo_probe
 		${WAFFLE_SDL_TARGET} waffle_png_headers webp Freetype::Freetype)
+	get_filename_component(repository "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+	find_package(Git QUIET)
+	set(build_info "${CMAKE_CURRENT_BINARY_DIR}/generated/game_build_info.hpp")
+	add_custom_target(waffle_game_build_info
+		COMMAND "${CMAKE_COMMAND}" "-Drepository=${repository}" "-Dgit=${GIT_EXECUTABLE}"
+			"-Doutput=${build_info}" "-Drequire_commit=${WIN32}"
+			-P "${CMAKE_CURRENT_LIST_DIR}/cmake/game-build-info.cmake"
+		BYPRODUCTS "${build_info}" VERBATIM)
+	add_dependencies(waffle_native_game waffle_game_build_info)
+	if(WIN32)
+		include("${CMAKE_CURRENT_LIST_DIR}/cmake/windows-game-package.cmake")
+	endif()
 endif()

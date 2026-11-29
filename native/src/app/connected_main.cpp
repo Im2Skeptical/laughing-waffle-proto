@@ -7,6 +7,7 @@
 #include "connected_view.hpp"
 #include "demo_benchmark.hpp"
 #include "frame_stats.hpp"
+#include "game_build_info.hpp"
 #include "sdl_asset_file.hpp"
 #include "sdl_rml_renderer.hpp"
 
@@ -30,7 +31,7 @@ struct Options {
     std::filesystem::path lifeShop, vassalFixture, territoryFixture;
     unsigned frames{};
     int width = 1120, height = 640;
-    std::string capture, report;
+    std::string capture, report, startupProfile;
     std::filesystem::path saveSmokeDirectory;
 };
 
@@ -73,6 +74,8 @@ bool parse(int argc, char** argv, Options& options)
             options.direct = true;
         } else if (arg == "--capture" && i + 1 < argc) {
             options.capture = argv[++i];
+        } else if (arg == "--profile-startup" && i + 1 < argc) {
+            options.startupProfile = argv[++i];
         } else if (arg == "--bench" && i + 1 < argc) {
             if (!parseNumber(argv[++i], options.frames) || !options.frames) return false;
             if (i + 1 < argc && !std::string_view(argv[i + 1]).starts_with("--")) options.report = argv[++i];
@@ -85,7 +88,12 @@ bool parse(int argc, char** argv, Options& options)
         (!options.timeInspectionSmoke || !options.launch.save.empty()) &&
         (!options.record || (options.interactionSmoke && !options.capture.empty())) &&
         (!options.launch.longBenchmark || (options.frames && options.launch.save.empty())) &&
-        (!options.noMapEffects || options.frames);
+        (!options.noMapEffects || options.frames) &&
+        (options.startupProfile.empty() || (!options.frames && !options.smoke && !options.interactionSmoke &&
+            !options.shellSmoke && !options.shellPreferences && !options.settlementSmoke && !options.researchSmoke &&
+            !options.crestSmoke && !options.runSmoke && !options.timeInspectionSmoke && !options.chaosSmoke &&
+            options.capture.empty() && options.saveSmokeDirectory.empty() && options.launch.save.empty() &&
+            options.lifeShop.empty() && options.vassalFixture.empty() && options.territoryFixture.empty()));
 }
 
 struct Graphics {
@@ -413,9 +421,9 @@ void benchmark(SDL_Renderer* renderer, SdlRmlRenderer& bridge, View& view, Sessi
     else check(SDL_SaveFile(options.report.c_str(), json.data(), json.size()), SDL_GetError());
 }
 
-int run(const Options& options)
+int run(const Options& options, Uint64 start)
 {
-    const auto start = SDL_GetTicksNS();
+    waffle::verifyGameAssets();
     if (!options.saveSmokeDirectory.empty()) {
         saveSmoke(options.launch, options.saveSmokeDirectory);
         return 0;
@@ -435,7 +443,8 @@ int run(const Options& options)
     const bool scripted = options.interactionSmoke || options.settlementSmoke || options.researchSmoke || options.crestSmoke ||
         options.runSmoke || options.timeInspectionSmoke || options.shellSmoke || options.shellPreferences ||
         options.chaosSmoke || lifeSmoke || vassalSmoke || territory;
-    const bool automated = !options.capture.empty() || scripted || options.frames;
+    const bool profiling = !options.startupProfile.empty();
+    const bool automated = !options.capture.empty() || scripted || options.frames || profiling;
     waffle::SdlAssetFile files;
     System system;
     Graphics graphics;
@@ -460,20 +469,22 @@ int run(const Options& options)
     system.window = graphics.window;
     auto preparingArt = std::async(std::launch::async, prepareArtwork);
     TemporarySaves temporary;
-    if (scripted && options.capture.empty()) {
+    if ((scripted || profiling) && options.capture.empty()) {
         const auto path = std::filesystem::temp_directory_path() /
             ("waffle-interaction-" + std::to_string(SDL_GetPerformanceCounter()));
         check(std::filesystem::create_directory(path), "Could not create temporary save directory");
         temporary.directory = path;
     }
     const auto store = !options.capture.empty() ?
-        SaveSlots(std::filesystem::u8path(options.capture) / "saves") : scripted ?
+        SaveSlots(std::filesystem::u8path(options.capture) / "saves") : scripted || profiling ?
         SaveSlots(temporary.directory / "saves") : SaveSlots::forUser();
     Shell shell(session, selection, store, !automated || options.shellSmoke);
-    if (!automated && options.direct && options.launch.save.empty()) shell.start(std::to_string(options.launch.seed));
-    else if (automated || options.direct) shell.open(options.launch);
-    const bool paced = SDL_SetRenderVSync(graphics.renderer, automated ? 0 : 1);
-    graphics.bridge = std::make_unique<SdlRmlRenderer>(graphics.renderer, WAFFLE_ART_ROOT);
+    if (!profiling) {
+        if (!automated && options.direct && options.launch.save.empty()) shell.start(std::to_string(options.launch.seed));
+        else if (automated || options.direct) shell.open(options.launch);
+    }
+    const bool paced = SDL_SetRenderVSync(graphics.renderer, automated && !profiling ? 0 : 1);
+    graphics.bridge = std::make_unique<SdlRmlRenderer>(graphics.renderer, waffle::gameAssetPath(""));
     Rml::SetSystemInterface(&system);
     Rml::SetFileInterface(&files);
     Rml::SetRenderInterface(graphics.bridge.get());
@@ -484,7 +495,9 @@ int run(const Options& options)
     auto* context = Rml::CreateContext("connected", {width, height});
     check(context != nullptr, "Could not create RmlUi context");
     auto art = preparingArt.get();
-    graphics.bridge->SetPreparedAtlas({art.width, art.height}, std::move(art.rgba));
+    graphics.bridge->SetPreparedAtlas({art.cards.width, art.cards.height}, std::move(art.cards.rgba));
+    graphics.bridge->SetPreparedTitle({art.title.width, art.title.height}, std::move(art.title.rgba));
+    graphics.bridge->SetPreparedCalendar({art.calendar.width, art.calendar.height}, std::move(art.calendar.rgba));
     View view(*context, graphics.renderer, session, selection, shell, std::move(art), *graphics.bridge);
     if (options.frames) view.setBenchmarkDisplay(options.noMapEffects ? stillMap : MapGraphics{});
     const auto present = [&] {
@@ -495,6 +508,36 @@ int run(const Options& options)
     };
     present();
     const auto first = elapsed(start);
+    if (profiling) {
+        const auto* backend = SDL_GetRendererName(graphics.renderer);
+        Value::Object report{{"version", Value(gameVersion)}, {"commit", Value(buildCommit)},
+            {"backend", Value(backend ? backend : "")}, {"width", Value(static_cast<double>(width))},
+            {"height", Value(static_cast<double>(height))}, {"first_present_ms", Value(first)}};
+        const auto sample = [&](const char* screen) {
+            const auto time = elapsed(start);
+            if (std::string_view(screen) == "title_interactive") {
+                report.push_back({"first_interactive_ms", Value(time)});
+                return;
+            }
+            const auto memory = waffle::ReadDemoMetrics(graphics.renderer);
+            const auto ui = graphics.bridge->texture_bytes();
+            const auto map = view.mapTextureBytes() + view.crestTextureBytes();
+            report.push_back({screen, Value(Value::Object{{"present_ms", Value(time)},
+                {"texture_bytes", Value(static_cast<double>(ui + map))},
+                {"ui_texture_bytes", Value(static_cast<double>(ui))},
+                {"map_and_crest_texture_bytes", Value(static_cast<double>(map))},
+                {"working_set_bytes", Value(static_cast<double>(memory.working_set.value_or(0)))},
+                {"private_bytes", Value(static_cast<double>(memory.private_bytes.value_or(0)))}})});
+        };
+        profileStartup(session, selection, shell, view, [&](const char*) {
+            SDL_PumpEvents();
+            shell.update();
+            present();
+        }, sample, options.launch.seed);
+        const auto json = waffle::core::json::stringify(Value(std::move(report))) + "\n";
+        check(SDL_SaveFile(options.startupProfile.c_str(), json.data(), json.size()), SDL_GetError());
+        return 0;
+    }
     if (scripted || !options.capture.empty()) {
         if (!options.capture.empty()) std::filesystem::create_directories(std::filesystem::u8path(options.capture));
         const auto recording = std::filesystem::u8path(options.capture) / "frames";
@@ -630,19 +673,25 @@ int run(const Options& options)
 
 int main(int argc, char** argv)
 {
+    const auto start = SDL_GetTicksNS();
+    if (argc == 2 && std::string_view(argv[1]) == "--version") {
+        std::printf("Laughing Waffle %s (%s)\n", gameVersion, buildCommit);
+        return 0;
+    }
     Options options;
     if (!parse(argc, argv, options)) {
-        std::fputs("Usage: waffle_native_game [--seed N | --load browser.json] [--size WIDTH HEIGHT] "
-                   "[--smoke | --interaction-smoke | --shell-smoke | --shell-preferences --capture DIR | --settlement-smoke | --chaos-smoke | --research-smoke | --crest-smoke | --run-smoke | --time-inspection-smoke --load SAVE_JSON | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --vassal-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record] | --bench FRAMES [JSON] [--long-benchmark] [--no-map-effects]]\n", stderr);
+        std::fputs("Usage: waffle_native_game [--version] [--seed N | --load browser.json] [--size WIDTH HEIGHT] "
+                   "[--smoke | --interaction-smoke | --shell-smoke | --shell-preferences --capture DIR | --settlement-smoke | --chaos-smoke | --research-smoke | --crest-smoke | --run-smoke | --time-inspection-smoke --load SAVE_JSON | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --vassal-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record] | --profile-startup JSON | --bench FRAMES [JSON] [--long-benchmark] [--no-map-effects]]\n", stderr);
         return 2;
     }
     try {
-        return run(options);
+        return run(options, start);
     } catch (const std::exception& failure) {
 #if defined(__ANDROID__)
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", failure.what());
 #else
         std::fprintf(stderr, "%s\n", failure.what());
+        if (argc == 1) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Laughing Waffle could not start", failure.what(), nullptr);
 #endif
         return 1;
     }

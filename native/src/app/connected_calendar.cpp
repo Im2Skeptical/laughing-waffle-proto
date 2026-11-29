@@ -79,10 +79,10 @@ void View::drawCalendar()
         const auto face = bounds(*calendarWheels_[moon]);
         const auto pad = 3.f * density_;
         const SDL_FRect artwork{face.x + pad, face.y + pad, face.w - 2 * pad, face.h - 2 * pad};
-        bridge_.DrawAtlasRegion(calendarSprites_[moon], artwork, calendarAngles_[moon]);
+        bridge_.DrawCalendarRegion(calendarSprites_[moon], artwork, calendarAngles_[moon]);
         if (moon) {
             const SDL_FRect icon{face.x + face.w * .33f, face.y + face.h * .33f, face.w * .34f, face.h * .34f};
-            bridge_.DrawAtlasRegion(calendarSprites_[activePhase_ + 2], icon);
+            bridge_.DrawCalendarRegion(calendarSprites_[activePhase_ + 2], icon);
         }
     }
 }

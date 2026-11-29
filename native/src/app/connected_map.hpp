@@ -23,7 +23,7 @@ public:
         std::size_t region;
         bool settlement{};
     };
-    explicit RegionalMap(std::shared_ptr<const MapArtwork> art) : art_(std::move(art)) {}
+    explicit RegionalMap(std::shared_ptr<const MapArtwork> art = {}) : art_(std::move(art)) {}
     void prepare(std::shared_ptr<const MapGeography> geography, const Snapshot& opening);
     void reset();
     void overview();
@@ -96,7 +96,7 @@ private:
     SDL_FRect drawnArea_{};
     std::shared_ptr<const MapArtwork> art_;
     std::shared_ptr<const MapGeography> geography_;
-    std::future<MapTerrain> pendingTerrain_;
+    std::future<std::pair<std::shared_ptr<const MapArtwork>, MapTerrain>> pendingTerrain_;
     std::shared_ptr<const MapTerrain> baked_;
     MapAtmosphere atmosphere_;
     std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> terrain_{nullptr, SDL_DestroyTexture};

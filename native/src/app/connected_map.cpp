@@ -38,13 +38,16 @@ void RegionalMap::prepare(std::shared_ptr<const MapGeography> geography, const S
     if (!geography || geography == geography_) return;
     if (pendingTerrain_.valid()) {
         if (pendingTerrain_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
-        pendingTerrain_.get(); // This world was replaced before its bake finished.
+        // Reuse the decoded art if this world was replaced mid-bake.
+        art_ = pendingTerrain_.get().first;
     }
     geography_ = std::move(geography);
     baked_.reset();
     invalidateTerrain();
     pendingTerrain_ = std::async(std::launch::async, [art = art_, geography = geography_, opening] {
-        return bakeMapTerrain(*art, *geography, opening);
+        auto artwork = art ? art : prepareMapArtwork();
+        auto terrain = bakeMapTerrain(*artwork, *geography, opening);
+        return std::pair(std::move(artwork), std::move(terrain));
     });
 }
 
@@ -52,7 +55,9 @@ void RegionalMap::prepareTextures(SDL_Renderer* renderer, SDL_FRect area)
 {
     if (!baked_ && pendingTerrain_.valid() &&
         pendingTerrain_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        baked_ = std::make_shared<const MapTerrain>(pendingTerrain_.get());
+        auto [art, terrain] = pendingTerrain_.get();
+        art_ = std::move(art);
+        baked_ = std::make_shared<const MapTerrain>(std::move(terrain));
         dirty_ = true;
     }
     if (!baked_) return;

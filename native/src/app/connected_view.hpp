@@ -32,6 +32,7 @@ public:
     double terrainBakeMs() const { return map_.bakeMs(); }
     double terrainUploadMs() const { return map_.uploadMs(); }
     std::size_t mapTextureBytes() const { return map_.textureBytes(); }
+    std::size_t crestTextureBytes() const { return crests_.textureBytes(); }
     bool terrainReady() const { return map_.terrainReady(); }
     void measureMapDraw() { measureMapDraw_ = true; }
     void setBenchmarkDisplay(MapGraphics graphics) { graphics_ = graphics; reduced_ = false; updatePreferenceControls(); }

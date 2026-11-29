@@ -572,6 +572,25 @@ void waitFor(Session& session, const std::function<bool()>& condition, const Smo
     throw std::runtime_error("Session checkpoint timed out");
 }
 
+void profileStartup(Session& session, Selection& selection, Shell& shell, View& view, const SmokeFrame& frame,
+                    const std::function<void(const char*)>& sample, std::uint32_t seed)
+{
+    require(shell.screen() == Screen::title, "Startup profile did not open at the title");
+    sample("title");
+    InteractionProbe probe{view, frame};
+    static_cast<Rml::ElementFormControl&>(probe.control("#seed")).SetValue(std::to_string(seed));
+    const auto start = probe.center(probe.control("[data-op=start]"));
+    probe.pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, start);
+    probe.pointer(SDL_EVENT_MOUSE_BUTTON_UP, start);
+    require(shell.screen() == Screen::game, "The first title frame did not accept New Game input");
+    sample("title_interactive");
+    waitFor(session, [&] { return !session.opening() && view.terrainReady(); }, frame);
+    sample("atlas");
+    probe.selectCapital(session, selection);
+    frame(nullptr);
+    sample("settlement");
+}
+
 void preparePracticeShop(Session& session, Selection& selection, const SmokeFrame& frame)
 {
     waitFor(session, [&] { return !session.opening(); }, frame);
