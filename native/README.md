@@ -83,8 +83,9 @@ read-only copies. All asset paths resolve from the executable's directory.
 The game checks the staged files on startup and reports the path of a missing
 or empty asset. The title shows the version and abbreviated build commit.
 `waffle_native_game.exe --version` prints the version and full commit.
-Normal saves and preferences use SDL's per-user directory, typically
-`%APPDATA%\Laughing Waffle\Native Game\saves`.
+Normal play uses SDL's per-user directory, typically
+`%APPDATA%\Laughing Waffle\Native Game\`. It stores saves in the `saves`
+subdirectory and writes `preferences.json` alongside it.
 
 Run `waffle_native_game.exe --profile-startup report.json --seed 42 --size 1120 640`
 for a fresh-process startup and texture report. It presents the title, sends
