@@ -6138,115 +6138,6 @@ native sweep affects ink intensity only, leaving published coverage
 immediately interactive. RmlUi layout and SDL submission timings describe
 the native workload.
 
-## N05c - Android Full game package and emulator validation
-
-Implemented on `t3/android-full-art-validation` from `44043640` (v1.1.91).
-The debug-signed package builds `waffle_native_game` for one ABI per APK.
-Both builds check the native entry point, signature, ABI, manifest and exact
-asset inventory. All 88 assets match the Windows package byte-for-byte.
-The PNG sprite sheets and WebP terrain atlases retain their source encoding.
-Gradle deflates the JSON and writes a fresh APK so replacing a native library
-cannot leave gaps from the previous ZIP. The title uses the existing version
-and source-commit metadata. Build and install with the
-[Android package commands](README.md#android-full-game-debug-package).
-
-The packages built at `126d16d4` are in
-`artifacts/n05c/final-apk-x86_64/app-debug.apk` (93,716,594 bytes) and
-`artifacts/n05c/final-apk-arm64-v8a/app-debug.apk` (92,387,088 bytes). Their
-signature and asset inspection reports are in the same directories.
-
-#### Emulator evidence
-
-SDK Manager added `emulator` 37.3.10 and
-`system-images;android-34;google_apis;x86_64` revision 14. The existing SDK
-package versions matched before and after. `emulator.exe -accel-check`
-returned 0 and reported WHPX 10.0.26200 usable. `Waffle_N05c_API_34` used the
-Pixel 6 Pro hardware profile, host graphics and a 3120 × 1440 landscape surface.
-
-`adb install -r` and `adb shell am start -W` passed in airplane mode with Wi-Fi
-and mobile data disabled. Android reported no active default network. The
-rendered connected smoke passed with `--ez waffle_smoke true` at 420 dpi.
-The stock 560 dpi title also launched and a swipe revealed the version and
-commit. The scripted Practice card click failed at stock density both before
-and after clearing an Android System UI dialog. The successful smoke and
-lifecycle run used `adb shell wm density 420`. Stock density was restored
-before shutting down the emulator.
-
-Touch input opened the Atlas, Settlement and Life Map, appointed the founder,
-saved to Slot 1 and held a future settlement preview. `am send-trim-memory
-org.waffle.nativedemo RUNNING_LOW` delivered SDL's trim callback. An Android
-portrait rotation request kept the game in landscape. Home and foreground
-returned to the same process and displayed the recovery prompt. A forced
-process restart restored the saved founder through Continue. The manual slot
-and autosave SHA-256 checks matched across the lifecycle exercises.
-
-The first lifecycle test surfaced a restore bug. The worker could finish while
-the UI chart still held its first 1,536 points, clamping a held request at
-second 3207 to 1535. The fix waits for the requested second to enter the chart,
-or for the chart to consume the worker's final range. The extended shell smoke
-reproduced the failure before the fix. Afterward, the emulator retained the
-same settlement preview at second 3232 through Home and Continue. The app
-reported zero tracked RmlUi texture bytes after background release, successful
-autosave at live second 0 and a first resume present after 238.628 ms. The app
-uses the existing authoritative replay, RNG streams and save envelope.
-
-| Screen | Emulator PSS (KiB) | Emulator Graphics (KiB) |
-| --- | ---: | ---: |
-| Title | 75,596 | 0 |
-| Atlas | 172,620 | 0 |
-| Settlement overview | 166,115 | 0 |
-
-These are `adb shell dumpsys meminfo org.waffle.nativedemo` readings.
-With this renderer the guest reported zero for Graphics. Host GPU allocation
-requires separate measurement. The app uploads view textures as needed.
-
-The emulator timegraph harness matched all 2,048 reference hashes. The table
-shows medians of three runs with 256 requested loaded-restore samples per run.
-The emulator exposed no big-core affinity information.
-
-| Emulator fixture | Advances | Forecast wall time | Loaded restore p95 | Loaded restore p99 |
-| --- | ---: | ---: | ---: | ---: |
-| Seed 1 | 5,700 | 264.960 ms | 2.552 ms | 5.643 ms |
-| Seed 2026 late | 1,486 | 55.651 ms | 3.088 ms | 4.046 ms |
-| Seed 1 longevity | 32,000 | 541.918 ms | 1.749 ms | 3.347 ms |
-| Seed 2026 late longevity | 32,000 | 509.644 ms | 1.781 ms | 3.802 ms |
-
-ADB commands and results are in `artifacts/n05c/adb-steps.log` and
-`artifacts/n05c/emulator-timegraph-verified.log`. Screens include
-`14-final-title.png`, `15-final-atlas.png`, `16-final-settlement.png`,
-`17-final-life-map.png`, and the before, paused and restored captures
-`11-fixed-preview-before.png` through `13-fixed-preview-restored.png`, all in
-`artifacts/n05c/`. The stock-density scroll is in `19-stock-title-scroll.png`.
-The physical Pixel 6 Pro remains the performance floor and still needs touch,
-lifecycle, memory and performance validation.
-
-#### Windows verification
-
-The N05b matrix passed for `optimized` and `optimized-clang`, including
-`cmake --preset`, `cmake --build --preset`, and `ctest --preset --output-on-failure`.
-Each preset passed 67 CTests, 37 game smoke and capture invocations, 30 step
-windows with 153 comparisons and zero masks, and 34 journals with 252 browser
-checkpoints and 55 expected rejections. Both `package-windows.ps1` invocations
-passed. The exact commands and results are in `artifacts/n05c/optimized-final/`,
-`artifacts/n05c/optimized-clang-final/` and the two Windows package logs.
-The extracted MSVC ZIP passed `--version`, `--smoke --seed 42` and
-`--settlement-smoke --seed 42 --size 640 360` with only system folders on `PATH`.
-
-Four alternating control and candidate pairs used
-`waffle_native_game.exe --seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
-The control was the `44043640` optimized Windows package. The candidate was
-`126d16d4`, built with MSVC on the same i9-10900K and RTX 3080 using D3D11.
-The table reports the median of each run's percentiles in milliseconds.
-
-| Desktop measure | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 |
-| --- | ---: | ---: |
-| Frame | 3.014 / 4.130 / 4.734 | 2.859 / 3.920 / 4.121 |
-| Loaded scrub to present | 3.014 / 4.130 / 4.734 | 2.871 / 3.925 / 4.121 |
-
-Every loaded scrub presented in one frame in both builds. Paired median
-frame deltas were −0.199 / −0.046 / −0.378 ms. Raw reports and command order
-are in `artifacts/n05c/desktop-benchmark/`.
-
 ## N05a - Windows Full game package
 
 The Windows `waffle_full_game` target installs the connected game, UI, font,
@@ -6563,6 +6454,115 @@ replay journals with 252 checkpoints and 55 expected rejections.
 `npm run check:docs` and `npm run check:architecture` passed. The paired
 benchmark above predates this merge. Logs, profile JSON files, and smoke
 captures are in `artifacts/n05b-merge/`.
+
+## N05c - Android Full game package and emulator validation
+
+Implemented on `t3/android-full-art-validation` from `44043640` (v1.1.91).
+The debug-signed package builds `waffle_native_game` for one ABI per APK.
+Both builds check the native entry point, signature, ABI, manifest and exact
+asset inventory. All 88 assets match the Windows package byte-for-byte.
+The PNG sprite sheets and WebP terrain atlases retain their source encoding.
+Gradle deflates the JSON and writes a fresh APK so replacing a native library
+cannot leave gaps from the previous ZIP. The title uses the existing version
+and source-commit metadata. Build and install with the
+[Android package commands](README.md#android-full-game-debug-package).
+
+The packages built at `126d16d4` are in
+`artifacts/n05c/final-apk-x86_64/app-debug.apk` (93,716,594 bytes) and
+`artifacts/n05c/final-apk-arm64-v8a/app-debug.apk` (92,387,088 bytes). Their
+signature and asset inspection reports are in the same directories.
+
+#### Emulator evidence
+
+SDK Manager added `emulator` 37.3.10 and
+`system-images;android-34;google_apis;x86_64` revision 14. The existing SDK
+package versions matched before and after. `emulator.exe -accel-check`
+returned 0 and reported WHPX 10.0.26200 usable. `Waffle_N05c_API_34` used the
+Pixel 6 Pro hardware profile, host graphics and a 3120 × 1440 landscape surface.
+
+`adb install -r` and `adb shell am start -W` passed in airplane mode with Wi-Fi
+and mobile data disabled. Android reported no active default network. The
+rendered connected smoke passed with `--ez waffle_smoke true` at 420 dpi.
+The stock 560 dpi title also launched and a swipe revealed the version and
+commit. The scripted Practice card click failed at stock density both before
+and after clearing an Android System UI dialog. The successful smoke and
+lifecycle run used `adb shell wm density 420`. Stock density was restored
+before shutting down the emulator.
+
+Touch input opened the Atlas, Settlement and Life Map, appointed the founder,
+saved to Slot 1 and held a future settlement preview. `am send-trim-memory
+org.waffle.nativedemo RUNNING_LOW` delivered SDL's trim callback. An Android
+portrait rotation request kept the game in landscape. Home and foreground
+returned to the same process and displayed the recovery prompt. A forced
+process restart restored the saved founder through Continue. The manual slot
+and autosave SHA-256 checks matched across the lifecycle exercises.
+
+The first lifecycle test surfaced a restore bug. The worker could finish while
+the UI chart still held its first 1,536 points, clamping a held request at
+second 3207 to 1535. The fix waits for the requested second to enter the chart,
+or for the chart to consume the worker's final range. The extended shell smoke
+reproduced the failure before the fix. Afterward, the emulator retained the
+same settlement preview at second 3232 through Home and Continue. The app
+reported zero tracked RmlUi texture bytes after background release, successful
+autosave at live second 0 and a first resume present after 238.628 ms. The app
+uses the existing authoritative replay, RNG streams and save envelope.
+
+| Screen | Emulator PSS (KiB) | Emulator Graphics (KiB) |
+| --- | ---: | ---: |
+| Title | 75,596 | 0 |
+| Atlas | 172,620 | 0 |
+| Settlement overview | 166,115 | 0 |
+
+These are `adb shell dumpsys meminfo org.waffle.nativedemo` readings.
+With this renderer the guest reported zero for Graphics. Host GPU allocation
+requires separate measurement. The app uploads view textures as needed.
+
+The emulator timegraph harness matched all 2,048 reference hashes. The table
+shows medians of three runs with 256 requested loaded-restore samples per run.
+The emulator exposed no big-core affinity information.
+
+| Emulator fixture | Advances | Forecast wall time | Loaded restore p95 | Loaded restore p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Seed 1 | 5,700 | 264.960 ms | 2.552 ms | 5.643 ms |
+| Seed 2026 late | 1,486 | 55.651 ms | 3.088 ms | 4.046 ms |
+| Seed 1 longevity | 32,000 | 541.918 ms | 1.749 ms | 3.347 ms |
+| Seed 2026 late longevity | 32,000 | 509.644 ms | 1.781 ms | 3.802 ms |
+
+ADB commands and results are in `artifacts/n05c/adb-steps.log` and
+`artifacts/n05c/emulator-timegraph-verified.log`. Screens include
+`14-final-title.png`, `15-final-atlas.png`, `16-final-settlement.png`,
+`17-final-life-map.png`, and the before, paused and restored captures
+`11-fixed-preview-before.png` through `13-fixed-preview-restored.png`, all in
+`artifacts/n05c/`. The stock-density scroll is in `19-stock-title-scroll.png`.
+The physical Pixel 6 Pro remains the performance floor and still needs touch,
+lifecycle, memory and performance validation.
+
+#### Windows verification
+
+The N05b matrix passed for `optimized` and `optimized-clang`, including
+`cmake --preset`, `cmake --build --preset`, and `ctest --preset --output-on-failure`.
+Each preset passed 67 CTests, 37 game smoke and capture invocations, 30 step
+windows with 153 comparisons and zero masks, and 34 journals with 252 browser
+checkpoints and 55 expected rejections. Both `package-windows.ps1` invocations
+passed. The exact commands and results are in `artifacts/n05c/optimized-final/`,
+`artifacts/n05c/optimized-clang-final/` and the two Windows package logs.
+The extracted MSVC ZIP passed `--version`, `--smoke --seed 42` and
+`--settlement-smoke --seed 42 --size 640 360` with only system folders on `PATH`.
+
+Four alternating control and candidate pairs used
+`waffle_native_game.exe --seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+The control was the `44043640` optimized Windows package. The candidate was
+`126d16d4`, built with MSVC on the same i9-10900K and RTX 3080 using D3D11.
+The table reports the median of each run's percentiles in milliseconds.
+
+| Desktop measure | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 |
+| --- | ---: | ---: |
+| Frame | 3.014 / 4.130 / 4.734 | 2.859 / 3.920 / 4.121 |
+| Loaded scrub to present | 3.014 / 4.130 / 4.734 | 2.871 / 3.925 / 4.121 |
+
+Every loaded scrub presented in one frame in both builds. Paired median
+frame deltas were −0.199 / −0.046 / −0.378 ms. Raw reports and command order
+are in `artifacts/n05c/desktop-benchmark/`.
 
 ## N06a - Cutover readiness assessment
 
