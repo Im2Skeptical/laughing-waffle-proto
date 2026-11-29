@@ -2,6 +2,42 @@
 
 ## Handoff
 
+- **Wave 9 (v1.1.94, 29 Nov 2026)** reduces cutover risk.
+  - **Standard pre-integration check:**
+    `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
+    runs both compilers (about 22–28 min). Add `-Quick` (about 3 min),
+    `-Dev` and `-Package` as needed. Results go to
+    `artifacts/verify-native/<timestamp>/summary.json`. Pass presets one per
+    switch; a comma string is rejected (N05g).
+  - N05f save portability:
+    - v1.1.85, v1.1.88, v1.1.92 and v1.1.93 read each other's saves (Save 1),
+      with state, journal and continuation digests matching, including
+      mid-resolution saves;
+    - a Save 2 fixture is rejected cleanly with its bytes preserved;
+    - browser JSON and snapshot-only imports, backup restore and corrupt-file
+      handling all work;
+    - Android SAF import and `adb install -r` preserve slots;
+    - the Windows system picker remains a manual check.
+  - N06b shared input-to-visible fixture (`native/docs/input-latency-fixture.md`):
+    - same seed-42 timeline, 240 targets and 1120×640 window in both runtimes;
+    - native was 13.7 ms p50 from input to `SDL_RenderPresent` return (vsync
+      at 144 Hz), against 224 ms to Chrome compositor presentation;
+    - Chrome measured 16× native at p50 and 20× at p95 at these endpoints;
+    - the Pixel recipe is ready for Cam.
+  - Supervisor checks of the v1.1.94 tip:
+    - `verify-native.ps1 -Package`: 118 passed, 0 failed;
+    - seven quiet pairs against the v1.1.93 package showed median paired
+      deltas of +0.021 / +0.037 / +0.010 ms at p50 / p95 / p99, within spread,
+      with every scrub presented in one frame;
+    - `npm run verify` and `check:docs`.
+  - The assessment's remaining-work list is refreshed. Every remaining item
+    except presentation fidelity needs Cam:
+    - the Pixel run (APK and recipe ready);
+    - native CI (the matrix exists);
+    - the Windows picker check;
+    - signing, distribution and crash symbols;
+    - the cutover choice.
+
 - **Wave 8 (v1.1.93, 29 Nov 2026)** closes the last player-facing Partial
   rows. The inventory now has 74 Done, 0 Partial and 0 Missing player rows.
   - N04aa atlas composition:
