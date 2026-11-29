@@ -2,18 +2,36 @@
 
 ## Handoff
 
-- **Paused 26 Nov 2026** at main v1.1.85 (`4e5bb119`). Don't resume or
-  integrate until Cam says so. Wave-4 branches from `4e5bb119`, not merged:
-  - N04q Vassal decision and succession: `t3/vassal-succession-sequence`
-    @ `90ab4710`. Reported complete: 58 CTests, smoke, benchmarks in spread.
-  - N04r Research and card consequences: `t3/research-card-consequences`
-    @ `d667d0d1`. Paired benchmark and `npm run verify` still open.
-  - N04s Time inspection controls: `t3/native-time-inspection-controls`
-    @ `2702125d`. The final move of the wheel art to the SDL atlas was only
-    build-checked, and frame times exceeded the control spread. Re-benchmark
-    it, and check captures, including after a render-device reset.
-  - On resume: review each branch, merge in order, run the full verify
-    matrix and a quiet benchmark, then bump to the next version.
+- **Resumed 29 Nov 2026** after Cam's pause. v1.1.87 integrates wave 4,
+  which covers the rest of the inventory's proposed order.
+  - N04q Vassal decision and succession: one decision component with
+    before→after previews, timed resolution and recaps, the level-up and
+    Commission gates, the Vassal HUD, Campaign and Crossroads targets on the
+    atlas, and handoff to succession or the run end.
+  - N04r Research and card consequences: the Research HUD and searchable
+    Library, one shared card inspector with glossary, multiplier source
+    ledgers and detached Shop construction previews.
+  - N04s time inspection controls: Sun/Moon wheels and the Moon reference,
+    tenure focus with life-event pins, combinable series with a paged legend,
+    and opt-in timeline audio (default off).
+  - Sim changes are read-only queries or behaviour-preserving extractions
+    (Campaign force, resolution gains, natural offer chances, multiplier
+    sources). Parity is unchanged.
+  - Verification of the v1.1.87 tip, on MSVC and clang:
+    - 63/63 CTests;
+    - 68 app smoke runs, including the new `--vassal-smoke`, `--research-smoke`
+      (with silver/gold/diamond starts) and `--time-inspection-smoke`;
+    - 30 windows / 153 comparisons and 34 journals / 252 checkpoints;
+    - `npm run verify` and `check:docs`.
+  - **Frame budget is open.** Seven quiet MSVC pairs against a `4e5bb119`
+    control measured frame p50 2.455 → 2.687 ms (+0.235 against a 0.071
+    spread). p95 and p99 deltas were within spread, and every scrub presented
+    in its requesting frame. The cost is in `render_present` (+0.22 ms).
+    Restore cost is unchanged. The chart cache grew from 7.0 to 19.3 MB.
+    Raw reports are in `artifacts/int-n04qrs/bench-merged/`. A profiling
+    follow-up (N04t) owns recovering the budget.
+  - Minor: the "Before edit" tooltip overlaps the decision panel's EXP row,
+    and the HUD shows an empty EXP bar outline at level 0.
 
 - **Resumed 25 Nov 2026.** Cam benched the browser performance backport and the
   laptop worker setup (the laptop keeps sleeping). Native app work continues.
@@ -4877,7 +4895,9 @@ browser-generated fixtures, including a Delve saved mid-resolution.
 
 ### N04r - Research and card consequences
 
-**Paused WIP.** On `t3/research-card-consequences` from `4e5bb119` (v1.1.85). Use the
+**Supervisor integration (v1.1.87).** Merged with N04q and N04s. The merged tip passed the full two-compiler matrix, including this item's smokes. The paired frame benchmark of the merged tip is in the Handoff.
+
+Originally paused WIP. On `t3/research-card-consequences` from `4e5bb119` (v1.1.85). Use the
 Research HUD button on the atlas or Life Map to open the Library. It reads the
 viewed second and shows unlock thresholds, natural Practice offer chances and
 the next milestone. Search combines with class pool, card type, Trait and
@@ -4991,7 +5011,10 @@ control and candidate at 1120 × 640 with `--seed 42 --bench 2400 <json>
 remaining Life Map decision icon treatment and settlement-board art details.
 Physical Android validation is also open.
 
-### N04s - Time inspection controls (paused WIP)
+### N04s - Time inspection controls
+
+**Supervisor integration (v1.1.87).** Merged with N04q and N04r. The merged tip passed the full two-compiler matrix, including this item's smokes. The paired frame benchmark of the merged tip is in the Handoff.
+
 
 Paused at Cam's request. The Sun/Moon wheels and reference, tenure focus
 and history markers, series chooser and legend, and opt-in SDL timeline audio
