@@ -64,7 +64,7 @@ for (const writer of builds) {
     for (const reader of builds) {
       const label = `${writer.version} → ${reader.version} ${name}`;
       const loaded = invoke(reader, "read", directory, name, through);
-      assert.deepEqual(readFileSync(slot), original, label + " changed the source slot");
+      assert(readFileSync(slot).equals(original), label + " changed the source slot");
       assert.equal(loaded.status, 0, label + ": " + loaded.stderr);
       assert.equal(loaded.stdout, saved.stdout, label + " changed the replay or continuation digest");
       console.log(label, loaded.stdout);
@@ -78,13 +78,14 @@ const future = join(root, "future");
 mkdirSync(future);
 const slot = join(future, "slot-1.save");
 const current = readFileSync(join(root, latest.version, "pending", "slot-1.save"), "utf8");
-const futureSave = current.replace(/"saveVersion":1,/, '"saveVersion":2,');
-assert.notEqual(futureSave, current);
+const marker = /"saveVersion":1,/;
+assert(marker.test(current), "The fixture has no Save 1 marker");
+const futureSave = Buffer.from(current.replace(marker, '"saveVersion":2,'));
 writeFileSync(slot, futureSave);
 for (const reader of builds) {
   const rejected = invoke(reader, "read", future, "pending", through);
   assert.equal(rejected.status, 1, reader.version + " accepted the unsupported version");
   assert.match(rejected.stderr, /Incompatible save version/);
-  assert.equal(readFileSync(slot, "utf8"), futureSave, reader.version + " modified the rejected save");
+  assert(readFileSync(slot).equals(futureSave), reader.version + " modified the rejected save");
   console.log("Future save →", reader.version, rejected.stderr);
 }
