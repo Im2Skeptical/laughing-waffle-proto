@@ -5163,6 +5163,199 @@ priority restore. The successor scenario exercises a cancelled request
 before a forecast-generation change. The new series can reuse existing
 summary aggregates without increasing forecast payload size.
 
+### N04t - Recover the wave 4 frame budget
+
+The Windows target was the seven-pair loaded scrub workload from N04s, with
+`95454110` (v1.1.87) as the starting point and `4e5bb119` as the control.
+Every measured frame starts before the input request and ends after
+`SDL_RenderPresent`. Only frames during replacement forecasting enter the
+frame distribution. Loaded scrub latency spans the actual request and first
+present of the restored snapshot. The 2,400 argument is a frame limit.
+
+#### Attribution
+
+The original seven MSVC pairs in `artifacts/int-n04qrs/bench-merged` in the
+supervisor checkout gave the following median paired p50 deltas.
+
+| Boundary | Wave 4 minus control (ms) |
+| --- | ---: |
+| Whole loaded frame | +0.2354 |
+| Prepare view, render and present | +0.1926 |
+| Summary transfer and chart accumulation | +0.0405 |
+| Difference after the above two median deltas | +0.0023 |
+
+The last row includes percentile arithmetic. The following timings are
+diagnostics on v1.1.87, independent of the uninstrumented acceptance runs.
+Timers around view calls, SDL submission, presentation and RmlUi's
+`FormattingContext::FormatIndependent` sampled only loaded frames. Three
+rounds compared the complete view with five CSS visibility variants, in
+forward/reverse/forward order. Hiding a group also changes its parent's
+layout and can hide controls shared with the older release. Group formatting
+timers include repeated shrink-to-fit measurement. Their values overlap.
+
+| Element or call | Loaded p50 (ms) | Observation |
+| --- | ---: | --- |
+| Final RmlUi update including layout | 1.423 | Hiding all sampled wave 4 controls lowered this to 1.154. |
+| Sun/Moon group layout | 0.095 | Two label writes/frame at the median. Label update code took 0.0007 ms and three SDL sprite draws took 0.0014 ms. |
+| Navigation and series row layout | 0.155 / 0.079 | Hiding tenure navigation, Moon and Sound brought the rows to 0.101 / 0.040 ms. |
+| Research HUD layout | 0.070 | Header-controls formatting fell from 0.301 to 0.186 ms with the button hidden. Research refresh itself took 0.0009 ms. |
+| Legend layout | 0.006 | Menu rebuilds were already gated on changed selections. |
+| Survival strip layout | 0.221 | This strip existed in the control. Its refresh still wrote Advance Live's display on each scrub. |
+| Document ID lookup inside view calls | 0.205 | 45 breadth-first searches/frame at the median. The tree included closed panels. |
+| Closed Vassal screen, cards layer, series menu, Moon report | 0.000 | No independent formatting calls on these hidden roots in the measured view. |
+| RmlUi render / SDL present | 0.405 / 0.385 | Absolute phase costs. Neither individually explains the original render/present delta. |
+
+The profiler patch, ablation launcher and instrumented JSON are in
+`artifacts/n04t/profile-change.txt`, `artifacts/n04t/instrument.py`,
+`artifacts/n04t/layout_probe.py`, `artifacts/n04t/jobs.py` and
+`artifacts/n04t/profile`. Timing and hide controls were removed for the
+shipping binaries.
+
+#### Changes and results
+
+The right-aligned header and navigation toolbars use the available width.
+RmlUi can lay out their buttons directly, and unused row space passes input
+through to the underlying control. The two fixed-width calendar faces have
+a definite group width. View lookups reuse RmlUi observer pointers until the
+corresponding elements are destroyed. Advance Live updates its display
+only when its visibility changes.
+
+Each 16-second regional block now shares the preceding block's record when
+all 14 first/last/min/max bands match exactly. The same rule applies at
+coarser levels. Each region and block retains a direct index, and a partial
+leaf stays readable as it fills. The first implementation grew contiguous
+record vectors and copied them during transfer. Its seven-pair summary p99
+delta was +0.374 ms. Pages of 128 records removed those large copies.
+Exact per-second lookups still read the forecast summaries.
+
+Seven fresh pairs ran sequentially on Windows x64, MSVC optimized, D3D11,
+1120 × 640. Each cell lists p50 / p95 / p99 in milliseconds. Control and
+candidate columns are medians of per-run percentiles. Paired delta is the
+median of candidate minus its matched control. Control spread is the median
+absolute difference between successive controls.
+
+| Metric | Control | N04t | Paired delta | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Frame | 2.685 / 3.012 / 3.471 | 2.414 / 2.972 / 3.524 | −0.304 / −0.116 / −0.247 | 0.115 / 0.194 / 0.790 |
+| Loaded scrub to present | 2.688 / 3.012 / 3.471 | 2.414 / 2.972 / 3.524 | −0.304 / −0.116 / −0.247 | 0.118 / 0.194 / 0.790 |
+| Render and present | 2.542 / 2.832 / 3.291 | 2.280 / 2.808 / 3.341 | −0.275 / −0.136 / −0.241 | 0.086 / 0.142 / 0.769 |
+| Summary transfer | 0.116 / 0.164 / 0.210 | 0.121 / 0.169 / 0.199 | +0.009 / +0.017 / −0.004 | 0.006 / 0.016 / 0.044 |
+
+Every one of the 819 candidate and 726 control scrubs presented in the
+requesting frame. Every replacement reached second 32,192. Replacement
+forecast medians were 285.3 and 284.7 ms respectively. Current chart storage
+fell from 19,289,320 to 8,054,128 bytes (control 7,010,808). Forecast-charged
+storage remained 212,391,143 bytes. The final paired frame deltas meet the
+control-spread target at all three percentiles. Tails varied more than the
+median. Summary transfer still has a small positive p50/p95 delta.
+
+The intermediate UI-only pairs are in `artifacts/n04t/ui-pairs`, the
+contiguous-record experiment in `artifacts/n04t/final-pairs`, and the
+selected, uninstrumented build in `artifacts/n04t/paged-pairs`.
+
+#### Reproduction
+
+Run from the task worktree root in PowerShell. The existing control is
+launched from its own build directory. Odd pairs run control then candidate.
+Even pairs reverse that order. Run benchmarks with builds and tests idle.
+
+```powershell
+. native/tools/env.ps1
+$d = (Resolve-Path artifacts/n04t).Path
+$control = (Resolve-Path ../ctl-4e5bb119/native/build/optimized).Path
+$candidate = (Resolve-Path native/build/optimized).Path
+$out = New-Item -ItemType Directory "$d/repeat-pairs"
+foreach ($i in 1..7) {
+    $order = if ($i % 2) { 'ctl','cand' } else { 'cand','ctl' }
+    foreach ($name in $order) {
+        $build = if ($name -eq 'ctl') { $control } else { $candidate }
+        Push-Location $build
+        .\waffle_native_game.exe --size 1120 640 --bench 2400 "$out/$name-$i.json" --long-benchmark *> "$out/$name-$i.log"
+        Pop-Location
+    }
+}
+```
+
+The two prepared run starts follow the N04n recipe with the output directory
+changed to `artifacts/n04t`. The step and replay checks used the matching
+supervisor corpus (read-only traces and windows, replay output local to this
+checkout). A fresh corpus can be generated with
+`node native/reference/trace.mjs`. Use fresh capture directories.
+
+```powershell
+$d = 'artifacts/n04t'
+node native/src/tests/life_ui_fixture.mjs "$d/life"
+node native/reference/territory-ui-fixture.mjs "$d/territory.json"
+node native/src/tests/vassal_ui_fixture.mjs "$d/vassal"
+node native/reference/research-ui-fixture.mjs "$d/research"
+node native/reference/time-inspection-fixture.mjs "$d/time-inspection.json"
+foreach ($preset in 'optimized','optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    foreach ($w in 1120,640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        foreach ($mode in 'settlement','crest','interaction','run','research') {
+            & $game "--$mode-smoke" --seed 42 --size $w $h
+        }
+        & $game --life-smoke "$d/life" --size $w $h
+        & $game --territory-smoke "$d/territory.json" --size $w $h
+        & $game --vassal-smoke "$d/vassal" --size $w $h
+        foreach ($tier in 'silver','gold','diamond') {
+            & $game --research-smoke --load "$d/research/research-$tier.json" --size $w $h
+        }
+        & $game --time-inspection-smoke --load "$d/time-inspection.json" --size $w $h
+        foreach ($start in 'last-tenure','territorial-loss') {
+            & $game --run-smoke --load "$d/$start.json" --size $w $h
+        }
+        & $game --seed 42 --size $w $h --capture "$d/after-$preset-$w"
+    }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+}
+```
+
+Both optimized presets passed 63/63 CTests and all 33 explicit verification
+commands per compiler. Step parity covered 30 windows and 153 comparisons
+with zero masks. Replay covered 34 journals, 18 action kinds, 252 checkpoints
+and 55 expected rejections. Repository-wide `npm run verify` passed in a
+disposable checkout with the native edits applied. The log is in
+`artifacts/n04t/root-verify.log`. The exact native invocations and results are
+in `artifacts/n04t/verify-optimized` and `artifacts/n04t/verify-optimized-clang`.
+
+At each size and on both compilers the opening atlas, settlement, local
+belief graph, run end and title matched their compiler's before captures
+pixel-for-pixel. Of 26 standard captures, 15 were identical at 1120 and 18
+at 640 on each compiler. The remaining differences include live animation,
+forecast progress, toast expiry and save timestamps. The MSVC before set is
+in `artifacts/n04t/before-1120` and `artifacts/n04t/before-640`. The Clang
+before set is the supervisor's v1.1.87 integration capture.
+
+For an additional comparison of the affected controls, rerun these MSVC
+smokes at each size with a fresh capture destination.
+
+```powershell
+& "$candidate/waffle_native_game.exe" --time-inspection-smoke --load "$d/time-inspection.json" --size $w $h --capture "$d/panels-time-$w"
+& "$candidate/waffle_native_game.exe" --research-smoke --seed 42 --size $w $h --capture "$d/panels-research-$w"
+```
+
+All 20 panel captures matched the v1.1.87 integration images pixel-for-pixel,
+including both wheel and legend controls, tenure focus, the Research Library
+and the two card inspector entry points.
+
+**Cross-runtime handoff.** The browser guardrails and restore measurements
+require a single presented second across the plot, map and settlement. The
+native optimization preserves both pre-draw restore polls. Exact sharing of
+identical regional envelopes is reusable where a chart retains many series.
+The toolbar measurement and breadth-first ID lookup costs are specific to
+RmlUi. Browser implementation, simulation, RNG, schemas, replay ordering
+and Android hardware measurements are outside this pass.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
