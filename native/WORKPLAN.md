@@ -6350,6 +6350,60 @@ The in-place RML changes are native-specific. The isolation check used here
 can be reused for browser presentation tooling by asserting the viewed second,
 authoritative and preview digests, and journal before and after an edit.
 
+#### Verification after the N05a merge
+
+Merge `7bbfa2b5` integrates N04y and N05a from `ce393a26`. The SDL asset
+loader resolves Development assets to their checkout sources and resolves
+optimized assets to the `assets/` directory beside the executable. Both
+profiles validate the resolved files at startup. The Windows package includes
+the presentation JSON. Development reload updates the separate card, title,
+and calendar textures while the map keeps its lazy artwork loading.
+
+Re-run the Windows matrix above and add `--version` plus
+`--profile-startup REPORT.json --seed 42 --size W H` at both window sizes.
+For the ZIPs, run from the repository root.
+
+```powershell
+foreach ($preset in 'optimized', 'optimized-clang') {
+    powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1 -Preset $preset
+    $zip = (Resolve-Path "native/build/$preset/package/Laughing-Waffle-win64.zip").Path
+    $proof = New-Item -ItemType Directory (Join-Path $env:TEMP ("N05b proof " + [guid]::NewGuid()))
+    tar.exe -xf $zip -C $proof.FullName
+    $savedPath = $env:Path
+    Push-Location $proof.FullName
+    try {
+        $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+        $game = '.\Laughing-Waffle\waffle_native_game.exe'
+        & $game --version
+        foreach ($w in 1120, 640) {
+            $h = if ($w -eq 1120) { 640 } else { 360 }
+            & $game --profile-startup "profile-$w.json" --seed 42 --size $w $h
+            & $game --settlement-smoke --seed 42 --size $w $h
+            & $game --smoke --seed 42 --size $w $h
+        }
+    } finally {
+        Pop-Location
+        $env:Path = $savedPath
+    }
+}
+```
+
+Both ZIPs passed these checks and identified `7bbfa2b5` in their version and
+startup output. Temporarily hiding the extracted presentation JSON returned
+exit 1 and named the missing packaged asset. Development passed the reload
+smokes at both sizes with the staged RCSS, presentation JSON, and resource
+sprite sheet hidden. Hiding the source presentation JSON returned exit 1 and
+named the checkout file. Development `--version` and `--profile-startup`
+also passed.
+
+Both optimized presets passed 67 CTests and the 40-command matrix, which
+includes 37 smoke and capture runs, two startup profiles, and `--version`.
+Each matched 30 step windows with 153 comparisons and zero masks, and 34
+replay journals with 252 checkpoints and 55 expected rejections.
+`npm run check:docs` and `npm run check:architecture` passed. The paired
+benchmark above predates this merge. Logs, profile JSON files, and smoke
+captures are in `artifacts/n05b-merge/`.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
