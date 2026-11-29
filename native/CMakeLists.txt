@@ -95,6 +95,7 @@ set(WAFFLE_CONNECTED_SOURCES
 	src/app/connected_terrain.cpp
 	src/app/connected_tenure.cpp
 	src/app/connected_main.cpp
+	src/app/connected_latency.cpp
 	src/app/connected_save.cpp
 	src/app/connected_session.cpp
 	src/app/connected_settlement_view.cpp

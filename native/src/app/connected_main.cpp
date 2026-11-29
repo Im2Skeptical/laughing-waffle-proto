@@ -4,6 +4,7 @@
 #include <SDL3/SDL_main.h>
 
 #include "connected_smoke.hpp"
+#include "connected_latency.hpp"
 #include "connected_view.hpp"
 #include "demo_benchmark.hpp"
 #include "diagnostics.hpp"
@@ -33,6 +34,7 @@ struct Options {
     unsigned frames{};
     int width = 1120, height = 640;
     std::string capture, report, startupProfile, benchmarkDiagnostics;
+    std::string latencyFixture, latencyReport;
     std::filesystem::path saveSmokeDirectory;
 #if WAFFLE_DEVELOPMENT
     bool reloadSmoke{};
@@ -87,6 +89,9 @@ bool parse(int argc, char** argv, Options& options)
             options.capture = argv[++i];
         } else if (arg == "--profile-startup" && i + 1 < argc) {
             options.startupProfile = argv[++i];
+        } else if (arg == "--input-latency" && i + 2 < argc) {
+            options.latencyFixture = argv[++i];
+            options.latencyReport = argv[++i];
         } else if (arg == "--bench-copy-diagnostics" && i + 1 < argc) {
             options.benchmarkDiagnostics = argv[++i];
         } else if (arg == "--bench" && i + 1 < argc) {
@@ -129,7 +134,8 @@ bool scripted(const Options& options)
 
 bool automated(const Options& options)
 {
-    return !options.capture.empty() || scripted(options) || options.frames || !options.startupProfile.empty();
+    return !options.capture.empty() || scripted(options) || options.frames || !options.startupProfile.empty() ||
+        !options.latencyFixture.empty();
 }
 
 struct Graphics {
@@ -477,10 +483,19 @@ void benchmark(SDL_Renderer* renderer, SdlRmlRenderer& bridge, View& view, Sessi
     else check(SDL_SaveFile(options.report.c_str(), json.data(), json.size()), SDL_GetError());
 }
 
-int run(const Options& options, Uint64 start, Diagnostics& diagnostics)
+int run(Options options, Uint64 start, Diagnostics& diagnostics)
 {
     diagnostics.phase("Validating game assets");
     waffle::verifyGameAssets();
+    const auto latency = options.latencyFixture.empty() ? std::nullopt :
+        std::optional(readLatencyFixture(options.latencyFixture));
+    if (latency) {
+        check(!options.frames && !options.smoke && !scripted(options) && options.capture.empty() &&
+            options.startupProfile.empty() && options.saveSmokeDirectory.empty() && !options.direct,
+            "--input-latency is a standalone mode");
+        options.launch.save = std::filesystem::u8path(options.latencyFixture).parent_path() / "state.json";
+        options.launch.horizon = latency->timelineEnd;
+    }
     if (!options.saveSmokeDirectory.empty()) {
         saveSmoke(options.launch, options.saveSmokeDirectory);
         return 0;
@@ -528,14 +543,16 @@ int run(const Options& options, Uint64 start, Diagnostics& diagnostics)
     auto preparingArt = std::async(std::launch::async, prepareArtwork);
     diagnostics.phase("Reading save slots and device preferences");
     TemporarySaves temporary;
-    if ((isScripted || profiling) && options.capture.empty()) {
-        const auto path = std::filesystem::temp_directory_path() /
+    if ((isScripted || profiling || latency) && options.capture.empty()) {
+        const auto parent = latency ? std::filesystem::absolute(std::filesystem::u8path(options.latencyReport)).parent_path() :
+            std::filesystem::temp_directory_path();
+        const auto path = parent /
             ("waffle-interaction-" + std::to_string(SDL_GetPerformanceCounter()));
         check(std::filesystem::create_directory(path), "Could not create temporary save directory");
         temporary.directory = path;
     }
     const auto store = !options.capture.empty() ?
-        SaveSlots(std::filesystem::u8path(options.capture) / "saves") : isScripted || profiling ?
+        SaveSlots(std::filesystem::u8path(options.capture) / "saves") : isScripted || profiling || latency ?
         SaveSlots(temporary.directory / "saves") : SaveSlots::forUser();
     Shell shell(session, selection, store, !isAutomated || options.shellSmoke, &diagnostics);
     if (!profiling) {
@@ -543,7 +560,8 @@ int run(const Options& options, Uint64 start, Diagnostics& diagnostics)
         else if (isAutomated || options.direct) shell.open(options.launch);
     }
     diagnostics.phase("Initializing RmlUi");
-    const bool paced = SDL_SetRenderVSync(graphics.renderer, isAutomated && !profiling ? 0 : 1);
+    const bool paced = SDL_SetRenderVSync(graphics.renderer, isAutomated && !profiling && !latency ? 0 : 1);
+    if (latency) check(paced, "Input latency fixture requires renderer vsync");
     graphics.bridge = std::make_unique<SdlRmlRenderer>(graphics.renderer, waffle::gameAssetPath(""));
     Rml::SetSystemInterface(&system);
     Rml::SetFileInterface(&files);
@@ -672,6 +690,11 @@ int run(const Options& options, Uint64 start, Diagnostics& diagnostics)
         benchmark(graphics.renderer, *graphics.bridge, view, session, selection, shell, system.clock, options, first, start);
         return 0;
     }
+    if (latency) {
+        runLatencyFixture(*latency, options.latencyReport, graphics.window, graphics.renderer, view, session,
+            [&] { shell.update(); paint(view, system.clock, start); });
+        return 0;
+    }
     Lifecycle lifecycle(session, shell, view, *graphics.bridge, diagnostics);
     SDL_Log("N04E first_present_ms=%.3f", first);
     std::optional<Uint64> openingStart;
@@ -767,14 +790,14 @@ int main(int argc, char** argv)
 #if WAFFLE_DEVELOPMENT
                    "[--reload-smoke] [--force-startup-crash] "
 #endif
-                   "[--smoke | --interaction-smoke | --shell-smoke | --shell-preferences --capture DIR | --settlement-smoke | --chaos-smoke | --research-smoke | --crest-smoke | --run-smoke | --time-inspection-smoke --load SAVE_JSON | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --vassal-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record | --atlas-study] | --profile-startup JSON | --bench FRAMES [JSON] [--long-benchmark [--bench-copy-diagnostics DIR]] [--no-map-effects] [--bench-reduced-motion]]\n", stderr);
+                   "[--smoke | --interaction-smoke | --shell-smoke | --shell-preferences --capture DIR | --settlement-smoke | --chaos-smoke | --research-smoke | --crest-smoke | --run-smoke | --time-inspection-smoke --load SAVE_JSON | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --vassal-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record | --atlas-study] | --profile-startup JSON | --input-latency FIXTURE_JSON REPORT_JSON | --bench FRAMES [JSON] [--long-benchmark [--bench-copy-diagnostics DIR]] [--no-map-effects] [--bench-reduced-motion]]\n", stderr);
         return 2;
     }
     Diagnostics diagnostics;
     try {
         if (!options.capture.empty()) diagnostics.start(std::filesystem::u8path(options.capture));
         else if (!options.benchmarkDiagnostics.empty()) diagnostics.start(std::filesystem::u8path(options.benchmarkDiagnostics));
-        else if (!scripted(options) && !options.smoke && options.saveSmokeDirectory.empty())
+        else if (!scripted(options) && !options.smoke && options.saveSmokeDirectory.empty() && options.latencyFixture.empty())
             diagnostics.start(SaveSlots::forUser().preferencesPath().parent_path());
         check(options.benchmarkDiagnostics.empty() || diagnostics.available(), "Could not initialize benchmark diagnostics");
 #if WAFFLE_DEVELOPMENT
