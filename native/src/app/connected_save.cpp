@@ -224,7 +224,9 @@ SaveMetadata writePortableSave(std::string_view location, const RuntimeState& ba
     } else
 #endif
         atomicWrite(std::filesystem::u8path(location), data);
-    return {live.hot.year, static_cast<Second>(live.hot.tSec), regions, savedAt, milliseconds, "Save 1 / State 53"};
+    return {live.hot.year, static_cast<Second>(live.hot.tSec), regions, savedAt, milliseconds,
+        "Save " + std::to_string(static_cast<int>(saveVersion)) + " / State " +
+            std::to_string(static_cast<int>(stateVersion))};
 }
 
 static SavedRun replayEnvelope(const Envelope& save)
