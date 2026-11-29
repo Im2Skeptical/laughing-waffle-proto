@@ -23,5 +23,8 @@ struct Artwork {
 };
 
 Artwork prepareArtwork();
+#if WAFFLE_DEVELOPMENT
+Artwork prepareReloadedArtwork(const std::map<std::string, std::string, std::less<>>& sprites);
+#endif
 
 }

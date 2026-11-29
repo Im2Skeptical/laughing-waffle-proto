@@ -1,7 +1,7 @@
 #include "connected_art.hpp"
+#include "connected_art_manifest.hpp"
 #include "connected_crests.hpp"
 #include "connected_map_art.hpp"
-#include "core/json.hpp"
 #include "sdl_asset_file.hpp"
 
 #include <algorithm>
@@ -11,7 +11,12 @@
 #include <stb_image.h>
 
 namespace waffle::connected {
-Artwork prepareArtwork()
+namespace {
+Artwork buildArtwork(
+#if WAFFLE_DEVELOPMENT
+    const std::map<std::string, std::string, std::less<>>& current
+#endif
+)
 {
     constexpr int columns = 16, tileWidth = 96, tileHeight = 128;
     const std::string directory = WAFFLE_ART_ROOT "images/sprite-sheets/";
@@ -20,6 +25,11 @@ Artwork prepareArtwork()
     art.css = "<style>@spritesheet connectedCards { src: /connected-cards;";
     std::vector<unsigned char> titlePixels;
     int titleWidth{}, titleHeight{};
+#if WAFFLE_DEVELOPMENT
+    int nextIndex = 0;
+    for (const auto& [key, sprite] : current)
+        if (sprite.starts_with("card")) nextIndex = std::max(nextIndex, std::stoi(sprite.substr(4)) + 1);
+#endif
     for (const std::string name : {"full-map-content-prototype", "settlement-pieces-0",
                                     "settlement-pieces-1", "settlement-pieces-2", "full-map-chaos-dictator",
                                     "resource-language"}) {
@@ -30,27 +40,33 @@ Artwork prepareArtwork()
             reinterpret_cast<const stbi_uc*>(encoded.data()), static_cast<int>(encoded.size()),
             &width, &height, nullptr, 4), stbi_image_free);
         if (!image) throw std::runtime_error("Could not decode " + name);
-        for (const auto& row : manifest.find("frames")->as_object()) {
-            const int index = static_cast<int>(art.sprites.size());
-            const auto sprite = "card" + std::to_string(index);
+        for (const auto& row : artField(manifest, "frames").as_object()) {
             auto key = std::filesystem::path(row.key).stem().string();
             if (name == "full-map-chaos-dictator" && key.starts_with("chaos_")) key.erase(0, 6);
             constexpr std::array wheelArt{"solar-wheel", "moon-wheel", "birth", "food",
                 "housing", "faith", "migration", "death"};
             if (name == "resource-language" && std::ranges::find(wheelArt, key) == wheelArt.end()) continue;
+#if WAFFLE_DEVELOPMENT
+            if (art.sprites.contains(key)) continue;
+            const auto existing = current.find(key);
+            const int index = existing == current.end() ? nextIndex++ : std::stoi(existing->second.substr(4));
+#else
+            const int index = static_cast<int>(art.sprites.size());
+#endif
+            const auto sprite = "card" + std::to_string(index);
             if (!art.sprites.emplace(key, sprite).second) continue;
             const int x = index % columns * tileWidth, y = index / columns * tileHeight;
             if (name == "resource-language")
                 art.calendarFrames.emplace(key, SDL_FRect{static_cast<float>(x), static_cast<float>(y), tileWidth, tileHeight});
-            if (y == art.height) {
-                art.height += tileHeight;
+            if (y >= art.height) {
+                art.height = y + tileHeight;
                 art.rgba.resize(static_cast<std::size_t>(art.width) * art.height * 4);
             }
-            const auto& frame = *row.value.find("frame");
-            const auto coord = [&](std::string_view name) { return static_cast<int>(frame.find(name)->as_number()); };
+            const auto& frame = artField(row.value, "frame");
+            const auto coord = [&](std::string_view name) { return static_cast<int>(artField(frame, name).as_number()); };
             const auto sx = coord("x"), sy = coord("y"), sw = coord("w"), sh = coord("h");
             if (sx < 0 || sy < 0 || sw < 1 || sh < 1 || sx + sw > width || sy + sh > height ||
-                row.value.find("rotated")->as_bool() || row.value.find("trimmed")->as_bool())
+                artField(row.value, "rotated").as_bool() || artField(row.value, "trimmed").as_bool())
                 throw std::runtime_error("Unsupported atlas frame " + row.key);
             if (key == "fm_frontierWatch") {
                 titleWidth = sw;
@@ -116,5 +132,22 @@ Artwork prepareArtwork()
     art.map = prepareMapArtwork();
     return art;
 }
+}
+
+Artwork prepareArtwork() { return buildArtwork(
+#if WAFFLE_DEVELOPMENT
+    {}
+#endif
+); }
+
+#if WAFFLE_DEVELOPMENT
+Artwork prepareReloadedArtwork(const std::map<std::string, std::string, std::less<>>& sprites)
+{
+    auto next = buildArtwork(sprites);
+    for (const auto& [key, sprite] : sprites)
+        if (!next.sprites.contains(key)) throw std::runtime_error("Atlas removed the active sprite " + key);
+    return next;
+}
+#endif
 
 }
