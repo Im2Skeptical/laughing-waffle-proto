@@ -99,6 +99,39 @@ New Game input, waits for the illustrated atlas, selects the capital and
 exits. Texture bytes are resident RGBA8 payloads. Working set and private
 bytes are process counters sampled after each screen presents.
 
+#### Local diagnostics
+
+**Copy diagnostics** on the title screen creates a ZIP in the `diagnostics`
+folder beside `saves` and `preferences.json`. It contains the retained logs,
+available crash notes and minidumps, and a `preferences.json` snapshot of the
+current device settings. Save files stay outside the ZIP. The game creates
+and keeps the archive on the device.
+
+On Windows, use **Open diagnostics folder** or browse to
+`%APPDATA%\Laughing Waffle\Native Game\diagnostics\`. Windows unhandled
+exceptions write a text note and attempt a normal minidump, including for
+failures during asset loading and renderer startup. The next interactive
+launch offers **Show crash folder** and **Dismiss**. The crash notice appears
+once per acknowledged crash. Inspect minidumps before sharing them. They can
+contain incidental stack data and module paths.
+
+Android writes to the app-private SDL preferences directory, typically
+`/data/user/0/org.waffle.nativedemo/files/diagnostics/`. To retrieve a ZIP
+from the debug APK, list the folder and substitute the archive name below.
+
+```batch
+adb shell run-as org.waffle.nativedemo ls files/diagnostics
+adb exec-out run-as org.waffle.nativedemo cat files/diagnostics/ARCHIVE.zip > diagnostics.zip
+```
+
+Warnings and errors also appear under the `WaffleDiagnostics` logcat tag.
+Android native faults use the platform tombstone and logcat workflow.
+
+The game retains four session logs, each capped at 256 KiB, and three recent
+Windows crash reports. It writes on startup, shutdown, saves, lifecycle and
+graphics recovery events. Logs identify the build and device graphics without
+recording user, machine or file names. ZIP creation runs on a background worker.
+
 #### Clean-checkout proof
 
 Run from a local repository with the revision to verify on `main`. This
