@@ -274,7 +274,31 @@ if(TARGET waffle_native_game)
 			-P "${CMAKE_CURRENT_LIST_DIR}/cmake/game-build-info.cmake"
 		BYPRODUCTS "${build_info}" VERBATIM)
 	add_dependencies(waffle_native_game waffle_game_build_info)
+	add_library(waffle_diagnostics STATIC
+		src/app/diagnostics.cpp
+		src/app/diagnostics_platform.cpp
+		src/app/diagnostics_zip.cpp)
+	add_dependencies(waffle_diagnostics waffle_game_build_info)
+	target_compile_features(waffle_diagnostics PUBLIC cxx_std_20)
+	target_include_directories(waffle_diagnostics PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+	target_link_libraries(waffle_diagnostics PUBLIC ${WAFFLE_SDL_TARGET})
+	target_link_libraries(waffle_native_game PRIVATE waffle_diagnostics)
+	if(ANDROID)
+		target_link_libraries(waffle_diagnostics PRIVATE log)
+	endif()
 	if(WIN32)
+		target_link_libraries(waffle_diagnostics PRIVATE dbghelp dxgi shell32)
+		add_executable(waffle_diagnostics_test src/tests/diagnostics_test.cpp)
+		target_include_directories(waffle_diagnostics_test PRIVATE src)
+		target_link_libraries(waffle_diagnostics_test PRIVATE waffle_diagnostics)
+		if(MINGW)
+			target_link_options(waffle_diagnostics_test PRIVATE -static)
+		endif()
+		add_test(NAME local_diagnostics COMMAND "${CMAKE_COMMAND}"
+			"-Dprobe=$<TARGET_FILE:waffle_diagnostics_test>"
+			"-Droot=${CMAKE_CURRENT_BINARY_DIR}/diagnostics-test"
+			-P "${CMAKE_CURRENT_LIST_DIR}/src/tests/check_diagnostics.cmake")
+		set_tests_properties(local_diagnostics PROPERTIES TIMEOUT 30)
 		include("${CMAKE_CURRENT_LIST_DIR}/cmake/windows-game-package.cmake")
 	endif()
 endif()
