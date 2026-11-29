@@ -7301,6 +7301,57 @@ On Windows, the automated tests pass the selected filename to the same shell
 methods as the picker. To check the OS dialog itself, repeat export and import
 in the extracted build and select a fresh slot.
 
+## N05g - One-command Windows verification
+
+`t3/native-verification-runner` started at `2c62cb24` (v1.1.93). The
+[pre-integration verifier](README.md#pre-integration-verification) drives the
+existing native game, browser fixtures and parity tools through their normal
+entry points. It records checks and stage timings in a fresh run directory.
+
+Run from the repository root with the shared `native/.tools` junction. The
+timed runs used a read-only supervisor corpus. Its checkout matched
+`2c62cb24` for `src` and `native/reference`. A separate
+`node native/reference/trace.mjs seed-1 seed-1-vassal-death` regenerated
+matching sample traces and a step snapshot into a fresh directory.
+
+```powershell
+$env:WAFFLE_NATIVE_REFERENCE_DIR = '<directory containing traces and windows>'
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick -Dev -Package
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick -Preset optimized-clang -Package
+powershell -NoProfile -ExecutionPolicy Bypass -File artifacts/verify-native-break-one-smoke.ps1
+```
+
+Each listed run has a `summary.json` at `artifacts/verify-native/<run>/`.
+
+| Run | Seconds | Result | Run directory |
+| --- | ---: | --- | --- |
+| Full | 1684.69 | Exit 0, 104 passed | `20261129T074810860Z-40585cd3` |
+| Quick | 171.79 | Exit 0, 15 passed | `20261129T080048745Z-24c437a8` |
+| Quick, Development and package | 152.08 | Exit 0, 24 passed | `20261129T081332489Z-e33ccd32` |
+| Quick, Clang and package | 96.47 | Exit 0, 20 passed | `20261129T081710331Z-75911389` |
+| Quick with a missing settlement save | 158.71 | Exit 1, 14 passed and 1 failed | `20261129T080341078Z-4ade7e65` |
+
+The full run includes a cold Clang build. Both optimized presets passed 68
+CTest cases and all 40 app checks. Each passed 30 step windows with 153
+comparisons, and matched 34 journals, 252 replay checkpoints and 55 expected
+action rejections. Compiler forecast parity matched three seeds through
+second 32,000. Both optimized builds returned exit 2 and usage for the
+Development flags. Quick ran 59 CTests and six desktop app checks.
+
+The scratch script supplied a missing save to the settlement smoke. Its
+exit 1 was reported in the console and JSON, and interaction and replay
+parity still passed. The Development and extracted ZIP smokes also passed
+separate 640 × 360 invocations. The package probe extracts into a short
+per-compiler directory to stay within the game's Windows path limit.
+
+`npm run verify` passed after two preview request timeouts. The isolated
+preview test also passed. Process inspection found zero game/demo processes
+from this worktree after verification.
+
+Native CI remains pending Cam's decision.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

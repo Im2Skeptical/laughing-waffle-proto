@@ -59,6 +59,50 @@ The three headless tests cover the RmlUi document, UTF-8 RML/font paths, map
 camera math, and frame-time percentiles. They run without a window or SDL.
 Fetched dependencies build under each preset's binary directory.
 
+### Pre-integration verification
+
+From the repository root, with `native/.tools` provisioned or linked to the
+shared toolchain, run the Windows verifier in PowerShell.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1
+```
+
+The default runs `optimized` and `optimized-clang`, CTest, 40 app checks per
+preset at 1120 × 640 and 640 × 360, step and replay parity, and the
+cross-compiler forecast comparison. It regenerates the browser reference
+corpus and UI fixtures. Use `-Quick` for one preset at 1120 × 640 with core
+app checks, desktop CTest, and step and replay parity. `-Preset optimized-clang`
+selects Clang alone. From a PowerShell session, use
+`& native/tools/verify-native.ps1 -Preset optimized,optimized-clang` to pass
+both explicitly.
+
+To reuse a corpus generated from matching browser and reference sources, pass
+`-ReferenceDirectory <directory>` or set `WAFFLE_NATIVE_REFERENCE_DIR` for the
+invocation. Use the directory containing `traces` and `windows`. The verifier
+reads that corpus and writes replay results into the new run directory.
+
+Add `-Dev` to build Development and run the reload check in CTest and at the
+selected window sizes. It uses `dev-clang` when Clang alone was selected and
+`dev` otherwise. Add `-Package` to stage a ZIP for each selected optimized
+preset, extract it, and run the version and launch checks with a system-only
+`PATH`. The two switches can be combined with either mode.
+
+Each invocation writes logs, captures, generated fixtures and `summary.json`
+under its own `artifacts/verify-native/<timestamp>/`. The optimized builds
+reuse their worktree-local CMake directories. A check failure is reported
+with its exit status or diagnostic, and subsequent independent checks still
+run. The summary records check commands, elapsed times and skips. Exit `0`
+means all requested checks passed, `1` means verification failed, and `2`
+means Quick was given more than one preset. A Development flag rejected by
+an optimized executable with usage and exit `2` passes its negative check.
+
+A future Windows CI job would run both optimized presets, the app matrix and
+all parity checks, archive the run directory on failure, and add `-Dev` for
+reload coverage and `-Package` for the portable ZIP check. The rendered
+smokes need a Windows desktop session with SDL video support. Native CI is
+pending Cam's decision.
+
 ### Full game package
 
 Run the following PowerShell command from the repository root in a clean checkout.

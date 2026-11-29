@@ -2,15 +2,15 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { REPO_ROOT } from "./corpus-lib.mjs";
+import { TRACE_ARTIFACT_DIR } from "./corpus-lib.mjs";
 import { loadScenario } from "./trace.mjs";
 
 function main([exe, ...ids]) {
   const usage = "Usage: node native/reference/replay-windows.mjs <waffle_parity> [--out-dir <path>] [scenario...]";
   if (!exe) throw new Error(usage);
   const scenarios = fileURLToPath(new URL("./scenarios", import.meta.url));
-  const traces = join(REPO_ROOT, "artifacts", "native-reference", "traces");
-  let output = join(REPO_ROOT, "artifacts", "native-reference", "replay");
+  const traces = join(TRACE_ARTIFACT_DIR, "traces");
+  let output = join(TRACE_ARTIFACT_DIR, "replay");
   if (ids[0] === "--out-dir") {
     if (!ids[1]) throw new Error(usage);
     output = resolve(ids[1]);

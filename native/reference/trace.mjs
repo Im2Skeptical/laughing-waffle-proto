@@ -19,7 +19,7 @@ import {
   createTimelineFromInitialState,
   rebuildStateAtSecond,
 } from "../../src/model/timeline/index.js";
-import { configIdentity, readRunnerSaveSchema, REPO_ROOT, sha256Value } from "./corpus-lib.mjs";
+import { configIdentity, readRunnerSaveSchema, sha256Value, TRACE_ARTIFACT_DIR } from "./corpus-lib.mjs";
 import { diffStates, formatStateDiff, HASHES_FILE, HASHES_HEADER, stateFile } from "./diff.mjs";
 import { createFoodContention } from "./food-contention.mjs";
 import { prepareTerritoryExhibit } from "./territory-exhibit.mjs";
@@ -30,7 +30,7 @@ import { prepareActionExhibit } from "./action-exhibit.mjs";
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scenariosDir = join(here, "scenarios");
 const fixturesDir = join(here, "fixtures");
-const artifactDir = join(REPO_ROOT, "artifacts", "native-reference");
+const artifactDir = TRACE_ARTIFACT_DIR;
 const tracesDir = join(artifactDir, "traces");
 const windowsDir = join(artifactDir, "windows");
 const minLastContinuationSec = 60;
