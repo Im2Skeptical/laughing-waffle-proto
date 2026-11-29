@@ -545,6 +545,9 @@ void InteractionProbe::forecast(Session& session)
     key(SDLK_PAGEUP);
     require(session.requested() && *session.requested() < next, "Previous event did not move the cursor");
     key(SDLK_HOME);
+    // The comparison was checked above. Retire it before sampling a marker whose
+    // screen position can change when the old forecast expires between frames.
+    session.clearComparison();
     view.graphZoomed_ = false;
     present(nullptr);
 

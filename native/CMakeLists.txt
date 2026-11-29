@@ -251,6 +251,12 @@ else()
 			"${CMAKE_CURRENT_BINARY_DIR}/connected-native-test" --seed 42)
 		set_tests_properties(connected_slice_smoke connected_slice_import connected_slice_runner_save
 			connected_save_slots PROPERTIES TIMEOUT 60)
+		if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+			# These smokes exercise multiple forecasts and renders with an unoptimized sim.
+			get_property(connected_tests DIRECTORY PROPERTY TESTS)
+			list(FILTER connected_tests INCLUDE REGEX "^connected_")
+			set_tests_properties(${connected_tests} PROPERTIES TIMEOUT 300)
+		endif()
 	endif()
 endif()
 
