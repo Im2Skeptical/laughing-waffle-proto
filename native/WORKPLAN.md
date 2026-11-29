@@ -7426,6 +7426,26 @@ with save-slot smoke at both widths and a direct browser-state import.
 The pinned browser reference corpus was reused from the v1.1.93
 supervisor run.
 
+## N07a
+
+Layout audit against browser v1.1.94 at `ba97ca82`.
+[Layout parity specification](docs/layout-parity.md) records the browser's
+geometry, control ordering, screen and overlay flow, required art and
+packaging, plus five bounded rebuild items. The Atlas/HUD/dock item owns the
+shared anchors. Settlement, Vassal and Life Map, Shop and Library, and shell
+and outcome can build against those anchors.
+
+The optimized Windows build produced the native baseline. Browser evidence
+uses the ordinary menu and Playwright test-link fixtures. Paired sheets and
+their per-screen source paths and gaps are under `artifacts/n07a/`. The main
+sizes are 1120×640 and 640×360, with 915×412 landscape samples and a 412×915
+browser shell sample. The native CLI requires a width of at least 640 and
+the Android game locks to landscape. See the specification for the capture
+commands and evidence limitations.
+
+No runtime code or rules changed. Next is a rebuild of the shared Atlas
+shell and transport with the same comparison scenes.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
