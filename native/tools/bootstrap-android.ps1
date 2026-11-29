@@ -194,17 +194,19 @@ $assetDir = Join-Path $assets "ui"
 $rmlSource = Join-Path $native "assets\ui\connected.rml"
 New-Item -ItemType Directory -Force -Path $assetDir | Out-Null
 Copy-Item -LiteralPath $rmlSource -Destination (Join-Path $assetDir "connected.rml") -Force
-foreach ($style in @("interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss", "connected-vassal.rcss")) {
+foreach ($style in @("interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss", "connected-vassal.rcss", "connected-cards.rcss")) {
     Copy-Item -LiteralPath (Join-Path $native "assets\ui\$style") -Destination (Join-Path $assetDir $style) -Force
 }
 $gameAssets = Join-Path $assets "game"
 New-Item -ItemType Directory -Force -Path $gameAssets | Out-Null
 Copy-Item -LiteralPath (Join-Path $native "reference\fixtures\seed-1\state-0.json") -Destination (Join-Path $gameAssets "opening.json") -Force
 # The connected app builds its card atlas from these read-only sprite sheets.
-$artPaths = foreach ($sheet in @("full-map-content-prototype", "settlement-pieces-0", "settlement-pieces-1", "settlement-pieces-2")) {
+$artPaths = foreach ($sheet in @("full-map-content-prototype", "settlement-pieces-0", "settlement-pieces-1", "settlement-pieces-2", "full-map-chaos-dictator")) {
 	foreach ($extension in @("json", "png")) { "images/sprite-sheets/$sheet.$extension" }
 }
 $artPaths += 'images/sprite-sheets/resource-language.json', 'images/sprite-sheets/resource-language.png'
+$artPaths += Get-ChildItem -LiteralPath (Join-Path $repo 'images/dark-fantasy/chronicle-hud-frames-v1') -File -Filter 'mult-*.png' |
+    ForEach-Object { 'images/dark-fantasy/chronicle-hud-frames-v1/' + $_.Name }
 $artPaths += @(
     "images/dark-fantasy/vassal-class-v1/scholar-founder.png",
     "images/dark-fantasy/vassal-class-v1/warrior-founder.png"
@@ -232,7 +234,7 @@ if ($LASTEXITCODE -ne 0) { throw "font extract failed" }
 Copy-Item -LiteralPath (Join-Path $fontStage "RmlUi-6.3\Samples\assets\LatoLatin-Regular.ttf") -Destination (Join-Path $assetDir "LatoLatin-Regular.ttf") -Force
 Copy-Item -LiteralPath (Join-Path $fontStage "RmlUi-6.3\Samples\assets\LICENSE.txt") -Destination (Join-Path $assetDir "FONT-LICENSE.txt") -Force
 Remove-LocalTree $fontStage
-foreach ($name in @("connected.rml", "interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss", "connected-vassal.rcss", "LatoLatin-Regular.ttf", "FONT-LICENSE.txt")) {
+foreach ($name in @("connected.rml", "interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss", "connected-vassal.rcss", "connected-cards.rcss", "LatoLatin-Regular.ttf", "FONT-LICENSE.txt")) {
 	$item = Get-Item -LiteralPath (Join-Path $assetDir $name)
 	if ($item.Length -lt 32) { throw "asset too small: $($item.FullName)" }
 }

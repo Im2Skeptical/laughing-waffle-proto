@@ -1,7 +1,9 @@
 #include "life_map.hpp"
+#include "card_model.hpp"
 
 #include "sim/step/replay.hpp"
 #include "sim/settlement/site_access.hpp"
+#include "sim/practice/stock.hpp"
 #include "sim/vassal/action_structures.hpp"
 #include "sim/vassal/action_choices.hpp"
 #include "sim/territory/detail.hpp"
@@ -277,7 +279,12 @@ void confirmChoice(LifeReading& view, const RuntimeState& state, const Vassal& a
     commands("Decline relic", {{"destination", Value("decline")}});
 }
 
-std::string shopCost(double prestige, double currency, double pressure, double seconds)
+ShopCost shopPrice(const RuntimeState& state, double prestige, double currency, double pressure, double seconds)
+{
+    return {prestige, currency, pressure, seconds > 0 ? calendarCost(state, seconds) : ""};
+}
+
+std::string shopCost(const ShopCost& price)
 {
     std::string cost;
     const auto append = [&](double amount, std::string_view unit) {
@@ -285,10 +292,10 @@ std::string shopCost(double prestige, double currency, double pressure, double s
         if (!cost.empty()) cost += " · ";
         cost += decimal(amount) + " " + std::string(unit);
     };
-    append(prestige, "Prestige");
-    append(currency, "Currency");
-    append(pressure, "Monster pressure");
-    append(seconds, "s");
+    append(price.prestige, "Prestige");
+    append(price.currency, "Currency");
+    append(price.pressure, "Monster pressure");
+    if (!price.time.empty()) cost += (cost.empty() ? "" : " · ") + price.time;
     return cost.empty() ? "Free" : cost;
 }
 
@@ -299,12 +306,23 @@ std::string structureLabel(const RuntimeState& state, std::string_view id)
     return found == defs.end() ? title(id) : found->second.label;
 }
 
-ShopPiece practicePiece(const RuntimeState& state, const sim::vassal::ShopPractice& slot, std::size_t index)
+std::string practiceLabel(const RuntimeState& state, std::string_view id)
 {
     const auto& defs = state.content->config.gamepieces.practices;
-    const auto found = std::ranges::find(defs, slot.id, &sim::browser::GamepiecesPractices::value_type::first);
-    return {"practice:" + slot.id, slot.id, found == defs.end() ? title(slot.id) : found->second.label,
-        slot.receipt, index};
+    const auto found = std::ranges::find(defs, id, &sim::browser::GamepiecesPractices::value_type::first);
+    return found == defs.end() ? title(id) : found->second.label;
+}
+
+ShopPiece practicePiece(const RuntimeState& state, const sim::vassal::ShopPractice& slot, std::size_t index)
+{
+    return {"practice:" + slot.id, slot.id, practiceLabel(state, slot.id),
+        slot.receipt, index, 1, false, slot.tier};
+}
+
+std::string structureTier(std::string_view minimum, double bonus)
+{
+    return std::string(qualityIds[static_cast<std::size_t>(std::clamp(
+        static_cast<double>(quality_index(minimum)) + bonus, 0.0, 3.0))]);
 }
 
 void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
@@ -328,7 +346,10 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
             std::fill_n(shop.cells.begin() + origin, width, label);
             shop.structures.push_back({"structure:" + placement.placementId, placement.structureId, label,
                 receipt == node.purchasedOffers.end() ? "" : receipt->offerId, origin, width,
-                cell->confirmed && cell->confirmed->origin != origin});
+                cell->confirmed && cell->confirmed->origin != origin,
+                std::string(qualityIds[static_cast<std::size_t>(std::clamp(static_cast<double>(
+                    sim::practice::detail::definition(state, state.find_id<sim::runtime::StructureId>(placement.structureId)).minimumQuality)
+                    + placement.qualityBonus.value_or(0), 0.0, 3.0))])});
         }
         for (const auto& row : state.tables.view(site->detailedState.structureSlots.origins)) {
             const auto id = "structure:" + std::string(state.name(row.placementId));
@@ -362,7 +383,8 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
         item.kind = change.kind;
         item.mode = change.mode;
         item.piece = item.art;
-        item.cost = shopCost(price.prestigeCost, price.currencyCost, price.monsterPressureCost, price.phaseCost * phase);
+        item.price = shopPrice(state, price.prestigeCost, price.currencyCost, price.monsterPressureCost, price.phaseCost * phase);
+        item.cost = shopCost(item.price);
         if (!quote.reason.empty()) item.reason = actionReason(quote.reason);
         if (change.kind == "connection" && change.regionAId && change.regionBId) {
             item.label = change.mode == "add" ? "Build road" : "Remove road";
@@ -370,10 +392,12 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
                 " to " + regionName(state, *change.regionBId);
         } else if (change.kind == "practiceSlot") item.description = "Unlock a permanent space on this settlement's Practice board.";
         else if (change.structureId) {
+            item.tier = structureTier(change.tier.value_or("bronze"), change.qualityBonus.value_or(0));
             const auto& defs = state.content->config.gamepieces.structures;
             const auto def = std::ranges::find(defs, *change.structureId, &sim::browser::GamepiecesStructures::value_type::first);
             if (def != defs.end()) item.description = decimal(def->second.footprint) + "-space building";
         } else if (change.practiceId) {
+            item.tier = change.resultingTier.value_or(change.tier.value_or("bronze"));
             const auto& defs = state.content->config.gamepieces.practices;
             const auto def = std::ranges::find(defs, *change.practiceId, &sim::browser::GamepiecesPractices::value_type::first);
             if (def != defs.end()) item.description = def->second.ui.rule;
@@ -398,7 +422,8 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
         std::string label = receipt.label.value_or(receipt.intervention.kind == "practiceSlot"
             ? "Unlock Practice slot " + decimal(receipt.intervention.capacity.value_or(0)) : title(receipt.intervention.kind));
         ShopItem staged{receipt.offerId, std::move(label)};
-        staged.cost = shopCost(receipt.prestigeCost, receipt.currencyCost, receipt.monsterPressureCost, receipt.phaseCost * phase);
+        staged.price = shopPrice(state, receipt.prestigeCost, receipt.currencyCost, receipt.monsterPressureCost, receipt.phaseCost * phase);
+        staged.cost = shopCost(staged.price);
         const auto& change = receipt.intervention;
         staged.kind = change.kind;
         staged.mode = change.mode;
@@ -434,7 +459,8 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
             if (pending) seconds = pending->resolveSec - state.hot.tSec;
         }
     }
-    shop.total = shopCost(prestige, currency, pressure, seconds);
+    shop.checkoutPrice = shopPrice(state, prestige, currency, pressure, seconds);
+    shop.total = shopCost(shop.checkoutPrice);
     shop.changed = !shop.staged.empty() || node.practiceDraftOrder.has_value() || node.structureDraftEdits.has_value();
     if (shop.changed) confirm.feedback = "Shop committed · " + shop.total;
     view.choices.push_back({shop.changed ? "Review checkout" : "Leave shop", shop.total,
@@ -836,6 +862,64 @@ bool ShopDraft::undo()
 LifeReading ShopDraft::reading() const
 {
     return projected_ ? readLifeMap(*projected_, true, true) : LifeReading{};
+}
+
+std::vector<SupportChange> ShopDraft::supportChanges(const LifeCommand* placement) const
+{
+    if (!projected_) return {};
+    if (placement) {
+        auto candidate = *this;
+        if (!candidate.stage(*placement).empty()) return {};
+        return candidate.supportChanges();
+    }
+    const auto& state = *projected_;
+    if (!state.indexes.currentVassal) return {};
+    const auto& actor = state.tables.at(state.indexes.currentVassal).value;
+    const auto* site = sim::settlement::detailed_site(state, actor.locationRegionId);
+    if (!site || site->neutral || !actor.lifeMap.currentNodeId) return {};
+    const auto& nodes = read(state, actor.lifeMap.nodeStates);
+    const auto node = std::ranges::find(nodes, state.name(*actor.lifeMap.currentNodeId),
+        &sim::browser::LifeMapNodeStates::value_type::first);
+    if (node == nodes.end()) return {};
+    const auto draft = structure_draft(state, *site, node->second);
+    if (!draft.result) return {};
+    std::vector<sim::runtime::StructureCell> ready, finished;
+    for (const auto& slot : draft.slots) {
+        if (!slot) continue;
+        auto cell = slot->confirmed.value_or(sim::runtime::StructureCell{
+            .structureId = state.find_id<sim::runtime::StructureId>(slot->placement.structureId),
+            .qualityBonus = slot->placement.qualityBonus});
+        cell.origin = static_cast<std::uint32_t>(slot->placement.origin);
+        if (slot->confirmed) ready.push_back(cell);
+        finished.push_back(cell);
+    }
+    const auto staffing = sim::practice::detail::workers(state, *site);
+    std::vector<SupportChange> result;
+    for (const auto slot : site->detailedState.practiceSlots.slots) {
+        if (!slot) continue;
+        const auto& row = state.tables.at(slot);
+        const auto& def = sim::practice::detail::definition(state, row.practiceId);
+        if (def.stockCapacity <= 0) continue;
+        const auto scholar = staffing[row.slot].scholar;
+        const auto before = readPracticeSupport(state, *site, row.slot, scholar);
+        auto checkout = readPracticeSupport(state, *site, row.slot, scholar, std::span<const sim::runtime::StructureCell>(ready));
+        auto after = readPracticeSupport(state, *site, row.slot, scholar, std::span<const sim::runtime::StructureCell>(finished));
+        if (before.output == checkout.output && before.capacity == checkout.capacity &&
+            checkout.output == after.output && checkout.capacity == after.capacity) continue;
+        for (const auto& source : before.sources) {
+            const bool retained = std::ranges::any_of(after.sources, [&](const Reading& other) {
+                return other.label == source.label && other.detail == source.detail && other.value == source.value;
+            });
+            if (!retained) {
+                auto removed = source;
+                removed.label += " · removed";
+                after.sources.push_back(std::move(removed));
+            }
+        }
+        result.push_back({practiceLabel(state, state.name(row.practiceId)), {before.output, checkout.output, after.output},
+            {before.capacity, checkout.capacity, after.capacity}, std::move(after.sources)});
+    }
+    return result;
 }
 
 }

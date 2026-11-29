@@ -100,6 +100,22 @@ struct StockPlan {
     bool ok{};
 };
 
+struct MultiplierContribution {
+    runtime::StructureId structure;
+    std::string_view source;
+    double amount;
+};
+
+struct StockMultiplierReading {
+    double factor{};
+    std::vector<MultiplierContribution> sources;
+};
+
+// An optional board supplies alternate Structure origins for a read-only comparison.
+StockMultiplierReading read_stock_multiplier(const RuntimeState& state, const runtime::Site& site,
+    const content::PracticeDefinition& def, content::ModifierKind kind, bool scholar,
+    std::optional<std::span<const runtime::StructureCell>> board = {});
+
 // Plan reads activation-start Stock. Apply once against the same state before
 // another writer changes the board or inventories. Receipts borrow trait spans.
 StockPlan plan_stock(const RuntimeState& state, const runtime::Site& site,

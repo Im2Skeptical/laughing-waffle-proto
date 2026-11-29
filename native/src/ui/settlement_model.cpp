@@ -485,8 +485,10 @@ PracticeReading readSettlementPractice(const RuntimeState& state, const Site& si
     result.stock = state.practiceStock[index.value];
     if (result.stock) {
         result.stockCapacity = stock::stock_capacity(state, site, index, assignment.scholar);
-        constexpr auto output = content::mask_bit(content::ModifierKind::outputMultiplier);
-        result.outputMultiplier = stock::stock_output(state, site, def, stock::modifiers(state, site, output), assignment.scholar);
+        auto support = readPracticeSupport(state, site, slot.slot, assignment.scholar);
+        result.outputMultiplier = support.output;
+        result.capacityMultiplier = support.capacity;
+        result.multiplierSources = std::move(support.sources);
     }
     result.outputTraits = names(state, tables.view(def.stockTraits));
     result.chargeMode = def.charge.has_value();
@@ -582,9 +584,13 @@ StructureReading readSettlementStructures(const RuntimeState& state, const Site&
         b.name = authored == definitions.end() ? b.id : authored->second.label;
         if (authored != definitions.end()) b.rule = authored->second.ui.rule;
         const auto& def = stock::definition(state, cell.structureId);
+        constexpr std::array tiers{"bronze", "silver", "gold", "diamond"};
+        b.tier = tiers[static_cast<std::size_t>(std::clamp(
+            static_cast<double>(def.minimumQuality) + cell.qualityBonus.value_or(0), 0.0, 3.0))];
         b.status = "Built";
         if (cell.construction) {
             b.status = "Under construction";
+            b.completedCycles = cell.construction->completedCycles;
             b.details.push_back({"construction", "Construction cycles",
                 demand(cell.construction->completedCycles, def.construction.cycles), "", false,
                 cell.construction->completedCycles / std::max(1., def.construction.cycles)});
@@ -620,6 +626,31 @@ StructureReading readSettlementStructures(const RuntimeState& state, const Site&
     return result;
 }
 
+}
+
+PracticeSupport readPracticeSupport(const RuntimeState& state, const Site& site, std::size_t slot,
+    bool scholar, std::optional<std::span<const sim::runtime::StructureCell>> board)
+{
+    const auto& row = state.tables.at(site.detailedState.practiceSlots.slots[slot]);
+    const auto& def = stock::definition(state, row.practiceId);
+    PracticeSupport result;
+    const auto add = [&](content::ModifierKind kind, std::string_view label) {
+        const auto value = sim::practice::read_stock_multiplier(state, site, def, kind, scholar, board);
+        for (const auto& source : value.sources) {
+            std::string name(source.source);
+            if (source.structure) {
+                const auto id = state.name(source.structure);
+                const auto& defs = state.content->config.gamepieces.structures;
+                const auto found = std::ranges::find(defs, id, &sim::browser::GamepiecesStructures::value_type::first);
+                name = found == defs.end() ? std::string(id) : found->second.label;
+            }
+            result.sources.push_back({{}, name, (source.amount >= 0 ? "+" : "") + units(source.amount), std::string(label)});
+        }
+        return value.factor;
+    };
+    result.output = add(content::ModifierKind::outputMultiplier, "Output multiplier");
+    result.capacity = add(content::ModifierKind::capacity, "Capacity multiplier");
+    return result;
 }
 
 SettlementReading readSettlement(const RuntimeState& state, const Region& region,

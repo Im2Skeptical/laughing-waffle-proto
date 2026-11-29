@@ -5,6 +5,8 @@
 #include "sim/practice/stock.hpp"
 #include "sim/territory/detail.hpp"
 
+#include <RmlUi/Core/Elements/ElementFormControlSelect.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -33,6 +35,7 @@ struct InteractionProbe {
     void lifeMap(Session& session, const SaveSlots& store, const std::filesystem::path& shop);
     void vassalDecisions(Session&, const SaveSlots&, const std::filesystem::path& fixtures);
     void settlement(Session& session);
+    void research(Session& session);
     void crests(Session& session);
     void run(Session& session, const SaveSlots& store);
     void territory(Session& session, const SaveSlots& store, const std::filesystem::path& fixture);
@@ -215,8 +218,8 @@ struct InteractionProbe {
         click("[data-op=review]");
         require(view.dialog_ && session.actionCount() == actions && session.liveSnapshot()->second == second,
             "Review consumed the Practice cost before confirmation");
-        require(control("#dialog-cost").GetInnerRML().find(std::to_string(*session.liveSnapshot()->shopSeconds)) != std::string::npos,
-            "Confirmation omitted the time cost");
+        require(control("#dialog-cost").GetInnerRML().find(session.calendarCost(*session.liveSnapshot()->shopSeconds)) != std::string::npos &&
+            control("#dialog-cost").QuerySelector(".card-icon"), "Confirmation omitted the calendar time cost or hourglass");
         present("05-reform-confirm");
         key(SDLK_ESCAPE);
         present(nullptr);
@@ -856,6 +859,121 @@ void InteractionProbe::settlement(Session& session)
 void settlementSmoke(Session& session, View& view, const SmokeFrame& frame)
 {
     InteractionProbe{view, frame}.settlement(session);
+}
+
+void InteractionProbe::research(Session& session)
+{
+    waitFor(session, [&] { return !session.opening(); }, present);
+    selectCapital(session, view.selection_);
+    present("01-research-hud");
+    const auto second = session.displayed()->second;
+    const auto live = session.liveDigest();
+    const auto journal = session.journalDigest();
+    auto reference = session.replayStateForTest(second);
+    const auto initial = sim::vassal::research_progression(reference);
+    const auto tiers = sim::vassal::research_progression(reference).tiers;
+    for (std::size_t i = 1; i < tiers.size(); ++i) {
+        reference.hot.civilization.research.total = std::nextafter(tiers[i].threshold, 0.);
+        const auto before = sim::vassal::research_progression(reference);
+        require(before.tier == i - 1 && !before.tiers[i].unlocked && before.tiers[i].chance == 0,
+            "Research unlocked a tier before its threshold");
+        require(nextMilestone(before)->threshold == tiers[i].threshold, "Next tier milestone was not the next threshold");
+        reference.hot.civilization.research.total = tiers[i].threshold;
+        const auto hash = sim::state_digest(reference);
+        const auto after = sim::vassal::research_progression(reference);
+        require(after.tier == i && after.tiers[i].unlocked && after.tiers[i].chance == (i == 1 ? .1 : 1. / (i + 1)),
+            "Tier or offer chance failed to change at the Research threshold");
+        require(sim::state_digest(reference) == hash, "Reading Research changed the reference state");
+    }
+    reference.hot.civilization.research.total = reference.compiledContent->settings().researchSilverFullThreshold;
+    const auto full = sim::vassal::research_progression(reference);
+    require(full.tier == 1 && full.tiers[1].chance == .5 && full.tiers[0].chance == .5,
+        "Silver did not reach the full chance at the configured threshold");
+
+    const auto hud = center(control("#research-hud"));
+    finger(SDL_EVENT_FINGER_DOWN, 1, hud);
+    finger(SDL_EVENT_FINGER_UP, 1, hud);
+    present("02-research-library");
+    require(view.libraryOpen_ && view.researchFilters_.pool == "common", "Research HUD did not open the Common catalogue");
+    require(std::ranges::all_of(view.library_.cards, [&](const CardReading& card) { return view.sprites_.contains(card.id); }),
+        "The Research catalogue is missing captured card art");
+    const auto dryFarming = std::ranges::find(view.library_.cards, "dryFarming", &CardReading::id);
+    require(dryFarming != view.library_.cards.end() && !dryFarming->figures.empty() &&
+        dryFarming->figures.front().value.find("Summer 2 / Autumn 6") != std::string::npos &&
+        dryFarming->figures.front().value.find("Winter") == std::string::npos,
+        "Stock face listed an inactive season or an incorrect seasonal amount");
+    const auto apply = [&](const char* selector, const char* value) {
+        auto& field = control(selector);
+        auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(&field);
+        require(select != nullptr, "Research filter is not a select field");
+        select->SetValue(value);
+        present(nullptr);
+    };
+    apply("#research-pool", "scholar");
+    require(view.researchFilters_.pool == "scholar", "Class pool selection did not apply");
+    apply("#research-pool", "common");
+    apply("#research-type", "structure");
+    apply("#research-trait", "Food");
+    apply("#research-availability", "unlocked");
+    click("#research-search");
+    SDL_Event input{};
+    input.type = SDL_EVENT_TEXT_INPUT;
+    input.text.text = "granary";
+    require(view.input(input), "Research input closed the view");
+    present("03-research-filtered");
+    require(view.researchFilters_.search == "granary" && view.researchFilters_.type == "structure" &&
+        view.researchFilters_.trait == "Food" && view.researchFilters_.availability == "unlocked", "Research filters did not apply");
+    Rml::ElementList cards;
+    view.element("research-scroll").QuerySelectorAll(cards, ".library-card");
+    require(cards.size() == 1 && cards.front()->GetAttribute<Rml::String>("data-id", "") == "granary",
+        "Combined class, type, Trait, unlock and text filters returned the wrong cards");
+    click("[data-op=cards-card][data-id=granary]", true);
+    present("04-library-inspector");
+    require(view.inspectedCard_ && view.inspectedCard_->id == "granary" &&
+        view.element("card-window-scroll").QuerySelector(".card-glossary"), "Library card did not use the shared inspector");
+    if (view.bounds("safe-content").w <= 820)
+        require(std::abs(control("#card-window").GetBox().GetSize(Rml::BoxArea::Border).x -
+            control("#safe-content").GetBox().GetSize(Rml::BoxArea::Border).x) < 2,
+            "Compact inspector did not fill the safe width");
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(view.libraryOpen_ && !view.inspectedCard_ && view.researchFilters_.search == "granary",
+        "Closing the inspector lost the Library filters");
+    apply("#research-availability", "locked");
+    require(view.element("research-scroll").QuerySelector(".empty-reading"), "Locked filter included a Bronze card");
+    click("#library-close");
+    click("[data-op=settlement-tab][data-id='3']");
+    click("[data-op=card][data-id='0']");
+    click("[data-op=cards-settlement]");
+    present("05-settlement-inspector");
+    require(view.inspectedCard_ && view.element("card-window-scroll").QuerySelector(".multiplier-pair"),
+        "Settlement inspector omitted the paired multipliers");
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(session.liveDigest() == live && session.displayedDigest() == live && session.journalDigest() == journal,
+        "Reading or inspecting cards changed the authoritative state or journal");
+    // The browser fixture puts Observation one activation below a tier unlock.
+    if (initial.tier + 1 < initial.tiers.size() && initial.total == initial.tiers[initial.tier + 1].threshold - 1) {
+        const auto target = second + 1;
+        require(session.scrub(target), "Could not request the Research transition second");
+        waitFor(session, [&] { return session.previewReady(); }, present);
+        require(view.research_.tier == initial.tier + 1 && view.research_.total == initial.total + 1,
+            "Restoring the activation second did not update the Research HUD");
+        click("#research-hud");
+        present("06-threshold-transition");
+        require(session.displayedDigest() == session.replayDigest(target) && session.liveDigest() == live &&
+            session.journalDigest() == journal, "The restored Research Library changed the digest or journal");
+        key(SDLK_ESCAPE);
+        key(SDLK_ESCAPE);
+        present(nullptr);
+        require(view.research_.tier == initial.tier, "Back to Live did not restore the earlier Research tier");
+    }
+    std::puts("Research smoke passed: threshold and offer chance transitions, Library filters and search, shared inspector and immutable digest.");
+}
+
+void researchSmoke(Session& session, View& view, const SmokeFrame& frame)
+{
+    InteractionProbe{view, frame}.research(session);
 }
 
 void InteractionProbe::territory(Session& session, const SaveSlots& store, const std::filesystem::path& fixture)
@@ -1651,7 +1769,21 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
 
     const std::string structures = "action-structure-shop";
     openShop(structures);
+    const auto shopDigest = session.liveDigest();
+    const auto shopJournal = session.journalDigest();
     pick("life-d02-r01:r0:structure:0");
+    click("[data-op=cards-shop]");
+    present("15b-shop-card-inspector");
+    require(view.inspectedCard_ && view.inspectedCard_->kind == "structure", "Shop did not open the shared inspector");
+    click("#card-close");
+    const auto supportOrigin = building("structure:R12:support").origin;
+    pointer(SDL_EVENT_MOUSE_MOTION, center(control(space(supportOrigin).c_str())));
+    control("#shop-support").ScrollIntoView(Rml::ScrollAlignment::Start);
+    present("15c-hover-consequences");
+    require(control("#shop-support").GetInnerRML().find("Fallow Fields") != std::string::npos &&
+        control("#shop-support").QuerySelector(".support-value.changed"), "Hovering a replacement hid its capacity cost");
+    require(session.liveDigest() == shopDigest && session.journalDigest() == shopJournal,
+        "Inspecting or hovering Shop construction changed the authoritative state");
     tap("[data-op=life-purchase]");
     const auto reserved = std::ranges::find_if(view.life_.shop->structures, [](const ShopPiece& piece) {
         return !piece.receipt.empty();
@@ -1671,6 +1803,9 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     tap("[data-op=life-scrap]");
     require(std::ranges::find(view.life_.shop->demolished, support.id, &ShopPiece::id) != view.life_.shop->demolished.end(),
         "Demolition is missing from the board preview");
+    require(control("#shop-support").QuerySelector(".support-value.changed") &&
+        session.liveDigest() == shopDigest && session.journalDigest() == shopJournal,
+        "Staging demolition failed to preview its contribution without mutating Live");
     tap(shopControl("life-recover", support.id));
     tap(space(support.origin));
     require(building(support.id).origin == support.origin, "Demolished Structure did not recover");

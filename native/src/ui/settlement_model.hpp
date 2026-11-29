@@ -2,7 +2,10 @@
 
 #include "connected_model.hpp"
 
+#include <span>
+
 namespace waffle::sim { struct RuntimeState; }
+namespace waffle::sim::runtime { struct Site; struct StructureCell; }
 
 namespace waffle::connected {
 
@@ -67,6 +70,8 @@ struct Building {
     std::string id, name, rule, status;
     bool warning{};
     std::vector<Reading> details;
+    std::string tier;
+    std::optional<double> completedCycles;
 };
 
 struct StructureReading {
@@ -82,7 +87,23 @@ struct PracticeReading {
     std::string category, schedule, trigger, discharge, outputTraits;
     std::vector<Reading> inputs, providers, activity;
     Reading status;
+    double capacityMultiplier{1};
+    std::vector<Reading> multiplierSources;
 };
+
+struct SupportChange {
+    std::string name;
+    std::array<double, 3> output{}, capacity{};
+    std::vector<Reading> sources;
+};
+
+struct PracticeSupport {
+    double output{1}, capacity{1};
+    std::vector<Reading> sources;
+};
+
+PracticeSupport readPracticeSupport(const sim::RuntimeState&, const sim::runtime::Site&, std::size_t slot,
+    bool scholar, std::optional<std::span<const sim::runtime::StructureCell>> board = {});
 
 struct SettlementReading {
     std::optional<SettlementOverview> overview;

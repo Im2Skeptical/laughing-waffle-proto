@@ -2,6 +2,7 @@
 
 #include "connected_model.hpp"
 #include "core/json.hpp"
+#include "settlement_model.hpp"
 
 #include <memory>
 
@@ -76,17 +77,25 @@ struct ShopSpan {
     std::string replacement;
 };
 
+struct ShopCost {
+    double prestige{}, currency{}, pressure{};
+    std::string time;
+};
+
 struct ShopItem {
     std::string id, label, art, description, cost, reason;
     std::vector<ShopSpan> spans;
     LifeCommand command;
     std::string kind, mode, piece;
+    std::string tier;
+    ShopCost price;
 };
 
 struct ShopPiece {
     std::string id, art, label, receipt;
     std::size_t origin{}, width{1};
     bool moved{};
+    std::string tier;
 };
 
 struct ShopReading {
@@ -96,6 +105,7 @@ struct ShopReading {
     std::vector<ShopPiece> practices, discarded, structures, demolished;
     std::size_t capacity{};
     bool changed{};
+    ShopCost checkoutPrice;
 };
 
 struct LifeReading {
@@ -134,6 +144,7 @@ public:
     std::string stage(const LifeCommand&);
     bool undo();
     LifeReading reading() const;
+    std::vector<SupportChange> supportChanges(const LifeCommand* placement = nullptr) const;
 
 private:
     std::shared_ptr<const sim::RuntimeState> base_, projected_;

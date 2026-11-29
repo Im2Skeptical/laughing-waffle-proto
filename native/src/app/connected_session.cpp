@@ -776,6 +776,26 @@ SettlementReading Session::settlement(const Region& region, SettlementTab tab,
     return readSettlement(previewState_ ? *previewState_ : *run_->live, region, tab, slot, stockDetail);
 }
 
+sim::vassal::ResearchProgression Session::research() const
+{
+    return sim::vassal::research_progression(previewState_ ? *previewState_ : *run_->live);
+}
+
+ResearchLibrary Session::researchLibrary() const
+{
+    return readResearchLibrary(previewState_ ? *previewState_ : *run_->live);
+}
+
+std::optional<CardReading> Session::card(std::string_view id, std::string_view tier) const
+{
+    return readCard(previewState_ ? *previewState_ : *run_->live, id, tier);
+}
+
+std::string Session::calendarCost(double seconds) const
+{
+    return connected::calendarCost(previewState_ ? *previewState_ : *run_->live, seconds);
+}
+
 std::vector<double> Session::benchmarkReconstruction(std::span<const Second> targets)
 {
     // Repack actual published boundaries through the same anchor implementation.

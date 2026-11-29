@@ -146,10 +146,12 @@ void View::reviewReform()
         return;
     }
     const auto& card = site->cards[*selection_.card];
+    const auto cost = session_.calendarCost(*snapshot->shopSeconds);
     notify("");
     confirm(Confirmation::reform, "Confirm Practice Reform",
         "Move " + card.name + " to slot " + std::to_string(*selection_.destination + 1) + ".",
-        "Time cost · " + std::to_string(*snapshot->shopSeconds) + " seconds", "Spend time and reform");
+        cost, "Spend time and reform");
+    element("dialog-cost").SetInnerRML(cardIcon("hourglass") + Rml::StringUtilities::EncodeRml(cost));
 }
 
 void View::confirm(Confirmation action, std::string_view title, std::string_view copy,
@@ -220,7 +222,8 @@ bool View::back()
     } else if (dialog_) {
         shell_.cancelOverwrite();
         closeConfirmation();
-    } else if (shownOutcome_) hideRunOutcome(true);
+    } else if (backCards()) return true;
+    else if (shownOutcome_) hideRunOutcome(true);
     else if (graphicsOpen_) showGraphics(false);
     else if (shell_.screen() == Screen::load) shell_.show(Screen::title);
     else if (shell_.screen() == Screen::save) shell_.show(Screen::game);
@@ -254,6 +257,16 @@ bool View::key(SDL_Event event)
         if (dialog_) {
             auto& other = element(focus == &element("dialog-back") ? "dialog-confirm" : "dialog-back");
             other.Focus(true);
+        } else if (cardOverlayOpen()) {
+            Rml::ElementList controls;
+            element(inspectedCard_ ? "card-window" : "research-library").QuerySelectorAll(controls, "button, input, select");
+            if (!controls.empty()) {
+                const auto found = std::ranges::find(controls, focus);
+                const auto index = found == controls.end() ? controls.size() - 1 :
+                    static_cast<std::size_t>(found - controls.begin());
+                const auto step = event.key.mod & SDL_KMOD_SHIFT ? controls.size() - 1 : 1;
+                controls[(index + step) % controls.size()]->Focus(true);
+            }
         } else if (shownOutcome_) {
             element(!outcomeProjected_ && focus == &element("outcome-browse") ?
                 "outcome-new" : "outcome-browse").Focus(true);
@@ -271,8 +284,8 @@ bool View::key(SDL_Event event)
         }
         return true;
     }
-    if (focus && focus->GetId() == "seed") {
-        if (down && key == SDLK_RETURN) startFromSeed();
+    if (focus && (focus->GetId() == "seed" || focus->GetId() == "research-search")) {
+        if (down && key == SDLK_RETURN && focus->GetId() == "seed") startFromSeed();
         if (!down) return true;
         const auto flags = (event.key.mod & SDL_KMOD_SHIFT ? Rml::Input::KM_SHIFT : 0) |
             (event.key.mod & SDL_KMOD_CTRL ? Rml::Input::KM_CTRL : 0);
@@ -285,6 +298,18 @@ bool View::key(SDL_Event event)
         };
         const auto match = std::ranges::find(editing, key, &std::pair<SDL_Keycode, Rml::Input::KeyIdentifier>::first);
         if (match != std::end(editing)) context_.ProcessKeyDown(match->second, flags);
+        return true;
+    }
+    if (cardOverlayOpen() && focus && focus->GetTagName() == "select") {
+        constexpr std::pair<SDL_Keycode, Rml::Input::KeyIdentifier> controls[] = {
+            {SDLK_UP, Rml::Input::KI_UP}, {SDLK_DOWN, Rml::Input::KI_DOWN},
+            {SDLK_RETURN, Rml::Input::KI_RETURN}, {SDLK_SPACE, Rml::Input::KI_SPACE}
+        };
+        const auto match = std::ranges::find_if(controls, [key](const auto& entry) { return entry.first == key; });
+        if (match != std::end(controls)) {
+            if (down) context_.ProcessKeyDown(match->second, 0);
+            else context_.ProcessKeyUp(match->second, 0);
+        }
         return true;
     }
     if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE) {
@@ -301,7 +326,7 @@ bool View::key(SDL_Event event)
             keyDown_ = 0;
         }
     }
-    if (!down || dialog_ || shownOutcome_) return true;
+    if (!down || dialog_ || shownOutcome_ || cardOverlayOpen()) return true;
     if (keySettlement(key, focus)) return true;
     if (focus == &element("map")) {
         if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN) navigateMap(key);
@@ -358,7 +383,7 @@ void View::hoverMap(SDL_FPoint point)
 void View::refreshMapCursor()
 {
     SDL_Cursor* next = nullptr;
-    if (!touch_ && !dialog_ && !shownOutcome_ && (!lifeOpen_ || lifeAtlas_) && shell_.screen() == Screen::game) {
+    if (!touch_ && !dialog_ && !shownOutcome_ && (!lifeOpen_ || lifeAtlas_) && !cardOverlayOpen() && shell_.screen() == Screen::game) {
         if (drag_ == Drag::map && moved_) next = mapPan_.get();
         else if (!hoveredRegion_.empty()) next = mapHand_.get();
     }
@@ -369,7 +394,7 @@ void View::refreshMapCursor()
 
 void View::pointer(const SDL_Event& event)
 {
-    const bool game = shell_.screen() == Screen::game && !shownOutcome_;
+    const bool game = shell_.screen() == Screen::game && !shownOutcome_ && !cardOverlayOpen();
     if (event.type == SDL_EVENT_MOUSE_MOTION) {
         pointer_ = {event.motion.x, event.motion.y};
         hoveredAt_ = SDL_GetTicks();
@@ -397,9 +422,14 @@ void View::pointer(const SDL_Event& event)
                 auto& panel = element(drag_ == Drag::panel ? "settlement-scroll" : drag_ == Drag::lifePanel ? "life-inspector" : drag_ == Drag::lifeOffers ? "life-chart" : "shell-panel");
                 panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
             }
+            if (drag_ == Drag::cards && moved_) {
+                auto& panel = element(inspectedCard_ ? "card-window-scroll" : "research-scroll");
+                panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
+            }
             last_ = pointer_;
             context_.ProcessMouseMove(static_cast<int>(pointer_.x), static_cast<int>(pointer_.y), 0);
             if (drag_ == Drag::shop) updateShopDrag();
+            if (game && lifeOpen_ && life_.shop && drag_ != Drag::lifePanel && !touch_) refreshShopSupport();
         }
     }
     if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
@@ -439,6 +469,8 @@ void View::pointer(const SDL_Event& event)
             } else {
                 const auto* snapshot = session_.displayed();
                 const auto* site = selection_.selected(snapshot);
+                if (touch_ && cardOverlayOpen() &&
+                    contains(bounds(inspectedCard_ ? "card-window-scroll" : "research-scroll"), pointer_)) drag_ = Drag::cards;
                 if (!dialog_ && touch_ && !(graphicsOpen_ && contains(bounds("map-graphics"), pointer_))) {
                     if (game && !lifeOpen_ && contains(bounds("settlement-scroll"), pointer_)) drag_ = Drag::panel;
                     if (game && lifeOpen_ && contains(bounds("life-inspector"), pointer_)) drag_ = Drag::lifePanel;
@@ -626,6 +658,10 @@ void View::startFromSeed()
 void View::ProcessEvent(Rml::Event& event)
 {
     auto* target = event.GetTargetElement();
+    if (event.GetId() == Rml::EventId::Change) {
+        if (target) changeLibraryFilter(*target);
+        return;
+    }
     while (target && !target->HasAttribute("data-op")) target = target->GetParentNode();
     if (isControl(target)) activate(*target);
 }
@@ -646,6 +682,11 @@ void View::activate(Rml::Element& control)
     const auto id = control.GetAttribute<Rml::String>("data-id", "");
     if (dialog_ && op != "back" && op != "confirm") return;
     if (shownOutcome_ && op != "run-browse" && op != "run-new" && op != "back" && op != "confirm") return;
+    if (op.starts_with("cards-")) {
+        activateCards(op, id);
+        return;
+    }
+    if (cardOverlayOpen()) return;
     if (op.starts_with("run-")) {
         activateRun(op, id);
         return;

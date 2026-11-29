@@ -376,7 +376,7 @@ std::string View::practiceBoard(const Snapshot& snapshot, const Region& site, bo
     if (showStage) {
         html += "<div class=\"reform-controls\"><p class=\"pending\">Staged move to slot " +
             std::to_string(*selection_.destination + 1);
-        if (snapshot.shopSeconds) html += " · " + std::to_string(*snapshot.shopSeconds) + " seconds";
+        if (snapshot.shopSeconds) html += " · " + cardIcon("hourglass") + escape(session_.calendarCost(*snapshot.shopSeconds));
         html += "</p>";
         const bool applying = pendingAction_ == "reform";
         html += button("review", {}, applying ? "Applying reform" : "Review reform",
@@ -416,6 +416,7 @@ std::string View::structureBoard(const StructureReading* board)
         html += "<button class=\"button building";
         if (building_ == cell) html += " chosen";
         if (b.warning) html += " building-warning";
+        if (b.completedCycles) html += " building-underway";
         html += "\" style=\"flex-grow:" + std::to_string(b.width) + ";\" data-op=\"settlement-building\" data-id=\"" +
             std::to_string(cell) + "\" aria-pressed=\"" + (building_ == cell ? "true" : "false") +
             "\" data-help=\"" + escape(b.name + " · " + b.status) + "\">";
@@ -424,6 +425,7 @@ std::string View::structureBoard(const StructureReading* board)
         else html += "<div class=\"building-silhouette\"></div>";
         const auto span = b.width > 1 ? "–" + std::to_string(cell + b.width) : "";
         html += "<span class=\"cell-number\">" + std::to_string(cell + 1) + span + "</span>";
+        if (b.completedCycles) html += "<span class=\"construction-progress-mark\">" + cardIcon("hourglass") + "</span>";
         html += "<div class=\"building-label\">" + escape(b.name) + "</div></button>";
         cell += std::max(std::size_t{1}, b.width);
     }
@@ -538,9 +540,13 @@ void View::refreshPanel(const Snapshot* snapshot)
                 if (found != read.structures->buildings.end()) {
                     const auto& building = *found;
                     html += "<div class=\"piece-inspection\" id=\"structure-inspector\"><h3>" + escape(building.name) +
-                        "</h3><p class=\"quiet\">" + escape(building.status) + " · " + std::to_string(building.width) +
-                        (building.width == 1 ? " cell" : " cells") + "</p><p class=\"rule\">" +
-                        escape(building.rule) + "</p>" + rows(building.details, values, "building-") + "</div>";
+                        "</h3>" + button("cards-settlement", {}, "Inspect card", "decision") +
+                        "<p class=\"quiet\">" + escape(building.status) + "</p>";
+                    if (const auto card = session_.card(building.id, building.tier)) {
+                        html += cardInspector(*card);
+                        if (building.completedCycles) html += cardProgress(*building.completedCycles, card->cycles);
+                    }
+                    html += rows(building.details, values, "building-") + "</div>";
                 } else html += "<p class=\"quiet\">Select a building to inspect its effects.</p>";
             }
             break;
@@ -549,11 +555,13 @@ void View::refreshPanel(const Snapshot* snapshot)
             if (selection_.card && read.practice) {
                 const auto& card = site->cards[*selection_.card];
                 html += "<div id=\"inspector\" class=\"piece-inspection\"><h3>" + escape(card.name) +
-                    "</h3><p class=\"quiet\">" + escape(card.quality + " · " + card.mode +
-                        (read.practice->category.empty() ? "" : " · " + read.practice->category) +
-                        (card.tags.empty() ? "" : " · " + card.tags)) + "</p>";
-                if (read.practice->schedule != "") html += "<p class=\"quiet\">" + escape(read.practice->schedule) + "</p>";
-                html += "<p class=\"rule\">" + escape(card.rule) + "</p>" + practiceDetails(&*read.practice, values) + "</div>";
+                    "</h3>" + button("cards-settlement", {}, "Inspect card", "decision");
+                if (const auto reading = session_.card(card.id, card.quality)) html += cardInspector(*reading);
+                const auto& practice = *read.practice;
+                if (practice.stock) html += multiplierFittings(practice.outputMultiplier, practice.capacityMultiplier) +
+                    multiplierLedger(practice.multiplierSources);
+                if (practice.chargeMode) html += cardProgress(practice.charge, practice.threshold);
+                html += practiceDetails(&practice, values) + "</div>";
             }
             break;
         }
@@ -631,6 +639,34 @@ void View::refreshPanel(const Snapshot* snapshot)
     panelValues_ = std::move(values);
     renderedSettlementTab_ = settlementTab_;
     settlementDirty_ = false;
+}
+
+void View::openSettlementCard()
+{
+    if (settlementTab_ == SettlementTab::structures && building_ && settlementReading_.structures) {
+        const auto& buildings = settlementReading_.structures->buildings;
+        const auto it = std::ranges::find(buildings, *building_, &Building::origin);
+        if (it == buildings.end()) return;
+        if (auto card = session_.card(it->id, it->tier)) {
+            Values values;
+            auto detail = "<p class=\"gold\">" + escape(it->status) + "</p>";
+            if (it->completedCycles) detail += cardProgress(*it->completedCycles, card->cycles);
+            openCard(std::move(*card), detail + rows(it->details, values, "card-building-"));
+        }
+    } else if (settlementTab_ == SettlementTab::practices && selection_.card && settlementReading_.practice) {
+        const auto* region = selection_.selected(session_.displayed());
+        if (!region || *selection_.card >= region->cards.size()) return;
+        const auto& slot = region->cards[*selection_.card];
+        if (auto card = session_.card(slot.id, slot.quality)) {
+            const auto& practice = *settlementReading_.practice;
+            Values values;
+            std::string detail;
+            if (practice.stock) detail = multiplierFittings(practice.outputMultiplier, practice.capacityMultiplier) +
+                multiplierLedger(practice.multiplierSources);
+            if (practice.chargeMode) detail += cardProgress(practice.charge, practice.threshold);
+            openCard(std::move(*card), detail + practiceDetails(&practice, values));
+        }
+    }
 }
 
 void View::refreshSettlementTime()

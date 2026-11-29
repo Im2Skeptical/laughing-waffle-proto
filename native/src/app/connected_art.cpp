@@ -20,7 +20,7 @@ Artwork prepareArtwork()
     std::vector<unsigned char> titlePixels;
     int titleWidth{}, titleHeight{};
     for (const std::string name : {"full-map-content-prototype", "settlement-pieces-0",
-                                    "settlement-pieces-1", "settlement-pieces-2"}) {
+                                    "settlement-pieces-1", "settlement-pieces-2", "full-map-chaos-dictator"}) {
         const auto manifest = core::json::parse(readAsset((directory + name + ".json").c_str()));
         const auto encoded = readAsset((directory + name + ".png").c_str());
         int width{}, height{};
@@ -31,7 +31,8 @@ Artwork prepareArtwork()
         for (const auto& row : manifest.find("frames")->as_object()) {
             const int index = static_cast<int>(art.sprites.size());
             const auto sprite = "card" + std::to_string(index);
-            const auto key = std::filesystem::path(row.key).stem().string();
+            auto key = std::filesystem::path(row.key).stem().string();
+            if (name == "full-map-chaos-dictator" && key.starts_with("chaos_")) key.erase(0, 6);
             if (!art.sprites.emplace(key, sprite).second) continue;
             const int x = index % columns * tileWidth, y = index / columns * tileHeight;
             if (y == art.height) {
@@ -84,9 +85,28 @@ Artwork prepareArtwork()
         art.css += "titleArtwork: 0px " + std::to_string(top) + "px " +
             std::to_string(titleWidth) + "px " + std::to_string(titleHeight) + "px;";
     }
+    art.crests = prepareCrestArtwork();
+    const auto& resources = art.crests->atlas;
+    const auto top = art.height;
+    art.height += resources.pixels.height;
+    art.rgba.resize(static_cast<std::size_t>(art.width) * art.height * 4);
+    for (int y = 0; y < resources.pixels.height; ++y) for (int x = 0; x < resources.pixels.width; ++x) {
+        const auto* src = resources.pixels.at(x, y);
+        auto* dst = art.rgba.data() + (static_cast<std::size_t>(top + y) * art.width + x) * 4;
+        for (int channel = 0; channel < 3; ++channel)
+            dst[channel] = static_cast<unsigned char>((src[channel] * src[3] + 127) / 255);
+        dst[3] = src[3];
+    }
+    for (const auto& [key, rect] : resources.frames) {
+        const auto sprite = "resource-" + key;
+        art.sprites.emplace("resource:" + key, sprite);
+        art.css += sprite + ":";
+        for (const auto value : {rect.x, top + rect.y, rect.w, rect.h})
+            art.css += " " + std::to_string(value) + "px";
+        art.css += ";";
+    }
     art.css += "}</style>";
     art.map = prepareMapArtwork();
-    art.crests = prepareCrestArtwork();
     return art;
 }
 

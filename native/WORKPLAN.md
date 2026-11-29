@@ -4875,6 +4875,122 @@ schema and reconstructs its pre-confirmation readings from the saved
 journal on resume. The Vassal smoke exercises that boundary using
 browser-generated fixtures, including a Delve saved mid-resolution.
 
+### N04r - Research and card consequences
+
+**Paused WIP.** On `t3/research-card-consequences` from `4e5bb119` (v1.1.85). Use the
+Research HUD button on the atlas or Life Map to open the Library. It reads the
+viewed second and shows unlock thresholds, natural Practice offer chances and
+the next milestone. Search combines with class pool, card type, Trait and
+availability filters. Locked cards can still be inspected.
+
+Select a Structure or Practice on a settlement board or in a Shop, then choose
+**Inspect card**. A Library card opens the same inspector directly. Its compact
+layout fills the safe area. The inspector uses captured definitions and existing
+art, including the resource icons already loaded for settlement crests. It
+shows Charge, construction cycles, resource inputs and the keyword glossary.
+Installed Practices show paired Output and Capacity fittings and their sources.
+
+In a construction Shop, hover an offer or a valid destination, or stage a
+change. The Shop lists affected installed Practices and distinguishes immediate
+changes at checkout from support after completion. This evaluates a detached
+tableau at the held settlement's conditions. Other unfinished Structures retain
+their current construction status. Shop and Reform quotes use years, moons and
+phases. Shop cards and totals use the hourglass and resource icons and show
+blocked quote reasons.
+
+The Shop and Research reading share the existing tier and natural offer rules.
+The same Stock multiplier evaluator produces simulation values and the inspection
+ledger. Library, inspection and draft previews leave Live, RNG, journal, state
+schema and replay intact. The native presentation work leaves the browser
+entry points and captured definitions independently runnable.
+
+**Cross-runtime handoff.** The [Research fixture](reference/research-ui-fixture.mjs)
+uses the browser's second runner and Observation to cross each tier threshold
+from one Research below it. The native smoke restores the same activation
+second and checks the HUD, Library and authoritative digest. The Shop smoke
+uses the existing browser public works exhibit to show the Leaking Granary's
+capacity contribution disappearing before checkout and verifies the exact
+checkout journal and replay.
+
+#### Reproduction
+
+From the worktree root in PowerShell. Use fresh capture directories for each run.
+
+```powershell
+. native/tools/env.ps1
+node native/reference/trace.mjs
+node native/reference/research-ui-fixture.mjs artifacts/n04r/fixtures
+node native/src/tests/life_ui_fixture.mjs artifacts/n04r/fixtures/life
+node native/reference/territory-ui-fixture.mjs artifacts/n04r/fixtures/territory.json
+foreach ($preset in 'optimized', 'optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure --parallel 4
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+    foreach ($width in 1120, 640) {
+        $height = if ($width -eq 1120) { 640 } else { 360 }
+        $shots = "artifacts/n04r/$preset-$width"
+        & $game --settlement-smoke --seed 42 --size $width $height --capture "$shots-settlement"
+        & $game --crest-smoke --seed 42 --size $width $height
+        & $game --interaction-smoke --seed 42 --size $width $height
+        & $game --run-smoke --seed 42 --size $width $height
+        & $game --life-smoke artifacts/n04r/fixtures/life --seed 42 --size $width $height --capture "$shots-life"
+        & $game --territory-smoke artifacts/n04r/fixtures/territory.json --seed 42 --size $width $height
+        & $game --seed 42 --size $width $height --capture "$shots-standard"
+        & $game --research-smoke --seed 42 --size $width $height --capture "$shots-research"
+        foreach ($tier in 'silver', 'gold', 'diamond') {
+            & $game --research-smoke --load "artifacts/n04r/fixtures/research-$tier.json" --size $width $height
+        }
+        & $game --run-smoke --load artifacts/n04r/fixtures/last-tenure.json --size $width $height
+        & $game --run-smoke --load artifacts/n04r/fixtures/territorial-loss.json --size $width $height
+    }
+}
+npm run verify
+```
+
+Generate `last-tenure.json` and `territorial-loss.json` using the prepared
+starts recipe in [N04n](#reproduction-1), directing its output to
+`artifacts/n04r/fixtures/`.
+
+Both Windows presets passed 58 CTests each and the explicit smokes and captures
+above at 1120 × 640 and 640 × 360. Both matched 30 step windows (153 comparisons,
+zero masks), 34 journals (252 browser checkpoints in three replay modes), and
+55 rejections without state changes. The prepared Observation activation took
+99 to 100, 499 to 500, and 1999 to 2000 Research at second 1. The native HUD
+followed each threshold on restore and returned to the earlier reading on Live.
+Inspection, hover, staged construction and preview restores passed the digest
+and journal checks. Command transcripts are in `artifacts/n04r/optimized-final.txt`,
+`artifacts/n04r/optimized-clang-final.txt`, and `artifacts/n04r/parity-verification.txt`.
+
+The 1120 and 640 captures are under `artifacts/n04r/`. Compare
+`before-1120/04-practice-inspection.png` and `before-640/04-practice-inspection.png`
+with `capture-1120/05-settlement-inspector.png` and
+`capture-640/05-settlement-inspector.png`. Each `capture-<width>/` folder also
+contains `02-research-library.png`, `03-research-filtered.png`, and
+`04-library-inspector.png`. The Shop comparisons use
+`before-shop-<width>/17-demolition.png` and `shop-capture-<width>/17-demolition.png`.
+The latter folders include `15c-hover-consequences.png` for the hovered
+replacement. The Silver change is in `optimized-<width>-final-silver/06-threshold-transition.png`.
+
+#### Resume from the pause
+
+The optimized build and Windows smoke evidence are available at this checkpoint.
+The pause stopped the fresh `4e5bb119` control build and the repository-wide
+browser verifier. The control build was removed. Preliminary timing reports
+are exploratory, and the exact-base frame and loaded-scrub budget is still
+open. On resume, build one fresh optimized control from `4e5bb119`, alternate
+control and candidate at 1120 × 640 with `--seed 42 --bench 2400 <json>
+--long-benchmark`, and compare against the control spread. Finish
+`npm run verify` before integration. The coverage inventory records the
+remaining Life Map decision icon treatment and settlement-board art details.
+Physical Android validation is also open.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

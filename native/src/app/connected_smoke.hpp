@@ -16,6 +16,7 @@ void waitFor(Session& session, const std::function<bool()>& condition, const Smo
 void smoke(Session& session, Selection& selection, const SmokeFrame& frame, View* view = nullptr);
 void shellSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store);
 void settlementSmoke(Session& session, View& view, const SmokeFrame& frame);
+void researchSmoke(Session& session, View& view, const SmokeFrame& frame);
 void crestSmoke(Session& session, View& view, const SmokeFrame& frame);
 void runSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store);
 void territorySmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store,
