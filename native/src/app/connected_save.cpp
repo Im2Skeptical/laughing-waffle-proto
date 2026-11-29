@@ -75,21 +75,37 @@ std::string utcLabel(const std::chrono::system_clock::time_point time)
 
 struct Envelope {
     SaveMetadata metadata;
-    std::string payload;
+    std::string_view payload;
 };
 
-Envelope readEnvelope(const std::filesystem::path& path)
+std::string utf8(const std::filesystem::path& path)
 {
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    const auto size = file.tellg();
-    if (size < 0) throw std::invalid_argument("Could not open save file");
-    if (size > maxSaveBytes) throw std::invalid_argument("Save exceeds the size limit");
-    file.seekg(0);
-    char header[512]{};
-    if (!file.getline(header, sizeof(header))) throw std::invalid_argument("Unreadable save header");
+    const auto text = path.u8string();
+    return {reinterpret_cast<const char*>(text.data()), text.size()};
+}
+
+std::string loadFile(std::string_view location, std::size_t limit = maxSaveBytes)
+{
+    const std::unique_ptr<SDL_IOStream, decltype(&SDL_CloseIO)> file(
+        SDL_IOFromFile(std::string(location).c_str(), "rb"), SDL_CloseIO);
+    if (!file) throw std::invalid_argument(SDL_GetError());
+    std::string data;
+    std::array<char, 16384> chunk;
+    while (const auto count = SDL_ReadIO(file.get(), chunk.data(), chunk.size())) {
+        if (count > limit - data.size()) throw std::invalid_argument("File exceeds the size limit");
+        data.append(chunk.data(), count);
+    }
+    if (SDL_GetIOStatus(file.get()) != SDL_IO_STATUS_EOF) throw std::invalid_argument("Could not read file");
+    return data;
+}
+
+Envelope readEnvelope(std::string_view data)
+{
+    const auto separator = data.find('\n');
+    if (separator >= 511) throw std::invalid_argument("Unreadable save header");
     const auto wire = [&] {
         try {
-            return core::json::parse(header);
+            return core::json::parse(data.substr(0, separator));
         } catch (const std::exception&) {
             throw std::invalid_argument("Corrupt save header");
         }
@@ -98,23 +114,19 @@ Envelope readEnvelope(const std::filesystem::path& path)
         field(wire, "saveVersion").as_number() != saveVersion ||
         field(wire, "gameStateVersion").as_number() != gameStateVersion)
         throw std::invalid_argument("Incompatible save version");
-    const auto offset = file.tellg();
-    if (offset < 0 || offset >= size)
-        throw std::invalid_argument("Missing save data");
-    std::string payload(static_cast<std::size_t>(size - offset), '\0');
-    if (!file.read(payload.data(), static_cast<std::streamsize>(payload.size())) || file.peek() != EOF ||
-        core::sha256_text(payload) != field(wire, "sha256").as_string())
+    const auto payload = data.substr(separator + 1);
+    if (payload.empty() || core::sha256_text(payload) != field(wire, "sha256").as_string())
         throw std::invalid_argument("Corrupt save data");
     return {{field(wire, "year").as_number(), second(field(wire, "liveSecond")),
         static_cast<std::size_t>(second(field(wire, "regions"))), field(wire, "savedAt").as_string(),
         field(wire, "savedAtMs").as_number(),
         "Save " + std::to_string(static_cast<int>(saveVersion)) + " / State " +
-            std::to_string(static_cast<int>(gameStateVersion))}, std::move(payload)};
+            std::to_string(static_cast<int>(gameStateVersion))}, payload};
 }
 
-void atomicWrite(const std::filesystem::path& path, std::string_view header, std::string_view payload)
+void atomicWrite(const std::filesystem::path& path, std::string_view data)
 {
-    std::filesystem::create_directories(path.parent_path());
+    if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path());
     static std::atomic<unsigned> sequence{};
 #if defined(_WIN32)
     const auto process = GetCurrentProcessId();
@@ -126,9 +138,7 @@ void atomicWrite(const std::filesystem::path& path, std::string_view header, std
     try {
         std::ofstream file(temp, std::ios::binary | std::ios::trunc);
         file.exceptions(std::ios::badbit | std::ios::failbit);
-        file.write(header.data(), static_cast<std::streamsize>(header.size()));
-        file.put('\n');
-        file.write(payload.data(), static_cast<std::streamsize>(payload.size()));
+        file.write(data.data(), static_cast<std::streamsize>(data.size()));
         file.close();
 #if defined(_WIN32)
         if (!MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
@@ -169,36 +179,56 @@ SlotInfo SaveSlots::inspect(Slot slot) const
     SlotInfo result{slot, {}, {}};
     try {
         const auto file = path(slot);
-        if (std::filesystem::exists(file)) result.metadata = readEnvelope(file).metadata;
+        if (std::filesystem::exists(file)) result.metadata = readEnvelope(loadFile(utf8(file))).metadata;
     } catch (const std::exception& error) {
         result.error = error.what();
     }
     return result;
 }
 
-void SaveSlots::write(Slot slot, const RuntimeState& base, const sim::ActionJournal& journal, const RuntimeState& live) const
+SaveMetadata SaveSlots::write(Slot slot, const RuntimeState& base, const sim::ActionJournal& journal,
+    const RuntimeState& live) const
+{
+    return writePortableSave(utf8(path(slot)), base, journal, live);
+}
+
+SaveMetadata writePortableSave(std::string_view location, const RuntimeState& base,
+    const sim::ActionJournal& journal, const RuntimeState& live)
 {
     auto wire = sim::browser::export_game_state(sim::export_runtime(base));
     const auto stateVersion = field(wire, "gameStateSchemaVersion").as_number();
-    const auto payload = core::json::stringify(Value(Value::Object{
+    auto payload = core::json::stringify(Value(Value::Object{
         {"base", std::move(wire)}, {"actions", journal.to_json()}, {"liveSecond", Value(live.hot.tSec)},
         {"digest", Value(std::to_string(sim::state_digest(live)))}
     }));
     const auto now = std::chrono::system_clock::now();
     const auto milliseconds = std::chrono::duration<double, std::milli>(now.time_since_epoch()).count();
-    const auto header = core::json::stringify(Value(Value::Object{
+    const auto savedAt = utcLabel(now);
+    const auto regions = live.hot.world.regions.size();
+    auto data = core::json::stringify(Value(Value::Object{
         {"format", Value("waffle-native")}, {"saveVersion", Value(saveVersion)},
         {"gameStateVersion", Value(stateVersion)}, {"liveSecond", Value(live.hot.tSec)},
-        {"year", Value(live.hot.year)}, {"regions", Value(static_cast<double>(live.hot.world.regions.size()))},
-        {"savedAt", Value(utcLabel(now))}, {"savedAtMs", Value(milliseconds)}, {"sha256", Value(core::sha256_text(payload))}
+        {"year", Value(live.hot.year)}, {"regions", Value(static_cast<double>(regions))},
+        {"savedAt", Value(savedAt)}, {"savedAtMs", Value(milliseconds)}, {"sha256", Value(core::sha256_text(payload))}
     }));
-    if (header.size() + 1 + payload.size() > maxSaveBytes) throw std::invalid_argument("Save exceeds the size limit");
-    atomicWrite(path(slot), header, payload);
+    if (data.size() + 1 + payload.size() > maxSaveBytes) throw std::invalid_argument("Save exceeds the size limit");
+    data += '\n';
+    data += payload;
+#if defined(__ANDROID__)
+    if (location.starts_with("content://")) {
+        auto* file = SDL_IOFromFile(std::string(location).c_str(), "wb");
+        if (!file) throw std::runtime_error(SDL_GetError());
+        const auto written = SDL_WriteIO(file, data.data(), data.size());
+        const bool closed = SDL_CloseIO(file);
+        if (written != data.size() || !closed) throw std::runtime_error("Could not write backup");
+    } else
+#endif
+        atomicWrite(std::filesystem::u8path(location), data);
+    return {live.hot.year, static_cast<Second>(live.hot.tSec), regions, savedAt, milliseconds, "Save 1 / State 53"};
 }
 
-SavedRun readNativeSave(const std::filesystem::path& path)
+static SavedRun replayEnvelope(const Envelope& save)
 {
-    const auto save = readEnvelope(path);
     const auto wire = core::json::parse(save.payload);
     if (second(field(wire, "liveSecond")) != save.metadata.second)
         throw std::invalid_argument("Saved live second does not match its header");
@@ -208,6 +238,28 @@ SavedRun readNativeSave(const std::filesystem::path& path)
         std::to_string(sim::state_digest(result.live)) != field(wire, "digest").as_string())
         throw std::invalid_argument("Saved state does not match replay");
     return result;
+}
+
+SavedRun readNativeSave(const std::filesystem::path& path)
+{
+    return replayEnvelope(readEnvelope(loadFile(utf8(path))));
+}
+
+SavedRun readPortableSave(std::string_view location)
+{
+    const auto data = loadFile(location);
+    const auto separator = data.find('\n');
+    if (separator < 511) {
+        const auto native = [&] {
+            try {
+                const auto header = core::json::parse(std::string_view(data).substr(0, separator));
+                const auto* format = header.find("format");
+                return format && format->kind() == Value::Kind::string && format->as_string() == "waffle-native";
+            } catch (const std::exception&) { return false; }
+        };
+        if (native()) return replayEnvelope(readEnvelope(data));
+    }
+    return readBrowserSave(core::json::parse(data));
 }
 
 SavedRun readBrowserSave(const Value& data)
@@ -226,6 +278,32 @@ SavedRun readBrowserSave(const Value& data)
     auto live = initial;
     sim::initialize_replay_clock(live);
     return {std::move(initial), {}, std::move(live)};
+}
+
+DevicePreferences DevicePreferences::read(const std::filesystem::path& path)
+{
+    DevicePreferences result;
+    try {
+        if (!std::filesystem::exists(path)) return result;
+        const auto data = core::json::parse(loadFile(utf8(path), 4096));
+        const auto read = [&](std::string_view key, bool fallback) {
+            const auto* value = data.find(key);
+            return value && value->kind() == Value::Kind::boolean ? value->as_bool() : fallback;
+        };
+        result = {read("reducedMotion", false), read("fog", true), read("clouds", true),
+            read("shadows", true), read("wisps", true), read("water", true)};
+    } catch (const std::exception& error) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Could not read preferences: %s", error.what());
+    }
+    return result;
+}
+
+void DevicePreferences::write(const std::filesystem::path& path) const
+{
+    atomicWrite(path, core::json::stringify(Value(Value::Object{
+        {"reducedMotion", Value(reducedMotion)}, {"fog", Value(fog)}, {"clouds", Value(clouds)},
+        {"shadows", Value(shadows)}, {"wisps", Value(wisps)}, {"water", Value(water)}
+    })));
 }
 
 }
