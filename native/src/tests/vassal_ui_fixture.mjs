@@ -44,6 +44,21 @@ for (const name of ["founding", "campaign", "campaign-attack", "crossroads-trave
   exhibit(name, state, journal, { savePending: name === "founding" });
 }
 
+const founder = createStart({ start: { kind: "newGame", seed: 42 } }, 0);
+exhibit("founder-appointment", founder, [
+  { kind: "settlementSelectVassal", payload: { candidateIndex: 0 } },
+]);
+
+const relic = stateFor("action-relic");
+current(relic.state).heirlooms.equipped = ["abacus", "foxMask", "minorSeal"].map((definitionId, index) => ({
+  definitionId, instanceId: "heirloom-" + (index + 1), inheritanceState: "sanctified", protectionSpent: false,
+}));
+relic.state.civilization.vassalLineage.nextHeirloomInstanceId = 4;
+const [enterRelic, selectRelic, confirmRelic] = relic.journal;
+exhibit("relic-comparison", relic.state, [enterRelic, selectRelic, {
+  ...confirmRelic, payload: { ...confirmRelic.payload, acquire: { destination: "equip", replaceEquippedIndex: 1 } },
+}]);
+
 const scholar = stateFor("action-scholar-shop");
 exhibit("scholar", scholar.state, [scholar.journal[0], scholar.journal[2], scholar.journal[1], scholar.journal.at(-1)]);
 

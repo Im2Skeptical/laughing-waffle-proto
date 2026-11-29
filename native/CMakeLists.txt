@@ -212,8 +212,10 @@ else()
 				endif()
 				foreach(flow IN ITEMS life vassal)
 					set(flow_test "connected_${flow}_${width}")
+					set(flow_timeout 120)
 					if(flow STREQUAL "life")
 						set(flow_test "connected_life_map_${width}")
+						set(flow_timeout 60)
 					endif()
 					add_test(NAME "${flow_test}" COMMAND "${CMAKE_COMMAND}"
 						"-Dnode=${WAFFLE_LIFE_TEST_NODE}"
@@ -222,7 +224,7 @@ else()
 						"-Dfixture=${CMAKE_CURRENT_BINARY_DIR}/${flow}-exhibits-${width}"
 						"-Dsmoke=--${flow}-smoke" "-Dwidth=${width}" "-Dheight=${height}"
 						-P "${CMAKE_CURRENT_LIST_DIR}/src/tests/check_life_ui.cmake")
-					set_tests_properties("${flow_test}" PROPERTIES TIMEOUT 60
+					set_tests_properties("${flow_test}" PROPERTIES TIMEOUT "${flow_timeout}"
 						ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 				endforeach()
 				add_test(NAME connected_time_inspection_${width} COMMAND waffle_native_game

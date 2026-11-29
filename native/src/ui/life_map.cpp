@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <span>
 
 namespace waffle::connected {
 namespace {
@@ -21,6 +22,31 @@ using core::json::Value;
 using sim::RuntimeState;
 using sim::runtime::Vassal;
 using namespace sim::vassal::detail;
+
+struct ReadingText { std::string_view id, text; };
+#include "vassal_readings.inc"
+
+std::string readingText(std::span<const ReadingText> readings, std::string_view id)
+{
+    const auto found = std::ranges::find(readings, id, &ReadingText::id);
+    return found == readings.end() ? "" : std::string(found->text);
+}
+
+std::string portraitArt(const sim::browser::Portrait& portrait, std::string_view founder, double age)
+{
+    if (!founder.empty())
+        return "/images/dark-fantasy/vassal-class-v1/" + std::string(founder) + "-founder.png";
+    // Browser portrait keys are ASCII and ordered by the serialized descriptor.
+    const auto key = core::json::stringify(Value(Value::Object{
+        {"skinTone", Value(portrait.skinTone)}, {"hairStyle", Value(portrait.hairStyle)},
+        {"hairColor", Value(portrait.hairColor)}, {"faceShape", Value(portrait.faceShape)},
+        {"clothingColor", Value(portrait.clothingColor)}, {"accessory", Value(portrait.accessory)},
+        {"expression", Value(portrait.expression)}}));
+    std::uint32_t hash{};
+    for (const unsigned char c : key) hash = hash * 31 + c;
+    return "/images/dark-fantasy/vassal-portraits-v1/legacy-0" + std::to_string(hash % 8 + 1) +
+        (age < 36 ? "-youth" : age >= 55 ? "-elder" : "") + ".png";
+}
 
 std::string title(std::string_view id)
 {
@@ -71,16 +97,9 @@ std::string nodeLabel(const sim::browser::LifeMapGraphNode& node)
     return label == std::end(nodeFamilyLabels) ? title(family) : std::string(label->label);
 }
 
-std::string nodeGlyph(const sim::browser::LifeMapGraphNode& node, const std::string& label)
+std::string nodeIcon(const sim::browser::LifeMapGraphNode& node)
 {
-    if (node.signatureNode) return "*";
-    if (node.family == "crisis") return "!";
-    if (node.family == "crossroads") return "X";
-    if (node.family == "relic") return "R";
-    std::string glyph;
-    for (const char c : label)
-        if (c >= 'A' && c <= 'Z' && glyph.size() < 2) glyph += c;
-    return glyph.empty() ? "?" : glyph;
+    return node.signatureNode ? node.signatureNode->variantId : node.family;
 }
 
 std::string quoteReason(const RuntimeState& state, const LifeCommand& command)
@@ -107,6 +126,24 @@ std::string relicLabel(std::string_view id)
 {
     const auto entry = std::ranges::find(heirloomDefs, id, &HeirloomDef::id);
     return entry == std::end(heirloomDefs) ? title(id) : std::string(entry->label);
+}
+
+HeirloomReading readHeirloom(std::string_view id, const sim::browser::Heirloom* item = nullptr)
+{
+    const auto def = std::ranges::find(heirloomDefs, id, &HeirloomDef::id);
+    if (def == std::end(heirloomDefs)) return {};
+    HeirloomReading result{std::string(id), std::string(def->label), title(def->quality),
+        readingText(heirloomEffects, id)};
+    if (item) {
+        using enum sim::browser::InheritanceState;
+        switch (item->inheritanceState) {
+        case sanctified: result.inheritance = "Sanctified · Survives this life and becomes Unmarked when inherited."; break;
+        case unmarked: result.inheritance = "Unmarked · Survives this life and becomes Fragile."; break;
+        case fragile: result.inheritance = "Fragile · 50% chance to break at the end of this life."; break;
+        }
+        if (def->mandate && item->protectionSpent) result.effect = "Protection spent this life.";
+    }
+    return result;
 }
 
 std::string durationLabel(const RuntimeState& state, double seconds)
@@ -251,11 +288,14 @@ void confirmChoice(LifeReading& view, const RuntimeState& state, const Vassal& a
                    const sim::browser::LifeMapNodeState& node, const sim::browser::LifeMapOption& option,
                    bool actionable)
 {
-    const auto commands = [&](std::string label, Value::Object payload = {}) {
+    const auto commands = [&](std::string label, Value::Object payload = {}, const sim::browser::Heirloom* displaced = nullptr) {
         auto command = nodeCommand("vassalConfirmLifeNode", node.nodeId, "Choice committed");
         if (!payload.empty()) command.payload.emplace_back("acquire", Value(std::move(payload)));
+        auto preview = optionPreview(state, actor, node, option);
+        if (option.definitionId) preview.incoming = readHeirloom(*option.definitionId);
+        if (displaced) preview.displaced = readHeirloom(displaced->definitionId, displaced);
         addChoice(view, state, {std::move(label), {}, {}, option.definitionId.value_or(""), std::move(command),
-            false, {}, {}, optionPreview(state, actor, node, option)}, actionable);
+            false, {}, {}, std::move(preview)}, actionable);
     };
     if ((node.family != "relic" && !node.rewardAcquisition) || option.emptyRelic.value_or(false)) {
         commands("Confirm " + option.label);
@@ -270,12 +310,12 @@ void confirmChoice(LifeReading& view, const RuntimeState& state, const Vassal& a
         if (!roomToCarry) acquire.emplace_back("discard", Value(Value::Object{
             {"location", Value("equipped")}, {"index", Value(double(i))}}));
         commands(std::string(roomToCarry ? "Move to carry: " : "Discard and replace: ") +
-            relicLabel(inventory.equipped[i]->definitionId), std::move(acquire));
+            relicLabel(inventory.equipped[i]->definitionId), std::move(acquire), &*inventory.equipped[i]);
     }
     if (roomToCarry) commands("Carry " + option.label, {{"destination", Value("carry")}});
     else for (std::size_t i = 0; i < inventory.carry.size(); ++i)
         commands("Replace carried " + relicLabel(inventory.carry[i]->definitionId),
-            {{"destination", Value("carry")}, {"replaceCarryIndex", Value(double(i))}});
+            {{"destination", Value("carry")}, {"replaceCarryIndex", Value(double(i))}}, &*inventory.carry[i]);
     commands("Decline relic", {{"destination", Value("decline")}});
 }
 
@@ -519,10 +559,12 @@ void activeChoices(LifeReading& view, const RuntimeState& state, const Vassal& a
         if (chosen) selected = &option;
         const bool road = option.intervention && option.intervention->kind == "connection";
         const auto target = road || option.locationRegionId || option.regionId ? choiceRegion(state, actor, option) : "";
+        auto preview = optionPreview(state, actor, node, option, chosen);
+        if (option.definitionId) preview.incoming = readHeirloom(*option.definitionId);
         addChoice(view, state, {option.label, {}, {}, option.definitionId.value_or(""),
             nodeCommand("vassalSelectLifeOption", node.nodeId, "Option selected", {{"optionId", Value(option.id)}}),
             chosen, target, road ? std::string(state.name(actor.locationRegionId)) : "",
-            optionPreview(state, actor, node, option, chosen)}, actionable);
+            std::move(preview)}, actionable);
     }
     if (selected) confirmChoice(view, state, actor, node, *selected, actionable);
 }
@@ -559,20 +601,37 @@ LifeMoment moment(const RuntimeState& state, const Vassal& actor)
 VassalStatus status(const RuntimeState& state, const Vassal& actor, std::string_view identity)
 {
     VassalStatus hud;
-    hud.portrait = identity.empty() ? "" : "/images/dark-fantasy/vassal-class-v1/" +
-        std::string(identity) + "-founder.png";
     hud.age = sim::vassal::mortality_at(state, actor, actor.endSec.value_or(state.hot.tSec)).age;
+    hud.portrait = portraitArt(read(state, actor.portrait), actor.founderClassId ? state.name(*actor.founderClassId) : "", hud.age);
     hud.level = std::max(0., actor.nextDevelopmentChoiceId - 1);
     hud.exp = actor.developmentProgress;
+    hud.prestige = prestigeAccount(state, actor);
+    hud.prestigeIncome = sim::vassal::resolution_gains(state, actor, {}).prestige;
+    hud.prestigeSources.emplace_back("Vassal base", 3);
+    const auto mods = bonuses(state, actor);
+    if (identity != "scholar") {
+        hud.prestigeSources.emplace_back("Cunning", whole(actor.stats.cunning));
+        if (mods.cunning) hud.prestigeSources.emplace_back("Equipped Heirlooms", mods.cunning);
+    }
+    if (state.hot.rulesetId) {
+        for (const auto id : player_sites(state)) {
+            const auto& site = sim::settlement::site_at(state, id);
+            const auto& people = sim::settlement::population_totals(state, id).byResidency;
+            const auto income = static_cast<double>((people[0].total() + people[1].total()) / 20);
+            hud.prestigeSources.emplace_back(regionName(state, state.name(site.regionId)), income);
+        }
+    }
+    if (mods.patronage) hud.prestigeSources.emplace_back("Equipped Heirlooms · Patronage only", mods.patronage);
     for (std::size_t i = 0; i < statIds.size(); ++i)
         hud.stats.emplace_back(statLabel(statIds[i], identity), actor.stats.*statMembers[i]);
     const auto& heirlooms = read(state, actor.heirlooms);
-    const auto add = [&](const auto& slots, std::string_view location) {
-        for (const auto& item : slots) if (item)
-            hud.heirlooms.emplace_back(item->definitionId, relicLabel(item->definitionId) + " · " + std::string(location));
+    const auto add = [](const auto& slots, auto& readings) {
+        for (std::size_t i = 0; i < slots.size(); ++i)
+            if (slots[i]) readings[i] = readHeirloom(slots[i]->definitionId, &*slots[i]);
     };
-    add(heirlooms.equipped, "Equipped");
-    add(heirlooms.carry, "Carried");
+    add(heirlooms.equipped, hud.equipped);
+    add(heirlooms.carry, hud.carry);
+    add(read(state, state.hot.civilization.heirloomVault), hud.vault);
     if (actor.commission.has_key() && actor.commission.value()) {
         const auto& commission = *actor.commission.value();
         hud.commission = read(state, commission.label);
@@ -708,12 +767,16 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
     const bool choosing = !actor;
     if (choosing) {
         const auto& pool = read(state, lineage.pendingCandidates);
+        view.choosingFounder = std::ranges::any_of(pool, [](const auto& candidate) { return candidate.founderClassId.has_value(); });
         for (std::size_t i = 0; i < pool.size(); ++i) {
             const auto& source = pool[i];
-            const auto identity = source.founderClassId.value_or(source.classId == sim::browser::SpecialistClass::warrior
-                ? "warrior" : "scholar");
-            LifeCandidate candidate{source.archetype, identity, regionName(state, source.locationRegionId),
-                source.age, source.prestige};
+            const auto identity = source.founderClassId.value_or(!source.classId ? "" :
+                source.classId == sim::browser::SpecialistClass::warrior ? "warrior" : "scholar");
+            LifeCandidate candidate{source.candidateId, source.archetype, portraitArt(source.portrait,
+                source.founderClassId.value_or(""), source.founderClassId ? source.age : 35),
+                settlementName(state, source.locationRegionId), source.locationRegionId, identity,
+                source.signatureNode ? source.signatureNode->label : "",
+                source.signatureNode ? source.signatureNode->description : "", source.age, source.prestige};
             const std::array values{source.stats.cunning, source.stats.wisdom, source.stats.effectiveness, source.stats.intelligence};
             for (std::size_t stat = 0; stat < statIds.size(); ++stat)
                 candidate.stats.emplace_back(statLabel(statIds[stat], identity), values[stat]);
@@ -725,9 +788,12 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
         if (overflow) {
             view.decision = "Heirloom vault overflow";
             view.decisionDetail = "The vault holds six Heirlooms. Select six to keep and confirm the inheritance.";
-            for (const auto& item : read(state, *lineage.pendingVaultOverflow))
+            for (const auto& item : read(state, *lineage.pendingVaultOverflow)) {
+                LifePreview preview;
+                preview.incoming = readHeirloom(item.definitionId, &item);
                 view.choices.push_back({relicLabel(item.definitionId), {}, {}, item.definitionId,
-                    {"vassalResolveVaultOverflow", {{"instanceId", Value(item.instanceId)}}, {}}});
+                    {"vassalResolveVaultOverflow", {{"instanceId", Value(item.instanceId)}}, {}}, false, {}, {}, std::move(preview)});
+            }
         }
         const auto actors = state.tables.view(lineage.vassalsById);
         if (!actors.empty()) {
@@ -742,7 +808,8 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
     if (!actor) return view;
     view.actor = state.name(actor->vassalId);
     view.name = state.name(actor->archetype);
-    view.location = settlementName(state, state.name(actor->locationRegionId));
+    view.region = state.name(actor->locationRegionId);
+    view.location = settlementName(state, view.region);
     const auto identity = actor->classId ? class_name(*actor) : actor->founderClassId
         ? state.name(*actor->founderClassId) : std::string_view{};
     if (detail) {
@@ -757,7 +824,13 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
     view.nodes.reserve(graph.nodes.size());
     for (const auto& source : graph.nodes) {
         auto label = nodeLabel(source);
-        LifeNode node{source.id, label, nodeGlyph(source, label), {}, source.position.x, source.position.y};
+        const auto icon = nodeIcon(source);
+        const auto family = source.specialRelic.value_or(false) ? "specialRelic" : source.family;
+        LifeNode node{source.id, label, icon, {}, source.signatureNode ? source.signatureNode->description : source.stockOutput
+            ? "Choose Practices that produce " + *source.stockOutput + " Stock." : readingText(nodeDescriptions, family),
+            source.position.x, source.position.y};
+        node.signature = source.signatureNode.has_value();
+        node.risky = icon == "crisis" || icon == "monsterHunt" || icon == "relic";
         const auto existing = std::ranges::find(states, source.id, &sim::browser::LifeMapNodeStates::value_type::first);
         if (source.id == view.current && !choosing) {
             node.status = NodeStatus::current;
@@ -767,10 +840,13 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
             node.detail = "Completed" + (existing->second.resolvedSec ? " at " + decimal(*existing->second.resolvedSec) + " s" : "") +
                 (existing->second.resolutionResult ? " · " + title(*existing->second.resolutionResult) : "");
         } else if (!terminal && !choosing && std::ranges::find(available, source.id) != available.end()) {
+            node.reachable = true;
             auto command = nodeCommand("vassalEnterLifeNode", source.id, "Entered " + label);
             node.detail = actionable ? quoteReason(state, command) : "Return to Live to enter this node.";
             if (node.detail.empty() || !actionable) node.status = NodeStatus::available;
         } else node.detail = "Locked · This node is not a direct continuation of your route.";
+        view.graphMinY = std::min(view.graphMinY, node.y);
+        view.graphMaxY = std::max(view.graphMaxY, node.y);
         view.nodes.push_back(std::move(node));
     }
     const auto index = [&](std::string_view id) {
@@ -789,9 +865,13 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
     } else if (lineage.pendingHeirloomLoadout) {
         view.decision = "Successor's Heirlooms";
         view.decisionDetail = "Choose up to three Heirlooms from the vault, then confirm the loadout.";
-        for (const auto& item : read(state, state.hot.civilization.heirloomVault))
-            if (item) view.choices.push_back({relicLabel(item->definitionId), {}, {}, item->definitionId,
-                {"vassalConfirmHeirloomLoadout", {{"instanceId", Value(item->instanceId)}}, {}}});
+        for (const auto& item : read(state, state.hot.civilization.heirloomVault)) {
+            if (!item) continue;
+            LifePreview preview;
+            preview.incoming = readHeirloom(item->definitionId, &*item);
+            view.choices.push_back({relicLabel(item->definitionId), {}, {}, item->definitionId,
+                {"vassalConfirmHeirloomLoadout", {{"instanceId", Value(item->instanceId)}}, {}}, false, {}, {}, std::move(preview)});
+        }
     } else if (const auto& queue = read(state, actor->developmentChoiceQueue); !queue.empty()) {
         view.decision = "Level up";
         view.decisionDetail = "Choose a stat to unlock the next node." +
@@ -824,6 +904,53 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
         if (node != states.end()) activeChoices(view, state, *actor, node->second, actionable);
     }
     return view;
+}
+
+std::optional<std::vector<std::size_t>> plannedLifeRoute(const LifeReading& life, std::vector<std::size_t> pins)
+{
+    if (pins.empty()) return std::vector<std::size_t>{};
+    const auto count = life.nodes.size();
+    std::vector<std::vector<std::size_t>> outgoing(count);
+    for (const auto& [from, to] : life.paths) outgoing[from].push_back(to);
+    const auto pathsFrom = [&](std::size_t start) {
+        std::vector<std::size_t> previous(count, count), queue{start};
+        previous[start] = start;
+        for (std::size_t i = 0; i < queue.size(); ++i) {
+            for (const auto next : outgoing[queue[i]]) {
+                if (previous[next] != count) continue;
+                previous[next] = queue[i];
+                queue.push_back(next);
+            }
+        }
+        return previous;
+    };
+    std::vector<std::pair<std::size_t, std::size_t>> order;
+    for (const auto pin : pins) {
+        const auto paths = pathsFrom(pin);
+        order.emplace_back(std::ranges::count_if(pins, [&](auto next) { return paths[next] != count; }), pin);
+    }
+    std::ranges::sort(order, std::greater<>{});
+    std::vector<std::size_t> starts;
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& node = life.nodes[i];
+        if ((!life.current.empty() && node.id == life.current) || (life.current.empty() && node.reachable)) starts.push_back(i);
+    }
+    std::ranges::sort(starts, {}, [&](auto i) -> const std::string& { return life.nodes[i].id; });
+    const auto first = order.front().second;
+    if (const auto match = std::ranges::find(starts, first); match != starts.end())
+        std::rotate(starts.begin(), match, match + 1);
+    const auto origin = std::ranges::find_if(starts, [&](auto start) { return pathsFrom(start)[first] != count; });
+    if (origin == starts.end()) return {};
+    std::vector<std::size_t> route{*origin};
+    for (const auto& [_, pin] : order) {
+        const auto start = route.back();
+        const auto paths = pathsFrom(start);
+        if (paths[pin] == count) return {};
+        std::vector<std::size_t> segment;
+        for (auto cursor = pin; cursor != start; cursor = paths[cursor]) segment.push_back(cursor);
+        route.insert(route.end(), segment.rbegin(), segment.rend());
+    }
+    return route;
 }
 
 ShopDraft::ShopDraft(std::shared_ptr<const sim::RuntimeState> baseline)

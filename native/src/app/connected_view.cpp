@@ -211,6 +211,9 @@ void View::refreshShell()
         resetGraph();
         resetRun();
         setLifeOpen(false);
+        lifePins_.clear();
+        lifePlan_.clear();
+        lifePinActor_.clear();
         refreshMarkers(nullptr);
         hoveredRegion_.clear();
         hoverSecond_.reset();
@@ -379,8 +382,14 @@ void View::refreshMarkers(const Snapshot* snapshot)
         markerLeaders_.clear();
         markerTargets_.clear();
         markerPositions_.clear();
+        markerVassalRegion_.clear();
+        vassalMarker_.reset();
         if (markers.HasChildNodes()) markers.SetInnerRML("");
         return;
+    }
+    if (markerVassalRegion_ != snapshot->vassalRegion || previewing_ != session_.previewing()) {
+        markerVassalRegion_ = snapshot->vassalRegion;
+        markersDirty_ = true;
     }
     if (!markers.HasChildNodes()) {
         std::string markup;
@@ -427,6 +436,7 @@ void View::positionMarkers()
     placed.reserve(markers.GetNumChildren() * 2 + 2);
     placed.push_back(bounds("legend"));
     placed.push_back(bounds("map-tools"));
+    positionVassalLocation(*snapshot, area, placed);
     crests_.position(map_, area, *snapshot, shapes, selection_.region, hoveredRegion_, density_, placed);
     const auto priority = [&](const Region& region) {
         if (region.id == selection_.region) return 0;
@@ -677,6 +687,7 @@ void View::drawFrame()
         if (lifeAtlas_) drawLifeRoute(*snapshot);
         crests_.draw(renderer_, map_, *snapshot, session_.shapes(), hoveredRegion_, pressed,
             element("map").IsPseudoClassSet("focus-visible"), display);
+        drawVassalLocation();
         if (mapStart) mapDrawMs_ = static_cast<double>(SDL_GetTicksNS() - mapStart) / 1e6;
         for (const auto& [anchor, label] : markerLeaders_)
             line(renderer_, anchor, label, {199, 175, 120, 255});

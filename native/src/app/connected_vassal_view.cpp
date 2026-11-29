@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 namespace waffle::connected {
 namespace {
@@ -25,6 +26,147 @@ std::string effectRows(const std::vector<LifeEffect>& effects)
     return html;
 }
 
+std::string portrait(std::string_view path, std::string_view style)
+{
+    return "<div class=\"" + std::string(style) + "\" style=\"decorator:image(" + escape(path) + " contain);\"></div>";
+}
+
+std::string heirloomFace(const HeirloomReading& item, std::string_view context)
+{
+    auto html = "<div class=\"heirloom-face\"><p class=\"gold\">" + escape(context) + "</p>";
+    if (item.id.empty()) return html + "<p class=\"quiet\">Empty</p></div>";
+    html += relicArt(item.id, "heirloom-face-art") + "<strong>" + escape(item.label) +
+        "</strong><p class=\"relic-rarity " + escape(item.rarity) + "\">" + escape(item.rarity) +
+        "</p><p>" + escape(item.effect) + "</p>";
+    if (!item.inheritance.empty()) html += "<p class=\"quiet\">" + escape(item.inheritance) + "</p>";
+    return html + "</div>";
+}
+
+std::string_view classSummary(std::string_view identity)
+{
+    if (identity == "scholar") return "Pursue Research, improve shop finds and earn Prestige through Commissions.";
+    if (identity == "warrior") return "Build Martial Force, take risks and turn victories into Prestige.";
+    return "Uses the four base attributes and their personal Signature.";
+}
+
+std::string_view traitEffect(std::string_view trait)
+{
+    if (trait == "Cunning") return "+1 Prestige per completed node per point, above the base of 3.";
+    if (trait == "Wisdom") return "+1 EXP per completed node per point, above the base of 2.";
+    if (trait == "Effectiveness") return "8% less time per point, up to 60%. Time costs round up.";
+    if (trait == "Intelligence") return "8% less Prestige per point, up to 60%. Costs round up.";
+    if (trait == "Ingenuity") return "Replaces Cunning. Each point gives +5% shop-quality chance and +1 Research on Discovery.";
+    return "Replaces Intelligence. Each point gives +1 Martial Force and increases base RISK success chance by 15%, up to 100%.";
+}
+
+}
+
+std::string candidateCards(const LifeReading& life, std::string_view selected, bool dossier)
+{
+    const bool founder = life.choosingFounder;
+    auto html = std::string(dossier ? "<div class=\"founder-dossier\">" : "<div class=\"life-candidates\">");
+    if (dossier) {
+        const auto candidate = std::ranges::find(life.candidates, selected, &LifeCandidate::id);
+        if (candidate != life.candidates.end())
+            html += "<button class=\"button founder-hero\" data-op=\"life-candidate-focus\" aria-label=\"Preview birthplace on atlas\">" +
+                portrait(candidate->art, "founder-portrait") + "<h2>" + escape(candidate->name) +
+                "</h2><p class=\"quiet\">" + escape(candidate->location) + " · View on atlas</p></button>";
+        html += "<div class=\"founder-tabs\" role=\"group\" aria-label=\"Founder classes\">";
+    }
+    for (std::size_t i = 0; i < life.candidates.size(); ++i) {
+        const auto& candidate = life.candidates[i];
+        const auto id = std::to_string(i);
+        const auto chosen = candidate.id == selected;
+        if (dossier) {
+            html += button("life-candidate", id, candidate.name, chosen ? "founder-tab chosen" : "founder-tab");
+            continue;
+        }
+        html += "<button class=\"button life-candidate\" data-op=\"life-candidate\" data-id=\"" + id + "\">" +
+            portrait(candidate.art, "life-portrait") + "<h2>" + escape(candidate.name) + "</h2>";
+        if (founder) {
+            html += "<p class=\"gold\">Unlocks " + std::string(candidate.identity == "scholar" ? "Scholars" : "Warriors") + "</p>" +
+                "<p class=\"quiet\">" + std::string(classSummary(candidate.identity)) + "</p>";
+        } else {
+            html += "<p class=\"quiet\">" + escape(candidate.location) + "</p><p class=\"gold\">Age " +
+                number(candidate.age) + " · " + number(candidate.prestige) + " Prestige</p>";
+            if (!candidate.signature.empty()) html += "<p class=\"candidate-signature\">" + escape(candidate.signature) + "</p>";
+        }
+        html += "</button>";
+    }
+    if (founder) {
+        for (std::size_t i = life.candidates.size(); i < 4; ++i) {
+            if (dossier) html += "<span class=\"founder-tab locked\" data-help=\"Future founder class\" aria-label=\"Future class slot locked\">Locked</span>";
+            else html += "<div class=\"life-candidate locked\" data-help=\"Future founder class\">" +
+                portrait("/images/dark-fantasy/vassal-class-v1/mystery.png", "life-portrait") +
+                "<p>Locked</p></div>";
+        }
+    }
+    return html + (dossier ? "</div></div>" : "</div>");
+}
+
+std::string candidateDetails(const LifeReading& life, const LifeCandidate& candidate, bool atlas, bool disabled)
+{
+    std::string html;
+    if (atlas)
+        html += "<div>" + button("life-candidate-back", {}, life.choosingFounder ? "Back to dossier" : "Choose another") +
+            "</div>" + portrait(candidate.art, "candidate-atlas-portrait");
+    html += "<h2>" + escape(candidate.name) + "</h2><p class=\"quiet\">" + escape(candidate.location) +
+        " · Age " + number(candidate.age) + " · " + number(candidate.prestige) + " Prestige</p>";
+    html += button("life-appoint", {}, life.choosingFounder ? "Appoint first leader" : "Appoint successor", "decision primary", {}, disabled);
+    html += "<p class=\"life-state\">" + std::string(classSummary(candidate.identity)) + "</p>";
+    if (life.choosingFounder)
+        html += "<p class=\"quiet\">Appointment begins this tenure. The Founding milestone later establishes the specialist class and unlocks its abilities.</p>";
+    if (!candidate.signature.empty())
+        html += "<div class=\"vassal-preview\"><p class=\"gold\">Signature · " + escape(candidate.signature) +
+            "</p><p>" + escape(candidate.signatureDetail) + "</p></div>";
+    html += "<div class=\"candidate-traits\">";
+    for (const auto& [trait, value] : candidate.stats)
+        html += "<p><strong>" + escape(trait) + " " + number(value) + "</strong><br/>" +
+            escape(traitEffect(trait)) + "</p>";
+    html += "</div>";
+    if (candidate.identity == "scholar")
+        html += "<p><strong>Commissions</strong> · Complete tasks for 20, 40 or 60 Prestige.</p>"
+            "<p><strong>Delve</strong> · Refresh shop offers for 10 base years, reduced by Effectiveness.</p>";
+    if (candidate.identity == "warrior")
+        html += "<p><strong>Personal Retinue</strong> · +1 Martial Force per 10 held Prestige.</p>"
+            "<p><strong>Risk reward</strong> · +15 Prestige for a successful RISK roll.</p>";
+    if (!atlas) html += button("life-candidate-back", {}, "Back to introduction");
+    return html;
+}
+
+std::string prestigeLedger(const VassalStatus& hud)
+{
+    auto html = "<h2>Prestige ledger</h2><p class=\"gold\">" + number(hud.prestige) +
+        " available · +" + number(hud.prestigeIncome) + " per completed node</p>";
+    for (const auto& [source, amount] : hud.prestigeSources)
+        html += "<div class=\"vassal-effect\"><span>" + escape(source) + "</span><strong>+" + number(amount) + "</strong></div>";
+    return html;
+}
+
+std::string heirloomInventory(const VassalStatus& hud, std::string_view section)
+{
+    auto html = std::string("<h2>Heirlooms</h2><div class=\"heirloom-tabs\">");
+    for (const auto label : {"Equipped", "Carry", "Vault"})
+        html += button("life-heirlooms", label, label, section == label ? "heirloom-tab chosen" : "heirloom-tab");
+    html += "</div>";
+    const auto slots = section == "Vault" ? std::span<const HeirloomReading>(hud.vault) :
+        section == "Carry" ? std::span<const HeirloomReading>(hud.carry) : std::span<const HeirloomReading>(hud.equipped);
+    for (std::size_t i = 0; i < slots.size(); ++i)
+        html += heirloomFace(slots[i], std::string(section) + " " + std::to_string(i + 1));
+    return html;
+}
+
+std::string nodeInspection(const LifeReading& life, const LifeNode& node)
+{
+    auto html = "<h2>" + escape(node.label) + "</h2>";
+    if (node.signature) html += "<p class=\"candidate-signature\">Signature node</p>";
+    if (node.risky) html += "<p class=\"vassal-risk\">Some choices here can kill this Vassal.</p>";
+    if (!node.description.empty()) html += "<p class=\"life-state\">" + escape(node.description) + "</p>";
+    if (!node.detail.empty()) html += "<p class=\"quiet life-state\">" + escape(node.detail) + "</p>";
+    if (node.status == NodeStatus::available)
+        html += "<p class=\"quiet life-state\">" + escape(life.location) + (life.status ?
+            " · " + number(life.status->prestige) + " Prestige</p>" : "</p>");
+    return html;
 }
 
 std::string vassalHud(const LifeReading& life)
@@ -33,21 +175,27 @@ std::string vassalHud(const LifeReading& life)
     const auto& hud = *life.status;
     std::string html = "<div class=\"vassal-hud\"><div class=\"vassal-hud-head\">";
     if (!hud.portrait.empty())
-        html += "<div class=\"vassal-hud-portrait\" style=\"decorator:image(" + escape(hud.portrait) + " contain);\"></div>";
+        html += "<button class=\"button vassal-hud-portrait-button\" data-op=\"life-location\" data-help=\"Open the Vassal's current region\""
+            " aria-label=\"Open the Vassal's current region\">" + portrait(hud.portrait, "vassal-hud-portrait") + "</button>";
     html += "<div class=\"vassal-hud-identity\"><h2>" + escape(life.name) + "</h2><p class=\"quiet\">" +
         escape(life.location) + "</p><p class=\"gold\">Age " + number(hud.age) + " · Level " + number(hud.level) +
-        " · " + number(hud.exp, 1) + "/10 EXP</p><div class=\"progress\"><div class=\"progress-fill\" style=\"width:" +
-        number(std::clamp(hud.exp * 10, 0., 100.)) + "%;\"></div></div></div></div><div class=\"vassal-stats\">";
+        " · " + number(hud.exp, 1) + "/10 EXP</p>";
+    if (hud.exp > 0)
+        html += "<div class=\"progress\"><div class=\"progress-fill\" style=\"width:" +
+            number(std::clamp(hud.exp * 10, 0., 100.)) + "%;\"></div></div>";
+    html += "</div></div>" + button("life-prestige", {}, number(hud.prestige) + " Prestige", "vassal-ledger-button", "Inspect Prestige sources") +
+        "<div class=\"vassal-stats\">";
     for (const auto& [label, value] : hud.stats)
         html += "<span>" + escape(label) + " <strong>" + number(value) + "</strong></span>";
     html += "</div>";
-    if (!hud.heirlooms.empty()) {
-        html += "<div class=\"vassal-heirlooms\">";
-        for (const auto& [id, label] : hud.heirlooms)
-            html += "<span class=\"vassal-relic\" data-help=\"" + escape(label) + "\" aria-label=\"" +
-                escape(label) + "\">" + relicArt(id, "vassal-relic-image") + "</span>";
-        html += "</div>";
+    html += "<div class=\"vassal-heirlooms\">";
+    for (const auto& item : hud.equipped) {
+        const auto label = item.id.empty() ? "Empty heirloom socket" : item.label + " · " + item.rarity;
+        html += "<button class=\"button vassal-relic\" data-op=\"life-heirlooms\" data-id=\"Equipped\" data-help=\"" +
+            escape(label) + "\" aria-label=\"" + escape(label) + "\">" +
+            (item.id.empty() ? "<div class=\"vassal-relic-image\">·</div>" : relicArt(item.id, "vassal-relic-image")) + "</button>";
     }
+    html += button("life-heirlooms", "Carry", "Bag", "vassal-ledger-button", "Inspect carried and vaulted Heirlooms") + "</div>";
     if (!hud.commission.empty())
         html += "<div class=\"vassal-goal\" data-help=\"" + escape(hud.commissionHelp) + "\"><strong>" +
             escape(hud.commission) + "</strong><p>" + escape(hud.commissionDetail) + "</p></div>";
@@ -60,6 +208,8 @@ std::string decisionCard(std::size_t index, const LifeChoice& choice, bool selec
     const bool confirm = choice.command.kind == "vassalConfirmLifeNode";
     const auto& preview = choice.preview;
     auto detail = preview && !confirm ? preview->duration : choice.detail;
+    if (preview && preview->incoming && !confirm)
+        detail = preview->incoming->rarity + " · " + preview->incoming->effect;
     if (preview && !confirm) for (const auto& cost : preview->costs)
         detail += (detail.empty() ? "" : " · ") + cost;
     if (preview && !confirm && !preview->consequences.empty() && detail.empty())
@@ -73,6 +223,8 @@ std::string decisionCard(std::size_t index, const LifeChoice& choice, bool selec
         (selected ? "true" : "false") + (disabled ? "\" disabled=\"disabled" : "") +
         "\">" + (choice.art.empty() ? "" : relicArt(choice.art, "life-choice-art")) +
         "<div>" + escape(label) + "</div>" + (detail.empty() ? "" : "<p class=\"quiet\">" + escape(detail) + "</p>") +
+        (preview && preview->displaced ? "<p class=\"quiet life-displaced\">" + escape(preview->displaced->rarity) + " · " +
+            escape(preview->displaced->effect) + "</p>" : "") +
         (choice.reason.empty() ? "" : "<p class=\"blocked-reason\">" + escape(choice.reason) + "</p>") + "</button>";
 }
 
@@ -84,6 +236,8 @@ std::string decisionPreview(const LifePreview& preview)
     for (const auto& line : preview.costs) html += "<p>Cost · " + escape(line) + "</p>";
     for (const auto& line : preview.risks) html += "<p class=\"vassal-risk\">" + escape(line) + "</p>";
     for (const auto& line : preview.consequences) html += "<p>" + escape(line) + "</p>";
+    if (preview.incoming) html += heirloomFace(*preview.incoming, "Incoming Relic");
+    if (preview.displaced) html += heirloomFace(*preview.displaced, "Replaced Heirloom");
     html += effectRows(preview.effects);
     if (!preview.note.empty()) html += "<p class=\"quiet\">" + escape(preview.note) + "</p>";
     return html + "</div>";
@@ -138,6 +292,7 @@ void View::syncLifeAtlas(bool atlas)
     markersDirty_ = lifeDirty_ = true;
     element("life-screen").SetClass("atlas-decision", atlas);
     element("map").SetClass("life-atlas", atlas);
+    element("map").SetClass("candidate-atlas", atlas && candidateAtlas_);
     element("map").SetProperty("display", !lifeOpen_ || atlas ? "block" : "none");
     if (atlas) map_.overview();
     else {
@@ -163,6 +318,7 @@ void View::stageLife(const LifeCommand& command)
 bool View::chooseLifeRegion(const std::string& region)
 {
     if (!lifeAtlas_) return false;
+    if (candidateAtlas_) return true;
     if (session_.busy() || session_.previewing() || life_.progress ||
         (session_.lifeResolution() && session_.lifeResolution()->ready && dismissedLifeRecap_ != session_.generation()))
         return true;
@@ -186,6 +342,61 @@ bool View::chooseLifeRegion(const std::string& region)
     }
     element("life-inspector").SetScrollTop(0);
     return true;
+}
+
+void View::focusVassalRegion(const std::string& id)
+{
+    const auto* snapshot = session_.displayed();
+    if (id.empty() || !snapshot) return;
+    const auto region = std::ranges::find(snapshot->regions, id, &Region::id);
+    if (region == snapshot->regions.end()) return;
+    if (!candidateAtlas_) selectRegion(id);
+    map_.focus(session_.shapes()[region - snapshot->regions.begin()].label, candidateAtlas_ ? 1.75f : 1.03f);
+    markersDirty_ = true;
+}
+
+void View::positionVassalLocation(const Snapshot& snapshot, SDL_FRect area, std::vector<SDL_FRect>& occupied)
+{
+    vassalMarker_.reset();
+    auto id = std::string_view(snapshot.vassalRegion);
+    if (lifeAtlas_ && candidateAtlas_) {
+        const auto candidate = std::ranges::find(life_.candidates, candidateId_, &LifeCandidate::id);
+        if (candidate != life_.candidates.end()) id = candidate->region;
+    }
+    if (id.empty()) return;
+    const auto region = std::ranges::find(snapshot.regions, id, &Region::id);
+    if (region == snapshot.regions.end()) return;
+    const auto anchor = map_.project(session_.shapes()[region - snapshot.regions.begin()].label, area);
+    const auto size = 9 * density_;
+    constexpr SDL_FPoint offsets[]{{19,-17}, {-19,-17}, {21,12}, {-21,12}, {0,-31}, {0,29}, {34,-19}, {-34,-19}};
+    for (const auto offset : offsets) {
+        const SDL_FPoint p{anchor.x + offset.x * density_, anchor.y + offset.y * density_};
+        const SDL_FRect box{p.x - size, p.y - size, size * 2, size * 2};
+        if (box.x < area.x || box.y < area.y || box.x + box.w > area.x + area.w || box.y + box.h > area.y + area.h) continue;
+        if (std::ranges::any_of(occupied, [&](const auto& other) { return SDL_HasRectIntersectionFloat(&box, &other); })) continue;
+        occupied.push_back(box);
+        auto& vertices = vassalMarker_.emplace();
+        const auto ink = candidateAtlas_ || session_.previewing() ? SDL_FColor{.66f, .87f, .98f, 1.f}
+            : SDL_FColor{1.f, .84f, .47f, 1.f};
+        const auto diamond = [&](std::size_t at, float radius, SDL_FColor fill) {
+            vertices[at] = {{p.x, p.y - radius}, fill, {}};
+            vertices[at + 1] = {{p.x + radius, p.y}, fill, {}};
+            vertices[at + 2] = {{p.x, p.y + radius}, fill, {}};
+            vertices[at + 3] = {{p.x - radius, p.y}, fill, {}};
+        };
+        diamond(0, size, ink);
+        diamond(4, size * .74f, {.10f, .11f, .08f, 1.f});
+        diamond(8, size * .32f, ink);
+        return;
+    }
+}
+
+void View::drawVassalLocation()
+{
+    if (!vassalMarker_) return;
+    constexpr int triangles[]{0,1,2,0,2,3, 4,5,6,4,6,7, 8,9,10,8,10,11};
+    SDL_RenderGeometry(renderer_, nullptr, vassalMarker_->data(), static_cast<int>(vassalMarker_->size()),
+        triangles, static_cast<int>(std::size(triangles)));
 }
 
 void View::refreshLifeTargets(const Snapshot& snapshot)

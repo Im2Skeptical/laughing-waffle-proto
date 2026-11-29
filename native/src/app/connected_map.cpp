@@ -218,9 +218,9 @@ void RegionalMap::pinch(float factor, SDL_FPoint from, SDL_FPoint to, SDL_FRect 
     camera_ = target_;
 }
 
-void RegionalMap::focus(Point point)
+void RegionalMap::focus(Point point, float minimumZoom)
 {
-    target_.zoom = std::max(1.03f, target_.zoom);
+    target_.zoom = std::max(minimumZoom, target_.zoom);
     const auto reach = std::min(1.f, .15f + (target_.zoom - 1.f));
     target_.x = -static_cast<float>(point[0] - .5) * target_.zoom * .94f * reach;
     target_.y = -static_cast<float>(point[1] - .5) * target_.zoom * .84f * reach;

@@ -27,10 +27,15 @@ struct LifeEffect {
     std::string label, before, after;
 };
 
+struct HeirloomReading {
+    std::string id, label, rarity, effect, inheritance;
+};
+
 struct LifePreview {
     std::string settlement, duration, note;
     std::vector<LifeEffect> effects;
     std::vector<std::string> costs, risks, consequences;
+    std::optional<HeirloomReading> incoming, displaced;
 };
 
 struct LifeChoice {
@@ -43,9 +48,11 @@ struct LifeChoice {
 
 struct VassalStatus {
     std::string portrait, commission, commissionDetail, commissionHelp, retinue;
-    double age{}, level{}, exp{};
+    double age{}, level{}, exp{}, prestige{}, prestigeIncome{};
     std::vector<std::pair<std::string, double>> stats;
-    std::vector<std::pair<std::string, std::string>> heirlooms;
+    std::vector<std::pair<std::string, double>> prestigeSources;
+    std::array<HeirloomReading, 3> equipped, carry;
+    std::array<HeirloomReading, 6> vault;
 };
 
 struct LifeResolution {
@@ -60,13 +67,14 @@ struct LifeResolution {
 enum class NodeStatus { locked, available, current, completed };
 
 struct LifeNode {
-    std::string id, label, glyph, detail;
+    std::string id, label, icon, detail, description;
     double x{}, y{};
     NodeStatus status{};
+    bool reachable{}, signature{}, risky{};
 };
 
 struct LifeCandidate {
-    std::string name, art, location;
+    std::string id, name, art, location, region, identity, signature, signatureDetail;
     double age{}, prestige{};
     std::vector<std::pair<std::string, double>> stats;
     LifeCommand command;
@@ -109,23 +117,26 @@ struct ShopReading {
 };
 
 struct LifeReading {
-    std::string actor, name, location, succession;
+    std::string actor, name, location, succession, region;
     std::string current, decision, decisionDetail;
     double tenures{}, rerolls{};
     std::vector<LifeCandidate> candidates;
     std::vector<LifeNode> nodes;
     std::vector<std::pair<std::size_t, std::size_t>> paths;
+    double graphMinY{1}, graphMaxY{};
     std::vector<LifeChoice> choices;
     std::vector<std::pair<Second, std::string>> events;
     std::optional<std::pair<Second, Second>> progress;
     std::optional<ShopReading> shop;
     bool canReroll{};
+    bool choosingFounder{};
     bool shopSpecialty{};
     bool atlasDecision{};
     std::optional<VassalStatus> status;
 };
 
 LifeReading readLifeMap(const sim::RuntimeState& state, bool actionable, bool detail);
+std::optional<std::vector<std::size_t>> plannedLifeRoute(const LifeReading&, std::vector<std::size_t> pins);
 LifeResolution readLifeResolution(const sim::RuntimeState& before, const sim::RuntimeState& accepted,
     std::string_view command, bool resumed = false);
 void finishLifeResolution(LifeResolution&, const sim::RuntimeState&);

@@ -138,16 +138,20 @@ body { width: 100%; height: 100%; margin: 0; }
 #plot { position: absolute; left: 122dp; right: 149dp; top: 42dp; bottom: 26dp; cursor: move; tab-index: auto; }
 #plot:focus-visible { border: 1dp #fff0b9; }
 #plot.unavailable { cursor: default; tab-index: none; }
-#axis-start, #axis-end, #graph-status, #graph-comparison { position: absolute; bottom: 5dp; white-space: nowrap; }
+#axis-start, #axis-end { position: absolute; bottom: 5dp; white-space: nowrap; }
 #axis-start { left: 9dp; }
 #axis-end { right: 237dp; }
 #graph-overview { position: absolute; bottom: 1dp; height: 22dp; left: 122dp; right: 340dp; cursor: move; tab-index: auto; }
 #graph-overview:focus-visible { border: 1dp #fff0b9; }
-#graph-status { right: 8dp; }
+#graph-footer-status { position: absolute; bottom: 4dp; right: 8dp; width: 220dp;
+  display: flex; gap: 5dp; align-items: center; pointer-events: none; }
+#graph-status { flex: 1; min-width: 0; text-align: right; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
 #graph-status.terminal { color: #f3ae99; }
 #timegraph.preview #graph-status { color: #c6e9f5; }
-#graph-comparison { display: none; right: 7dp; bottom: 100%; background-color: #26231f;
-  color: #cec0ad; border-left: 2dp #a89585; padding: 1dp 5dp; pointer-events: none; }
+#graph-comparison { display: none; max-width: 104dp; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; font-size: 11dp; background-color: #26231f;
+  color: #cec0ad; border-left: 2dp #a89585; padding: 1dp 4dp; pointer-events: none; }
 #readout { position: absolute; display: none; bottom: 100%; width: 238dp; }
 .graph-inspector { display: none; position: absolute; z-index: 2; bottom: 102%; left: 6dp; width: 484dp;
   padding: 9dp; background-color: #29241c; border-top: 2dp #c19a55; }
@@ -219,7 +223,6 @@ body { width: 100%; height: 100%; margin: 0; }
   #graph-navigation button { min-width: 21dp; }
   #timegraph .calendar-wheel { width: 44dp; height: 44dp; border-radius: 22dp; }
   #live { width: 75dp; }
-  #graph-comparison { right: 9dp; }
 }
 /* Life Map shares the atlas frame and leaves the timegraph visible. */
 #life-screen {
