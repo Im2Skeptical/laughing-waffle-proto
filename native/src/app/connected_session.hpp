@@ -49,6 +49,8 @@ public:
     sim::vassal::ResearchProgression research() const;
     ResearchLibrary researchLibrary() const;
     std::optional<CardReading> card(std::string_view id, std::string_view tier = {}) const;
+    ChaosReading chaos() const;
+    std::string_view lastActionKind() const;
     std::string calendarCost(double seconds) const;
     bool reorder(std::string_view region, std::size_t from, std::size_t to);
     std::optional<Second> advanceTarget() const;

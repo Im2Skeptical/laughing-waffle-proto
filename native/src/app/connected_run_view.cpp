@@ -4,6 +4,7 @@
 #include <RmlUi/Core/ElementText.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace waffle::connected {
 namespace {
@@ -63,7 +64,122 @@ void View::resetRun()
     confirmedAdvance_.reset();
     runHudKey_.reset();
     runFrameAt_ = 0;
+    committedReading_.reset();
+    committedFeedback_.clear();
+    element("committed-feedback").SetClass("has-feedback", false);
+    element("clock").RemoveAttribute("data-help");
+    element("prestige-accent").SetInnerRML("");
+    showComingDark(false);
     visible(element("run-advance"), false);
+}
+
+void View::refreshComingDark(const Snapshot* snapshot)
+{
+    if (!snapshot) return;
+    const auto revision = session_.viewRevision();
+    if (chaosRevision_ == revision) return;
+    chaosRevision_ = revision;
+    const auto& chaos = snapshot->chaos;
+    auto progress = std::round(chaos.progress);
+    if (chaos.progress < chaos.threshold) progress = std::min(progress, std::max(0., std::ceil(chaos.threshold) - 1));
+    const auto badge = "Creep " + markup::number(progress) + " / " + markup::number(chaos.threshold);
+    if (chaosBadge_ != badge)
+        static_cast<Rml::ElementText*>(element("chaos-badge").GetChild(0))->SetText(chaosBadge_ = badge);
+    const auto fill = static_cast<int>(100 * std::clamp(chaos.progress / std::max(1., chaos.threshold), 0., 1.));
+    if (chaosFill_ != fill) {
+        chaosFill_ = fill;
+        element("chaos-fill").SetProperty("transform", "scaleX(" + markup::number(fill / 100., 2) + ")");
+    }
+    if (!chaosOpen_) return;
+    const auto reading = session_.chaos();
+    auto line = [](std::string_view label, double amount) {
+        return "<div class=\"chaos-line\"><span>" + markup::escape(label) + "</span><strong>" +
+            markup::number(amount, 2) + "</strong></div>";
+    };
+    auto detail = "<p class=\"chaos-lead\">" + badge + " · Full meter triggers a Spawn</p>" +
+        line("Accumulated Chaos", chaos.power) + line("Resistance", chaos.resistance) +
+        "<p class=\"quiet\">" + (chaos.power <= chaos.resistance ? std::string("Chaos is contained.") :
+            markup::number(chaos.power - chaos.resistance, 2) + " Chaos above containment.") + "</p>" +
+        line("Population & Faith", reading.populationResistance) + line("Practice effects", reading.practiceResistance);
+    detail += "<h3>Latest Spawn</h3>";
+    if (reading.spawnSecond) detail += "<p>" + markup::escape(reading.spawn) +
+        " · s " + std::to_string(*reading.spawnSecond) + "</p>";
+    else detail += "<p class=\"quiet\">No Spawn recorded. Repelled Monsters gain " +
+        markup::number(reading.repelGain) + " Strength.</p>";
+    detail += "<h3>Last reckoning</h3>";
+    if (reading.pressure.empty()) detail += "<p class=\"quiet\">No Faith reckoning yet.</p>";
+    else for (const auto& [source, value] : reading.pressure) detail += line(source, value);
+    if (chaosDetails_ != detail) {
+        auto& content = element("chaos-details");
+        auto& panel = element("chaos-panel");
+        const auto scroll = panel.GetScrollTop();
+        content.SetInnerRML(chaosDetails_ = std::move(detail));
+        panel.SetScrollTop(scroll);
+    }
+}
+
+void View::showComingDark(bool open)
+{
+    if (chaosOpen_ == open) return;
+    chaosOpen_ = open;
+    auto& panel = element("chaos-panel");
+    panel.SetClass("chaos-open", open);
+    auto& button = element("chaos-control");
+    button.SetClass("on", open);
+    button.SetAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+        chaosRevision_ = ~std::uint64_t{};
+        refreshComingDark(session_.displayed());
+        panel.SetScrollTop(0);
+        panel.Focus();
+    } else button.Focus();
+}
+
+void View::refreshCommittedFeedback()
+{
+    const auto* live = session_.liveSnapshot();
+    if (!live || session_.opening()) return;
+    const CommittedReading current{live->second, live->prestige, live->grossPrestige, session_.generation()};
+    const auto previous = std::exchange(committedReading_, current);
+    if (!previous || current.second < previous->second ||
+        (previous->generation == current.generation && previous->second == current.second)) return;
+
+    const auto earned = current.gross - previous->gross;
+    const auto paid = previous->prestige + earned - current.prestige;
+    const bool treasury = earned > 0 || paid > 0;
+    if (!treasury && current.second == previous->second) return;
+
+    std::string source;
+    const auto* recap = session_.lifeResolution();
+    const auto kind = session_.lastActionKind();
+    if (pendingAction_ == "reform") source = "Practice Reform";
+    else if (pendingAction_ == "shop") source = "Shop checkout";
+    else if (recap && recap->after.second == current.second && recap->ready) source = recap->title;
+    else if (pendingAction_ == "life" && kind == "vassalConfirmLifeNode")
+        source = recap ? recap->title : "Life decision";
+    else if (pendingAction_ == "life" && kind == "vassalRerollShop") source = "Delve";
+    else if (earned > 0 && current.second == previous->second && kind == "vassalSelectLifeOption")
+        source = "Practice specialty";
+    else source = current.second > previous->second ? "Time committed" : "Decision";
+
+    std::string feedback = source;
+    if (treasury) {
+        feedback += " · Prestige " + markup::number(previous->prestige) + " to " + markup::number(current.prestige);
+        if (earned > 0) feedback += " · +" + markup::number(earned) + " earned";
+        if (paid > 0) feedback += " · " + markup::number(paid) + " paid";
+    }
+    if (const auto elapsed = current.second - previous->second; elapsed > 0)
+        feedback += " · " + session_.calendarCost(static_cast<double>(elapsed));
+    if (live->outcome) feedback += " · " + std::string(ending(live->outcome->reason).cause);
+    else if (recap && recap->ready && recap->after.second == current.second) feedback += " · " + recap->result;
+    if (feedback == committedFeedback_) return;
+    auto& event = element("committed-feedback");
+    event.SetInnerRML("<span class=\"committed-ink\">" + markup::escape(feedback) + "</span>");
+    event.SetClass("has-feedback", true);
+    auto& clock = element("clock");
+    clock.SetAttribute("data-help", feedback);
+    element("prestige-accent").SetInnerRML(treasury ? "<span class=\"prestige-ink\"></span>" : "");
+    committedFeedback_ = std::move(feedback);
 }
 
 void View::refreshRun()
@@ -170,7 +286,7 @@ void View::showRunOutcome(const RunOutcome& outcome, bool projected, bool emphas
     element("outcome-dialog").SetClass("emphasis", emphasis && !reduced_);
     element("outcome-title").SetInnerRML(projected ? "Foreseen extinction" :
         outcome.reason == RunEndReason::tenuresExhausted ? "Dynasty complete" : "Game over");
-    element("outcome-year").SetInnerRML("Year " + std::to_string(outcome.year));
+    element("outcome-year").SetInnerRML("Year " + std::to_string(outcome.year) + " · s " + std::to_string(outcome.second));
     element("outcome-cause").SetInnerRML(copy.cause);
     element("outcome-copy").SetInnerRML(copy.explanation);
     element("outcome-guidance").SetInnerRML(projected ?

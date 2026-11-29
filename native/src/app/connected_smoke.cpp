@@ -1,4 +1,5 @@
 #include "connected_smoke.hpp"
+#include "connected_markup.hpp"
 #include "connected_view.hpp"
 #include "core/sha256.hpp"
 #include "sdl_asset_file.hpp"
@@ -35,6 +36,7 @@ struct InteractionProbe {
     void lifeMap(Session& session, const SaveSlots& store, const std::filesystem::path& shop);
     void vassalDecisions(Session&, const SaveSlots&, const std::filesystem::path& fixtures);
     void settlement(Session& session);
+    void chaos(Session& session);
     void research(Session& session);
     void crests(Session& session);
     void run(Session& session, const SaveSlots& store);
@@ -753,7 +755,21 @@ void InteractionProbe::settlement(Session& session)
     present("01-overview-live");
     const auto capital = view.selection_.region;
     const auto live = session.displayed()->second;
+    const auto liveDigest = session.liveDigest();
+    const auto journal = session.journalDigest();
+    const auto openingRegion = *view.selection_.selected(session.displayed());
     checkOverview(session.replayStateForTest(live));
+    require(control("#overview-boards").GetInnerRML().find("Structures") != std::string::npos,
+        "Overview did not show both local boards");
+    click(tab(4).c_str(), true);
+    require(view.settlementReading_.demographics.has_value(), "Census tab did not resolve its read model");
+    const auto& counts = *view.settlementReading_.demographics;
+    require(counts.ages.total() == view.selection_.selected(session.displayed())->population &&
+        !counts.factions.empty() && !counts.labour.empty(), "Census cross-breakdown or labour is missing");
+    present("n04w-01-census");
+    control(".census-grid").ScrollIntoView(Rml::ScrollAlignment::Start);
+    present("n04w-02-allegiance");
+    click(tab(0).c_str());
 
     auto& overviewBody = view.element("settlement-scroll");
     overviewBody.Focus(true);
@@ -773,13 +789,22 @@ void InteractionProbe::settlement(Session& session)
         "Keyboard did not select Structures and keep its tab focused");
     const auto& board = *view.settlementReading_.structures;
     require(board.capacity > 0 && board.occupied > 0 && !board.buildings.empty(), "Capital construction board is empty");
-    const auto building = "[data-op=settlement-building][data-id='" + std::to_string(board.buildings.front().origin) + "']";
+    const auto underway = std::ranges::find_if(board.buildings, [](const auto& row) { return row.completedCycles.has_value(); });
+    const bool hasUnderway = underway != board.buildings.end();
+    const auto origin = hasUnderway ? underway->origin : board.buildings.front().origin;
+    const auto building = "[data-op=settlement-building][data-id='" + std::to_string(origin) + "']";
     const auto at = center(control(building.c_str()));
     finger(SDL_EVENT_FINGER_DOWN, 1, at);
     finger(SDL_EVENT_FINGER_UP, 1, at);
     present("02-structure-inspection");
     require(view.building_.has_value() && !control("#structure-inspector").GetInnerRML().empty(),
         "Touch did not inspect a structure");
+    if (hasUnderway) {
+        control(".construction-comparison").ScrollIntoView(Rml::ScrollAlignment::Start);
+        present("n04w-03-site-comparison");
+        require(view.document_->QuerySelector(".construction-face-recipe .card-icon"),
+            "Underway Structure omitted its per-cycle recipe icons");
+    }
     key(SDLK_ESCAPE);
     present(nullptr);
     require(!view.building_ && view.settlementTab_ == SettlementTab::structures, "Escape did not close structure inspection");
@@ -797,6 +822,7 @@ void InteractionProbe::settlement(Session& session)
     click("[data-op=card][data-id='0']");
     pointer(SDL_EVENT_MOUSE_MOTION, {5, 5});
     present("03-practice-board");
+    require(view.document_->QuerySelector(".board-activation .card-icon"), "Practice board omitted Activation symbols");
     require(view.settlementReading_.practice.has_value(), "Practice details missing");
     control("#inspector h3").ScrollIntoView(Rml::ScrollAlignment::Start);
     present("04-practice-inspection");
@@ -818,6 +844,11 @@ void InteractionProbe::settlement(Session& session)
     present("05-overview-preview");
     view.element("settlement-scroll").SetScrollTop(view.element("settlement-scroll").GetScrollHeight());
     present("05b-overview-ledgers");
+    click(tab(4).c_str());
+    require(view.settlementReading_.demographics && !view.settlementReading_.demographics->lastMoon.empty(),
+        "Census omitted the retained local Moon");
+    control("#settlement-scroll").SetScrollTop(control("#settlement-scroll").GetScrollHeight());
+    present("n04w-04-labour-and-last-moon");
     click(tab(1).c_str());
     const auto& moon = view.settlementReading_.moon;
     require(moon && moon->phases.size() == 6, "Moon preview lacks the six phase readings");
@@ -862,13 +893,101 @@ void InteractionProbe::settlement(Session& session)
     key(SDLK_ESCAPE);
     present(nullptr);
     require(!session.previewing() && session.displayed()->second == live, "Escape did not return to Live");
-    std::printf("Settlement smoke passed: four tabs, touch and keyboard, structure and Practice inspection, authoritative residents, meal, Moon and Stock at s %llu.\n",
+    view.selectRegion(capital);
+    present(nullptr);
+    click(tab(3).c_str());
+    std::optional<Second> activation;
+    for (auto s = live + 2; s < live + 32 && s < *session.chart().through; ++s) {
+        const auto sample = readSettlement(session.replayStateForTest(s), openingRegion, SettlementTab::practices);
+        if (std::ranges::any_of(sample.faces, [](const auto& face) { return face.effects & faceActivation; })) {
+            activation = s;
+            break;
+        }
+    }
+    require(activation.has_value() && session.scrub(*activation - 1), "Fixture has no local Practice activation");
+    waitFor(session, [&] { return session.previewReady(); }, present);
+    require(!view.document_->QuerySelector(".face-pulse"), "Manual scrubbing animated a Practice");
+    require(session.setPlayback(1), "Could not play into a local Practice activation");
+    session.updatePlayback(1);
+    waitFor(session, [&] { return session.previewReady() && session.displayed()->second == activation; }, present);
+    require(view.document_->QuerySelector(".board-activation.face-pulse"), "Activation did not pulse its face section");
+    present("n04w-11-activation-pulse");
+    click("#live");
+    require(session.liveDigest() == liveDigest && session.journalDigest() == journal,
+        "Settlement inspection modified authoritative state or journal");
+    std::printf("Settlement smoke passed: five tabs, touch and keyboard, structure and Practice inspection, authoritative residents, meal, Moon and Stock at s %llu.\n",
         static_cast<unsigned long long>(target));
 }
 
 void settlementSmoke(Session& session, View& view, const SmokeFrame& frame)
 {
     InteractionProbe{view, frame}.settlement(session);
+}
+
+void InteractionProbe::chaos(Session& session)
+{
+    waitFor(session, [&] { return !session.opening() && session.projectedOutcome().has_value(); }, present);
+    selectCapital(session, view.selection_);
+    const auto live = session.liveDigest();
+    const auto journal = session.journalDigest();
+    const auto end = session.projectedOutcome()->second;
+    present("n04w-05-creep-badge");
+    click("#chaos-control", true);
+    require(view.chaosOpen_ && control("#chaos-control").GetAttribute<Rml::String>("aria-expanded", "") == "true",
+        "Touch did not expand the Coming Dark");
+    present("n04w-06-coming-dark-opening");
+    require(session.scrub(end), "Could not restore the end to inspect Chaos");
+    waitFor(session, [&] { return session.previewReady(); }, present);
+    const auto replay = session.replayStateForTest(end);
+    const auto& chaos = replay.hot.civilization.chaos;
+    const auto reading = session.chaos();
+    require(session.displayed()->chaos.progress == chaos.monsterPressure &&
+        session.displayed()->chaos.power == chaos.chaosPower.value_or(0) && chaos.lastMonsterSpawn &&
+        reading.spawnSecond == chaos.lastMonsterSpawn->tSec && !reading.pressure.empty(),
+        "Coming Dark disagrees with replay or omitted the latest Spawn and pressure");
+    require(control("#chaos-details").GetInnerRML().find("Latest Spawn") != std::string::npos &&
+        session.displayedDigest() == session.replayDigest(end) && session.liveDigest() == live &&
+        session.journalDigest() == journal, "Chaos inspection modified authoritative state or omitted the Spawn");
+    present("n04w-07-coming-dark-reckoning");
+    auto& panel = control("#chaos-panel");
+    panel.Focus(true);
+    key(SDLK_END);
+    require(panel.GetScrollTop() > 0, "Keyboard could not reach the pressure breakdown");
+    present("n04w-08-pressure-breakdown");
+    key(SDLK_ESCAPE);
+    require(!view.chaosOpen_ && session.previewing(), "Closing the Coming Dark disturbed viewed time");
+    click("#live");
+    click("#motion");
+    click("#run-advance");
+    require(view.dialog_ && view.confirmedAdvance_ == end, "Live Advance did not quote the consequential end");
+    click("#dialog-confirm", true);
+    waitFor(session, [&] { return session.liveSnapshot()->terminal && view.shownOutcome_.has_value(); }, present);
+    require(reduced() && !control("#outcome-dialog").IsClassSet("emphasis") &&
+        control("#outcome-year").GetInnerRML().ends_with(std::to_string(end)) &&
+        view.committedFeedback_.find("Time committed") != std::string::npos &&
+        session.liveDigest() == session.replayDigest(end) && session.journalDigest() == journal,
+        "Committed outcome feedback differs from replay or ignores Motion");
+    present("n04w-09-consequential-outcome");
+    click("#outcome-browse", true);
+    waitFor(session, [&] { return session.previewReady(); }, present);
+    click("#live");
+    present("n04w-10-consequential-time");
+    view.shell_.open(Launch{.seed = 42});
+    waitFor(session, [&] { return !session.opening(); }, present);
+    preparePracticeShop(session, view.selection_, present);
+    require(view.committedFeedback_.starts_with("Practice specialty") &&
+        view.committedFeedback_.find("+10 earned") != std::string::npos &&
+        view.document_->QuerySelector("#prestige-accent .prestige-ink") &&
+        session.liveDigest() == session.replayDigest(session.liveSnapshot()->second),
+        "Practice specialty Prestige feedback omitted its source or disagrees with replay");
+    present("n04w-12-prestige-gain");
+    std::printf("Chaos smoke passed: touch disclosure, restored Creep and Spawn at s %llu, reduced-motion outcome and replay digests.\n",
+        static_cast<unsigned long long>(end));
+}
+
+void chaosSmoke(Session& session, View& view, const SmokeFrame& frame)
+{
+    InteractionProbe{view, frame}.chaos(session);
 }
 
 void InteractionProbe::research(Session& session)
@@ -1787,10 +1906,17 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     require(practiceAgain != view.life_.shop->offers.end(), "Clear draft consumed specialty RNG from Live");
     pickOffer(*practiceAgain);
     click("[data-op=life-slot][data-id='0']", true);
+    const auto paidPrice = view.life_.shop->checkoutPrice.prestige;
     apply(actionKind("vassalConfirmLifeNode").c_str(), true);
     require(session.actionCount() == beforeSpecialty + 3 &&
         session.displayedDigest() == session.replayDigest(session.displayed()->second),
         "Practice checkout did not journal specialty, purchase and confirmation atomically");
+    if (paidPrice > 0) {
+        require(view.committedFeedback_.starts_with("Shop checkout") &&
+            view.committedFeedback_.find(markup::number(paidPrice) + " paid") != std::string::npos,
+            "Committed Shop checkout omitted its Prestige price");
+        present("n04w-13-prestige-price");
+    }
     finishResolution();
     require(!view.life_.events.empty(), "Resolved node did not emit life events");
     present("06-outcome");

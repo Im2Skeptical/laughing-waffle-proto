@@ -18,6 +18,7 @@ void shellSmoke(Session& session, View& view, const SmokeFrame& frame, const Sav
 void shellRecoverySmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store);
 void shellPreferencesSmoke(Session& session, View& view, const SmokeFrame& frame);
 void settlementSmoke(Session& session, View& view, const SmokeFrame& frame);
+void chaosSmoke(Session& session, View& view, const SmokeFrame& frame);
 void researchSmoke(Session& session, View& view, const SmokeFrame& frame);
 void crestSmoke(Session& session, View& view, const SmokeFrame& frame);
 void runSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store);

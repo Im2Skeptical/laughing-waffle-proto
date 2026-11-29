@@ -207,7 +207,8 @@ std::optional<std::string> View::hit(SDL_FPoint point) const
     const auto* view = session_.displayed();
     if (!view || session_.opening() || shell_.screen() != Screen::game || (lifeOpen_ && !lifeAtlas_) || dialog_) return {};
     const auto map = bounds("map");
-    if (!contains(map, point) || contains(bounds("map-tools"), point) || contains(bounds("legend"), point)) return {};
+    if (!contains(map, point) || contains(bounds("map-tools"), point) || contains(bounds("legend"), point) ||
+        (chaosOpen_ && contains(bounds("chaos-panel"), point))) return {};
     if (const auto* crest = crests_.hit(point)) return view->regions[crest->region].id;
     for (const auto& [label, index] : markerTargets_)
         if (index < view->regions.size() && contains(label, point)) return view->regions[index].id;
@@ -380,6 +381,9 @@ void View::refresh()
     if (!session_.previewing()) refreshLifeFlow();
     if (const auto* live = session_.liveSnapshot()) map_.prepare(session_.mapGeography(), *live);
     const auto* snapshot = session_.opening() || shell_.openingFailed() ? nullptr : session_.displayed();
+    if (const auto* live = session_.liveSnapshot(); snapshot && live &&
+        (!committedReading_ || committedReading_->generation != session_.generation() || committedReading_->second != live->second))
+        refreshCommittedFeedback();
     if (session_.error() != lastError_) {
         lastError_ = session_.error();
         if (!lastError_.empty() && !shell_.openingFailed() && session_.liveSnapshot()) {
@@ -428,12 +432,14 @@ void View::refresh()
                 map_.focus(session_.shapes()[static_cast<std::size_t>(chosen - snapshot->regions.begin())].label);
         }
         refreshPanel(snapshot);
+        refreshComingDark(snapshot);
         refreshMarkers(snapshot);
         revision_ = session_.viewRevision();
         opening_ = session_.opening();
         busy_ = session_.busy();
         if (previewing_ != session_.previewing()) {
             previewing_ = session_.previewing();
+            document_->SetClass("inspection-preview", previewing_);
             element("timegraph").SetClass("preview", previewing_);
             element("live").SetClass("on", !previewing_);
             element("live").SetClass("primary", previewing_);
