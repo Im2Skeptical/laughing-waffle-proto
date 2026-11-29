@@ -72,16 +72,16 @@ if (-not (Test-Path $ninjaExe)) {
 }
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-$msvcRoot = ""
-if (Test-Path $vswhere) {
-	$msvcRoot = & $vswhere -latest -products * -property installationPath
+$msvcRoot = if (Test-Path -LiteralPath $vswhere) {
+	& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 }
-$vcvars = Join-Path $msvcRoot "VC\Auxiliary\Build\vcvars64.bat"
-if (Test-Path $vcvars) {
+$vcvars = if ($msvcRoot) { Join-Path $msvcRoot "VC\Auxiliary\Build\vcvars64.bat" }
+$hasMsvc = $vcvars -and (Test-Path -LiteralPath $vcvars)
+if ($hasMsvc) {
 	Write-Host "MSVC already installed at $msvcRoot"
 	Write-Host "vcvars: $vcvars"
 }
-if ($WithClang -or -not (Test-Path $vcvars)) {
+if ($WithClang -or -not $hasMsvc) {
 	Save-Pinned "llvm-mingw-20261104-ucrt-x86_64.zip" `
 		"https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/llvm-mingw-20261104-ucrt-x86_64.zip" `
 		"552191b5754c49a5a20723276a6fc56541ea1922c4c50b7b669022333fc1b40f"
