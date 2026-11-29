@@ -340,6 +340,12 @@ void InteractionProbe::mapTransition(Session& session)
     require(crown != exact.regions.end(), "Opening map has no Crown art identity");
     const auto& crownPlan = map.baked_->sites[static_cast<std::size_t>(crown - exact.regions.begin())];
     require(crownPlan.buildings.size() > 3 && !map.baked_->roads.empty(), "Illustrated city or roads were not planned");
+    require(crownPlan.enclosure.empty() && !crownPlan.lanes.empty(), "Crown city did not use its distinct street plan");
+    for (auto [a, b] : exact.roads) {
+        const auto road = map.baked_->roads.find({std::min(a, b), std::max(a, b)});
+        require(road != map.baked_->roads.end() && road->second.size() >= 2,
+            "An opening connection has no terrain route");
+    }
     if (area.w < 415.f) require(map.terrainLod_ >= 1, "Compact map uploaded the full terrain level");
     const auto draw = [&](const Snapshot& state, RegionalMap::Display display) {
         display.graphics = stillMap;

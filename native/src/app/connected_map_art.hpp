@@ -30,6 +30,7 @@ struct MapArtwork {
     MapAtlas ground, banks, monster, relief, towns;
     std::map<std::pair<int, int>, std::array<MapRect, 5>> townLevels;
     std::array<MapPixels, 3> clouds;
+    std::map<std::string, std::vector<Point>, std::less<>> crownContacts;
 };
 
 struct MapTerrain {
@@ -42,8 +43,11 @@ struct MapTerrain {
     };
     struct SitePlan {
         std::vector<SitePiece> buildings;
-        Point entrance{}, court{};
-        double radiusX{}, radiusY{};
+        Point entrance{}, court{}, apron{};
+        double radiusX{}, radiusY{}, angle{}, unit{.15};
+        std::vector<std::array<Point, 2>> lanes;
+        std::vector<Point> enclosure;
+        std::vector<Point> foundations; // Raster-space contacts, consumed by the road planner.
     };
     struct RoadSample { Point at; Surface surface; };
     struct BoneStrip {

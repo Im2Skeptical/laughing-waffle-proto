@@ -207,6 +207,18 @@ std::shared_ptr<const MapArtwork> prepareMapArtwork()
     art->monster = atlas("monster-ground-v1", monster.find("tiles"), kind);
     art->relief = atlas("relief-v1", relief.find("frames"), kind);
     art->clouds = {decodeCloud("cloud-banks-v2", 2), decodeCloud("cloud-banks-v3", 4), decodeCloud("cloud-cumulus-v1", 4)};
+    for (const auto& row : cities.find("frames")->as_array()) {
+        const auto role = key(row, "role");
+        // Upper citadel tiers sit on architecture and never touch a road.
+        if (role == "citadelMiddle" || role == "citadelCrown" || role.starts_with("citadelPalace")) continue;
+        const auto* contacts = row.find("groundContacts");
+        if (!contacts) continue;
+        auto& points = art->crownContacts[role];
+        for (const auto& entry : contacts->as_array()) {
+            const auto& p = entry.as_array();
+            points.push_back({p[0].as_number(), p[1].as_number()});
+        }
+    }
     auto landmarkArt = atlas("landmarks-v1", landmarks.find("frames"), [](const Value& row) {
         return key(row, "kind") + "/" + std::to_string(static_cast<int>(row.find("lod")->as_number()));
     });
