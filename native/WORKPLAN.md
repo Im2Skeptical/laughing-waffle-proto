@@ -5926,6 +5926,148 @@ The native worker discards these masks after each bake. A browser trial
 should compare three seeds with the regional presentation probe and check
 that mask reuse improves the slowest cooperative slice.
 
+### N05b - Development iteration loop
+
+`t3/native-dev-iteration-loop` owns Windows Development reload and diagnostics.
+The starting revision is `0d7f4c0e` (v1.1.89). The live document retains its
+mounted panels and event listeners. Layout, text and art edits run through
+the native presentation layer. The preview, authoritative state, captured
+configuration, RNG, save schemas and replay code are unchanged.
+
+#### Verification and measurements
+
+The dev smoke edits temporary UI assets during an open help panel and a
+scrubbed preview. It checks applied RCSS, inserted RML, rendered glossary text,
+the active screen, selected region and Practice, help scroll position, viewed
+second, authoritative and preview digests, and journal digest. It also drives
+F5 through the packed-art reload and presents one frame with the F8 overlay.
+
+```powershell
+. native/tools/env.ps1
+Set-Location native
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev -R connected_dev_reload --output-on-failure
+$env:SDL_VIDEODRIVER = 'dummy'
+$env:SDL_RENDER_DRIVER = 'software'
+.\build\dev\waffle_native_game.exe --reload-smoke --seed 42 --size 640 360
+Remove-Item Env:SDL_VIDEODRIVER,Env:SDL_RENDER_DRIVER
+```
+
+The warm rebuild medians below are Windows x64 MSVC on the i9-10900K host,
+three touches per file. After each touch, run `cmake --build --preset dev`
+or `cmake --build --preset optimized` from `native/`. The UI edit rebuilt one
+translation unit and relinked the game in each profile. The UI median was
+below 20 seconds in both profiles.
+
+| File touched | `dev` median | `optimized` median |
+| --- | ---: | ---: |
+| `native/src/app/connected_view.cpp` | 12.21 s | 13.80 s |
+| `native/src/sim/step/advance_second.cpp` | 10.59 s | 9.90 s |
+| `native/assets/ui/connected-layout.rcss` | 0.28 s, no build work | 0.21 s, no build work |
+| `native/assets/ui/presentation.json` | 0.26 s, no build work | 0.39 s, no build work |
+
+Three development smoke runs measured median write-to-application times of
+867 ms for RCSS, 695 ms for RML and 59 ms for presentation JSON. F5 repacked
+and applied artwork in 3.54 s at the median. Edit timings include the polling
+wait observed by the test. The optimized game reads these assets on restart.
+Both optimized binaries omit the reload command and overlay code. Raw rebuild
+and reload timings are in `artifacts/n05b/iteration/`.
+
+Run the fixture generators and Windows matrix from the repository root. The
+CTest runs used `SDL_VIDEODRIVER=dummy` and `SDL_RENDER_DRIVER=software`.
+The explicit game commands used the default Windows renderer. Use a
+matching reference corpus or regenerate it with `node native/reference/trace.mjs`.
+Generate the two prepared run starts with the N04n recipe.
+
+```powershell
+$d = 'artifacts/n05b/fixtures'
+node native/src/tests/life_ui_fixture.mjs "$d/life"
+node native/reference/territory-ui-fixture.mjs "$d/territory.json"
+node native/src/tests/vassal_ui_fixture.mjs "$d/vassal"
+node native/reference/research-ui-fixture.mjs "$d/research"
+node native/reference/time-inspection-fixture.mjs "$d/time-inspection.json"
+foreach ($preset in 'optimized', 'optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure --parallel 4
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    foreach ($w in 1120, 640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        $size = @('--seed', '42', '--size', $w, $h)
+        foreach ($mode in 'settlement', 'crest', 'interaction', 'run', 'chaos', 'research') {
+            & $game "--$mode-smoke" @size
+        }
+        $shots = "artifacts/n05b/shell-$preset-$w"
+        & $game --shell-smoke @size --capture $shots
+        & $game --shell-preferences @size --capture $shots
+        & $game --life-smoke "$d/life" @size
+        & $game --vassal-smoke "$d/vassal" @size
+        & $game --territory-smoke "$d/territory.json" @size
+        & $game --time-inspection-smoke --load "$d/time-inspection.json" @size
+        foreach ($tier in 'silver', 'gold', 'diamond') {
+            & $game --research-smoke --load "$d/research/research-$tier.json" @size
+        }
+        foreach ($start in 'last-tenure', 'territorial-loss') {
+            & $game --run-smoke --load "$d/$start.json" @size
+        }
+        & $game @size --capture "artifacts/n05b/capture-$preset-$w"
+    }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+}
+```
+
+Both optimized presets passed 67 CTests and all 37 explicit Windows game
+runs, including the saved and prepared starts, preference restart and fresh
+captures at both sizes. Each matched 30 step windows / 153 comparisons with
+zero masks, and 34 action journals / 252 replay checkpoints plus 55 expected
+rejections. Both optimized executables rejected `--reload-smoke` with usage
+exit code 2. The dev reload smoke passed at 1120 × 640 and 640 × 360. The
+additional full Debug CTest run passed 61/68. Interaction and shell at both
+sizes, desktop Life Map, and Vassal at both sizes hit their timeouts under
+the shared-machine load. A standalone Debug `--interaction-smoke --seed 42
+--size 640 360` passed in 69.3 s against a 60 s CTest timeout. `npm run verify`
+passed on the final run after earlier browser preview HTTP timeouts. The LAN
+preview served HTTP 200 and `npm start` confirmed reuse. Raw checks and
+captures are in `artifacts/n05b/`.
+
+#### Paired frame benchmark
+
+The control executable came from the initial optimized MSVC build at
+`0d7f4c0e`. On Windows 11 with an i9-10900K and RTX 3080, seven D3D11 pairs
+alternated control-first and candidate-first. Invoke each executable from its
+build directory, with an absolute output path per run.
+
+```powershell
+.\waffle_native_game.exe --size 1120 640 --bench 2400 <json-path> --long-benchmark
+```
+
+Values are p50 / p95 / p99 in milliseconds. Control and candidate are
+medians of their per-run percentiles. The paired delta is the median of
+candidate minus control within each pair. Spread is the median absolute
+change between successive controls.
+
+| Metric | Control | Candidate | Paired delta | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Loaded frame | 3.211 / 4.603 / 5.661 | 3.741 / 5.368 / 6.125 | −0.116 / −0.281 / +0.302 | 0.864 / 1.183 / 1.978 |
+| Loaded scrub to present | 3.218 / 4.603 / 5.661 | 3.757 / 5.368 / 6.125 | −0.113 / −0.281 / +0.302 | 0.874 / 1.183 / 1.978 |
+
+The paired deltas were inside control spread. All 715 candidate and 735
+control loaded scrubs presented in their requesting frame. All runs reached
+second 32,192. The optimized restart took a median 1.075 s from entry to
+first present (0.859–1.174 s), including asset reads and initial layout. The
+control median was 1.135 s. The host was shared with other work, and the tails
+varied across pairs. Raw JSON and console logs are in `artifacts/n05b/pairs/`.
+
+The in-place RML changes are native-specific. The isolation check used here
+can be reused for browser presentation tooling by asserting the viewed second,
+authoritative and preview digests, and journal before and after an edit.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
