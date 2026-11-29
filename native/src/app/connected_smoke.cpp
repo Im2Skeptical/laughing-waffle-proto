@@ -1737,6 +1737,16 @@ void InteractionProbe::shell(Session& session, const SaveSlots& store)
     click("#title-game");
     require(shell.screen() == Screen::title, "Saved run did not return to title");
     present("13-title");
+    if (shell.diagnosticsAvailable()) {
+        click("[data-op=copy-diagnostics]", true);
+        waitFor(session, [&] {
+            shell.update();
+            return !shell.copyingDiagnostics();
+        }, present);
+        require(!shell.messageError() && shell.message() == "Diagnostics ZIP created.",
+            "The title screen did not create a diagnostics ZIP");
+        present("n05e-diagnostics-created");
+    }
     std::ofstream(store.path(Slot::second), std::ios::binary) << "not a save";
     const auto path = store.path(Slot::first).u8string();
     auto incompatible = readAsset(reinterpret_cast<const char*>(path.c_str()));

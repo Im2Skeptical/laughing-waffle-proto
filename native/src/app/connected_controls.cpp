@@ -843,6 +843,8 @@ void View::activate(Rml::Element& control)
     else if (op == "title") returnToTitle();
     else if (op == "back-slots") shell_.backFromSlots();
     else if (op == "retry-save") shell_.retrySave();
+    else if (op == "copy-diagnostics") shell_.copyDiagnostics();
+    else if (op == "open-diagnostics") shell_.openDiagnosticsFolder();
     else if (op == "import" || op == "export") shell_.pickFile(SDL_GetRenderWindow(renderer_), op == "export");
     else if (op == "slot") {
         shell_.selectSlot(static_cast<Slot>(std::stoi(id)));

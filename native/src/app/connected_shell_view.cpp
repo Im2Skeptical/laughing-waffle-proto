@@ -114,7 +114,15 @@ void View::refreshShell()
                         "Start a new world with the seed above.") +
                 button("load", {}, "Load", "menu-choice", "Browse Autosave and the manual slots.") + "</div>"
                 "<p class=\"title-build quiet\" title=\"" + buildCommit + "\">v" + gameVersion +
-                " · " + shortBuildCommit + "</p><p id=\"shell-status\" class=\"toast\" role=\"status\"></p></div>";
+                " · " + shortBuildCommit + "</p>";
+            if (shell_.diagnosticsAvailable()) {
+                html += "<div class=\"shell-actions diagnostics-actions\">" + button("copy-diagnostics", {}, "Copy diagnostics", "slot-action");
+#if defined(_WIN32)
+                html += button("open-diagnostics", {}, "Open diagnostics folder", "slot-action");
+#endif
+                html += "</div><p class=\"continue-note quiet\">ZIP includes logs, crash reports and device preferences.</p>";
+            }
+            html += "<p id=\"shell-status\" class=\"toast\" role=\"status\"></p></div>";
         } else if (screen == Screen::pause) {
             html = "<div class=\"slot-page enter\"><div class=\"slot-head\"><h2>Paused</h2>" +
                 button("resume", {}, "Continue", "slot-action primary") + "</div>"
@@ -178,6 +186,9 @@ void View::refreshShell()
         if (!shell_.message().empty()) notify(shell_.message(), shell_.messageError());
     } else {
         auto& status = element("shell-status");
+        if (screen == Screen::title && shell_.diagnosticsAvailable()) {
+            if (auto* copy = panel.QuerySelector("[data-op=copy-diagnostics]")) disabled(*copy, shell_.copyingDiagnostics());
+        }
         status.SetClass("error", shell_.messageError());
         status.SetInnerRML(escape(shell_.message()));
         show(status, !shell_.message().empty());

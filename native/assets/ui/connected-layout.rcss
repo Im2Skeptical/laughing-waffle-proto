@@ -33,6 +33,7 @@ body { width: 100%; height: 100%; margin: 0; }
 }
 #seed:focus { border-color: #fff0b9; }
 .shell-actions { display: flex; gap: 7dp; }
+.diagnostics-actions { flex-wrap: wrap; margin-top: 8dp; }
 #shell-panel.pause-menu { left: 23%; right: 23%; top: 8%; bottom: auto; max-height: 82%; }
 .pause-menu .slot-page { padding: 15dp; }
 .pause-menu p { margin: 4dp 0 8dp; }

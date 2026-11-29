@@ -10,7 +10,8 @@ enum class Screen { title, load, game, pause, save, import };
 
 class Shell {
 public:
-    Shell(Session& session, Selection& selection, SaveSlots slots, bool guideNewGames = true);
+    Shell(Session& session, Selection& selection, SaveSlots slots, bool guideNewGames = true,
+        Diagnostics* diagnostics = nullptr);
 
     void open(const Launch& launch);
     void update();
@@ -31,6 +32,8 @@ public:
     void importFile(std::string path);
     void exportFile(std::string_view path);
     void savePreferences(const DevicePreferences& prefs);
+    void copyDiagnostics();
+    void openDiagnosticsFolder();
 
     Screen screen() const { return screen_; }
     const auto& list() const { return list_; }
@@ -51,6 +54,8 @@ public:
     bool guidedOpening() const { return guidedOpening_; }
     bool choosingFile() const { return fileChoice_.valid(); }
     bool saving() const { return autosaving_.valid(); }
+    bool diagnosticsAvailable() const;
+    bool copyingDiagnostics() const { return diagnosticsZip_.valid(); }
 #if WAFFLE_DEVELOPMENT
     bool freshLaunch() const { return launch_.save.empty() && !launch_.nativeSave; }
 #endif
@@ -69,6 +74,7 @@ private:
     Session& session_;
     Selection& selection_;
     SaveSlots slots_;
+    Diagnostics* diagnostics_{};
     DevicePreferences preferences_;
     std::array<SlotInfo, slots.size()> list_{};
     std::optional<Slot> latest_, overwrite_;
@@ -86,6 +92,7 @@ private:
     void finishAutosave(bool wait);
     struct FileChoice { std::string path, error; };
     std::future<FileChoice> fileChoice_;
+    std::future<void> diagnosticsZip_;
     std::future<SavedRun> importing_;
     std::optional<SavedRun> imported_;
     Launch launch_;

@@ -7044,6 +7044,97 @@ the native 150 ms guard. The native fixture at seed 42, second 2 can exercise
 the same consecutive Stock batches in browser latency and packet checks.
 Measure the requested frame separately from the optional packet frame.
 
+## N05e - Local crash and diagnostics bundle
+
+`t3/native-crash-diagnostics` started from `8455dabd` (v1.1.92). Diagnostics
+live in the app layer. Simulation state, seed streams, schemas, replay and
+core/sim dependencies are unchanged. [Local diagnostics](README.md#local-diagnostics)
+documents locations, retention and ZIP contents.
+
+### Verification procedure
+
+From the repository root, source `native/tools/env.ps1`. From `native/`, run
+`cmake --preset PRESET`, `cmake --build --preset PRESET` and
+`ctest --preset PRESET --output-on-failure` for `optimized` and
+`optimized-clang`. CTest's `local_diagnostics` runs
+`waffle_diagnostics_test.exe --force-crash ROOT` before loading assets or
+video. It checks a normal minidump, the note and pending notice, log rotation,
+and ZIP extraction against forbidden-file sentinels. To exercise either
+choice in the native notice, follow a fresh forced crash with
+`waffle_diagnostics_test.exe --offer-crash ROOT`. The Release game rejects the
+Development-only `--force-startup-crash` flag.
+
+Run the [N05b fixture and Windows smoke matrix](#n05b---development-iteration-loop)
+at 1120 × 640 and 640 × 360 on both presets, including both parity scripts.
+Run `--interaction-smoke --seed 42 --size W H --capture DIR` on each size to
+click **Copy diagnostics** and check the completion message during the
+save/load flow. Use fresh capture directories.
+Run `native/tools/package-windows.ps1`, extract the portable ZIP in Temp and
+verify `--version` and `--smoke --seed 42` there.
+
+Compare alternating base and candidate runs of
+`waffle_native_game.exe --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+To exercise active bundle creation, place a test note and minidump in `ROOT/diagnostics`
+and add `--bench-copy-diagnostics ROOT` to the candidate command. It requests
+the same asynchronous copy as the title action on the first loaded forecast
+frame. The report records the request time and `ROOT/diagnostics` gets the ZIP.
+
+### Results
+
+- Both Windows presets passed all 68 CTests and all 37 explicit runs from the
+  matrix at the two sizes. Step parity matched 30 windows and 153 comparisons
+  with zero masks. Replay matched 34 journals, 252 checkpoints and 55
+  expected rejections. The Release crash flag returned usage code 2.
+- A startup fault from `waffle_diagnostics_test.exe --force-crash ROOT` exited
+  with exception `0xe057a11e`. It produced a normal dump and a crash note
+  with the startup phase. A relaunch via `--offer-crash ROOT` exercised both **Dismiss**
+  and **Show crash folder** on separate reports. Archives extracted cleanly,
+  included four bounded logs, a note, a dump and preferences, and excluded the
+  save sentinels. The in-game action was also checked in both capture sizes.
+- `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1`
+  produced the N05a portable ZIP. In a fresh Temp extraction with a Windows-only
+  `PATH`, `--version`, `--smoke --seed 42`, `--profile-startup REPORT.json --seed 42
+  --size 640 360` and the rejection of `--force-startup-crash` all passed.
+- With the pinned tools and dependencies present, `gradlew.bat :app:assembleDebug
+  -Pwaffle.abi=x86_64 --offline --no-daemon --max-workers=3 --console=plain
+  -I android-offline.gradle` built the full-art APK. The local Gradle init
+  script pointed CMake at already-extracted pinned WebP source. `apksigner
+  verify --verbose` passed. On the read-only `Waffle_N05c_API_34` emulator,
+  `adb install -r APK` and `adb shell am start -W -n
+  org.waffle.nativedemo/.WaffleActivity` passed in airplane mode. Home and
+  relaunch wrote background and foreground events to the SDL preferences log.
+  A malformed preferences file produced the same path-free warning in the file
+  and `adb logcat -d -s WaffleDiagnostics:*`. The emulator was shut down.
+
+Four repeat pairs ran sequentially on the i9-10900K and RTX 3080 at 1120 × 640
+using MSVC optimized and D3D11. The control executable was built at `8455dabd`.
+Each candidate archived a real test minidump, its note, the current log and
+preferences. Values are p50 / p95 / p99 in milliseconds. The first two columns
+are medians of per-run percentiles. Paired delta is the median of candidate
+minus control within each pair. Control spread is the median absolute change
+between successive controls.
+
+| Metric | Control | Candidate | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 2.426 / 2.957 / 3.169 | 2.357 / 2.980 / 3.598 | −0.045 / −0.178 / +0.104 | 0.097 / 0.303 / 0.413 |
+| Loaded scrub to present | 2.428 / 2.970 / 3.169 | 2.356 / 2.995 / 3.598 | −0.046 / −0.182 / +0.104 | 0.095 / 0.295 / 0.413 |
+
+The archive request took 0.013–0.024 ms on the main thread. All four archives
+completed. Every loaded scrub presented within one frame and all forecasts
+reached second 32,192. Paired changes were smaller than the control spread.
+The first four pairs included control stalls over 200 ms and are retained
+separately from the repeat. Raw results, captures and the local verifier are
+under `artifacts/n05e/`.
+
+**Cross-runtime handoff.** Keep diagnostic file writes at lifecycle, failure
+and user-action boundaries. The native result measures a background ZIP
+request on a loaded scrub frame. Browser storage and its own frame budget
+need separate verification if a similar action is introduced there.
+
+The Android package uses platform tombstones for native faults. A Windows
+symbol archive for distributed builds and physical Android validation remain
+open.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

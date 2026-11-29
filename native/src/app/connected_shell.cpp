@@ -1,4 +1,5 @@
 #include "connected_shell.hpp"
+#include "diagnostics.hpp"
 #include "sim/world/generate.hpp"
 #include "sim/world/topology.hpp"
 
@@ -17,11 +18,25 @@ bool ready(const std::future<T>& future)
 {
     return future.valid() && future.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
 }
+
+void reportSaveError(Diagnostics* diagnostics, const char* operation, const std::exception& error)
+{
+    if (!diagnostics) return;
+    if (const auto* failure = dynamic_cast<const std::system_error*>(&error)) {
+        char text[144];
+        std::snprintf(text, sizeof(text), "%s (%s code=%d)", operation,
+            failure->code().category().name(), failure->code().value());
+        diagnostics->error(text);
+    } else {
+        diagnostics->error(operation);
+    }
+}
 }
 
-Shell::Shell(Session& session, Selection& selection, SaveSlots slots, bool guideNewGames)
+Shell::Shell(Session& session, Selection& selection, SaveSlots slots, bool guideNewGames, Diagnostics* diagnostics)
     : session_(session), selection_(selection), slots_(std::move(slots)),
-      preferences_(DevicePreferences::read(slots_.preferencesPath())), guideNewGames_(guideNewGames)
+      diagnostics_(diagnostics), preferences_(DevicePreferences::read(slots_.preferencesPath(), diagnostics)),
+      guideNewGames_(guideNewGames)
 {
     refreshSlots();
 }
@@ -94,6 +109,7 @@ void Shell::update()
     if (screen_ == Screen::game && !session_.error().empty() &&
         (!session_.liveSnapshot() || (coverage && coverage->completion == timegraph::Completion::failed &&
             openingPending_))) {
+        if (!openingFailed_ && diagnostics_) diagnostics_->error("Could not open the run or finish its opening forecast");
         openingFailed_ = true;
     }
     if (!session_.opening()) openingPending_ = false;
@@ -113,6 +129,15 @@ void Shell::update()
                 " · " + std::to_string(static_cast<Second>(imported_->live.hot.tSec)) + " s");
         } catch (const std::exception& error) {
             message("Could not import. " + std::string(error.what()), true);
+            if (diagnostics_) diagnostics_->warning("Could not read or replay an imported save");
+        }
+    }
+    if (ready(diagnosticsZip_)) {
+        try {
+            diagnosticsZip_.get();
+            message("Diagnostics ZIP created.");
+        } catch (const std::exception&) {
+            message("Could not create the diagnostics ZIP.", true);
         }
     }
     updateAutosave(Clock::now());
@@ -240,6 +265,7 @@ bool Shell::save(Slot slot)
 
 void Shell::saved(Slot slot, SaveMetadata metadata, Frontier frontier)
 {
+    if (diagnostics_) diagnostics_->event(slot == Slot::autosave ? "Autosave written" : "Manual slot saved");
     savedFrontier_ = frontier;
     lastSave_ = std::move(metadata);
     if (!failedSlot_ || failedSlot_ == slot) {
@@ -254,7 +280,7 @@ void Shell::saveFailed(Slot slot, const std::exception& error)
     failedSlot_ = slot;
     saveFailure_ = "Could not save. " + std::string(error.what());
     message(saveFailure_, true);
-    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", saveFailure_.c_str());
+    reportSaveError(diagnostics_, slot == Slot::autosave ? "Could not write <autosave>" : "Could not write <manual slot>", error);
 }
 
 void Shell::finishAutosave(bool wait)
@@ -333,11 +359,13 @@ void Shell::installImport(Slot slot)
     if (!imported_) return;
     try {
         slots_.write(slot, imported_->base, imported_->journal, imported_->live);
+        if (diagnostics_) diagnostics_->event("Imported save written to a manual slot");
         imported_.reset();
         show(Screen::load);
         message("Imported to slot " + std::to_string(static_cast<int>(slot)) + ".");
     } catch (const std::exception& error) {
         message("Could not write the imported save. " + std::string(error.what()), true);
+        reportSaveError(diagnostics_, "Could not write the imported save to <manual slot>", error);
     }
 }
 
@@ -348,9 +376,11 @@ void Shell::exportFile(std::string_view path)
         if (session_.exportSave(path)) {
             exportedFrontier_ = Frontier{session_.liveSnapshot()->second, session_.actionCount()};
             message("Backup exported.");
+            if (diagnostics_) diagnostics_->event("Save backup exported");
         }
     } catch (const std::exception& error) {
         message("Could not export. " + std::string(error.what()), true);
+        reportSaveError(diagnostics_, "Could not write <export destination>", error);
     }
 }
 
@@ -360,6 +390,34 @@ void Shell::savePreferences(const DevicePreferences& prefs)
     try { prefs.write(slots_.preferencesPath()); }
     catch (const std::exception& error) {
         message("Could not store preferences. " + std::string(error.what()), true);
+        if (diagnostics_) diagnostics_->warning("Could not write preferences.json");
+    }
+}
+
+bool Shell::diagnosticsAvailable() const
+{
+    return diagnostics_ && diagnostics_->available();
+}
+
+void Shell::copyDiagnostics()
+{
+    if (!diagnosticsAvailable() || copyingDiagnostics()) return;
+    try {
+        diagnosticsZip_ = std::async(std::launch::async, [diagnostics = diagnostics_, preferences = preferences_] {
+            diagnostics->bundle(preferences.json());
+        });
+        message("Creating the diagnostics ZIP…");
+    } catch (const std::exception&) {
+        message("Could not start creating the diagnostics ZIP.", true);
+        diagnostics_->warning("Could not start the diagnostics worker");
+    }
+}
+
+void Shell::openDiagnosticsFolder()
+{
+    if (diagnosticsAvailable() && !diagnostics_->openFolder()) {
+        message("Could not open the diagnostics folder.", true);
+        diagnostics_->warning("Could not open the diagnostics folder");
     }
 }
 
