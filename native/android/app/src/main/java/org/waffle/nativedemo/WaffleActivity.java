@@ -1,13 +1,31 @@
 package org.waffle.nativedemo;
 
 import android.content.pm.ApplicationInfo;
+import android.util.Log;
+import java.io.File;
 import org.libsdl.app.SDLActivity;
 
 /** SDL 3.4.20 activity shell. Native entry is SDL_main in libmain.so. */
 public class WaffleActivity extends SDLActivity {
+    private boolean debugBuild() {
+        return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+    }
+
+    @Override
+    protected void main() {
+        if (debugBuild() && getIntent().getBooleanExtra("waffle_smoke", false)) {
+            File capture = new File(getCacheDir(), "connected-smoke-" + System.nanoTime());
+            String[] arguments = {"--smoke", "--seed", "42", "--capture", capture.getAbsolutePath()};
+            int status = nativeRunMain(getMainSharedObject(), getMainFunction(), arguments);
+            Log.i("WaffleSmoke", "Connected smoke exit=" + status + " capture=" + capture.getAbsolutePath());
+            return;
+        }
+        super.main();
+    }
+
     @Override
     protected String[] getArguments() {
-        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+        if (debugBuild()) {
             int frames = getIntent().getIntExtra("waffle_bench", 0);
             if (frames > 0) {
                 return new String[]{"--bench", Integer.toString(frames), "--long-benchmark"};

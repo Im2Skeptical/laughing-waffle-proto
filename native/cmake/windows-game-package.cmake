@@ -1,8 +1,10 @@
 # Stage the executable-relative assets used by optimized and installed builds.
 set(game_asset_root "${CMAKE_CURRENT_BINARY_DIR}/assets")
 set(browser_art_list "${CMAKE_CURRENT_SOURCE_DIR}/assets/browser-art.txt")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${browser_art_list}")
+set(game_ui_list "${CMAKE_CURRENT_SOURCE_DIR}/assets/game-ui.txt")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${browser_art_list}" "${game_ui_list}")
 file(STRINGS "${browser_art_list}" browser_art)
+file(STRINGS "${game_ui_list}" game_ui)
 
 set(required_assets "")
 set(staged_assets "")
@@ -22,8 +24,7 @@ function(waffle_stage_game_asset source path)
 	install(FILES "${output}" DESTINATION "assets/${install_dir}" COMPONENT waffle-full-game)
 endfunction()
 
-foreach(asset connected.rml presentation.json interaction.rcss connected-layout.rcss connected-settlement.rcss
-		connected-vassal.rcss connected-cards.rcss)
+foreach(asset IN LISTS game_ui)
 	waffle_stage_game_asset("${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/${asset}" "ui/${asset}")
 endforeach()
 waffle_stage_game_asset("${WAFFLE_LATO_PATH}" "ui/LatoLatin-Regular.ttf")

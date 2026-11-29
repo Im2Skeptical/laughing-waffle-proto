@@ -1,15 +1,22 @@
-param([string]$ToolsRoot = "", [string]$OutputDirectory = "")
+param(
+	[string]$ToolsRoot = "",
+	[string]$OutputDirectory = "",
+	[ValidateSet('arm64-v8a', 'x86_64')]
+	[string]$Abi = 'arm64-v8a'
+)
 
 # Project-local Android debug APK build. Does not change user or machine environment.
 # Pins and the SDL 3.4.20 packaging path are recorded in THIRD_PARTY.md.
 $ErrorActionPreference = "Stop"
 $native = Split-Path -Parent $PSScriptRoot
 $repo = Split-Path -Parent $native
+$android = Join-Path $native "android"
+$assets = Join-Path $android "app\src\main\assets"
 $tools = if ($ToolsRoot) { [IO.Path]::GetFullPath($ToolsRoot) } else { Join-Path $native ".tools" }
 if ([IO.Path]::GetFileName($tools) -ne ".tools" -or -not (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $tools) "AGENTS.md"))) { throw "ToolsRoot must be a native workspace .tools directory" }
 $cache = Join-Path $tools "cache"
 $sdk = Join-Path $tools "android-sdk"
-$logDir = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $repo "artifacts\grok-nov14-spend\android-bootstrap" }
+$logDir = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $repo "artifacts\native-android\$Abi" }
 New-Item -ItemType Directory -Force -Path $logDir, $cache, $sdk | Out-Null
 $log = Join-Path $logDir "bootstrap.log"
 
@@ -30,6 +37,7 @@ function Assert-Hash([string]$Path, [string]$Algorithm, [string]$Expected) {
 
 function Assert-LocalPath([string]$Path) {
   $resolved = [IO.Path]::GetFullPath($Path)
+  if ($resolved -eq $assets) { return $resolved }
   foreach ($base in @($tools, $logDir)) {
     $prefix = [IO.Path]::GetFullPath($base).TrimEnd('\') + '\'
     if ($resolved.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { return $resolved }
@@ -177,7 +185,6 @@ if (-not (Test-Path $sdlJava)) {
 	& tar.exe -xzf $sdlTar -C (Join-Path $tools "src") "SDL3-3.4.20/android-project"
 	if ($LASTEXITCODE -ne 0) { throw "SDL android-project extract failed" }
 }
-$android = Join-Path $native "android"
 $wrapper = Join-Path $android "gradle\wrapper"
 New-Item -ItemType Directory -Force -Path $wrapper | Out-Null
 if (-not (Test-Path -LiteralPath (Join-Path $android "gradlew.bat"))) { Copy-Item -LiteralPath (Join-Path $sdlRoot "android-project\gradlew.bat") -Destination (Join-Path $android "gradlew.bat") -Force }
@@ -189,47 +196,24 @@ Get-ChildItem -LiteralPath (Join-Path $sdlRoot "android-project\app\src\main\res
 	Copy-Item -Path (Join-Path $_.FullName "*") -Destination $dest -Force
 }
 
-$assets = Join-Path $android "app\src\main\assets"
 $assetDir = Join-Path $assets "ui"
-$rmlSource = Join-Path $native "assets\ui\connected.rml"
+# Rebuild the generated asset directory from the same inventories as Windows.
+Remove-LocalTree $assets
 New-Item -ItemType Directory -Force -Path $assetDir | Out-Null
-Copy-Item -LiteralPath $rmlSource -Destination (Join-Path $assetDir "connected.rml") -Force
-foreach ($uiAsset in @("presentation.json", "interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss", "connected-vassal.rcss", "connected-cards.rcss")) {
+$uiPaths = Get-Content -LiteralPath (Join-Path $native "assets\game-ui.txt")
+foreach ($uiAsset in $uiPaths) {
 	Copy-Item -LiteralPath (Join-Path $native "assets\ui\$uiAsset") -Destination (Join-Path $assetDir $uiAsset) -Force
 }
 $gameAssets = Join-Path $assets "game"
 New-Item -ItemType Directory -Force -Path $gameAssets | Out-Null
 Copy-Item -LiteralPath (Join-Path $native "reference\fixtures\seed-1\state-0.json") -Destination (Join-Path $gameAssets "opening.json") -Force
-# The connected app builds its card atlas from these read-only sprite sheets.
-$artPaths = foreach ($sheet in @("full-map-content-prototype", "settlement-pieces-0", "settlement-pieces-1", "settlement-pieces-2", "full-map-chaos-dictator")) {
-	foreach ($extension in @("json", "png")) { "images/sprite-sheets/$sheet.$extension" }
-}
-$artPaths += 'images/sprite-sheets/resource-language.json', 'images/sprite-sheets/resource-language.png'
-$artPaths += Get-ChildItem -LiteralPath (Join-Path $repo 'images/dark-fantasy/chronicle-hud-frames-v1') -File -Filter 'mult-*.png' |
-    ForEach-Object { 'images/dark-fantasy/chronicle-hud-frames-v1/' + $_.Name }
-$artPaths += @(
-    "images/dark-fantasy/vassal-class-v1/scholar-founder.png",
-    "images/dark-fantasy/vassal-class-v1/warrior-founder.png",
-    "images/dark-fantasy/vassal-class-v1/mystery.png"
-)
-$artPaths += Get-ChildItem -LiteralPath (Join-Path $repo "images/dark-fantasy/vassal-portraits-v1") -File -Filter "legacy-*.png" |
-    ForEach-Object { "images/dark-fantasy/vassal-portraits-v1/$($_.Name)" }
-$artPaths += Get-ChildItem -LiteralPath (Join-Path $repo "images/dark-fantasy/heirlooms-v1") -File -Filter "*.png" |
-    ForEach-Object { "images/dark-fantasy/heirlooms-v1/$($_.Name)" }
-$mapArtRoot = "images/dark-fantasy/map-generation-prototype/assets/runtime"
-$artPaths += "cloud-banks-v2", "cloud-banks-v3", "cloud-cumulus-v1" | ForEach-Object {
-    "images/dark-fantasy/map-generation-prototype/$_.png"
-}
-$artPaths += foreach ($atlas in @("terrain-kit-v1", "monster-ground-v1", "relief-v1", "settlement-buildings-v1", "crown-modular-v1", "landmarks-v1")) {
-    foreach ($extension in @("json", "webp")) { "$mapArtRoot/$atlas.$extension" }
-}
-$artPaths += "$mapArtRoot/bank-profiles-v1.webp"
+$artPaths = Get-Content -LiteralPath (Join-Path $native "assets\browser-art.txt")
 foreach ($art in $artPaths) {
 	$destination = Join-Path $assets $art
 	New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
 	Copy-Item -LiteralPath (Join-Path $repo $art) -Destination $destination -Force
 }
-$fontStage = Join-Path $tools "_stage_font"
+$fontStage = Join-Path $logDir "font-stage"
 if (Test-Path $fontStage) { Remove-LocalTree $fontStage }
 New-Item -ItemType Directory -Force -Path $fontStage | Out-Null
 & tar.exe -xzf $rmlTar -C $fontStage "RmlUi-6.3/Samples/assets/LatoLatin-Regular.ttf" "RmlUi-6.3/Samples/assets/LICENSE.txt"
@@ -237,10 +221,8 @@ if ($LASTEXITCODE -ne 0) { throw "font extract failed" }
 Copy-Item -LiteralPath (Join-Path $fontStage "RmlUi-6.3\Samples\assets\LatoLatin-Regular.ttf") -Destination (Join-Path $assetDir "LatoLatin-Regular.ttf") -Force
 Copy-Item -LiteralPath (Join-Path $fontStage "RmlUi-6.3\Samples\assets\LICENSE.txt") -Destination (Join-Path $assetDir "FONT-LICENSE.txt") -Force
 Remove-LocalTree $fontStage
-foreach ($name in @("connected.rml", "presentation.json", "interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss", "connected-vassal.rcss", "connected-cards.rcss", "LatoLatin-Regular.ttf", "FONT-LICENSE.txt")) {
-	$item = Get-Item -LiteralPath (Join-Path $assetDir $name)
-	if ($item.Length -lt 32) { throw "asset too small: $($item.FullName)" }
-}
+$assetPaths = @($uiPaths + @('LatoLatin-Regular.ttf', 'FONT-LICENSE.txt') | ForEach-Object { "ui/$_" }) +
+	@('game/opening.json') + $artPaths
 
 function ConvertTo-SdkProperty([string]$Path) {
 	$value = ([IO.Path]::GetFullPath($Path)).Replace("\", "\\")
@@ -260,13 +242,16 @@ if (-not (Test-Path $keystore)) {
 	if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
 }
 
-Write-Phase "gradle assembleDebug"
+$apk = Join-Path $android "app\build\outputs\apk\debug\app-debug.apk"
+# A fresh container avoids padding left behind when Gradle replaces native libraries.
+if (Test-Path -LiteralPath $apk) { Remove-Item -LiteralPath $apk -Force }
+Write-Phase "gradle assembleDebug ($Abi)"
 $gradleLog = Join-Path $logDir "gradle-assembleDebug.log"
 Push-Location $android
 try {
 	$previousPreference = $ErrorActionPreference
 	$ErrorActionPreference = "Continue"
-	& .\gradlew.bat :app:assembleDebug --no-daemon --console=plain > $gradleLog 2>&1
+	& .\gradlew.bat :app:assembleDebug "-Pwaffle.abi=$Abi" --no-daemon --console=plain > $gradleLog 2>&1
 	$gradleExit = $LASTEXITCODE
 	$ErrorActionPreference = $previousPreference
 } finally {
@@ -279,11 +264,13 @@ if ($gradleExit -ne 0) {
 }
 Write-Phase "gradle assembleDebug exit 0"
 
-$apk = Join-Path $android "app\build\outputs\apk\debug\app-debug.apk"
 if (-not (Test-Path $apk)) { throw "missing $apk" }
+$apksigner = Join-Path $sdk "build-tools\35.0.0\apksigner.bat"
+& $apksigner verify --verbose --print-certs $apk > (Join-Path $logDir "apk-signature.txt")
+if ($LASTEXITCODE -ne 0) { throw "APK signature verification failed: $LASTEXITCODE" }
 $apkHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $apk).Hash.ToLower()
-Copy-Item -LiteralPath $apk -Destination (Join-Path $logDir "app-debug.apk") -Force
 Write-Phase "apk $apk"
+Write-Phase "apk bytes $((Get-Item -LiteralPath $apk).Length)"
 Write-Phase "apk sha256 $apkHash"
 
 $inspectDir = Join-Path $logDir "apk-contents"
@@ -296,6 +283,7 @@ $lines = New-Object System.Collections.Generic.List[string]
 $lines.Add("apk=$apk")
 $lines.Add("sha256=$apkHash")
 $lines.Add("bytes=$((Get-Item -LiteralPath $apk).Length)")
+$lines.Add("abi=$Abi")
 $lines.Add("debug-signed=project-local native/.tools/android-debug.keystore alias androiddebugkey")
 $lines.Add("device-run=not performed")
 Get-ChildItem -LiteralPath $inspectDir -Recurse -File | ForEach-Object {
@@ -306,42 +294,38 @@ Get-ChildItem -LiteralPath $inspectDir -Recurse -File | ForEach-Object {
 }
 $readelf = Join-Path $ndkRoot "toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-readelf.exe"
 $nm = Join-Path $ndkRoot "toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe"
+$packagedAbis = Get-ChildItem -LiteralPath (Join-Path $inspectDir "lib") -Directory | ForEach-Object Name
+if (Compare-Object @($Abi) @($packagedAbis) -CaseSensitive) { throw "Unexpected APK ABIs: $packagedAbis" }
 foreach ($soName in @("libmain.so", "libSDL3.so")) {
-	$so = Join-Path $inspectDir "lib\arm64-v8a\$soName"
-	if (-not (Test-Path $so)) { throw "APK missing lib/arm64-v8a/$soName" }
+	$so = Join-Path $inspectDir "lib\$Abi\$soName"
+	if (-not (Test-Path $so)) { throw "APK missing lib/$Abi/$soName" }
 	$lines.Add("---- $soName header ----")
 	$lines.Add((& $readelf -h $so | Select-String -Pattern "Machine:|Class:|Type:" | ForEach-Object { $_.Line.Trim() }) -join "`n")
 	$lines.Add("---- $soName needed ----")
 	$lines.Add((& $readelf -d $so | Select-String -Pattern "NEEDED" | ForEach-Object { $_.Line.Trim() }) -join "`n")
 }
-$mainSo = Join-Path $inspectDir "lib\arm64-v8a\libmain.so"
+$mainSo = Join-Path $inspectDir "lib\$Abi\libmain.so"
 $sdlMain = & $nm -D --defined-only $mainSo | Select-String -Pattern "SDL_main"
 $lines.Add("---- libmain SDL_main ----")
 if ($sdlMain) { $lines.Add(($sdlMain | ForEach-Object { $_.Line.Trim() }) -join "`n") } else { $lines.Add("MISSING SDL_main") }
 $manifest = & $aapt2 dump xmltree $apk --file AndroidManifest.xml
 if ($LASTEXITCODE -ne 0) { throw "APK manifest inspection failed: $LASTEXITCODE" }
+if ($manifest -match 'android\.permission\.INTERNET') { throw "Full-game APK requests network access" }
 $lines.Add("---- manifest ----")
 $lines.Add(($manifest -join "`n"))
-$required = @(
-	(Join-Path $inspectDir "lib\arm64-v8a\libmain.so"),
-	(Join-Path $inspectDir "lib\arm64-v8a\libSDL3.so"),
-	(Join-Path $inspectDir "assets\ui\connected.rml"),
-	(Join-Path $inspectDir "assets\ui\presentation.json"),
-	(Join-Path $inspectDir "assets\ui\interaction.rcss"),
-	(Join-Path $inspectDir "assets\ui\connected-layout.rcss"),
-	(Join-Path $inspectDir "assets\ui\connected-settlement.rcss"),
-	(Join-Path $inspectDir "assets\game\opening.json"),
-	(Join-Path $inspectDir "assets\ui\LatoLatin-Regular.ttf"),
-	(Join-Path $inspectDir "assets\ui\FONT-LICENSE.txt"),
-	(Join-Path $inspectDir "AndroidManifest.xml")
-)
-foreach ($path in $required) {
-	if (-not (Test-Path $path)) { throw "validation missing $path" }
+$actualAssets = Join-Path $inspectDir "assets"
+$packaged = Get-ChildItem -LiteralPath $actualAssets -Recurse -File | ForEach-Object {
+	$_.FullName.Substring($actualAssets.Length + 1).Replace('\', '/')
 }
-foreach ($art in $artPaths) {
-	if (-not (Test-Path -LiteralPath (Join-Path $inspectDir "assets/$art"))) { throw "APK missing assets/$art" }
+$difference = Compare-Object $assetPaths $packaged -CaseSensitive
+if ($difference) { throw "APK asset paths differ from the full-game inventory: $($difference | Out-String)" }
+foreach ($path in $assetPaths) {
+	$source = Get-FileHash -LiteralPath (Join-Path $assets $path)
+	$dest = Get-FileHash -LiteralPath (Join-Path $actualAssets $path)
+	if ($source.Hash -cne $dest.Hash) { throw "APK asset differs from staged file: $path" }
 }
 if (-not $sdlMain) { throw "libmain.so does not export SDL_main" }
 Set-Content -LiteralPath $inspect -Value ($lines -join "`r`n") -Encoding UTF8
+Copy-Item -LiteralPath $apk -Destination (Join-Path $logDir "app-debug.apk") -Force
 Write-Phase "inspect $inspect"
 Write-Phase "android bootstrap finished"

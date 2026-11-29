@@ -1626,7 +1626,12 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     selectCapital(session, view.selection_);
     present(nullptr);
     const auto selected = view.selection_.region;
-    const auto preview = std::min(frontier + 70, *session.chart().through);
+    const auto forecastComplete = [&] {
+        const auto coverage = session.coverage();
+        return coverage && coverage->completion != timegraph::Completion::running;
+    };
+    pump([&] { return forecastComplete() && session.chart().through == session.coverage()->publishedThrough; });
+    const auto preview = std::min(frontier + 3207, *session.chart().through);
     require(session.scrub(preview), "Could not request a preview to pause");
     pump([&] { return session.previewReady(); });
     const auto viewedDigest = session.displayedDigest();
@@ -1641,11 +1646,16 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     session.suspend();
     view.releaseTerrain();
     session.resume();
+    // Let the worker finish before the first foreground frame drains any summaries.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (!forecastComplete() && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    require(forecastComplete(), "Resumed forecast worker did not finish");
     view.recoverDisplay("The game resumed after a display interruption.");
     pump([&] { return session.previewReady() && !session.previousPreview(); });
     present("n04v-02-display-recovery");
     require(shell.screen() == Screen::pause && !shell.pauseReason().empty() &&
-        session.displayedDigest() == viewedDigest && view.selection_.region == selected,
+        session.requested() == preview && session.displayedDigest() == viewedDigest && view.selection_.region == selected,
         "Display recovery did not preserve the viewed state and selection");
     click("[data-op=resume]");
     click("#atlas-totals", true);

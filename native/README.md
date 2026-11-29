@@ -15,11 +15,9 @@ Differences between intended rules and observed bugs must be recorded explicitly
 
 Port design and verification: [ARCHITECTURE](ARCHITECTURE.md).
 
-**Current state:** The Windows presentation slice shows an illustrated regional
-map, five settlement cards, and a nested inspector with a live ledger. An arm64
-Android debug APK compiled for the earlier bootstrap. The presentation slice's
-Android build and device behavior are unverified. Start with
-[agent instructions](AGENTS.md) and the [work plan](WORKPLAN.md).
+**Current state:** The connected game packages locally for Windows and Android.
+It includes the illustrated Atlas, Settlement, Life Map and forecast inspection.
+Start with the [agent instructions](AGENTS.md) and the [work plan](WORKPLAN.md).
 
 ## Windows build
 
@@ -144,28 +142,66 @@ texture storage in this slice.
 
 Dependency versions and licenses: [THIRD_PARTY.md](THIRD_PARTY.md).
 
-## Android debug package
+## Android Full game debug package
 
 From the repository root in PowerShell:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/bootstrap-android.ps1
+# For an x86_64 emulator:
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/bootstrap-android.ps1 -Abi x86_64
 ```
 
 The script downloads and verifies pinned JDK/SDK/NDK and build tools into
 ignored `native/.tools`, accepts SDK licenses in that local SDK, generates a
-local debug key, stages the slice's referenced PNG sheets from the shared art,
-and builds `native/android/app/build/outputs/apk/debug/app-debug.apk`.
-It also copies the APK and package inspection to
-`artifacts/grok-nov14-spend/android-bootstrap/`. It does not install the APK.
+local debug key, and builds the optimized connected game as `libmain.so`. It
+stages the same [UI](assets/game-ui.txt) and [artwork](assets/browser-art.txt)
+used by the Windows package, plus the font and opening configuration. The
+package reuses the source PNG sprite sheets and WebP terrain atlases. The
+game loads these local assets through `gameAssetPath()` and SDL's Android
+asset manager. Play works offline. The title shows the native version and
+abbreviated source commit.
+
+Each invocation writes `native/android/app/build/outputs/apk/debug/app-debug.apk`
+and copies the verified APK to `artifacts/native-android/<abi>/app-debug.apk`
+alongside the asset inventory and signature report. Use `-OutputDirectory`
+to direct the copy and logs elsewhere.
 First setup needs network access and several GB of disk space. An existing native
 workspace cache can be reused with `-ToolsRoot <absolute-path-to-native/.tools>`;
 the selected tools path is recorded only in ignored `android/local.properties`.
 
-The optional CMake `android` preset builds native libraries with the default
-project-local NDK; Gradle is the APK entry point. API 31/arm64 is the minimum,
-with compile/target API 35. N02 still owns physical Pixel 6 validation,
-touch, background/resume and graphics resource recovery.
+Use the SDK's `adb` with the matching booted device or emulator. Android
+API 31 is the minimum, with compile/target API 35. The default APK is arm64.
+
+```powershell
+$adb = 'native/.tools/android-sdk/platform-tools/adb.exe'
+$serial = 'emulator-5554' # Use the matching serial from adb devices -l.
+$activity = 'org.waffle.nativedemo/.WaffleActivity'
+& $adb -s $serial install -r artifacts/native-android/x86_64/app-debug.apk
+& $adb -s $serial shell am start -W -n $activity
+```
+
+For the debug connected smoke, force-stop the activity and launch it with
+`--ez waffle_smoke true`. It runs the desktop connected smoke with seed 42
+and writes its captures to an app-private cache directory. The `WaffleSmoke`
+logcat tag reports the exit status and capture directory. The normal launch
+opens the title and keeps saves in the app's internal files directory.
+
+For the emulator timegraph benchmark, configure the CMake `android` preset
+for x86_64 in a separate build directory, then run the harness with `-Emulator`.
+The arm64 preset and the harness without `-Emulator` remain the phone path.
+
+```powershell
+. native/tools/env.ps1
+Push-Location native
+cmake --preset android -DANDROID_ABI=x86_64 -B build/android-x86_64
+cmake --build build/android-x86_64 --target waffle_parity
+Pop-Location
+& native/tools/benchmark-android-timegraph.ps1 -Emulator -Serial $serial
+```
+
+See [N05c](WORKPLAN.md#n05c---android-full-game-package-and-emulator-validation)
+for the emulator results. Physical Pixel 6 Pro validation remains open.
 
 ## What we own
 
