@@ -2,6 +2,43 @@
 
 ## Handoff
 
+- **Wave 7 (v1.1.92, 29 Nov 2026)** completes the desktop N05 evidence and
+  adds the cutover assessment.
+  - N05c Android full-art package:
+    - debug-signed arm64-v8a and x86_64 APKs (about 88–89 MiB) with the same
+      88 assets as the Windows package;
+    - an emulator (API 34 x86_64, WHPX) checked offline launch, touch
+      scrubbing, Settlement, Life Map, low-memory trim, Home and foreground,
+      the landscape lock and save survival;
+    - it found and fixed a resume bug in which a held preview fell back to an
+      earlier second while the chart was still paging in;
+    - the emulator timegraph matched all 2,048 reference hashes;
+    - the APK build command is in `native/README.md`. The emulator is
+      additive in the shared SDK.
+  - N05d reproducibility:
+    - a cold local clone bootstrapped and packaged with its own toolchain:
+      about 130 s clone, 375 s bootstrap and 577 s package, with every
+      download pinned;
+    - `dev`, `dev-clang`, `optimized`, `optimized-clang` and the packaged
+      build all match step and replay parity;
+    - `native/tools/check-forecast-compiler-parity.mjs` shows MSVC and clang
+      forecasts identical for seeds 42, 1867 and 7 through second 32,000;
+    - Debug connected smokes now have a 300 s CTest budget.
+  - N06a cutover assessment: `native/docs/cutover-assessment.md` (72 Done,
+    2 Partial, 0 Missing player rows, desktop native and browser measurements,
+    and rollout options). The decision is Cam's.
+  - Supervisor checks of the v1.1.92 tip:
+    - both compilers' full matrix (67/67 CTests, 80 smoke runs, parity);
+    - the dev reload smokes;
+    - the compiler forecast parity check (clang ran 32,000 sim-s in 195 ms);
+    - the rebuilt package's smoke from Temp with only system `PATH`;
+    - `npm run verify` and `check:docs`.
+  - Waiting on Cam:
+    - the physical Pixel 6 Pro full-art run (the arm64 APK is ready);
+    - native CI;
+    - the cutover choice;
+    - release signing and distribution.
+
 - **Wave 6 (v1.1.90, 29 Nov 2026)** starts N05.
   - N05a Windows Full game package: run
     `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1`.
