@@ -2,6 +2,46 @@
 
 ## Handoff
 
+- **Wave 5 (v1.1.89, 29 Nov 2026)** covers the inventory's remaining Partial
+  rows.
+  - N04u Vassal identity: founder introduction and dossier with locked class
+    tabs, successor portraits with atlas preview, Life Map node art and
+    view-local route pins, a Prestige ledger, and Heirloom and relic
+    comparison. It fixed the N04q tooltip overlap and the empty level-0 EXP bar.
+  - N04v shell: autosave with retry/export, validated import with a slot
+    picker, the pause menu, lifecycle recovery, help pins sharing one glossary,
+    the guided opening, persisted Graphics and Motion preferences, Settlements
+    and Souls totals, and the 640×360 settlement header fix.
+  - N04w settlement depth: the Census tab, board face icons and segmented
+    Charge, construction cues, the Coming Dark panel, and committed Prestige,
+    time and outcome feedback.
+  - N04x atlas fidelity: seeded biome interiors, peat banks, fitted Crown and
+    village plans, and roads that bend around landmark foundations.
+  - No simulation changes. The supervisor carried N04u's Life Map pin reset
+    into N04v's relocated `refreshShell`, and derived exported save metadata
+    versions from the written header.
+  - Verification of the v1.1.89 tip, on MSVC and clang:
+    - 67/67 CTests;
+    - 80 app smoke runs, including the new `--shell-smoke`,
+      `--shell-preferences` and `--chaos-smoke`;
+    - 30 windows / 153 comparisons and 34 journals / 252 checkpoints;
+    - `npm run verify` and `check:docs`.
+  - Seven quiet MSVC pairs against a `96923091` (v1.1.88) control measured
+    median paired frame deltas of +0.139 / +0.225 / +0.269 ms at p50 / p95 /
+    p99, against spreads of 0.121 / 0.331 / 0.661. p50 is 0.018 ms over
+    spread. The cost is in `render_present` (+0.18 ms). Every scrub presented
+    in its requesting frame. Terrain bake fell from 534 to 505 ms, and chart
+    bytes are unchanged. The tip remains faster than v1.1.85 at p50. Raw
+    reports are in `artifacts/int-wave5/bench-wave5/`.
+  - Open polish:
+    - Recover the small p50 render cost.
+    - At 640×360 the Coming Dark panel's header overlaps the map zoom
+      buttons.
+    - Behind modals (pause, outcome) the graph traces and wheel art are not
+      drawn, so the dimmed graph looks empty.
+    - Manual checks remain for the OS file picker, physical Android lifecycle
+      and real GPU device loss.
+
 - **Resumed 29 Nov 2026** after Cam's pause. v1.1.87 integrates wave 4,
   which covers the rest of the inventory's proposed order.
   - N04q Vassal decision and succession: one decision component with
