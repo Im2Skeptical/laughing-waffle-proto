@@ -213,6 +213,8 @@ private:
     Rml::ObserverPtr<Rml::Element> libraryOpener_, cardOpener_;
     std::string notice_, lastError_, pendingAction_, hoveredRegion_;
     std::string settlementHeader_, settlementTime_;
+    std::string overviewBoards_;
+    std::optional<Second> settlementFaceSecond_;
     SettlementTab settlementTab_{SettlementTab::overview};
     SettlementTab renderedSettlementTab_{SettlementTab::overview};
     std::optional<std::size_t> building_;

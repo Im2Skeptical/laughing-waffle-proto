@@ -2,11 +2,13 @@
 
 #include "sim/practice/stock.hpp"
 #include "sim/practice/recipes.hpp"
+#include "sim/settlement/population.hpp"
 #include "sim/step/advance_second.hpp"
 #include "sim/territory/detail.hpp"
 
 #include <algorithm>
 #include <cstdio>
+#include <map>
 
 namespace waffle::connected {
 namespace {
@@ -386,6 +388,128 @@ std::optional<MoonReading> moon(const RuntimeState& state, const Site& site)
     return result;
 }
 
+Demographics demographics(const RuntimeState& state, const Region& region, const Site& site)
+{
+    using namespace sim::settlement;
+    const auto& local = site.detailedState;
+    const auto& population = local.populationByClass;
+    const auto& totals = population_totals(state, site.id).byResidency;
+    const auto& vocabulary = state.populationVocabulary;
+    const auto& settings = state.compiledContent->settings();
+    Demographics result;
+    const bool joint = population.villager.joint || population.stranger.joint;
+    if (joint) result.factions = {{"Free realm", "freeAllegiance", "census-free"}, {"Crown", "crown", "census-crown"},
+        {"Unaffiliated", "population", "unaffiliated"}};
+    else result.factions = {{"Allegiance unrecorded", "population", "unaffiliated"}};
+
+    constexpr std::array birthLabels{"Villagers", "Strangers"};
+    const std::array birthRates{settings.birthRateBronze, settings.birthRateSilver, settings.birthRateGold, settings.birthRateDiamond};
+    const std::array faithDivisors{settings.bronzeChaosResistancePopulation, settings.silverChaosResistancePopulation,
+        settings.goldChaosResistancePopulation, settings.diamondChaosResistancePopulation};
+    double elderPrestige = 0, faithResistance = 0;
+    std::map<double, double> elderAges;
+    for (const auto residency : {Residency::villager, Residency::stranger}) {
+        const auto index = static_cast<std::size_t>(residency);
+        const auto& people = population_class(population, residency);
+        const auto tier = std::ranges::find(state.faithStage.faith, people.faith.tier) - state.faithStage.faith.begin();
+        const auto rate = std::clamp(birthRates[tier < 4 ? tier : 0], 0., 1.);
+        if (totals[index].total() > 0) {
+            const auto maturity = std::clamp(settings.childToAdultRate, 0., 1.);
+            const auto aging = std::clamp(settings.adultToElderRate, 0., 1.);
+            result.rates.push_back({{}, birthLabels[index], title(state.name(people.faith.tier)) + " Faith",
+                percent(rate) + " birth · " + percent(maturity) + " maturity · " + percent(aging) + " Elder transition"});
+            result.rates.push_back({{}, "Expected per Birth phase",
+                units(totals[index].adults * rate) + " born · " + units(totals[index].children * maturity) + " mature", ""});
+            if (tier < 4)
+                faithResistance += totals[index].total() / faithDivisors[tier] * settings.populationChaosResistanceMultiplier;
+        }
+        for (const auto& age : state.tables.view(people.eldersByAge)) {
+            elderAges[age.age] += age.count;
+            elderPrestige += age.count * std::max(0., std::max(45., static_cast<double>(age.age)) - settings.elderPrestigeBaseAge);
+        }
+        if (joint) {
+            const auto bins = population_bins(state, population, residency);
+            for (std::size_t i = 0; i < bins.size(); ++i) {
+                const auto bin = bins[i];
+                const auto allegiance = bin.key.allegiance == vocabulary.factions[2] ? 0u :
+                    bin.key.allegiance == vocabulary.factions[0] ? 1u : 2u;
+                const auto specialty = bin.key.specialty == vocabulary.specialties[2] ? 1u :
+                    bin.key.specialty == vocabulary.specialties[1] ? 2u : 0u;
+                const auto age = bin.key.kind == vocabulary.stages[1] ? 0u :
+                    bin.key.kind == vocabulary.stages[0] ? 1u : 2u;
+                result.factions[allegiance].specialty[specialty].counts[age] += bin.count;
+            }
+        } else {
+            std::array<Cohort, 3> parts;
+            CohortScratch scratch;
+            split_specialist_cohorts(state, people, parts, scratch);
+            for (const auto role : {0u, 1u, 2u}) {
+                const auto& part = parts[role == 0 ? 0 : 3 - role];
+                auto& age = result.factions.front().specialty[role].counts;
+                age[0] += part.children;
+                age[1] += part.adults;
+                for (const auto& elder : part.elders) age[2] += elder.count;
+            }
+        }
+    }
+    for (const auto& row : result.factions)
+        for (const auto& role : row.specialty)
+            for (std::size_t i = 0; i < role.counts.size(); ++i) result.ages.counts[i] += role.counts[i];
+
+    const auto assign = stock::workers(state, site);
+    double workers = 0, scholars = 0;
+    for (const auto& slot : assign) {
+        workers += slot.tokens;
+        scholars += slot.scholar;
+    }
+    auto workerDetail = "One token per " + units(std::max(1., settings.populationPerToken)) +
+        " eligible non-Scholar adults or Elders in each residency";
+    if (joint) workerDetail += " and allegiance";
+    workerDetail += ". Each adult or Elder Scholar can fill one Scholar socket.";
+    if (joint) workerDetail += " Influence requires matching allegiance. Resources accept any allegiance.";
+    result.labour.push_back({{}, "Assigned labour", units(workers) + " tokens · " + units(scholars) + " Scholars", workerDetail});
+    std::string ages;
+    for (const auto& [age, count] : elderAges) {
+        if (!ages.empty()) ages += " · ";
+        ages += units(count) + " aged " + units(age);
+    }
+    const auto elders = result.ages.counts[2];
+    const auto average = elders ? std::floor(elderPrestige / elders) : 0.;
+    const auto coordination = elders ? (elders - 1) * settings.resistancePerAdditionalElder : 0.;
+    result.labour.push_back({{}, "Elder Order", units(elders) + " Elders", ages});
+    result.labour.push_back({{}, "Elder Prestige", units(elderPrestige) + " total · " + units(average) + " average",
+        "Order Resistance " + units(average + coordination) + " · " + units(average) + " from Prestige, " +
+        units(coordination) + " from coordination."});
+    result.labour.push_back({{}, "Population Resistance", units(region.holder == Holder::player ? faithResistance : 0.),
+        region.holder == Holder::player ? "Local population and Faith contribution to the Coming Dark." :
+        "Only Free realm holdings contribute to your civilization's containment."});
+
+    if (local.lastMoonResult) {
+        const auto& last = state.tables.at(*local.lastMoonResult);
+        if (last.birth && last.death) {
+            if (const auto& previous = state.hot.civilization.lastMoonTurn)
+                result.lastMoonStart = static_cast<Second>(previous->startedSec);
+            const auto& births = state.tables.at(*last.birth).byClass;
+            const auto& deaths = state.tables.at(*last.death);
+            result.lastMoon = {
+                {{}, "Births", units(births.villager.births + births.stranger.births), ""},
+                {{}, "Matured", units(births.villager.matured + births.stranger.matured), ""},
+                {{}, "New Elders", units(births.villager.newElders + births.stranger.newElders), ""},
+                {{}, "Deaths", units(deaths.byClass.villager.naturalDeaths + deaths.byClass.stranger.naturalDeaths +
+                    deaths.hardshipDeaths + deaths.arrivalDeaths), ""}
+            };
+            if (last.migration) {
+                const auto& migration = state.tables.at(*last.migration);
+                double arrivals = 0, departures = 0;
+                for (const auto& move : state.tables.view(migration.inbound)) arrivals += move.survivors;
+                for (const auto& move : state.tables.view(migration.outbound)) departures += move.amount;
+                result.lastMoon.push_back({{}, "Arrived / departed", demand(arrivals, departures), ""});
+            }
+        }
+    }
+    return result;
+}
+
 std::string cost(const RuntimeState& state, const content::StockInput& input)
 {
     return units(input.amount) + " " + names(state, state.compiledContent->tables.view(input.traits));
@@ -467,6 +591,63 @@ void trace(const RuntimeState& state, const Site& site, const PracticeSlot& slot
         for (auto& receipt : receipts) result.activity.push_back(std::move(receipt));
     }
     if (blocked) result.activity.push_back(std::move(*blocked));
+}
+
+std::array<PracticeFace, 5> practiceFaces(const RuntimeState& state, const Site& site, const Region& region)
+{
+    std::array<PracticeFace, 5> result;
+    const auto workers = stock::workers(state, site);
+    const auto& slots = site.detailedState.practiceSlots.slots;
+    for (std::size_t i = 0; i < slots.size(); ++i) {
+        if (!slots[i]) continue;
+        const auto& slot = state.tables.at(slots[i]);
+        const auto& def = stock::definition(state, slot.practiceId);
+        auto& face = result[i];
+        if (slot.allegiance == state.practiceVocabulary.player) face.allegiance = "freeAllegiance";
+        else if (state.hot.civilization.remnant && slot.allegiance == state.hot.civilization.remnant->faction)
+            face.allegiance = "crown";
+        face.workers = workers[i].tokens;
+        face.capacity = def.workerCapacity;
+        face.scholar = workers[i].scholar;
+        if (def.charge) {
+            face.charge = state.practiceCharge[slots[i].value];
+            face.threshold = stock::threshold(state, site, def, workers[i].scholar);
+        }
+        if (const auto card = readCard(state, region.cards[i].id, region.cards[i].quality)) {
+            const auto stock = std::ranges::find(card->figures, "Stock output", &CardFigure::label);
+            const auto research = std::ranges::find(card->figures, "research", &CardFigure::icon);
+            if (stock != card->figures.end() || region.cards[i].stock) {
+                face.outputIcon = stock != card->figures.end() ? stock->icon : "stock";
+                if (region.cards[i].stock) face.outputValue = units(*region.cards[i].stock);
+            } else if (research != card->figures.end()) {
+                face.outputIcon = research->icon;
+                face.outputValue = research->value;
+            }
+            const auto cycle = std::ranges::find(card->figures, "activation", &CardFigure::icon);
+            face.activation = cycle == card->figures.end() ? card->trigger : cycle->value;
+        }
+    }
+
+    if (!site.detailedState.practiceActivationTrace || state.hot.tSec == 0) return result;
+    using sim::practice::EventKind;
+    const auto kind = [&](EventKind value) { return state.practiceVocabulary.events[static_cast<std::size_t>(value)]; };
+    const auto& history = state.histories.at(site.detailedState.practiceActivationTrace->row);
+    history.for_each([&](const PracticeEventTrace& event, const HistoryPayload&) {
+        if (event.tSec != state.hot.tSec || !event.slotIndex || *event.slotIndex < 0 || *event.slotIndex >= slots.size()) return;
+        const auto i = static_cast<std::size_t>(*event.slotIndex);
+        if (!slots[i]) return;
+        const auto& slot = state.tables.at(slots[i]);
+        if (event.instanceId.has_key() && event.instanceId.value() && event.instanceId.value() != slot.instanceId) return;
+        if (event.targetPracticeId != slot.practiceId && event.practiceId != slot.practiceId) return;
+        auto& face = result[i];
+        if (event.kind == kind(EventKind::activated) || event.kind == kind(EventKind::discharged)) {
+            face.effects |= faceActivation;
+            if (face.outputIcon == "research") face.effects |= faceResearch;
+        } else if (event.kind == kind(EventKind::stockGenerated)) face.effects |= faceStock;
+        else if (event.kind == kind(EventKind::populationConverted)) face.effects |= faceAllegiance;
+        else if (event.kind == kind(EventKind::chargeGained)) face.effects |= faceCharge;
+    });
+    return result;
 }
 
 PracticeReading readSettlementPractice(const RuntimeState& state, const Site& site, Index<PracticeSlot> index)
@@ -591,6 +772,10 @@ StructureReading readSettlementStructures(const RuntimeState& state, const Site&
         if (cell.construction) {
             b.status = "Under construction";
             b.completedCycles = cell.construction->completedCycles;
+            b.cycles = def.construction.cycles;
+            if (const auto card = readCard(state, b.id, b.tier))
+                for (const auto& input : card->inputs)
+                    if (input.label == "Per cycle") b.recipe.push_back(input);
             b.details.push_back({"construction", "Construction cycles",
                 demand(cell.construction->completedCycles, def.construction.cycles), "", false,
                 cell.construction->completedCycles / std::max(1., def.construction.cycles)});
@@ -667,15 +852,33 @@ SettlementReading readSettlement(const RuntimeState& state, const Region& region
         return result;
     }
     switch (tab) {
-        case SettlementTab::overview: result.overview = overview(state, region, site, stockDetail); break;
+        case SettlementTab::overview: {
+            result.overview = overview(state, region, site, stockDetail);
+            const auto& board = site.detailedState.structureSlots;
+            const auto buildings = state.tables.view(board.origins);
+            const auto underway = std::ranges::count_if(buildings, [](const auto& cell) { return cell.construction.has_value(); });
+            const auto occupied = std::ranges::count_if(state.tables.view(board.footprint), [](const auto cell) {
+                return static_cast<bool>(cell);
+            });
+            result.constructionSummary = units(buildings.size() - underway) + " built";
+            if (underway) result.constructionSummary += " · " + units(underway) + " underway";
+            result.constructionSummary += " · " + demand(occupied, stock::region_at(state, key).structureCapacity) + " spaces";
+            for (const auto neighbor : sim::territory::roads(state, key)) {
+                if (!result.roadSummary.empty()) result.roadSummary += " · ";
+                result.roadSummary += state.topology->region_name(neighbor);
+            }
+            break;
+        }
         case SettlementTab::moon: result.moon = moon(state, site); break;
         case SettlementTab::structures: result.structures = readSettlementStructures(state, site); break;
         case SettlementTab::practices: {
+            result.faces = practiceFaces(state, site, region);
             const auto& slots = site.detailedState.practiceSlots.slots;
             if (slot && *slot < slots.size() && slots[*slot])
                 result.practice = readSettlementPractice(state, site, slots[*slot]);
             break;
         }
+        case SettlementTab::census: result.demographics = demographics(state, region, site); break;
     }
     return result;
 }

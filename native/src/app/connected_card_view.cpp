@@ -67,6 +67,9 @@ std::string glossary()
 
 std::string View::cardIcon(std::string_view icon) const
 {
+    if (icon == "freeAllegiance") return "<span class=\"allegiance-symbol free-symbol\"><span></span></span>";
+    if (icon == "crown") return "<span class=\"allegiance-symbol crown-symbol\"><span></span><span></span><span></span></span>";
+    if (icon == "population") icon = "staff";
     if (icon == "research") icon = "stock-knowledge";
     if (icon == "staff") icon = "housing";
     if (icon == "activation") icon = "phase";
