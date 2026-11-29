@@ -281,7 +281,7 @@ void View::drawGraph()
     if (loadingVisible_ || !session_.browseThrough()) return;
     const auto area = plot();
     if (area.w < 2 || area.h < 18) return;
-    const auto stop = chart.through.value_or(chart.start);
+    const auto stop = openingTour_ ? session_.displayed()->second : chart.through.value_or(chart.start);
     const auto at = [&](Second second) {
         return area.x + area.w * static_cast<float>(graphWindow_.fraction(second));
     };
@@ -311,7 +311,7 @@ void View::drawGraph()
         if (past >= graphWindow_.first)
             fill({area.x, body, edge(past) - area.x, bottom - body}, {41, 38, 28});
     }
-    if (chart.terminal && stop < graphWindow_.last) {
+    if (!openingTour_ && chart.terminal && stop < graphWindow_.last) {
         const auto x = edge(stop);
         fill({x, area.y, area.x + area.w - x, area.h}, {42, 26, 24});
         for (float hatch = x - area.h; hatch < area.x + area.w; hatch += 26.f) {
@@ -348,7 +348,7 @@ void View::drawGraph()
     };
     const auto collect = [&](const Chart& source, ExactPlot& cache, std::size_t slot, Second floor) {
         const auto first = std::max(graphWindow_.first, floor);
-        const auto last = std::min(graphWindow_.last, source.through.value_or(0));
+        const auto last = std::min(graphWindow_.last, openingTour_ ? stop : source.through.value_or(0));
         const bool close = graphWindow_.span() <= Chart::exactSeconds && source.through && first <= last;
         if (close) exact(source, cache, first, last);
         for (std::size_t i = 0; i < activeSeries_.size(); ++i) {
@@ -360,12 +360,13 @@ void View::drawGraph()
                     const auto value = cache.rows[n][index(series)];
                     output.push_back({first + n, first + n, {value, value, value, value}});
                 }
-            } else source.columns(series, graphScope_, first, graphWindow_.last, columns, output);
+            } else source.columns(series, graphScope_, first, openingTour_ ? last : graphWindow_.last, columns, output);
         }
     };
     collect(chart, exactCurrent_, 0, chart.start);
     if (compare) collect(old, exactPrevious_, seriesCount, fork);
-    chart.columns(Series::population, civilizationScope, graphBounds_.first, graphBounds_.last, 88, overviewColumns_);
+    chart.columns(Series::population, civilizationScope, graphBounds_.first,
+        openingTour_ ? stop : graphBounds_.last, 88, overviewColumns_);
     graphSampleMs_ = 1000. * (SDL_GetPerformanceCounter() - started) / SDL_GetPerformanceFrequency();
 
     const auto age = now_ - graphChangedAt_;
@@ -404,9 +405,10 @@ void View::drawGraph()
     const auto drawPins = [&](auto&& first, auto end, auto getIndex) {
         const auto second = [&](const auto& item) { return chart.events[getIndex(item)].second; };
         auto it = std::ranges::lower_bound(first, end, graphWindow_.first, {}, second);
-        while (it != end && second(*it) <= graphWindow_.last) {
+        const auto limit = openingTour_ ? std::min(stop, graphWindow_.last) : graphWindow_.last;
+        while (it != end && second(*it) <= limit) {
             const auto next = std::ranges::lower_bound(it + 1, end,
-                std::min(graphWindow_.last + 1, second(*it) + spacing), {}, second);
+                std::min(limit + 1, second(*it) + spacing), {}, second);
             const auto pin = getIndex(*(next - 1));
             const auto chosen = chart.events[pin].terminal ? pin : getIndex(*it);
             const auto& event = chart.events[chosen];
@@ -447,7 +449,7 @@ void View::drawGraph()
         for (auto y = body; y < bottom; y += 7.f) line(x, y, x, std::min(bottom, y + 3.f), {189, 164, 142});
     }
     if (chart.through && onScreen(stop) && stop != graphLive_) {
-        const bool progress = !chart.terminal && stop < chart.end;
+        const bool progress = openingTour_ || (!chart.terminal && stop < chart.end);
         const bool animate = !reduced_ && progress && graphWorking_;
         const auto glow = animate ? std::pow(std::sin(age / 150.), 2.) * .4 : 0.;
         const auto x = edge(stop);
@@ -457,7 +459,8 @@ void View::drawGraph()
                 fill({x - width * (band + 1) / 3, bottom - 2.f, width / 3, 2.f}, mix(bg, {218, 176, 85}, .9 - band * .25));
         }
         if (chart.terminal || progress)
-            line(x, area.y, x, bottom, chart.terminal ? Ink{246, 143, 118} : mix({158, 126, 72}, {255, 217, 127}, glow));
+            line(x, area.y, x, bottom, !openingTour_ && chart.terminal ? Ink{246, 143, 118} :
+                mix({158, 126, 72}, {255, 217, 127}, glow));
     }
     if (!reduced_ && !session_.previewing() && graphOldLive_ < graphLive_ && age < advanceMs) {
         const auto t = 1. - std::pow(1. - static_cast<double>(age) / advanceMs, 3.);

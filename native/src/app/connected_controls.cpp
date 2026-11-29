@@ -44,6 +44,7 @@ void View::notify(std::string text, bool error)
 
 void View::refreshHelp()
 {
+    if (helpPage_ != HelpPage::closed && currentHelp_.empty() && !pointerDown_) return;
     bool focusHelp = false;
     bool crestHelp = false;
     std::optional<SDL_FPoint> crestAnchor;
@@ -59,7 +60,8 @@ void View::refreshHelp()
         now_ - pressedAt_ >= helpDelay)
         longPress_ = true;
     const bool pointerHelp = longPress_ || (!touch_ && !pointerDown_ && now_ - hoveredAt_ >= helpDelay);
-    const bool showHelp = (drag_ == Drag::none || !moved_) && (focusHelp || pointerHelp);
+    const bool showHelp = helpPage_ == HelpPage::closed && !openingTour_ &&
+        (drag_ == Drag::none || !moved_) && (focusHelp || pointerHelp);
     if (showHelp && drag_ != Drag::graph && !overGraphInspector(pointer_) &&
         (!lifeOpen_ || lifeAtlas_) && !dialog_ && shell_.screen() == Screen::game) {
         const auto position = longPress_ ? pressed_ : pointer_;
@@ -227,13 +229,17 @@ bool View::back()
     } else if (dialog_) {
         shell_.cancelOverwrite();
         closeConfirmation();
-    } else if (backCards()) return true;
+    } else if (helpPage_ != HelpPage::closed) closeHelp();
+    else if (shell_.screen() == Screen::pause) shell_.resume();
+    else if (shell_.screen() == Screen::save || shell_.screen() == Screen::load || shell_.screen() == Screen::import)
+        shell_.backFromSlots();
+    else if (shell_.screen() == Screen::game && loadingVisible_) shell_.cancelOpening();
+    else if (openingTour_) finishOpeningTour();
+    else if (backCards()) return true;
     else if (shownOutcome_) hideRunOutcome(true);
     else if (seriesMenu_ || moonReport_) showGraphInspector(false, false);
     else if (seriesHelp_) showSeriesHelp({});
     else if (graphicsOpen_) showGraphics(false);
-    else if (shell_.screen() == Screen::load) shell_.show(Screen::title);
-    else if (shell_.screen() == Screen::save) shell_.show(Screen::game);
     else if (shell_.screen() == Screen::title) return false;
     else if (noticeError_) notify("");
     else if (session_.previewing()) returnLive();
@@ -250,7 +256,7 @@ bool View::back()
         selection_.select({});
         map_.overview();
         markersDirty_ = true;
-    } else returnToTitle();
+    } else shell_.pause();
     return true;
 }
 
@@ -264,9 +270,10 @@ bool View::key(SDL_Event event)
         if (dialog_) {
             auto& other = element(focus == &element("dialog-back") ? "dialog-confirm" : "dialog-back");
             other.Focus(true);
-        } else if (cardOverlayOpen()) {
+        } else if (helpPage_ != HelpPage::closed || cardOverlayOpen()) {
             Rml::ElementList controls;
-            element(inspectedCard_ ? "card-window" : "research-library").QuerySelectorAll(controls, "button, input, select");
+            element(helpPage_ != HelpPage::closed ? "help-pin-panel" :
+                inspectedCard_ ? "card-window" : "research-library").QuerySelectorAll(controls, "button, input, select");
             if (!controls.empty()) {
                 const auto found = std::ranges::find(controls, focus);
                 const auto index = found == controls.end() ? controls.size() - 1 :
@@ -277,9 +284,14 @@ bool View::key(SDL_Event event)
         } else if (shownOutcome_) {
             element(!outcomeProjected_ && focus == &element("outcome-browse") ?
                 "outcome-new" : "outcome-browse").Focus(true);
-        } else if (shell_.screen() == Screen::save) {
+        } else if (shell_.screen() == Screen::pause || shell_.screen() == Screen::save || shell_.screen() == Screen::import ||
+                   (shell_.screen() == Screen::game && (loadingVisible_ || openingTour_))) {
             Rml::ElementList controls;
-            element("shell-panel").QuerySelectorAll(controls, "button");
+            element(loadingVisible_ && shell_.screen() == Screen::game ? "opening-dialog" :
+                openingTour_ && shell_.screen() == Screen::game ? "opening-tour" : "shell-panel").QuerySelectorAll(controls, "button");
+            std::erase_if(controls, [&](auto* button) {
+                return button->HasAttribute("disabled") || (button->GetId() == "opening-retry" && !loadingFailed_);
+            });
             if (!controls.empty()) {
                 const auto found = std::ranges::find(controls, focus);
                 const auto index = found == controls.end() ? 0 : found - controls.begin();
@@ -333,7 +345,8 @@ bool View::key(SDL_Event event)
             keyDown_ = 0;
         }
     }
-    if (!down || dialog_ || shownOutcome_ || cardOverlayOpen()) return true;
+    if (!down || dialog_ || shownOutcome_ || cardOverlayOpen() || helpPage_ != HelpPage::closed ||
+        shell_.screen() != Screen::game || loadingVisible_ || openingTour_) return true;
     if (keySettlement(key, focus)) return true;
     if (focus == &element("map")) {
         if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN) navigateMap(key);
@@ -413,7 +426,8 @@ void View::refreshMapCursor()
 
 void View::pointer(const SDL_Event& event)
 {
-    const bool game = shell_.screen() == Screen::game && !shownOutcome_ && !cardOverlayOpen();
+    const bool game = shell_.screen() == Screen::game && !shownOutcome_ && !cardOverlayOpen() &&
+        helpPage_ == HelpPage::closed && !loadingVisible_ && !openingTour_;
     if (event.type == SDL_EVENT_MOUSE_MOTION) {
         pointer_ = {event.motion.x, event.motion.y};
         hoveredAt_ = SDL_GetTicks();
@@ -444,6 +458,10 @@ void View::pointer(const SDL_Event& event)
             }
             if (drag_ == Drag::cards && moved_) {
                 auto& panel = element(inspectedCard_ ? "card-window-scroll" : "research-scroll");
+                panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
+            }
+            if (drag_ == Drag::help && moved_) {
+                auto& panel = element("help-pin-scroll");
                 panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
             }
             last_ = pointer_;
@@ -485,7 +503,9 @@ void View::pointer(const SDL_Event& event)
                 element("graph-overview").Focus();
                 panGraph(pointer_.x);
             } else if (game && (!lifeOpen_ || lifeAtlas_) && !dialog_ && contains(bounds("map"), pointer_) &&
-                       !contains(bounds("map-tools"), pointer_) && !overGraphInspector(pointer_) && !session_.opening()) {
+                       !contains(bounds("map-tools"), pointer_) &&
+                       !(openingGuide_ && contains(bounds("opening-guide"), pointer_)) &&
+                       !overGraphInspector(pointer_) && !session_.opening()) {
                 element("map").Focus();
                 drag_ = Drag::map;
                 map_.beginPan();
@@ -493,7 +513,9 @@ void View::pointer(const SDL_Event& event)
             } else {
                 const auto* snapshot = session_.displayed();
                 const auto* site = selection_.selected(snapshot);
-                if (touch_ && cardOverlayOpen() &&
+                if (touch_ && helpPage_ != HelpPage::closed &&
+                    contains(bounds("help-pin-scroll"), pointer_)) drag_ = Drag::help;
+                else if (touch_ && cardOverlayOpen() &&
                     contains(bounds(inspectedCard_ ? "card-window-scroll" : "research-scroll"), pointer_)) drag_ = Drag::cards;
                 if (!dialog_ && touch_ && !overGraphInspector(pointer_) &&
                     !(graphicsOpen_ && contains(bounds("map-graphics"), pointer_))) {
@@ -501,7 +523,8 @@ void View::pointer(const SDL_Event& event)
                     if (game && lifeOpen_ && contains(bounds("life-inspector"), pointer_)) drag_ = Drag::lifePanel;
                     if (game && lifeOpen_ && life_.shop && !lifeRoute_ && contains(bounds("life-chart"), pointer_))
                         drag_ = Drag::lifeOffers;
-                    if (shell_.screen() != Screen::game && contains(bounds("shell-panel"), pointer_)) drag_ = Drag::shell;
+                    if (helpPage_ == HelpPage::closed && shell_.screen() != Screen::game &&
+                        contains(bounds("shell-panel"), pointer_)) drag_ = Drag::shell;
                 }
                 if (game && !touch_ && !overGraphInspector(pointer_) && beginShopDrag()) drag_ = Drag::shop;
                 if (const auto slot = game && !lifeOpen_ ? cardAt(pointer_) : std::nullopt;
@@ -710,6 +733,41 @@ void View::activate(Rml::Element& control)
     const auto op = control.GetAttribute<Rml::String>("data-op", "");
     const auto id = control.GetAttribute<Rml::String>("data-id", "");
     if (dialog_ && op != "back" && op != "confirm") return;
+    if (shell_.screen() != Screen::game && shownScreen_ != shell_.screen() && !dialog_) return;
+    if (op.starts_with("help-")) {
+        activateHelp(op, control);
+        return;
+    }
+    if (helpPage_ != HelpPage::closed) return;
+    if (shell_.screen() == Screen::game && loadingVisible_) {
+        if (op == "opening-cancel") shell_.cancelOpening();
+        else if (op == "opening-retry") shell_.retryOpening();
+        return;
+    }
+    if (shell_.screen() == Screen::game && openingTour_) {
+        if (op == "opening-skip") finishOpeningTour();
+        return;
+    }
+    if (op == "pause" && shell_.screen() == Screen::game) {
+        shell_.pause();
+        return;
+    }
+    if (op == "resume") {
+        shell_.resume();
+        return;
+    }
+    if (op == "opening-founder" || op == "opening-moon" || op == "opening-dismiss") {
+        setOpeningGuide(false);
+        if (op == "opening-founder") {
+            shell_.resume();
+            returnLive();
+            setLifeOpen(true);
+        } else if (op == "opening-moon") {
+            shell_.resume();
+            showGraphInspector(false, true);
+        }
+        return;
+    }
     if (shownOutcome_ && op != "run-browse" && op != "run-new" && op != "back" && op != "confirm") return;
     if (op.starts_with("cards-")) {
         activateCards(op, id);
@@ -721,24 +779,7 @@ void View::activate(Rml::Element& control)
         return;
     }
     if (op == "graphics") showGraphics(!graphicsOpen_);
-    else if (op.starts_with("graphics-")) {
-        struct Setting { std::string_view op; const char* label; bool MapGraphics::*value; };
-        constexpr std::array settings{
-            Setting{"graphics-fog", "Fog", &MapGraphics::fog},
-            Setting{"graphics-clouds", "Clouds", &MapGraphics::clouds},
-            Setting{"graphics-shadows", "Cloud shadows", &MapGraphics::shadows},
-            Setting{"graphics-wisps", "Wisps", &MapGraphics::wisps},
-            Setting{"graphics-water", "Water animation", &MapGraphics::water}
-        };
-        const auto setting = std::ranges::find(settings, op, &Setting::op);
-        if (setting != settings.end()) {
-            auto& enabled = graphics_.*setting->value;
-            enabled = !enabled;
-            control.SetClass("on", enabled);
-            control.SetAttribute("aria-pressed", enabled ? "true" : "false");
-            control.SetInnerRML(std::string(setting->label) + (enabled ? " On" : " Off"));
-        }
-    }
+    else if (op.starts_with("graphics-")) toggleGraphic(op);
     else if (op.starts_with("life-")) activateLife(op, id);
     else if (op.starts_with("settlement-")) activateSettlement(op, id);
     else if (op == "start" && shell_.screen() == Screen::title) startFromSeed();
@@ -746,23 +787,21 @@ void View::activate(Rml::Element& control)
     else if (op == "load" && shell_.screen() == Screen::title) shell_.show(Screen::load);
     else if (op == "save" && !session_.busy() && session_.liveSnapshot()) shell_.show(Screen::save);
     else if (op == "title") returnToTitle();
-    else if (op == "back-title") shell_.show(Screen::title);
-    else if (op == "back-game") shell_.show(Screen::game);
+    else if (op == "back-slots") shell_.backFromSlots();
+    else if (op == "retry-save") shell_.retrySave();
+    else if (op == "import" || op == "export") shell_.pickFile(SDL_GetRenderWindow(renderer_), op == "export");
     else if (op == "slot") {
         shell_.selectSlot(static_cast<Slot>(std::stoi(id)));
         if (const auto slot = shell_.overwrite()) {
             const auto& row = shell_.list().at(static_cast<std::size_t>(*slot));
             confirm(Confirmation::overwrite, "Overwrite slot " + std::to_string(static_cast<int>(*slot)) + "?",
-                "The current run will replace this save.",
+                shell_.screen() == Screen::import ? "The imported run will replace this save." :
+                    "The current run will replace this save.",
                 row.metadata ? "Saved " + row.metadata->savedAt : row.error, "Overwrite save");
         }
     } else if (op == "motion") {
         reduced_ = !reduced_;
-        document_->SetClass("reduce-motion", reduced_);
-        control.SetClass("on", reduced_);
-        control.SetAttribute("aria-pressed", reduced_ ? "true" : "false");
-        control.SetAttribute("data-help", reduced_ ? "Restore camera, interface and map motion." : "Reduce camera, interface and map motion.");
-        control.SetInnerRML(reduced_ ? "Motion Reduced" : "Motion On");
+        persistPreferences();
     } else if (op == "zoom-in" || op == "zoom-out") {
         const auto area = bounds("map");
         map_.zoom(op == "zoom-in" ? 1.f : -1.f, {area.x + area.w / 2, area.y + area.h / 2}, area);

@@ -11,6 +11,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <functional>
 
 namespace waffle::connected {
 
@@ -29,6 +30,8 @@ public:
     void suspend();
     void resume();
     bool save(const SaveSlots& slots, Slot slot) const;
+    std::function<SaveMetadata()> saveTask(SaveSlots slots, Slot slot) const;
+    bool exportSave(std::string_view location) const;
     void update();
     void updatePreview();
     bool choose(const Choice& choice);
@@ -137,6 +140,7 @@ private:
     double summaryMs_{};
     bool opening_{true};
     bool suspended_{};
+    std::optional<Second> suspendedView_;
 };
 
 }

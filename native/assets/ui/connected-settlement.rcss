@@ -4,9 +4,14 @@
 #panel { overflow: hidden; }
 #panel-content { position: relative; height: 100%; }
 #settlement-time {
-  position: absolute; top: 0; right: 0; width: 32%; font-size: 13dp;
-  color: #e0bb79; text-align: right; white-space: nowrap;
+  display: none;
+  position: absolute; top: 2dp; right: 0; width: 39%; font-size: 13dp;
+  height: 20dp; line-height: 18dp; padding: 0; box-sizing: border-box;
+  border: 1dp transparent; background-color: #00000000; color: #e0bb79;
+  text-align: right; white-space: nowrap;
 }
+.settlement-selected #settlement-time { display: block; }
+#settlement-time:hover, #settlement-time:focus-visible { color: #fff1c9; text-decoration: underline; }
 #settlement-time.preview-time { color: #b7d9e6; }
 #settlement-scroll { position: absolute; top: 30dp; left: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; }
 /* Reserve the Overview's rail so RmlUi can format the ledgers in one pass. */
@@ -14,7 +19,7 @@
 .settlement-selected #settlement-scroll { top: 60dp; tab-index: auto; border: 1dp transparent; }
 .settlement-selected #settlement-scroll:focus-visible { border-color: #fff0b9 #b7965d #b7965d #fff0b9; }
 .settlement-selected #settlement-scroll.has-settlement-tabs { top: 99dp; }
-.settlement-name { max-width: 68%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settlement-name { max-width: 60%; line-height: 26dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .settlement-location { display: flex; justify-content: space-between; align-items: center; min-height: 30dp; margin-bottom: 3dp; }
 .settlement-location span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .settlement-cycle { display: flex; flex-shrink: 0; gap: 4dp; margin-left: 4dp; }

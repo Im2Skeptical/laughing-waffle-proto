@@ -34,11 +34,13 @@ public:
     std::size_t mapTextureBytes() const { return map_.textureBytes(); }
     bool terrainReady() const { return map_.terrainReady(); }
     void measureMapDraw() { measureMapDraw_ = true; }
-    void setMapGraphics(MapGraphics graphics) { graphics_ = graphics; }
+    void setBenchmarkDisplay(MapGraphics graphics) { graphics_ = graphics; reduced_ = false; updatePreferenceControls(); }
     bool liveMapTransitioning() const { return map_.transitioning(); }
     void cancelInput();
     void silenceTimeline() { audio_.stop(); }
     void releaseTerrain() { map_.invalidateTerrain(); crests_.release(); }
+    void recoverDisplay(std::string reason);
+    void setRenderer(SDL_Renderer* renderer) { renderer_ = renderer; syncWindow(); }
     void syncWindow();
     void ProcessEvent(Rml::Event& event) override;
     double settlementModelMs() const { return settlementModelMs_; }
@@ -55,6 +57,17 @@ private:
     std::optional<std::size_t> cardAt(SDL_FPoint point) const;
     bool canStage(const Snapshot& snapshot, const Region* site) const;
     void refreshShell();
+    void refreshUtility(const Snapshot* snapshot);
+    void refreshOpening();
+    void finishOpeningTour();
+    void refreshPreferences();
+    void updatePreferenceControls();
+    void toggleGraphic(std::string_view op);
+    void persistPreferences();
+    void activateHelp(std::string_view op, Rml::Element& control);
+    void closeHelp();
+    std::string cardGlossary(std::string_view term = {}) const;
+    void setOpeningGuide(bool visible);
     void refresh();
     void refreshPanel(const Snapshot* snapshot);
     void refreshSettlementTime();
@@ -243,6 +256,16 @@ private:
     std::uint64_t shellRevision_ = ~std::uint64_t{};
     std::uint64_t runRevision_{};
     std::optional<Screen> shownScreen_;
+    Rml::ObserverPtr<Rml::Element> pauseFocus_, helpOpener_;
+    std::string helpTitle_, helpBody_, helpTerm_, menuLabel_, menuSavedAt_;
+    bool menuBusy_{};
+    enum class HelpPage { closed, topic, glossary, term };
+    HelpPage helpPage_{HelpPage::closed};
+    bool helpFromGlossary_{};
+    bool openingTour_{}, openingGuide_{}, toured_{};
+    double openingElapsed_{};
+    std::optional<Second> openingGoal_;
+    std::optional<std::pair<std::size_t, double>> atlasTotals_;
     MapGraphics graphics_;
     bool graphicsOpen_{};
     Confirmation confirmation_ = Confirmation::reform;
@@ -297,7 +320,7 @@ private:
     std::vector<std::size_t> eventPins_;
     std::vector<SDL_Vertex> graphInk_;
     double graphSampleMs_{};
-    bool loadingVisible_{true}, loadingFailed_{};
+    bool loadingVisible_{}, loadingFailed_{};
     bool opening_{}, busy_{}, previewing_{}, markersDirty_{true};
     bool markerSizesDirty_{};
     std::vector<std::pair<SDL_FPoint, SDL_FPoint>> markerLeaders_;
@@ -340,7 +363,7 @@ private:
     double mapDrawMs_{};
     bool measureMapDraw_{};
     SDL_FPoint pointer_{}, last_{}, pressed_{};
-    enum class Drag { none, map, graph, wheel, overview, card, panel, shell, lifePanel, lifeOffers, shop, cards, pinch };
+    enum class Drag { none, map, graph, wheel, overview, card, panel, shell, help, lifePanel, lifeOffers, shop, cards, pinch };
     float density_ = 1;
     Drag drag_ = Drag::none;
     std::size_t draggedCard_{};

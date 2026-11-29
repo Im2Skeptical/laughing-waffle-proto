@@ -72,6 +72,8 @@ struct RunOutcome {
 struct Snapshot {
     Second second{};
     double year{}, prestige{};
+    std::size_t settlementCount{};
+    double souls{};
     bool terminal{};
     std::optional<RunOutcome> outcome;
     Second bestSurvivalYear{};

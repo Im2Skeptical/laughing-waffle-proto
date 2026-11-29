@@ -1,4 +1,6 @@
 #include "connected_shell.hpp"
+#include "sim/world/generate.hpp"
+#include "sim/world/topology.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -6,9 +8,20 @@
 #include <random>
 
 namespace waffle::connected {
+namespace {
+using Clock = std::chrono::steady_clock;
+constexpr auto autosaveInterval = std::chrono::seconds(20);
 
-Shell::Shell(Session& session, Selection& selection, SaveSlots slots)
-    : session_(session), selection_(selection), slots_(std::move(slots))
+template<class T>
+bool ready(const std::future<T>& future)
+{
+    return future.valid() && future.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+}
+}
+
+Shell::Shell(Session& session, Selection& selection, SaveSlots slots, bool guideNewGames)
+    : session_(session), selection_(selection), slots_(std::move(slots)),
+      preferences_(DevicePreferences::read(slots_.preferencesPath())), guideNewGames_(guideNewGames)
 {
     refreshSlots();
 }
@@ -37,15 +50,28 @@ void Shell::show(Screen screen)
 {
     screen_ = screen;
     overwrite_.reset();
-    if (screen != Screen::game) refreshSlots();
+    if (screen == Screen::title || screen == Screen::save || screen == Screen::load || screen == Screen::import)
+        refreshSlots();
     message({});
 }
 
 void Shell::open(const Launch& launch)
 {
+    if (session_.busy() || session_.suspended()) return;
+    finishAutosave(true);
     selection_.select({});
+    launch_ = launch;
     session_.open(launch);
     savedFrontier_.reset();
+    exportedFrontier_.reset();
+    lastSave_.reset();
+    failedSlot_.reset();
+    saveFailure_.clear();
+    pauseReason_.clear();
+    nextAutosave_ = Clock::now() + autosaveInterval;
+    cancellingOpening_ = openingFailed_ = false;
+    openingPending_ = true;
+    guidedOpening_ = false;
     loadingNativeSave_ = launch.nativeSave;
     ++runRevision_;
     show(Screen::game);
@@ -54,14 +80,42 @@ void Shell::open(const Launch& launch)
 void Shell::update()
 {
     session_.update();
+    finishAutosave(false);
+    if (cancellingOpening_ && !session_.busy()) {
+        session_.close();
+        show(Screen::title);
+        cancellingOpening_ = false;
+    }
     if (loadingNativeSave_ && session_.liveSnapshot()) {
         savedFrontier_ = std::pair{session_.liveSnapshot()->second, session_.actionCount()};
         loadingNativeSave_ = false;
     }
-    if (screen_ == Screen::game && !session_.liveSnapshot() && !session_.error().empty()) {
-        show(Screen::title);
-        message("Could not open the run. " + session_.error(), true);
+    const auto coverage = session_.coverage();
+    if (screen_ == Screen::game && !session_.error().empty() &&
+        (!session_.liveSnapshot() || (coverage && coverage->completion == timegraph::Completion::failed &&
+            openingPending_))) {
+        openingFailed_ = true;
     }
+    if (!session_.opening()) openingPending_ = false;
+    if (ready(fileChoice_)) {
+        const auto choice = fileChoice_.get();
+        if (!choice.error.empty()) message(choice.error, true);
+        else if (!choice.path.empty()) {
+            if (exporting_) exportFile(choice.path);
+            else importFile(choice.path);
+        }
+    }
+    if (ready(importing_)) {
+        try {
+            imported_ = importing_.get();
+            show(Screen::import);
+            message("Validated · Year " + std::to_string(static_cast<long long>(imported_->live.hot.year)) +
+                " · " + std::to_string(static_cast<Second>(imported_->live.hot.tSec)) + " s");
+        } catch (const std::exception& error) {
+            message("Could not import. " + std::string(error.what()), true);
+        }
+    }
+    updateAutosave(Clock::now());
 }
 
 void Shell::start(std::string_view text)
@@ -79,29 +133,35 @@ void Shell::start(std::string_view text)
         }
     }
     open(launch);
+    guidedOpening_ = guideNewGames_;
 }
 
 void Shell::selectSlot(Slot slot)
 {
+    if (fileChoice_.valid() || importing_.valid()) return;
     const auto& row = list_.at(static_cast<std::size_t>(slot));
     if (screen_ == Screen::load && row.metadata) {
         Launch launch;
         launch.save = slots_.path(slot);
         launch.nativeSave = true;
         open(launch);
-    } else if (screen_ == Screen::save && slot != Slot::autosave) {
+        lastSave_ = row.metadata;
+        guidedOpening_ = false;
+    } else if ((screen_ == Screen::save || screen_ == Screen::import) && slot != Slot::autosave) {
         if (row.metadata || !row.error.empty()) {
             overwrite_ = slot;
-        } else saveManual(slot);
+        } else if (screen_ == Screen::import) installImport(slot);
+        else saveManual(slot);
     }
 }
 
 void Shell::confirmOverwrite()
 {
-    if (screen_ != Screen::save || !overwrite_) return;
+    if (!overwrite_) return;
     const auto slot = *overwrite_;
     overwrite_.reset();
-    saveManual(slot);
+    if (screen_ == Screen::save) saveManual(slot);
+    else if (screen_ == Screen::import) installImport(slot);
 }
 
 void Shell::saveManual(Slot slot)
@@ -119,6 +179,45 @@ void Shell::continueGame()
     else message("The latest save is no longer available.", true);
 }
 
+void Shell::pause(std::string reason)
+{
+    if (screen_ != Screen::game && screen_ != Screen::pause) return;
+    if (!reason.empty()) pauseReason_ = std::move(reason);
+    show(Screen::pause);
+}
+
+void Shell::resume()
+{
+    if (screen_ != Screen::pause || fileChoice_.valid()) return;
+    pauseReason_.clear();
+    show(Screen::game);
+}
+
+void Shell::backFromSlots()
+{
+    if (fileChoice_.valid() || importing_.valid()) return;
+    imported_.reset();
+    show(screen_ == Screen::save ? Screen::pause : screen_ == Screen::import ? Screen::load : Screen::title);
+}
+
+void Shell::cancelOpening()
+{
+    if (screen_ == Screen::game && (session_.opening() || openingFailed_ || guidedOpening_))
+        cancellingOpening_ = true;
+}
+
+void Shell::retryOpening()
+{
+    if (openingFailed_ && !session_.busy()) {
+        const auto retry = launch_;
+        const auto lastSave = lastSave_;
+        const bool guide = guidedOpening_;
+        open(retry);
+        lastSave_ = lastSave;
+        guidedOpening_ = guide;
+    }
+}
+
 bool Shell::hasUnsavedProgress() const
 {
     const auto* live = session_.liveSnapshot();
@@ -127,28 +226,148 @@ bool Shell::hasUnsavedProgress() const
 
 bool Shell::save(Slot slot)
 {
+    finishAutosave(true);
+    auto task = session_.saveTask(slots_, slot);
+    if (!task) return false;
     try {
-        const bool written = session_.save(slots_, slot);
-        if (written) savedFrontier_ = std::pair{session_.liveSnapshot()->second, session_.actionCount()};
-        else message("Wait for the current decision to finish before saving.", true);
-        return written;
+        saved(slot, task(), {session_.liveSnapshot()->second, session_.actionCount()});
+        return true;
     } catch (const std::exception& error) {
-        message("Could not save. " + std::string(error.what()), true);
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", message_.c_str());
+        saveFailed(slot, error);
         return false;
     }
 }
 
+void Shell::saved(Slot slot, SaveMetadata metadata, Frontier frontier)
+{
+    savedFrontier_ = frontier;
+    lastSave_ = std::move(metadata);
+    if (!failedSlot_ || failedSlot_ == slot) {
+        failedSlot_.reset();
+        saveFailure_.clear();
+    }
+    ++revision_;
+}
+
+void Shell::saveFailed(Slot slot, const std::exception& error)
+{
+    failedSlot_ = slot;
+    saveFailure_ = "Could not save. " + std::string(error.what());
+    message(saveFailure_, true);
+    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", saveFailure_.c_str());
+}
+
+void Shell::finishAutosave(bool wait)
+{
+    if (!autosaving_.valid() || (!wait && !ready(autosaving_))) return;
+    try {
+        saved(Slot::autosave, autosaving_.get(), autosaveFrontier_);
+    } catch (const std::exception& error) { saveFailed(Slot::autosave, error); }
+}
+
+void Shell::updateAutosave(Clock::time_point now)
+{
+    if (now < nextAutosave_ || autosaving_.valid() || failedSlot_ || session_.opening() ||
+        session_.suspended() || openingFailed_ || !hasUnsavedProgress()) return;
+    auto task = session_.saveTask(slots_, Slot::autosave);
+    if (!task) return;
+    nextAutosave_ = now + autosaveInterval;
+    autosaveFrontier_ = {session_.liveSnapshot()->second, session_.actionCount()};
+    autosaving_ = std::async(std::launch::async, std::move(task));
+}
+
 bool Shell::autosave()
 {
-    if (!session_.liveSnapshot()) return false;
+    finishAutosave(true);
+    if (!session_.liveSnapshot() || session_.opening() || openingFailed_) return false;
+    if (!hasUnsavedProgress()) return true;
+    if (failedSlot_ == Slot::autosave) return false;
     return save(Slot::autosave);
+}
+
+void Shell::retrySave()
+{
+    if (!failedSlot_) return;
+    const auto slot = *failedSlot_;
+    if (save(slot)) {
+        if (screen_ == Screen::save) show(Screen::game);
+        message("Save recovered.");
+    }
+}
+
+void Shell::pickFile(SDL_Window* window, bool exporting)
+{
+    if (fileChoice_.valid() || importing_.valid() || (exporting && (!session_.liveSnapshot() || session_.busy())))
+        return;
+    auto response = std::make_unique<std::promise<FileChoice>>();
+    fileChoice_ = response->get_future();
+    exporting_ = exporting;
+    const auto callback = +[](void* user, const char* const* files, int) {
+        const std::unique_ptr<std::promise<FileChoice>> answer(static_cast<std::promise<FileChoice>*>(user));
+        if (!files) answer->set_value({{}, SDL_GetError()});
+        else answer->set_value({*files ? *files : "", {}});
+    };
+    static constexpr SDL_DialogFileFilter backup[]{{"Native backup", "save"}};
+    static constexpr SDL_DialogFileFilter supported[]{{"Compatible saves", "save;json"}};
+    if (exporting) SDL_ShowSaveFileDialog(callback, response.release(), window, backup, 1, "waffle-backup.save");
+    else {
+        SDL_ShowOpenFileDialog(callback, response.release(), window, supported, 1, nullptr, false);
+        message("Choose a Native backup or a compatible browser save.");
+    }
+}
+
+void Shell::importFile(std::string path)
+{
+    if (screen_ != Screen::load || importing_.valid()) return;
+    message("Validating save and replaying its journal…");
+    importing_ = std::async(std::launch::async, [path = std::move(path)] {
+        auto data = readPortableSave(path);
+        if (!sim::generated_regional_seed(data.live.topology->definition_id()))
+            throw std::invalid_argument("The connected game requires a generated regional world.");
+        return data;
+    });
+}
+
+void Shell::installImport(Slot slot)
+{
+    if (!imported_) return;
+    try {
+        slots_.write(slot, imported_->base, imported_->journal, imported_->live);
+        imported_.reset();
+        show(Screen::load);
+        message("Imported to slot " + std::to_string(static_cast<int>(slot)) + ".");
+    } catch (const std::exception& error) {
+        message("Could not write the imported save. " + std::string(error.what()), true);
+    }
+}
+
+void Shell::exportFile(std::string_view path)
+{
+    finishAutosave(true);
+    try {
+        if (session_.exportSave(path)) {
+            exportedFrontier_ = Frontier{session_.liveSnapshot()->second, session_.actionCount()};
+            message("Backup exported.");
+        }
+    } catch (const std::exception& error) {
+        message("Could not export. " + std::string(error.what()), true);
+    }
+}
+
+void Shell::savePreferences(const DevicePreferences& prefs)
+{
+    preferences_ = prefs;
+    try { prefs.write(slots_.preferencesPath()); }
+    catch (const std::exception& error) {
+        message("Could not store preferences. " + std::string(error.what()), true);
+    }
 }
 
 bool Shell::returnToTitle()
 {
-    if (session_.busy()) return false;
-    if (session_.liveSnapshot() && !autosave()) return false;
+    if (session_.busy() || fileChoice_.valid()) return false;
+    if (session_.liveSnapshot() && !autosave() &&
+        exportedFrontier_ != Frontier{session_.liveSnapshot()->second, session_.actionCount()}) return false;
     session_.close();
     show(Screen::title);
     return true;

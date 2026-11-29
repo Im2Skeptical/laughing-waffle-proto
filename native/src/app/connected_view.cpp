@@ -105,7 +105,8 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
     document_ = context.LoadDocumentFromMemory(rml, "connected.rml");
     if (!document_) throw std::runtime_error("Could not load the connected view");
     element("panel-content").SetInnerRML(
-        "<div id=\"settlement-head\"></div><div id=\"settlement-time\"></div>"
+        "<div id=\"settlement-head\"></div><button id=\"settlement-time\" data-op=\"help-pin\" data-id=\"Settlement time\""
+        " data-help=\"The settlement shows the viewed second. Only Live permits decisions.\" aria-label=\"Settlement time help\"></button>"
         "<div id=\"settlement-scroll\" role=\"tabpanel\"></div>");
     graphPlot_ = &element("plot");
     calendarWheels_ = {&element("graph-sun"), &element("graph-moon")};
@@ -128,6 +129,7 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
     document_->AddEventListener(Rml::EventId::Click, this);
     document_->AddEventListener(Rml::EventId::Change, this);
     document_->Show(Rml::ModalFlag::None, Rml::FocusFlag::Document);
+    refreshPreferences();
     mapHand_.reset(SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER));
     mapPan_.reset(SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE));
     syncWindow();
@@ -198,129 +200,6 @@ void View::syncWindow()
     root.SetProperty("height", number(end.y - start.y) + "px");
     markersDirty_ = true;
     context_.Update();
-}
-
-void View::refreshShell()
-{
-    if (shellRevision_ == shell_.revision()) return;
-    shellRevision_ = shell_.revision();
-    if (runRevision_ != shell_.runRevision()) {
-        runRevision_ = shell_.runRevision();
-        map_.reset();
-        crests_.reset();
-        resetGraph();
-        resetRun();
-        setLifeOpen(false);
-        refreshMarkers(nullptr);
-        hoveredRegion_.clear();
-        hoverSecond_.reset();
-        pendingAction_.clear();
-        settlementTab_ = SettlementTab::overview;
-        building_.reset();
-        settlementDirty_ = true;
-        notify("");
-    }
-
-    const auto screen = shell_.screen();
-    const bool game = screen == Screen::game;
-    auto& overlay = element("shell");
-    auto& panel = element("shell-panel");
-    if (shownScreen_ != screen) {
-        if (graphicsOpen_) showGraphics(false);
-        showGraphInspector(false, false);
-        showSeriesHelp({});
-        if (dialogClosedAt_) {
-            show(element("reform-dialog"), false);
-            dialogClosedAt_ = 0;
-        }
-        hoverSecond_.reset();
-        hoveredRegion_.clear();
-        refreshMapCursor();
-        shownScreen_ = screen;
-        show(overlay, !game);
-        show(element("play"), game || screen == Screen::save);
-        overlay.SetClass("over-game", screen == Screen::save);
-        panel.SetClass("front-door", screen == Screen::title);
-        panel.SetClass("slot-book", screen == Screen::load || screen == Screen::save);
-        panel.SetClass("panel", !game);
-        const auto* focus = context_.GetFocusElement();
-        const bool keyboard = focus && focus != document_ && focus->IsPseudoClassSet("focus-visible");
-
-        std::string html;
-        if (screen == Screen::title) {
-            std::string mural;
-            if (const auto sprite = sprites_.find("titleArtwork"); sprite != sprites_.end())
-                mural = " style=\"decorator:image(" + sprite->second + " cover);\"";
-            html = "<div class=\"title-mural\"" + mural + "><div class=\"mural-border\"></div></div>"
-                "<div class=\"title-menu enter\"><h1>Laughing Waffle</h1>"
-                "<p class=\"title-motto\">The empire fell. What will you build?</p>"
-                "<div class=\"title-rule\"></div>";
-
-            if (const auto latest = shell_.latest()) {
-                const auto& meta = *shell_.list().at(static_cast<std::size_t>(*latest)).metadata;
-                html += button("continue", {}, "Continue", "primary menu-choice", "Resume the most recent save.");
-                html += "<p class=\"continue-note quiet\">" + std::string(*latest == Slot::autosave ? "Autosave" :
-                    "Slot " + std::to_string(static_cast<int>(*latest))) + " · Year " + number(meta.year) +
-                    " · " + std::to_string(meta.second) + " s</p>";
-            } else {
-                html += button("continue", {}, "Continue", "menu-choice", {}, true);
-                html += "<p class=\"continue-note quiet\">No saved run yet</p>";
-            }
-            html += "<div class=\"seed-row\"><label for=\"seed\">World seed</label>"
-                "<input id=\"seed\" type=\"text\" maxlength=\"10\" placeholder=\"Random\" "
-                "data-help=\"Leave blank to start with a random world seed.\" value=\"" +
-                escape(shell_.seedInput()) + "\" /></div><div class=\"shell-actions\">";
-            html += button("start", {}, "New Game", shell_.latest() ? "menu-choice" : "primary menu-choice",
-                        "Start a new world with the seed above.") +
-                button("load", {}, "Load", "menu-choice", "Browse Autosave and the manual slots.") + "</div>"
-                "<p id=\"shell-status\" class=\"toast\" role=\"status\"></p></div>";
-        } else if (!game) {
-            const bool saving = screen == Screen::save;
-            html = "<div class=\"slot-page enter\"><div class=\"slot-head\"><h2>" +
-                std::string(saving ? "Save Game" : "Load Game") + "</h2>" +
-                button(saving ? "back-game" : "back-title", {}, "Back", "slot-action") + "</div><div class=\"slot-list\">";
-            for (const auto& row : shell_.list()) {
-                const auto index = static_cast<int>(row.slot);
-                if (saving && row.slot == Slot::autosave) continue;
-                const auto name = index ? "Slot " + std::to_string(index) : "Autosave";
-                const bool unavailable = !saving && !row.metadata;
-                const bool recent = !saving && shell_.latest() == row.slot;
-                const std::string label = saving ? (row.metadata || !row.error.empty() ? "Replace" : "Save") : "Load";
-                html += "<div class=\"slot " + std::string(recent ? "latest-slot" : "") +
-                    "\"><div class=\"slot-info\"><div class=\"slot-name\">" + name +
-                    (recent ? " <span class=\"quiet gold\">· Most recent</span>" : "") + "</div>";
-                if (const auto& meta = row.metadata) {
-                    html += "<p class=\"quiet\">Year " + number(meta->year) + " · " + std::to_string(meta->second) +
-                        " s · " + std::to_string(meta->regions) + " regions</p><p class=\"quiet\">" +
-                        escape(meta->savedAt) + " · " + escape(meta->version) + "</p>";
-                } else html += row.error.empty() ? "<p class=\"quiet\">Empty</p>" :
-                    "<p class=\"error\">" + escape(row.error) + "</p>";
-                html += "</div>" + button("slot", std::to_string(index), label, "slot-action",
-                    unavailable ? "" : label + " " + name + ".", unavailable) + "</div>";
-            }
-            html += "</div><p id=\"shell-status\" class=\"toast\" role=\"status\"></p></div>";
-        }
-        panel.SetInnerRML(html);
-        panel.SetScrollTop(0);
-        if (game) {
-            if (keyboard) element("map").Focus(true);
-            else document_->Focus(false);
-        }
-        else if (auto* first = panel.QuerySelector(screen == Screen::title ?
-            (shell_.latest() ? "[data-op=continue]" : "[data-op=start]") : ".slot-head button"))
-            first->Focus(keyboard);
-        markersDirty_ = true;
-    }
-
-    if (game) {
-        if (!shell_.message().empty()) notify(shell_.message(), shell_.messageError());
-    } else {
-        auto& status = element("shell-status");
-        status.SetClass("error", shell_.messageError());
-        status.SetInnerRML(escape(shell_.message()));
-        show(status, !shell_.message().empty());
-        notify("");
-    }
 }
 
 std::optional<std::string> View::hit(SDL_FPoint point) const
@@ -495,15 +374,15 @@ void View::refresh()
         show(element("reform-dialog"), false);
         dialogClosedAt_ = 0;
     }
-    if (shell_.screen() == Screen::title || shell_.screen() == Screen::load) {
+    if (shell_.screen() == Screen::title || shell_.screen() == Screen::load || shell_.screen() == Screen::import) {
         return;
     }
     if (!session_.previewing()) refreshLifeFlow();
     if (const auto* live = session_.liveSnapshot()) map_.prepare(session_.mapGeography(), *live);
-    const auto* snapshot = session_.opening() ? nullptr : session_.displayed();
+    const auto* snapshot = session_.opening() || shell_.openingFailed() ? nullptr : session_.displayed();
     if (session_.error() != lastError_) {
         lastError_ = session_.error();
-        if (!lastError_.empty()) {
+        if (!lastError_.empty() && !shell_.openingFailed() && session_.liveSnapshot()) {
             const auto split = lastError_.find(": ");
             if (pendingAction_ == "shop") {
                 shopError_ = split == std::string::npos ? lastError_ : actionReason(lastError_.substr(split + 2));
@@ -573,7 +452,6 @@ void View::refresh()
         positionMarkers();
         markersDirty_ = false;
     }
-    const bool loading = session_.opening() || !session_.displayed();
     const auto setDisabled = [&](const char* id, bool disabled) {
         auto& button = element(id);
         if (disabled == button.HasAttribute("disabled")) return;
@@ -581,26 +459,17 @@ void View::refresh()
         else button.RemoveAttribute("disabled");
     };
     setDisabled("life-toggle", !snapshot);
-    setDisabled("save-game", session_.busy() || !session_.liveSnapshot());
-    setDisabled("title-game", session_.busy());
-    if (loading != loadingVisible_) {
-        show(element("opening"), loading);
-        if (!loading) map_.reveal(now_);
-        loadingVisible_ = loading;
-    }
-    const bool failed = loading && !session_.error().empty();
-    if (failed != loadingFailed_) {
-        element("loading-title").SetInnerRML(failed ? "Could not open the run" : "Preparing the forecast");
-        loadingFailed_ = failed;
-    }
+    refreshOpening();
     if (!notice_.empty() && !noticeError_ && now_ >= noticeUntil_) notify("");
 }
 
 void View::prepareFrame()
 {
     now_ = SDL_GetTicks();
+    if (openingTour_ && shell_.screen() == Screen::game && runFrameAt_)
+        openingElapsed_ += static_cast<double>(std::min<Uint64>(now_ - runFrameAt_, 100)) / 1000.;
     if (runFrameAt_ && shell_.screen() == Screen::game && !dialog_ && !shownOutcome_ && !cardOverlayOpen() &&
-        (session_.playbackRate() || session_.followingForecast())) {
+        helpPage_ == HelpPage::closed && !openingTour_ && (session_.playbackRate() || session_.followingForecast())) {
         const auto requested = session_.requested();
         session_.updatePlayback(static_cast<double>(std::min<Uint64>(now_ - runFrameAt_, 100)) / 1000.);
         if (session_.requested() != requested && session_.requested()) focusSecond(*session_.requested());
@@ -617,11 +486,12 @@ void View::prepareFrame()
         if (session_.viewRevision() != revision) refresh();
     }
     const auto refreshLabels = [&] {
-        if (shell_.screen() != Screen::title && shell_.screen() != Screen::load) {
+        if (shell_.screen() == Screen::game || shell_.screen() == Screen::pause || shell_.screen() == Screen::save) {
             refreshSettlementTime();
             refreshGraph(loadingVisible_);
             refreshRun();
             refreshResearch();
+            refreshUtility(session_.displayed());
             if (lifeOpen_ && life_.shop) refreshShopSupport();
             refreshReadout();
         }
@@ -648,6 +518,7 @@ void View::refreshAudio()
     const auto window = SDL_GetRenderWindow(renderer_);
     const bool audible = shell_.screen() == Screen::game && session_.displayed() &&
         !session_.opening() && !session_.suspended() && !dialog_ && !shownOutcome_ && !seriesMenu_ && !moonReport_ &&
+        helpPage_ == HelpPage::closed && !openingTour_ &&
         !(session_.previewing() && !session_.previewReady()) &&
         !(SDL_GetWindowFlags(window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED));
     if (audible) audio_.update(session_.playbackTime(), session_.playbackRate());
@@ -668,7 +539,7 @@ void View::drawFrame()
     SDL_RenderClear(renderer_);
     const auto screen = shell_.screen();
     if (const auto* snapshot = session_.displayed(); (!lifeOpen_ || lifeAtlas_) && snapshot && !session_.opening() &&
-        (screen == Screen::game || screen == Screen::save)) {
+        (screen == Screen::game || screen == Screen::pause || screen == Screen::save)) {
         const auto mapStart = measureMapDraw_ ? SDL_GetTicksNS() : 0;
         const RegionalMap::Display display{now_, session_.viewRevision(), reduced_,
             !session_.previewing() && drag_ != Drag::graph, graphics_, lifeAtlas_ ? lifeTargets_ : garrisonHighlights_};
@@ -681,12 +552,13 @@ void View::drawFrame()
         for (const auto& [anchor, label] : markerLeaders_)
             line(renderer_, anchor, label, {199, 175, 120, 255});
     }
-    if (lifeOpen_ && !lifeAtlas_ && (screen == Screen::game || screen == Screen::save)) drawLifePaths();
+    if (lifeOpen_ && !lifeAtlas_ && (screen == Screen::game || screen == Screen::pause || screen == Screen::save))
+        drawLifePaths();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
     context_.Render();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
     SDL_SetRenderClipRect(renderer_, nullptr);
-    if (screen == Screen::game && !shownOutcome_ && !cardOverlayOpen()) {
+    if (screen == Screen::game && !shownOutcome_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
         drawGraph();
         if (!loadingVisible_) drawCalendar();
     }

@@ -5368,6 +5368,147 @@ The toolbar measurement and breadth-first ID lookup costs are specific to
 RmlUi. Browser implementation, simulation, RNG, schemas, replay ordering
 and Android hardware measurements are outside this pass.
 
+### N04v - Shell, saves, help and onboarding
+
+Implemented on `t3/shell-saves-help-onboarding` from `96923091` (v1.1.88).
+Save & menu pauses the current screen and selection. Continue restores the
+same inspection, including a held preview. Focus loss and graphics recovery
+give visible feedback. Background suspension cancels forecast work and
+restores the held second within the replacement forecast's available range.
+
+The first safe dirty frontier after the 20-second interval starts an
+asynchronous autosave of the immutable committed state, replay base and
+journal. The last successful write appears in the utility rail and pause
+menu. If a slot write fails, retry and portable export remain available.
+A failed save when closing the window keeps the run open for recovery.
+The SDL picker exports native v1 backups and accepts those backups, browser
+runner v33 JSON, and raw GameState v53 JSON for generated regional worlds.
+Import replays the save before enabling the three manual destinations, with
+confirmation for occupied slots. Graphics switches and Motion are stored
+separately in device preferences. Timeline sound starts off.
+
+The new-game opening waits for the full forecast and prepared atlas. The
+player can cancel loading or retry a failed launch. The five-second reveal
+traverses the read-only timeline, stops at the published outcome and points
+to the founder introduction and the Moon reference. Skip and Reduced Motion
+open the outcome directly. Viewed settlement and population totals use the
+same snapshot as atlas ownership. The settlement header reserves separate
+rows for its time and Overview navigation. Card and readout help pins share
+one scrollable glossary and restore focus when dismissed.
+
+The changes are in the app save, shell, input and presentation layers. Core
+rules, seeds, GameState v53, native save v1, action payloads and authoritative
+replay are unchanged. The browser opening's complete-forecast gate and
+five-second tour carry over to native presentation. Both same-frame restore
+polls remain in place.
+
+#### Reproduce the Windows shell checks
+
+Run from the repository root with the two optimized native presets built.
+Use a fresh capture directory per preset and size. The second process reads
+the preferences written by the first. The scripted save test passes the file
+picker's result to the shell directly. The operating system dialog, physical
+Android lifecycle and a real GPU device loss still need manual verification.
+
+```powershell
+foreach ($preset in 'optimized','optimized-clang') {
+    $game = "native/build/$preset/waffle_native_game.exe"
+    foreach ($width in 1120,640) {
+        $height = if ($width -eq 1120) { 640 } else { 360 }
+        $shots = "artifacts/n04v/$preset-shell-$width"
+        & $game --shell-smoke --seed 42 --size $width $height --capture $shots
+        & $game --shell-preferences --seed 42 --size $width $height --capture $shots
+    }
+}
+```
+
+#### Verification and captures
+
+From the root, run the native prerequisites and fixture generators, then
+exercise each optimized preset. The last-tenure and territorial-loss fixtures
+use the N04n recipe. The step and replay corpus came from the N04t checkout
+with identical browser model and native reference sources.
+
+```powershell
+$d = 'artifacts/n04v/fixtures'
+node native/src/tests/life_ui_fixture.mjs "$d/life"
+node native/src/tests/vassal_ui_fixture.mjs "$d/vassal"
+node native/reference/territory-ui-fixture.mjs "$d/territory.json"
+node native/reference/research-ui-fixture.mjs "$d/research"
+node native/reference/time-inspection-fixture.mjs "$d/time-inspection.json"
+. native/tools/env.ps1
+$env:SDL_RENDER_DRIVER = 'direct3d11'
+foreach ($preset in 'optimized','optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure --parallel 4
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    foreach ($w in 1120,640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        $shots = "artifacts/n04v/$preset-complete"
+        foreach ($mode in 'settlement','crest','interaction','run','research') {
+            & $game "--$mode-smoke" --seed 42 --size $w $h
+        }
+        & $game --seed 42 --size $w $h --capture "$shots/capture-$w"
+        & $game --life-smoke "$d/life" --seed 42 --size $w $h
+        & $game --vassal-smoke "$d/vassal" --seed 42 --size $w $h
+        & $game --territory-smoke "$d/territory.json" --seed 42 --size $w $h --capture "$shots/territory-$w"
+        & $game --time-inspection-smoke --load "$d/time-inspection.json" --size $w $h
+        foreach ($tier in 'silver','gold','diamond') {
+            & $game --research-smoke --load "$d/research/research-$tier.json" --size $w $h
+        }
+        foreach ($start in 'last-tenure','territorial-loss') {
+            & $game --run-smoke --load "$d/$start.json" --size $w $h
+        }
+    }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+}
+```
+
+Both optimized presets passed 65 CTests and 35 explicit Windows runs,
+including the separate preference-restart process at each size.
+Step parity covered 30 windows and 153 comparisons with zero masks per
+compiler. Replay matched 34 journals, 18 action kinds, 252 checkpoints in
+three modes and 55 rejections. The shell scenario induces an atomic write
+failure, retries it, exports and imports a native backup, validates a
+browser runner journal, and tests replacement confirmation. It compares
+the restored journal and digest with replay after a committed founder choice
+while the player views a different second.
+
+MSVC before captures are in `artifacts/n04v/before-1120x640` and
+`artifacts/n04v/before-640x360`. Candidate captures and logs are under
+`artifacts/n04v/optimized-complete` and
+`artifacts/n04v/optimized-clang-complete`. Compare the 640 × 360 garrison picker
+in `before-territory-640x360/06-garrison-choices.png` and
+`optimized-complete/territory-640/06-garrison-choices.png` relative to that
+artifact root. The shell captures include pause, lifecycle recovery, nested
+glossary, failed save, import destination, graphics settings, opening retry,
+guided reveal, foreseen outcome, founder introduction and recovered settings
+in the second process.
+
+#### Paired frame measurements
+
+Seven alternating MSVC optimized pairs, 1120 × 640 with D3D11, compared
+N04v with an independent clean build of `96923091`. Each binary runs
+`waffle_native_game.exe --size 1120 640 --bench 2400 <report.json> --long-benchmark`.
+Values are per-run percentile medians in milliseconds. The control spread
+is the median absolute difference between successive control results.
+
+| Metric | Control p50 / p95 / p99 | N04v p50 / p95 / p99 | Paired delta | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Frame | 4.914 / 6.612 / 7.525 | 4.933 / 6.261 / 6.731 | −0.209 / −0.184 / +0.249 | 0.287 / 1.100 / 1.644 |
+| Loaded scrub to present | 4.917 / 6.612 / 7.525 | 4.938 / 6.261 / 6.731 | −0.228 / −0.184 / +0.249 | 0.293 / 1.100 / 1.644 |
+
+All runs published through second 32,192. The candidate presented every
+loaded scrub in its requesting frame. The noisiest control scrub took five
+frames. Both latency distributions met the control-spread target. Raw
+reports are in `artifacts/n04v/complete-paired`.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
