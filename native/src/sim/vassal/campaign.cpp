@@ -1,5 +1,6 @@
 #include "sim/vassal/detail.hpp"
 #include "sim/vassal/action_choices.hpp"
+#include "sim/vassal/presentation.hpp"
 
 #include "core/js_math.hpp"
 #include "sim/practice/stock.hpp"
@@ -178,6 +179,23 @@ void conquer(RuntimeState& state, Site& site, double edge)
 }
 
 }
+}
+
+namespace waffle::sim::vassal {
+
+CampaignForce campaign_force(const RuntimeState& state, const runtime::Vassal& actor, std::string_view mode)
+{
+    using namespace detail;
+    double prowess = whole(actor.stats.intelligence);
+    for (const auto& item : read(state, actor.heirlooms).equipped)
+        if (item && item->definitionId == "abacus") ++prowess;
+    return {prowess, mode == "duel" ? 0 : territory::retinue(state, actor),
+        mode == "attack" ? attack_warriors(state, actor.locationRegionId) : 0};
+}
+
+}
+
+namespace waffle::sim::vassal::detail {
 
 browser::LifeMapNodeStateOptions campaign_options(const RuntimeState& state, const Vassal& actor,
                                                    const browser::LifeMapNodeState& node)
@@ -188,17 +206,13 @@ browser::LifeMapNodeStateOptions campaign_options(const RuntimeState& state, con
     const auto& visit = *node.campaign;
     browser::LifeMapNodeStateOptions options;
     if (!visit.failed) {
-        double prowess = whole(actor.stats.intelligence);
-        for (const auto& item : read(state, actor.heirlooms).equipped)
-            if (item && item->definitionId == "abacus") ++prowess;
-        const auto retinue = territory::retinue(state, actor);
-        const auto warriors = attack_warriors(state, actor.locationRegionId);
+        const auto strength = campaign_force(state, actor, "attack");
         const auto distances = potential_distances(state, actor.locationRegionId);
         bool questAvailable = false;
         const auto add = [&](std::string_view mode, RegionId region, double defense,
                              std::string_view stage, std::string_view label) {
             const bool duel = mode == "duel", attack = mode == "attack", quest = mode == "quest";
-            const auto force = prowess + (duel ? 0 : retinue) + (attack ? warriors : 0);
+            const auto force = strength.prowess + (duel ? 0 : strength.retinue) + (attack ? strength.warriors : 0);
             const auto baseRisk = std::min(100.0, core::js::round(defense / std::max(1.0, force + defense) * 100));
             const auto* cost = authored_cost(design, node, mode);
             const auto risk = cost && !calculated(cost->risk)
@@ -265,6 +279,11 @@ bool campaign_blocked(const RuntimeState& state, const Vassal& actor, const brow
         action_stock_total(state, source, state.practiceVocabulary.edible) < food;
 }
 
+double campaign_pressure_substitution(const RuntimeState& state, double price)
+{
+    return state.hot.rulesetId && price > state.hot.civilization.prestige.value_or(0) ? 10.0 : 0.0;
+}
+
 ActionResult commit_campaign(RuntimeState& state, Vassal& actor, browser::LifeMapNodeState& node,
                              const browser::LifeMapOption& option, double price, double phaseCost)
 {
@@ -275,7 +294,7 @@ ActionResult commit_campaign(RuntimeState& state, Vassal& actor, browser::LifeMa
     auto& civ = state.hot.civilization;
     auto& account = state.hot.rulesetId ? *civ.prestige : actor.prestige;
     if (!state.hot.rulesetId && price > account) return {"campaignUnavailable"};
-    const auto substitution = state.hot.rulesetId && price > account ? 10.0 : 0.0;
+    const auto substitution = campaign_pressure_substitution(state, price);
     const auto region = state.find_id<RegionId>(*option.regionId);
     auto& visit = *node.campaign;
     auto& journal = civ.practiceEvents;

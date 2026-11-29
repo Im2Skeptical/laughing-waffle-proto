@@ -60,7 +60,8 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
     directory.resize(directory.find_last_of('/') + 1);
     rml.replace(rml.find(styles), styles.size(), "<style>" + waffle::readAsset((directory + "interaction.rcss").c_str()) +
         waffle::readAsset((directory + "connected-layout.rcss").c_str()) +
-        waffle::readAsset((directory + "connected-settlement.rcss").c_str()) + R"(
+        waffle::readAsset((directory + "connected-settlement.rcss").c_str()) +
+        waffle::readAsset((directory + "connected-vassal.rcss").c_str()) + R"(
         #map-graphics { display: none; position: absolute; z-index: 2; right: 2%; top: 12%; width: 200dp; padding: 10dp; }
         #map-graphics .toggle { display: block; width: 100%; box-sizing: border-box; text-align: left;
             height: 32dp; margin-top: 3dp; }
@@ -77,6 +78,7 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
         </div>)");
     constexpr std::string_view marker = "<!-- atlas styles -->";
     rml.replace(rml.find(marker), marker.size(), art.css);
+    rml.insert(rml.find("<div id=\"life-chart\""), "<div id=\"life-hud\" role=\"group\" aria-label=\"Vassal status\"></div>");
     rml.insert(rml.find("</body>"),
         "<div style=\"position:absolute;width:1px;height:1px;decorator:image(card0 fill);\"></div>");
     document_ = context.LoadDocumentFromMemory(rml, "connected.rml");
@@ -266,7 +268,7 @@ void View::refreshShell()
 std::optional<std::string> View::hit(SDL_FPoint point) const
 {
     const auto* view = session_.displayed();
-    if (!view || session_.opening() || shell_.screen() != Screen::game || lifeOpen_ || dialog_) return {};
+    if (!view || session_.opening() || shell_.screen() != Screen::game || (lifeOpen_ && !lifeAtlas_) || dialog_) return {};
     const auto map = bounds("map");
     if (!contains(map, point) || contains(bounds("map-tools"), point) || contains(bounds("legend"), point)) return {};
     if (const auto* crest = crests_.hit(point)) return view->regions[crest->region].id;
@@ -344,6 +346,7 @@ void View::refreshMarkers(const Snapshot* snapshot)
                 holder == static_cast<std::size_t>(Holder::monster)) markersDirty_ |= changed;
         }
         markersDirty_ |= change("selected", region.id == selection_.region);
+        if (lifeAtlas_) markersDirty_ |= change("life-target", std::ranges::find(lifeTargets_, i) != lifeTargets_.end());
     }
     markersDirty_ |= crests_.needsLayout(*snapshot, selection_.region);
 }
@@ -437,6 +440,7 @@ void View::refresh()
     if (shell_.screen() == Screen::title || shell_.screen() == Screen::load) {
         return;
     }
+    if (!session_.previewing()) refreshLifeFlow();
     if (const auto* live = session_.liveSnapshot()) map_.prepare(session_.mapGeography(), *live);
     const auto* snapshot = session_.opening() ? nullptr : session_.displayed();
     if (session_.error() != lastError_) {
@@ -469,7 +473,8 @@ void View::refresh()
                     resetShopSelection();
                     shopError_.clear();
                 }
-                notify(lifeFeedback_ + ".");
+                if (lifeOpen_ && session_.lifeResolution()) notify("");
+                else notify(lifeFeedback_ + ".");
             } else {
                 notify("Decision recorded.");
             }
@@ -506,7 +511,7 @@ void View::refresh()
         }
     }
     if (snapshot && lifeOpen_) refreshLife(*snapshot);
-    if (!lifeOpen_ && (map_.animate(now_, reduced_) || markersDirty_)) {
+    if ((!lifeOpen_ || lifeAtlas_) && (map_.animate(now_, reduced_) || markersDirty_)) {
         positionMarkers();
         markersDirty_ = false;
     }
@@ -583,20 +588,21 @@ void View::drawFrame()
     colour(renderer_, {22, 24, 20, 255});
     SDL_RenderClear(renderer_);
     const auto screen = shell_.screen();
-    if (const auto* snapshot = session_.displayed(); !lifeOpen_ && snapshot && !session_.opening() &&
+    if (const auto* snapshot = session_.displayed(); (!lifeOpen_ || lifeAtlas_) && snapshot && !session_.opening() &&
         (screen == Screen::game || screen == Screen::save)) {
         const auto mapStart = measureMapDraw_ ? SDL_GetTicksNS() : 0;
         const RegionalMap::Display display{now_, session_.viewRevision(), reduced_,
-            !session_.previewing() && drag_ != Drag::graph, graphics_, garrisonHighlights_};
+            !session_.previewing() && drag_ != Drag::graph, graphics_, lifeAtlas_ ? lifeTargets_ : garrisonHighlights_};
         const bool pressed = drag_ == Drag::map && !moved_ && pressedRegion_ == hoveredRegion_;
         map_.draw(renderer_, bounds("map"), *snapshot, session_.shapes(), selection_.region, hoveredRegion_, pressed, display);
+        if (lifeAtlas_) drawLifeRoute(*snapshot);
         crests_.draw(renderer_, map_, *snapshot, session_.shapes(), hoveredRegion_, pressed,
             element("map").IsPseudoClassSet("focus-visible"), display);
         if (mapStart) mapDrawMs_ = static_cast<double>(SDL_GetTicksNS() - mapStart) / 1e6;
         for (const auto& [anchor, label] : markerLeaders_)
             line(renderer_, anchor, label, {199, 175, 120, 255});
     }
-    if (lifeOpen_ && (screen == Screen::game || screen == Screen::save)) drawLifePaths();
+    if (lifeOpen_ && !lifeAtlas_ && (screen == Screen::game || screen == Screen::save)) drawLifePaths();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
     context_.Render();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);

@@ -95,8 +95,12 @@ void View::refreshRun()
     runHudKey_ = key;
 
     if (live->outcome && seenOutcome_ != live->outcome && active) {
-        seenOutcome_ = live->outcome;
-        showRunOutcome(*live->outcome, false, true);
+        const auto* recap = session_.lifeResolution();
+        const bool awaitingRecap = lifeOpen_ && recap && recap->ready && dismissedLifeRecap_ != session_.generation();
+        if (!awaitingRecap) {
+            seenOutcome_ = live->outcome;
+            showRunOutcome(*live->outcome, false, true);
+        }
     }
     if (shownOutcome_ && outcomeProjected_ && shownOutcome_ != end) hideRunOutcome();
     const auto first = session_.chart().start;

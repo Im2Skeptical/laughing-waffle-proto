@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <ranges>
 
 namespace waffle::connected {
 namespace {
@@ -296,6 +297,10 @@ void Session::open(const Launch& launch)
         run->geography = geometry(*run->live);
         run->snapshot = snapshot(*run->live, true);
         run->horizon = launch.horizon;
+        if (launch.nativeSave) {
+            const auto* actor = currentVassal(*run->live);
+            run->resumeLife = actor && actor->lifeMap.pendingResolution && !run->snapshot.terminal;
+        }
         run->generation = forecast_.start(*run->base, run->journal, run->snapshot.second + run->horizon);
         return std::shared_ptr<const Run>(std::move(run));
     });
@@ -363,11 +368,38 @@ void Session::transact(std::vector<sim::Action> actions, bool resolve, std::opti
         }
         auto run = std::make_shared<Run>();
         run->journal = sim::ActionJournal::from_json(Value(std::move(journal)));
+        if (!resolve && !actions.empty() &&
+            (actions.back().kind == "vassalConfirmLifeNode" || actions.back().kind == "vassalRerollShop")) {
+            auto recap = readLifeResolution(*previous->live, *live, actions.back().kind);
+            const auto* actor = currentVassal(*live);
+            if (recap.ready || (actor && actor->lifeMap.pendingResolution)) run->recap = std::move(recap);
+        }
         auto advance = target;
         if (resolve) {
             const auto* actor = currentVassal(*live);
-            if (actor && actor->lifeMap.pendingResolution)
-                advance = static_cast<Second>(actor->lifeMap.pendingResolution->resolveSec);
+            if (actor && actor->lifeMap.pendingResolution) {
+                const auto pending = *actor->lifeMap.pendingResolution;
+                advance = static_cast<Second>(std::max(live->hot.tSec + 1, pending.resolveSec));
+                if (actions.empty()) run->recap = previous->recap;
+                if (actions.empty() && !run->recap) {
+                    // A native save contains the original browser actions. Rebuild
+                    // the boundary before its final confirmation for an exact recap.
+                    const auto& entries = run->journal.entries();
+                    const auto confirm = std::ranges::find_if(entries | std::views::reverse, [&](const auto& entry) {
+                        return entry.tSec == pending.startSec &&
+                            (entry.kind == "vassalConfirmLifeNode" || entry.kind == "vassalRerollShop");
+                    });
+                    if (confirm != (entries | std::views::reverse).end()) {
+                        auto prefix = run->journal.to_json().as_array();
+                        prefix.resize(static_cast<std::size_t>(confirm.base() - entries.begin() - 1));
+                        auto before = sim::rebuildStateAtSecond(*previous->base,
+                            sim::ActionJournal::from_json(Value(std::move(prefix))), pending.startSec);
+                        if (before.state && currentVassal(*before.state))
+                            run->recap = readLifeResolution(*before.state, *live, confirm->kind);
+                    }
+                    if (!run->recap) run->recap = readLifeResolution(*live, *live, {}, true);
+                }
+            }
         }
         if (advance) {
             sim::ReplayCursor replay(run->journal, live->hot.tSec, true);
@@ -375,6 +407,7 @@ void Session::transact(std::vector<sim::Action> actions, bool resolve, std::opti
                 if (auto result = replay.advance(*live); !result)
                     throw std::runtime_error("Advance failed: " + std::string(result.reason));
             }
+            if (run->recap) finishLifeResolution(*run->recap, *live);
         }
         run->live = std::move(live);
         run->base = previous->base;
@@ -407,6 +440,12 @@ bool Session::submit(const LifeCommand& command)
     return true;
 }
 
+bool Session::lifePending() const
+{
+    const auto* actor = run_ && !run_->snapshot.terminal ? currentVassal(*run_->live) : nullptr;
+    return actor && actor->lifeMap.pendingResolution.has_value();
+}
+
 LifeReading Session::lifeMap(bool detail) const
 {
     if (!run_) return {};
@@ -423,9 +462,14 @@ std::string Session::checkout(const ShopDraft& draft, const LifeCommand& command
 {
     if (command.kind != "vassalConfirmLifeNode" && command.kind != "vassalRerollShop")
         return "Choose checkout or Delve to finish editing the shop.";
+    return commitLife(draft, command);
+}
+
+std::string Session::commitLife(const ShopDraft& draft, const LifeCommand& command)
+{
     if (previewing()) return "Return to Live to check out.";
-    if (!run_ || busy() || opening_ || suspended_) return "A decision is unavailable right now.";
-    if (!draft.belongsTo(run_->live)) return "Live has changed. Clear the draft to start from the current board.";
+    if (!run_ || run_->snapshot.terminal || busy() || opening_ || suspended_) return "A decision is unavailable right now.";
+    if (!draft.belongsTo(run_->live)) return "Live has changed. Choose again from the current decision.";
     std::vector<sim::Action> actions;
     actions.reserve(draft.commands().size() + 1);
     for (const auto& edit : draft.commands())

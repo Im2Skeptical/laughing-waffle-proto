@@ -31,6 +31,7 @@ struct InteractionProbe {
     const SmokeFrame& present;
 
     void lifeMap(Session& session, const SaveSlots& store, const std::filesystem::path& shop);
+    void vassalDecisions(Session&, const SaveSlots&, const std::filesystem::path& fixtures);
     void settlement(Session& session);
     void crests(Session& session);
     void run(Session& session, const SaveSlots& store);
@@ -40,7 +41,7 @@ struct InteractionProbe {
     Rml::Element& control(const char* selector)
     {
         auto* element = view.document_->QuerySelector(selector);
-        require(element != nullptr, "Interactive control is missing");
+        if (!element) throw std::runtime_error(std::string("Interactive control is missing: ") + selector);
         return *element;
     }
 
@@ -1331,6 +1332,11 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
             return option.command.kind == kind && option.reason.empty();
         });
     };
+    const auto finishResolution = [&] {
+        waitFor(session, [&] { return !session.busy() && !session.lifePending(); }, present);
+        if (view.lifeOpen_ && view.document_->QuerySelector("[data-op=life-continue]"))
+            click("[data-op=life-continue]", true);
+    };
     const auto pickOffer = [&](const ShopItem& offer) {
         click(("[data-op=life-offer][data-id='" + offer.id + "']").c_str());
     };
@@ -1462,9 +1468,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     require(session.actionCount() == beforeSpecialty + 3 &&
         session.displayedDigest() == session.replayDigest(session.displayed()->second),
         "Practice checkout did not journal specialty, purchase and confirmation atomically");
-    require(view.life_.progress.has_value(), "Shop confirmation did not expose timed resolution");
-    present("05-resolving");
-    apply(actionControl([](const LifeChoice& option) { return option.command.advance; }).c_str());
+    finishResolution();
     require(!view.life_.events.empty(), "Resolved node did not emit life events");
     present("06-outcome");
     const auto crossroads = std::ranges::find_if(view.life_.nodes, [](const LifeNode& node) {
@@ -1474,7 +1478,9 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     click(("[data-op=life-node][data-id='" + crossroads->id + "']").c_str());
     apply("[data-op=life-enter]", true);
     present("06a-crossroads");
-    apply(actionKind("vassalSelectLifeOption").c_str());
+    const auto optionCount = session.actionCount();
+    click(actionKind("vassalSelectLifeOption").c_str(), true);
+    require(session.actionCount() == optionCount, "Staging a life option entered the journal early");
     click(actionKind("vassalConfirmLifeNode").c_str());
     require(view.dialog_, "Node choice did not present confirmation");
     present("06b-node-confirmation");
@@ -1482,8 +1488,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     click("#dialog-confirm");
     idle();
     require(session.generation() > optionGeneration, "Crossroads did not commit");
-    if (view.life_.progress)
-        apply(actionControl([](const LifeChoice& option) { return option.command.advance; }).c_str());
+    finishResolution();
 
 
     // Use the pinned parity exhibit for a structure with actual Currency and
@@ -1565,8 +1570,10 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         session.displayed()->vassalRegion, &Region::id);
     require(activeRegion != session.displayed()->regions.end() && !activeRegion->cards[3].locked,
         "Checkout did not unlock the staged Practice slot");
-    require(view.life_.progress.has_value(), "Checkout did not show resolution");
-    const auto start = view.life_.progress->first, end = view.life_.progress->second;
+    waitFor(session, [&] { return !session.busy() && !session.lifePending(); }, present);
+    const auto* recap = session.lifeResolution();
+    require(recap && recap->ready, "Checkout did not show resolution");
+    const auto start = recap->start, end = recap->after.second;
     const auto target = start + (end - start) / 2;
     waitFor(session, [&] { return session.chart().through.value_or(0) >= end; }, present);
     scrub(target, SDL_EVENT_FINGER_DOWN);
@@ -1577,8 +1584,10 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     require(!session.submit(rejected.command) && view.lifeReadOnly_, "Timegraph Preview accepted a purchase");
     present("12-read-only-preview");
     click("#live");
-    require(!session.previewing() && session.displayed()->second == start, "Back to Live lost the checkout");
-    apply(actionControl([](const LifeChoice& option) { return option.command.advance; }).c_str());
+    if (session.previewing() || session.displayed()->second != end)
+        throw std::runtime_error("Back to Live restored " + std::to_string(session.displayed()->second) +
+            " instead of " + std::to_string(end) + (session.previewing() ? " (preview)" : " (live)"));
+    finishResolution();
     const auto digest = session.displayedDigest(), second = session.displayed()->second;
     require(digest == session.replayDigest(second), "Paid checkout differs from authoritative replay");
     click("#save-game");
@@ -1613,8 +1622,9 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         require(core::json::canonical_json(session.journalForTest()) ==
             core::json::canonical_json(readFixture(id + "-journal")), "Shop action payloads differ from the browser journal");
         const auto expected = readBrowserSave(readFixture(id + "-checked-out"));
-        require(session.displayedDigest() == sim::state_digest(expected.live),
+        require(session.replayDigest(static_cast<Second>(expected.live.hot.tSec)) == sim::state_digest(expected.live),
             "Shop checkout state differs from the browser reference");
+        finishResolution();
     };
     const auto pick = [&](std::string_view id) {
         click(shopControl("life-offer", id).c_str());
@@ -1707,6 +1717,165 @@ void lifeMapSmoke(Session& session, View& view, const SmokeFrame& frame, const S
                   const std::filesystem::path& shop)
 {
     InteractionProbe{view, frame}.lifeMap(session, store, shop);
+}
+
+void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store, const std::filesystem::path& fixtures)
+{
+    using core::json::Value;
+    const auto json = [&](const std::string& name) {
+        std::ifstream input(fixtures / (name + ".json"), std::ios::binary);
+        return core::json::parse(std::string(std::istreambuf_iterator<char>(input), {}));
+    };
+    const auto idle = [&] { waitFor(session, [&] { return !session.opening() && !session.busy(); }, present); };
+    const auto completed = [&] {
+        waitFor(session, [&] { return !session.opening() && !session.busy() && !session.lifePending(); }, present);
+    };
+    const auto choiceIndex = [&](std::string_view kind, const Value& payload) {
+        const auto selected = std::ranges::find_if(view.life_.choices, [&](const auto& choice) {
+            if (choice.command.kind != kind) return false;
+            const Value candidate(choice.command.payload);
+            for (const auto& property : candidate.as_object()) {
+                const auto* expected = payload.find(property.key);
+                if (!expected || core::json::canonical_json(*expected) != core::json::canonical_json(property.value)) return false;
+            }
+            return true;
+        });
+        if (selected == view.life_.choices.end())
+            throw std::runtime_error("Cannot find " + std::string(kind) + " in " + view.life_.decision);
+        return static_cast<std::size_t>(selected - view.life_.choices.begin());
+    };
+    const auto pick = [&](std::size_t index) {
+        click(("[data-op=life-choice][data-id='" + std::to_string(index) + "']").c_str(), true);
+    };
+    const auto expect = [&](const std::string& exhibit, const Value& journal) {
+        const auto expected = readBrowserSave(json(exhibit));
+        const auto second = session.liveSnapshot()->second;
+        if (second != expected.live.hot.tSec || session.liveDigest() != sim::state_digest(expected.live) ||
+            session.liveDigest() != session.replayDigest(second))
+            throw std::runtime_error(exhibit + " differs from browser and authoritative replay at t=" + std::to_string(second));
+        if (core::json::canonical_json(journal) != core::json::canonical_json(session.journalForTest()))
+            throw std::runtime_error(exhibit + " emitted a different browser journal");
+    };
+    const auto manifest = json("cases").as_array();
+    idle();
+    for (const auto& scenario : manifest) {
+        const auto name = scenario.find("name")->as_string();
+        try {
+            const bool midway = scenario.find("midpoint") != nullptr;
+            view.shell_.open({.save = fixtures / (name + (midway ? "-midpoint.json" : "-start.json")), .horizon = 640});
+            idle();
+            if (midway) {
+                require(session.lifePending() && session.save(store, Slot::first), "Could not save the mid-resolution frontier");
+                view.shell_.open({.save = store.path(Slot::first), .horizon = 640, .nativeSave = true});
+            } else {
+                click("#life-toggle");
+                if (!view.lifeOpen_)
+                    throw std::runtime_error("Life Map did not open at the prepared frontier");
+                if (name == "founding") present("founding-open");
+            }
+            auto journal = scenario.find("journal")->as_array();
+            for (const auto& entry : journal) {
+                const auto kind = entry.find("kind")->as_string();
+                const auto& payload = *entry.find("payload");
+                if (kind == "vassalEnterLifeNode") {
+                    const auto id = payload.find("nodeId")->as_string();
+                    click(("[data-op=life-node][data-id='" + id + "']").c_str());
+                    click("[data-op=life-enter]");
+                    click("#dialog-confirm");
+                    idle();
+                } else if (kind == "vassalSelectLifeOption") {
+                    const auto index = choiceIndex(kind, payload);
+                    const auto choice = view.life_.choices[index];
+                    const auto count = session.actionCount(), digest = session.liveDigest();
+                    if (view.lifeAtlas_ && !choice.target.empty()) {
+                        const auto& regions = session.displayed()->regions;
+                        const auto region = std::ranges::find(regions, choice.target, &Region::id);
+                        require(region != regions.end(), "Atlas option has an unknown target");
+                        const auto ordinal = static_cast<std::size_t>(region - regions.begin());
+                        require(std::ranges::find(view.lifeTargets_, ordinal) != view.lifeTargets_.end(), "Legal target lacked an atlas highlight");
+                        const auto center = view.map_.project(session.shapes()[ordinal].label, view.bounds("map"));
+                        std::optional<SDL_FPoint> hit;
+                        for (int y = -20; !hit && y <= 20; y += 4)
+                            for (int x = -20; !hit && x <= 20; x += 4)
+                                if (const SDL_FPoint point{center.x + x, center.y + y}; view.hit(point) == choice.target) hit = point;
+                        require(hit.has_value(), "Legal atlas target could not receive input");
+                        finger(SDL_EVENT_FINGER_DOWN, 1, *hit);
+                        finger(SDL_EVENT_FINGER_UP, 1, *hit);
+                        present(nullptr);
+                        require(view.lifeTarget_ == choice.target, "Atlas touch did not target the intended region");
+                        const auto target = choiceIndex(kind, payload);
+                        if (!view.life_.choices[target].selected) pick(target);
+                    } else pick(index);
+                    require(session.actionCount() == count && session.liveDigest() == digest,
+                        "Reversible staging changed the Live journal or state");
+                    auto* preview = view.document_->QuerySelector(".vassal-preview");
+                    require(preview && preview->GetInnerRML().find("Age") != std::string::npos, "Choice preview omitted its effect");
+                    if (name == "campaign-attack")
+                        require(preview->GetInnerRML().find("Force") != std::string::npos &&
+                            preview->GetInnerRML().find("Defense") != std::string::npos, "Campaign preview omitted force");
+                    if (view.lifeAtlas_)
+                        waitFor(session, [&] { return view.terrainReady(); }, present);
+                    preview->ScrollIntoView(Rml::ScrollAlignment::Start);
+                    present((name + "-preview").c_str());
+                } else if (kind == "vassalConfirmHeirloomLoadout" || kind == "vassalResolveVaultOverflow") {
+                    const auto ids = payload.as_object().front().value.as_array();
+                    for (const auto& id : ids) pick(choiceIndex(kind, Value(Value::Object{{"instanceId", id}})));
+                    click("[data-op=life-inheritance]");
+                    click("#dialog-confirm");
+                    idle();
+                } else if (kind == "vassalChooseCommission" || kind == "vassalChooseDevelopmentStat") {
+                    const auto count = session.actionCount();
+                    pick(choiceIndex(kind, payload));
+                    require(session.actionCount() == count, "Gate selection committed before confirmation");
+                    if (kind == "vassalChooseDevelopmentStat")
+                        require(view.life_.decisionDetail.find("unlock the next node") != std::string::npos &&
+                            view.document_->QuerySelector(".vassal-effect"), "Level-up gate lacked its explanation or stat preview");
+                    click("[data-op=life-finish-choice]");
+                    idle();
+                } else if (kind == "vassalConfirmLifeNode" || kind == "vassalRerollShop") {
+                    pick(choiceIndex(kind, payload));
+                    click("#dialog-confirm");
+                    if (const auto* save = scenario.find("savePending"); save && save->as_bool()) {
+                        waitFor(session, [&] { return !session.busy() && session.lifePending(); }, {});
+                        require(session.save(store, Slot::first), "The accepted boundary could not be saved");
+                        view.shell_.open({.save = store.path(Slot::first), .horizon = 640, .nativeSave = true});
+                    }
+                    completed();
+                }
+            }
+            completed();
+            expect(name + "-expected", Value(journal));
+            if (const auto* recap = session.lifeResolution(); recap && recap->ready) {
+                require(view.document_->QuerySelector(".vassal-recap") != nullptr, "Resolved decision has no recap");
+                require(!recap->delve || control(".vassal-recap").GetInnerRML().find("Delve time") != std::string::npos,
+                    "Delve recap mixed Shop refresh with node completion");
+                if (recap->atlas && !recap->ended)
+                    require(view.lifeAtlas_, "Campaign or Crossroads recap lost the atlas");
+                present((name + "-recap").c_str());
+                click("[data-op=life-continue]");
+            }
+            if (const auto* successor = scenario.find("successor")) {
+                click("[data-op=life-candidate][data-id='0']");
+                click("#dialog-confirm");
+                idle();
+                journal.push_back(*successor);
+                expect(name + "-successor", Value(journal));
+            }
+            if (name == "final-tenure") {
+                waitFor(session, [&] { return view.shownOutcome_.has_value(); }, present);
+                require(control("#outcome-title").GetInnerRML() == "Dynasty complete", "Last tenure did not hand off to run outcome");
+            }
+        } catch (const std::exception& failure) {
+            throw std::runtime_error(name + ": " + failure.what());
+        }
+    }
+    std::printf("Vassal smoke passed: %zu browser exhibits, UI journals and authoritative replay, native save and resume\n", manifest.size());
+}
+
+void vassalDecisionSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store,
+                         const std::filesystem::path& fixtures)
+{
+    InteractionProbe{view, frame}.vassalDecisions(session, store, fixtures);
 }
 
 void InteractionProbe::run(Session& session, const SaveSlots& store)
@@ -1826,7 +1995,9 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
     if (!fullRun) click("#motion");
     if (pending) {
         click("#life-toggle");
-        click("[data-op=life-choice][data-id='0']");
+        waitFor(session, [&] { return session.liveSnapshot()->terminal && session.lifeResolution() &&
+            session.lifeResolution()->ready; }, present);
+        click("[data-op=life-continue]");
     } else {
         click("#run-advance");
         require(view.dialog_ && view.confirmedAdvance_ == end, "Live advance did not quote the outcome boundary");

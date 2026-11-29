@@ -16,10 +16,44 @@ struct LifeCommand {
     bool advance{};
 };
 
+struct LifeMoment {
+    Second second{};
+    double age{}, prestige{}, exp{};
+    std::string calendar;
+};
+
+struct LifeEffect {
+    std::string label, before, after;
+};
+
+struct LifePreview {
+    std::string settlement, duration, note;
+    std::vector<LifeEffect> effects;
+    std::vector<std::string> costs, risks, consequences;
+};
+
 struct LifeChoice {
     std::string label, detail, reason, art;
     LifeCommand command;
     bool selected{};
+    std::string target, routeOrigin;
+    std::optional<LifePreview> preview;
+};
+
+struct VassalStatus {
+    std::string portrait, commission, commissionDetail, commissionHelp, retinue;
+    double age{}, level{}, exp{};
+    std::vector<std::pair<std::string, double>> stats;
+    std::vector<std::pair<std::string, std::string>> heirlooms;
+};
+
+struct LifeResolution {
+    std::string actor, title, result, region;
+    LifeMoment before, after;
+    bool delve{}, ended{}, resumed{}, atlas{}, ready{};
+    Second start{};
+    std::string node;
+    std::vector<std::string> events;
 };
 
 enum class NodeStatus { locked, available, current, completed };
@@ -65,7 +99,7 @@ struct ShopReading {
 };
 
 struct LifeReading {
-    std::string actor, name, location, summary, succession;
+    std::string actor, name, location, succession;
     std::string current, decision, decisionDetail;
     double tenures{}, rerolls{};
     std::vector<LifeCandidate> candidates;
@@ -77,9 +111,14 @@ struct LifeReading {
     std::optional<ShopReading> shop;
     bool canReroll{};
     bool shopSpecialty{};
+    bool atlasDecision{};
+    std::optional<VassalStatus> status;
 };
 
 LifeReading readLifeMap(const sim::RuntimeState& state, bool actionable, bool detail);
+LifeResolution readLifeResolution(const sim::RuntimeState& before, const sim::RuntimeState& accepted,
+    std::string_view command, bool resumed = false);
+void finishLifeResolution(LifeResolution&, const sim::RuntimeState&);
 std::string actionReason(std::string_view code);
 
 // Every edit is checked on a disposable copy. Failed commands can partially

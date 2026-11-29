@@ -4754,6 +4754,127 @@ to an on-demand read reduced median settlement model p95 from 0.055 to
 0.036 ms. The runner and reports are in `artifacts/n04p/run-paired.ps1` and
 `artifacts/n04p/paired-final/`.
 
+### N04q - Vassal decision and succession sequence
+
+**Paused for supervisor review.** The local implementation, Windows
+verification and paired benchmarks finished before Cam's pause arrived.
+Supervisor review and integration remain pending. On resume, review this
+branch against the N04q scope and use the reproduction commands below
+for any integration recheck. The control executable was removed and
+the worktree has no running native game or demo.
+
+Implemented on `t3/vassal-succession-sequence` from v1.1.85 (`4e5bb119`).
+Open **Life Map** and enter a node. Select a choice, read its settlement,
+cost, separate risk rolls and before-to-after estimates, then confirm.
+Campaign and Crossroads present legal targets on the atlas. Crossroads
+shows the proposed road before construction. The Vassal's portrait, EXP,
+stats, held Heirlooms and Commission or Retinue stay visible in the Shop
+and decisions. A queued level-up explains the entry gate and shows the
+stat change before confirmation.
+
+The session validates a staged batch on an isolated copy and publishes
+the browser payloads at the held second. A timed decision then advances
+to its pending boundary through replay and presents a calendar, Age,
+Prestige and EXP recap. Delve identifies its elapsed time and returns to
+the Shop. Retirement and death show the inheritance report before
+successor selection or the existing run outcome. Native pending saves
+resume automatically. The recap uses the saved journal to recover the
+pre-confirmation state when available. A standalone imported snapshot
+shows value changes from the saved point. The save schema, RNG draws and
+simulation rules are unchanged.
+
+#### Reproduction
+
+Run from the repository root after linking the shared toolchain:
+
+```powershell
+. native/tools/env.ps1
+node native/src/tests/life_ui_fixture.mjs artifacts/n04q/life
+node native/src/tests/vassal_ui_fixture.mjs artifacts/n04q/vassal
+node native/reference/territory-ui-fixture.mjs artifacts/n04q/territory.json
+node native/reference/trace.mjs
+foreach ($preset in 'optimized', 'optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    foreach ($width in 1120, 640) {
+        $height = if ($width -eq 1120) { 640 } else { 360 }
+        $capture = "artifacts/n04q/$preset-$width"
+        foreach ($smoke in '--settlement-smoke', '--crest-smoke', '--interaction-smoke', '--run-smoke') {
+            & $game $smoke --seed 42 --size $width $height
+        }
+        & $game --life-smoke artifacts/n04q/life --seed 42 --size $width $height
+        & $game --vassal-smoke artifacts/n04q/vassal --seed 42 --size $width $height --capture "$capture-vassal"
+        & $game --territory-smoke artifacts/n04q/territory.json --size $width $height
+        & $game --run-smoke --load artifacts/n04q/last-tenure.json --size $width $height
+        & $game --run-smoke --load artifacts/n04q/territorial-loss.json --size $width $height
+        & $game --seed 42 --size $width $height --capture "$capture-standard"
+    }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+}
+```
+
+Build the prepared last-tenure and territorial-loss saves with the N04n
+recipe above, writing to `artifacts/n04q/`. Use fresh capture directories.
+Research and the Library, the shared inspector, and timegraph transport
+work remain in their own items.
+
+Both Windows presets passed 58 CTests and the play, settlement, crest,
+interaction, run, prepared last-tenure, prepared territorial-loss, Life
+Map, Vassal and territory smokes at the applicable sizes. Both standard
+capture sizes completed on each compiler. Step parity passed 30 windows and
+153 comparisons with zero masks. Replay matched 34 journals, 252 checkpoints
+and 55 rejections in all three native replay modes on each compiler.
+`npm run verify` passed.
+
+The Vassal smoke drives 13 browser exhibits with SDL input. It checks each
+authored payload and compares the native live digest and authoritative rebuild
+with the browser result. It includes successor appointment, vault overflow,
+loadout, a save after accepted Founding and a native reload during a Delve.
+The captures use Direct3D 11 at 1120×640 and 640×360. Comparable before and
+after sequences are `artifacts/n04q/before-1120/`, `artifacts/n04q/before-640/`,
+`artifacts/n04q/verified-life-1120/` and `artifacts/n04q/verified-life-640/`.
+Decision and succession captures are in `artifacts/n04q/verified-vassal-1120/`
+and `artifacts/n04q/verified-vassal-640/`. Android device validation was
+outside this pass.
+
+#### Frame measurements
+
+Run each build with `--size 1120 640 --bench 2400 <json> --long-benchmark`.
+Nine final pairs alternated the MSVC candidate and an optimized
+`4e5bb119` control with the same executable basename. Windows x64,
+Core i9-10900K, RTX 3080, Direct3D 11, vsync off. Each run reached second
+32,192. The table gives the median of each run's percentiles in milliseconds.
+Control spread is the median absolute difference between successive controls.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Median paired delta | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Frame time | 3.884 / 4.774 / 5.133 | 2.961 / 4.234 / 5.154 | −0.203 / −0.326 / −0.548 | 0.285 / 0.680 / 0.918 |
+| Loaded scrub to present | 3.947 / 4.774 / 5.133 | 2.961 / 4.234 / 5.154 | −0.266 / −0.326 / −0.202 | 0.248 / 0.680 / 0.918 |
+
+All final percentiles were within the control spread. The candidate's
+loaded scrubs presented in one harness frame. Shared-machine p99 frame
+times ranged from 3.24 to 27.44 ms on control and 3.34 to 7.83 ms on
+candidate, so the measurements do not establish a speedup. Earlier paired
+runs exceeded the p99 spread while the quick atlas Reform built an unused
+recap and the scheduler ran inside scrubs. The final path skips that recap
+and only schedules resolutions from Live. Raw reports are
+`artifacts/n04q/bench-{13..21}-{control,candidate}.json`. The earlier
+samples are preserved in the same directory.
+
+**Cross-runtime handoff.** Both runtimes preserve the confirm boundary
+before advancing the clock and can rebuild the resolved state from the
+same browser actions. The native app keeps the recap outside the save
+schema and reconstructs its pre-confirmation readings from the saved
+journal on resume. The Vassal smoke exercises that boundary using
+browser-generated fixtures, including a Delve saved mid-resolution.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
