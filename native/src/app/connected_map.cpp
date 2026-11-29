@@ -457,9 +457,25 @@ void RegionalMap::buildings(SDL_FRect area, std::size_t index, Point anchor,
         const auto lod = camera_.zoom < 1.55f ? "/2" : camera_.zoom < 2.6f ? "/1" : "/0";
         const auto kind = territory.creep > 0.f ? "monster" : territory.market > .5f ? "neutral" : "player";
         const auto& frame = art_->towns.frame(std::string(kind) + lod);
-        sprite(frame, project({anchor[0] - radius, anchor[1] - height}, area),
-            project({anchor[0] + radius, anchor[1] + height * .35}, area),
+        const auto lo = project({anchor[0] - radius, anchor[1] - height}, area);
+        const auto hi = project({anchor[0] + radius, anchor[1] + height * .35}, area);
+        if (territory.creep > 0.f)
+            monsterSprites_.push_back({buildings_.size(), index, lo.x, hi.x, std::min(3.f, (hi.x - lo.x) * .07f)});
+        sprite(frame, lo, hi,
             (territory.creep > 0.f ? territory.creep : 1.f) * territory.presence);
+    }
+}
+
+void RegionalMap::moveMonsterSprites(Uint64 phase)
+{
+    monsterPhase_ = phase;
+    for (const auto& sprite : monsterSprites_) {
+        // Sway the sprite above its fixed contact with the terrain. Keep it in
+        // the town batch so movement doesn't require another submit or rebuild.
+        const auto shift = phase ? sprite.amplitude *
+            std::sin(static_cast<float>((phase + 19 * sprite.region) % 120) * .05235988f) : 0.f;
+        buildings_[sprite.first].position.x = sprite.left + shift;
+        buildings_[sprite.first + 1].position.x = buildings_[sprite.first + 4].position.x = sprite.right + shift;
     }
 }
 
@@ -470,6 +486,8 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
     occupation_.clear();
     occupationCoarse_.clear();
     buildings_.clear();
+    monsterSprites_.clear();
+    monsterPhase_ = 0;
     const auto at = [&](Point p) { return project(p, area); };
     const auto paint = [&](std::size_t i) { return changedAt_ ? blend(from_[i], ink_[i], t) : ink_[i]; };
     if (baked_) for (const auto& strip : baked_->bones) {
@@ -722,8 +740,13 @@ void RegionalMap::draw(SDL_Renderer* renderer, SDL_FRect area, const Snapshot& s
         vertices = &faded_;
     }
     SDL_RenderGeometry(renderer, nullptr, vertices->data(), static_cast<int>(vertices->size()), nullptr, 0);
-    if (towns_ && !buildings_.empty())
+    if (towns_ && !buildings_.empty()) {
+        if (!monsterSprites_.empty()) {
+            const auto phase = display.reduced || !display.live || display.graphics == stillMap ? 0 : display.now / 33;
+            if (monsterPhase_ != phase) moveMonsterSprites(phase);
+        }
         SDL_RenderGeometry(renderer, towns_.get(), buildings_.data(), static_cast<int>(buildings_.size()), nullptr, 0);
+    }
     if (terrain) atmosphere_.drawSky(renderer, destination);
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
     SDL_SetRenderClipRect(renderer, nullptr);

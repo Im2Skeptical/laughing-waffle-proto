@@ -75,6 +75,7 @@ private:
     void settlement(SDL_FPoint point, float size, const Territory& territory, bool capital, bool selected,
         bool hovered, bool pressed);
     void buildings(SDL_FRect area, std::size_t index, Point anchor, const Territory& territory);
+    void moveMonsterSprites(Uint64 phase);
     void sprite(const MapRect& frame, SDL_FPoint lo, SDL_FPoint hi, float alpha, bool mirror = false);
     static Territory blend(const Territory& from, const Territory& to, float progress);
     float progress(Uint64 now) const;
@@ -85,6 +86,9 @@ private:
     std::vector<std::size_t> garrisonTargets_;
     std::vector<SDL_Vertex> mesh_;
     std::vector<SDL_Vertex> faded_, occupation_, occupationCoarse_, buildings_;
+    struct MonsterSprite { std::size_t first, region; float left, right, amplitude; };
+    std::vector<MonsterSprite> monsterSprites_;
+    Uint64 monsterPhase_{};
     std::vector<Territory> from_, ink_, incoming_;
     std::vector<Road> roads_, incomingRoads_;
     std::vector<RoadInk> roadInk_;

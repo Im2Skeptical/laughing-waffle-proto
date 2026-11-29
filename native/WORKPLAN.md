@@ -5926,6 +5926,167 @@ The native worker discards these masks after each bake. A browser trial
 should compare three seeds with the regional presentation probe and check
 that mask reuse improves the slowest cooperative slice.
 
+### N04y - Coverage finish and polish
+
+Task branch `t3/native-coverage-polish` starts from v1.1.89 (`0d7f4c0e`).
+The Atlas, Life Map and Settlement dock covers the normal and preview views.
+Locate uses the viewed Vassal’s region. The overview atlas uses the available
+width, with the holdings readout above the map and the settlement panel laid
+out when a region is selected. The Coming Dark clears the zoom controls at
+compact size. Pause, save and outcome dimmers composite over the timeline
+ink and calendar art. Live Creep sprite sway mutates only the existing
+batched vertices, holds their ground contacts and stops with reduced motion.
+The compact graph footer fits the outcome label alongside the previous
+forecast, and contextual help clears visible notifications.
+
+Life Map choices use the existing icons for quoted calendar time, Prestige,
+Currency, Food and Monster pressure. Blocked costs share the shop treatment.
+The replacement forecast keeps all published ink readable and brings the
+bright trace forward on an authored, Motion-aware delay and sweep. The
+previous forecast keeps its original scope and selected series. Comparison
+uses matching traces on a shared scale, and prior-only browsing restores its
+original graph context. Forecast publication, restore and action payloads
+retain their existing authority. Simulation, RNG, saves and replay are
+outside these presentation changes.
+
+The capture matrix has before and after sets at 1120×640 and 640×360 in
+`artifacts/n04y`. The shell preferences checks reuse each corresponding
+shell capture directory. Prepared starts follow the N04n recipe. The
+long-benchmark control is the optimized v1.1.89 executable paired with its
+original RML and RCSS. Its embedded RML resource path points to the frozen
+asset copy in this worktree.
+
+#### Frame attribution
+
+Following N04t, temporary RmlUi timers recorded inclusive per-element
+formatting, document searches and writes on loaded benchmark frames. The
+before column uses the first candidate layout with auto-sized controls. The
+after column uses fixed button and group widths for the transport and series
+controls. Parent and child time overlap. Both passes include timer overhead
+and ran during other Windows work.
+
+| Loaded p50 | Before | After |
+| --- | ---: | ---: |
+| Context update, including layout (ms) | 2.562 | 2.216 |
+| Run strip layout (ms) | 0.415 | 0.186 |
+| Transport layout (ms, calls) | 0.207, 6 | 0.043, 2 |
+| Graph series layout (ms, calls) | 0.126, 4 | 0.025, 2 |
+| Open Settlement panel layout (ms) | 0.781 | 0.761 |
+| Map tools layout (ms) | 0.031 | 0.030 |
+| Dock plus atlas totals layout (ms) | 0.065 | 0.065 |
+| Document ID searches per frame | 0 | 0 |
+| Text writes per frame (calls, ms) | 15, 0.0018 | 15, 0.0018 |
+| Property writes per frame (calls, ms) | 2, 0.0018 | 2, 0.0022 |
+| Closed Coming Dark, Life Map, and outcome layouts (calls) | 0 | 0 |
+
+The main reduction came from eliminating repeated shrink-to-fit passes on
+the transport and series rows. Settlement time uses the existing text node,
+the Settlement panel uses scoped lookups for its dynamic content, and the
+empty Settlement panel is out of layout. The modal ink path runs only
+behind a visible game dimmer. The interaction smoke independently timed
+240 updates of two live Creep sprites at 0.0001 ms p50 and p95. The draw
+still submits the existing town batch. Diagnostic scripts, TSVs and JSON
+are in `artifacts/n04y`, and the timers were removed after measurement.
+
+#### Paired benchmark
+
+Seven alternating control and candidate pairs used Windows x64 MSVC
+optimized, D3D11 and 1120×640. Each run used
+`--size 1120 640 --bench 2400 <report.json> --long-benchmark`.
+The frame includes input, session update, view preparation, drawing and
+present. Loaded scrub latency starts at the request and ends at the
+first present of its restored snapshot. The columns give per-run median
+percentiles, median paired differences and the median absolute difference
+between successive controls. Each cell lists p50 / p95 / p99 in ms.
+
+| Metric | v1.1.89 control | N04y | Paired difference | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Frame | 2.728 / 3.335 / 3.924 | 2.332 / 2.780 / 3.118 | −0.435 / −0.545 / −0.807 | 0.238 / 0.468 / 0.592 |
+| Loaded scrub to present | 2.728 / 3.335 / 3.924 | 2.332 / 2.790 / 3.118 | −0.435 / −0.545 / −0.807 | 0.234 / 0.468 / 0.697 |
+| Render and present | 2.578 / 3.174 / 3.750 | 2.207 / 2.617 / 2.927 | −0.398 / −0.563 / −0.736 | 0.206 / 0.487 / 0.593 |
+| Steady map draw | 0.055 / 0.075 / 0.120 | 0.053 / 0.069 / 0.107 | −0.0004 / −0.0069 / −0.0065 | 0.0035 / 0.0153 / 0.0157 |
+
+All 847 candidate and 724 control loaded scrubs presented in their
+requesting frame in the final pairs. Every replacement reached second 32,192.
+Earlier pairs during the capture and build matrix had a candidate maximum
+of six frames and a control maximum of two. Reports and
+paired calculations are in `artifacts/n04y/pairs-review` and
+`artifacts/n04y/pair-summary.txt`.
+
+#### Reproduction
+
+After linking the toolchain, run from the worktree root. The N04n recipe
+creates the two prepared N04y starts in the same fixture directory. Each
+app capture uses a fresh directory except for the shell preferences check.
+
+```powershell
+. native/tools/env.ps1
+$d = 'artifacts/n04y'
+node native/reference/trace.mjs
+node native/src/tests/life_ui_fixture.mjs "$d/life"
+node native/reference/territory-ui-fixture.mjs "$d/territory.json"
+node native/src/tests/vassal_ui_fixture.mjs "$d/vassal"
+node native/reference/research-ui-fixture.mjs "$d/research"
+node native/reference/time-inspection-fixture.mjs "$d/time-inspection.json"
+foreach ($preset in 'optimized','optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    foreach ($w in 1120,640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        $shots = "$d/$preset-$w"
+        foreach ($mode in 'settlement','crest','interaction','run','shell','chaos','research') {
+            & $game "--$mode-smoke" --seed 42 --size $w $h --capture "$shots-$mode"
+        }
+        & $game --shell-preferences --seed 42 --size $w $h --capture "$shots-shell"
+        & $game --life-smoke "$d/life" --seed 42 --size $w $h --capture "$shots-life"
+        & $game --territory-smoke "$d/territory.json" --seed 42 --size $w $h --capture "$shots-territory"
+        & $game --vassal-smoke "$d/vassal" --seed 42 --size $w $h --capture "$shots-vassal"
+        foreach ($tier in 'silver','gold','diamond') {
+            & $game --research-smoke --load "$d/research/research-$tier.json" --seed 42 --size $w $h --capture "$shots-$tier"
+        }
+        & $game --time-inspection-smoke --load "$d/time-inspection.json" --seed 42 --size $w $h --capture "$shots-time"
+        foreach ($start in 'last-tenure','territorial-loss') {
+            & $game --run-smoke --load "$d/$start.json" --seed 42 --size $w $h --capture "$shots-$start"
+        }
+        & $game --seed 42 --size $w $h --capture "$shots-standard"
+    }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+}
+npm run verify
+```
+
+Both optimized presets passed 67 CTests and all 37 matrix invocations each.
+Step parity matched 30 windows and 153 comparisons with zero masks on both
+compilers. Replay parity matched 34 journals, 18 action kinds, 252
+checkpoints and 55 expected rejections on both compilers. No new action
+kind or payload was introduced.
+
+Raw captures are in `artifacts/n04y/baseline`,
+`artifacts/n04y/after-msvc-final` and `artifacts/n04y/after-clang`.
+The final tooltip and toolbar captures are in
+`artifacts/n04y/polished-time-640`,
+`artifacts/n04y/polished-time-1120` and the corresponding
+`polished-interaction` directories. The two `comparisons-640` and
+`comparisons-1120` folders show the matching before and after for the
+atlas, settlement, Coming Dark, modals, Life Map, forecast and transport.
+Manual OS file picker, physical Android lifecycle and real GPU device
+loss checks remain open. Browser-specific atlas relief and road stencils
+and the Stock boundary tradeoff retain their coverage inventory status.
+
+**Cross-runtime handoff.** The [timegraph guardrails](../docs/timegraph-optimisation-guardrails.md)
+require published coverage and responsiveness to govern browsing. Native
+adopts the browser’s original-subject comparison and Motion bypass. The
+native sweep affects ink intensity only, leaving published coverage
+immediately interactive. RmlUi layout and SDL submission timings describe
+the native workload.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

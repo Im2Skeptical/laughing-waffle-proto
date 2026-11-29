@@ -10,15 +10,19 @@
 <div id="header">
   <h1 id="screen-title">Regional Map</h1>
   <div id="header-controls">
-    <button id="atlas-totals" class="tab" data-op="help-pin" data-id="Holdings"
-      data-help="Settlements counts your holdings. Souls counts everyone residing in those holdings at the viewed second.">
-      <span id="atlas-settlements"></span><span class="atlas-separator"> · </span><span id="atlas-souls"></span>
-    </button>
+    <div id="screen-dock" role="group" aria-label="Screen shortcuts">
+      <button id="dock-atlas" class="tab" data-op="life-atlas" data-help="Return to the atlas overview." disabled="">Atlas</button>
+      <button id="life-toggle" class="tab" data-op="life-toggle" data-help="Open the Vassal Life Map." disabled="">Life Map</button>
+      <button id="dock-settlement" class="tab" data-op="life-settlement" data-help="Open the selected settlement or capital." disabled="">Settlement</button>
+      <button id="dock-vassal" class="tab" data-op="life-location" data-help="Show the viewed Vassal’s location on the atlas." disabled="">Locate</button>
+    </div>
+    <button id="research-hud" class="button" data-op="cards-library" aria-haspopup="dialog"
+      data-help="Open the Research Library.">Research</button>
     <div id="clock">{{clock}}<div id="prestige-accent"></div></div>
     <button id="run-advance" class="button primary" data-op="run-advance"
       data-help="Commit time from Live before appointing a Vassal.">Advance Live</button>
     <button id="motion" class="toggle" data-op="motion" data-help="Reduce camera and interface motion.">Motion On</button>
-    <button id="life-toggle" class="tab" data-op="life-toggle" data-help="Open the Vassal Life Map.">Life Map</button>
+    <button id="graphics" class="toggle" data-op="graphics" aria-expanded="false">Graphics</button>
     <button id="graph-audio" class="tab" data-op="graph-audio" aria-pressed="false"
       data-help="Play the timeline score while time runs.">Sound Off</button>
     <button id="game-menu" class="button" data-op="pause" aria-haspopup="dialog"
@@ -47,6 +51,10 @@
 </div>
 <div id="map" role="group" aria-label="Regional map" data-help="Select a region. Drag to pan, or use the arrow keys to select a settlement.">
   <div id="markers"></div>
+  <button id="atlas-totals" class="tab" data-op="help-pin" data-id="Holdings"
+    data-help="Settlements counts your holdings. Souls counts everyone residing in those holdings at the viewed second.">
+    <span id="atlas-settlements"></span><span class="atlas-separator"> · </span><span id="atlas-souls"></span>
+  </button>
   <div id="map-tools">
     <button id="chaos-control" class="button" data-op="coming-dark" aria-expanded="false" aria-controls="chaos-panel"
       data-help="Open the Coming Dark. A full Creep meter triggers a Monster Spawn.">
@@ -132,7 +140,7 @@
   <div id="graph-overview" role="group" aria-label="Forecast overview" data-help="Drag to pan the forecast."></div>
   <div id="axis-end" class="quiet"></div>
   <div id="graph-footer-status">
-    <div id="graph-comparison" class="quiet"></div>
+    <button id="graph-comparison" class="quiet" data-op="help-pin" data-id="Previous forecast"></button>
     <div id="graph-status" class="quiet">{{status}}</div>
   </div>
   <div id="readout" class="tooltip"></div>

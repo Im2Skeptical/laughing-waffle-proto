@@ -68,11 +68,6 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
         #map-graphics .toggle { display: block; width: 100%; box-sizing: border-box; text-align: left;
             height: 32dp; margin-top: 3dp; }
         </style>)");
-    rml.insert(rml.find("    <button id=\"life-toggle\""),
-        R"(<button id="graphics" class="toggle" data-op="graphics" aria-expanded="false">Graphics</button>)");
-    rml.insert(rml.find("<div id=\"clock\">"), R"(
-        <button id="research-hud" class="button" data-op="cards-library" aria-haspopup="dialog"
-            data-help="Open the Research Library.">Research</button>)");
     rml.insert(rml.find("<div id=\"notice\""), R"(
         <div id="cards-layer">
             <div id="research-library" class="panel card-window" role="dialog" aria-modal="true" aria-label="Research Library">
@@ -207,7 +202,8 @@ std::optional<std::string> View::hit(SDL_FPoint point) const
     const auto* view = session_.displayed();
     if (!view || session_.opening() || shell_.screen() != Screen::game || (lifeOpen_ && !lifeAtlas_) || dialog_) return {};
     const auto map = bounds("map");
-    if (!contains(map, point) || contains(bounds("map-tools"), point) || contains(bounds("legend"), point) ||
+    if (!contains(map, point) || contains(bounds("map-tools"), point) || contains(bounds("atlas-totals"), point) ||
+        contains(bounds("legend"), point) || (graphicsOpen_ && contains(bounds("map-graphics"), point)) ||
         (chaosOpen_ && contains(bounds("chaos-panel"), point))) return {};
     if (const auto* crest = crests_.hit(point)) return view->regions[crest->region].id;
     for (const auto& [label, index] : markerTargets_)
@@ -310,9 +306,10 @@ void View::positionMarkers()
     markerTargets_.clear();
     auto& placed = mapObstacles_;
     placed.clear();
-    placed.reserve(markers.GetNumChildren() * 2 + 2);
+    placed.reserve(markers.GetNumChildren() * 2 + 3);
     placed.push_back(bounds("legend"));
     placed.push_back(bounds("map-tools"));
+    placed.push_back(bounds("atlas-totals"));
     positionVassalLocation(*snapshot, area, placed);
     crests_.position(map_, area, *snapshot, shapes, selection_.region, hoveredRegion_, density_, placed);
     const auto priority = [&](const Region& region) {
@@ -441,6 +438,7 @@ void View::refresh()
         refreshPanel(snapshot);
         refreshComingDark(snapshot);
         refreshMarkers(snapshot);
+        refreshDock(snapshot);
         revision_ = session_.viewRevision();
         opening_ = session_.opening();
         busy_ = session_.busy();
@@ -465,13 +463,6 @@ void View::refresh()
         positionMarkers();
         markersDirty_ = false;
     }
-    const auto setDisabled = [&](const char* id, bool disabled) {
-        auto& button = element(id);
-        if (disabled == button.HasAttribute("disabled")) return;
-        if (disabled) button.SetAttribute("disabled", "");
-        else button.RemoveAttribute("disabled");
-    };
-    setDisabled("life-toggle", !snapshot);
     refreshOpening();
     if (!notice_.empty() && !noticeError_ && now_ >= noticeUntil_) notify("");
 }
@@ -507,6 +498,13 @@ void View::prepareFrame()
             refreshUtility(session_.displayed());
             if (lifeOpen_ && life_.shop) refreshShopSupport();
             refreshReadout();
+        }
+        const auto screen = shell_.screen();
+        const bool backdrop = (screen == Screen::pause || screen == Screen::save || shownOutcome_) &&
+            !loadingVisible_ && session_.displayed();
+        if (timelineBackdrop_ != backdrop) {
+            timelineBackdrop_ = backdrop;
+            element("timegraph").SetClass("timeline-backdrop", backdrop);
         }
         refreshHelp();
         context_.Update();
@@ -555,7 +553,8 @@ void View::drawFrame()
         (screen == Screen::game || screen == Screen::pause || screen == Screen::save)) {
         const auto mapStart = measureMapDraw_ ? SDL_GetTicksNS() : 0;
         const RegionalMap::Display display{now_, session_.viewRevision(), reduced_,
-            !session_.previewing() && drag_ != Drag::graph, graphics_, lifeAtlas_ ? lifeTargets_ : garrisonHighlights_};
+            !session_.previewing() && drag_ != Drag::graph && screen == Screen::game && !shownOutcome_,
+            graphics_, lifeAtlas_ ? lifeTargets_ : garrisonHighlights_};
         const bool pressed = drag_ == Drag::map && !moved_ && pressedRegion_ == hoveredRegion_;
         map_.draw(renderer_, bounds("map"), *snapshot, session_.shapes(), selection_.region, hoveredRegion_, pressed, display);
         if (lifeAtlas_) drawLifeRoute(*snapshot);
@@ -568,6 +567,15 @@ void View::drawFrame()
     }
     if (lifeOpen_ && !lifeAtlas_ && (screen == Screen::game || screen == Screen::pause || screen == Screen::save))
         drawLifePaths();
+    if (timelineBackdrop_) {
+        // The RmlUi dimmer and dialog composite over these drawing layers.
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
+        const auto panel = bounds("timegraph");
+        colour(renderer_, previewing_ ? Colour{32, 43, 50, 255} : Colour{36, 35, 29, 255});
+        SDL_RenderFillRect(renderer_, &panel);
+        drawGraph();
+        drawCalendar();
+    }
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
     context_.Render();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
