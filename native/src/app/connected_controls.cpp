@@ -231,6 +231,7 @@ bool View::back()
     else if (shownOutcome_) hideRunOutcome(true);
     else if (seriesMenu_ || moonReport_) showGraphInspector(false, false);
     else if (seriesHelp_) showSeriesHelp({});
+    else if (chaosOpen_) showComingDark(false);
     else if (graphicsOpen_) showGraphics(false);
     else if (shell_.screen() == Screen::load) shell_.show(Screen::title);
     else if (shell_.screen() == Screen::save) shell_.show(Screen::game);
@@ -334,6 +335,19 @@ bool View::key(SDL_Event event)
         }
     }
     if (!down || dialog_ || shownOutcome_ || cardOverlayOpen()) return true;
+    if (chaosOpen_ && focus == &element("chaos-panel")) {
+        const auto scroll = focus->GetScrollTop();
+        const auto page = focus->GetClientHeight() * .85f;
+        switch (key) {
+            case SDLK_UP: focus->SetScrollTop(scroll - 32 * density_); return true;
+            case SDLK_DOWN: focus->SetScrollTop(scroll + 32 * density_); return true;
+            case SDLK_PAGEUP: focus->SetScrollTop(scroll - page); return true;
+            case SDLK_PAGEDOWN: focus->SetScrollTop(scroll + page); return true;
+            case SDLK_HOME: focus->SetScrollTop(0); return true;
+            case SDLK_END: focus->SetScrollTop(focus->GetScrollHeight()); return true;
+            default: break;
+        }
+    }
     if (keySettlement(key, focus)) return true;
     if (focus == &element("map")) {
         if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN) navigateMap(key);
@@ -446,6 +460,10 @@ void View::pointer(const SDL_Event& event)
                 auto& panel = element(inspectedCard_ ? "card-window-scroll" : "research-scroll");
                 panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
             }
+            if (drag_ == Drag::chaos && moved_) {
+                auto& panel = element("chaos-panel");
+                panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
+            }
             last_ = pointer_;
             context_.ProcessMouseMove(static_cast<int>(pointer_.x), static_cast<int>(pointer_.y), 0);
             if (drag_ == Drag::shop) updateShopDrag();
@@ -485,7 +503,8 @@ void View::pointer(const SDL_Event& event)
                 element("graph-overview").Focus();
                 panGraph(pointer_.x);
             } else if (game && (!lifeOpen_ || lifeAtlas_) && !dialog_ && contains(bounds("map"), pointer_) &&
-                       !contains(bounds("map-tools"), pointer_) && !overGraphInspector(pointer_) && !session_.opening()) {
+                       !contains(bounds("map-tools"), pointer_) && !overGraphInspector(pointer_) && !session_.opening() &&
+                       !(chaosOpen_ && contains(bounds("chaos-panel"), pointer_))) {
                 element("map").Focus();
                 drag_ = Drag::map;
                 map_.beginPan();
@@ -493,6 +512,7 @@ void View::pointer(const SDL_Event& event)
             } else {
                 const auto* snapshot = session_.displayed();
                 const auto* site = selection_.selected(snapshot);
+                if (touch_ && chaosOpen_ && contains(bounds("chaos-panel"), pointer_)) drag_ = Drag::chaos;
                 if (touch_ && cardOverlayOpen() &&
                     contains(bounds(inspectedCard_ ? "card-window-scroll" : "research-scroll"), pointer_)) drag_ = Drag::cards;
                 if (!dialog_ && touch_ && !overGraphInspector(pointer_) &&
@@ -554,7 +574,8 @@ void View::pointer(const SDL_Event& event)
         const auto area = bounds("map");
         if (game && contains(plot(), at) && !session_.opening() && event.wheel.y != 0)
             zoomGraph(std::pow(1.65, -event.wheel.y), graphWindow_.at((at.x - plot().x) / plot().w));
-        else if (game && (!lifeOpen_ || lifeAtlas_) && contains(area, at) && !overGraphInspector(at) && !session_.opening())
+        else if (game && (!lifeOpen_ || lifeAtlas_) && contains(area, at) && !overGraphInspector(at) && !session_.opening() &&
+                 !(chaosOpen_ && contains(bounds("chaos-panel"), at)))
             map_.zoom(event.wheel.y, at, area);
         else context_.ProcessMouseWheel({-event.wheel.x, -event.wheel.y}, 0);
     }
@@ -720,7 +741,9 @@ void View::activate(Rml::Element& control)
         activateRun(op, id);
         return;
     }
-    if (op == "graphics") showGraphics(!graphicsOpen_);
+    if (op == "coming-dark") {
+        if (session_.displayed() && !session_.opening()) showComingDark(!chaosOpen_);
+    } else if (op == "graphics") showGraphics(!graphicsOpen_);
     else if (op.starts_with("graphics-")) {
         struct Setting { std::string_view op; const char* label; bool MapGraphics::*value; };
         constexpr std::array settings{

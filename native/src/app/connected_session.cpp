@@ -3,6 +3,7 @@
 #include "core/sha256.hpp"
 #include "sdl_asset_file.hpp"
 #include "sim/content/compiled_content.hpp"
+#include "sim/territory/detail.hpp"
 #include "sim/world/generate.hpp"
 #include "sim/world/new_game.hpp"
 #include "sim/world/topology.hpp"
@@ -188,6 +189,7 @@ Snapshot snapshot(const RuntimeState& state, bool live)
     result.second = static_cast<Second>(state.hot.tSec);
     result.year = state.hot.year;
     result.prestige = state.hot.civilization.prestige.value_or(0);
+    if (state.hot.civilization.treasury) result.grossPrestige = state.hot.civilization.treasury->grossIncome;
     result.capital = state.name(state.hot.civilization.capitalRegionId);
     result.terminal = state.hot.runStatus && state.hot.runStatus->complete;
     if (result.terminal) {
@@ -207,7 +209,9 @@ Snapshot snapshot(const RuntimeState& state, bool live)
     }
     const auto regions = state.tables.view(state.hot.world.regions);
     std::vector<timegraph::SiteSummary> summaries(regions.size());
-    timegraph::summarize(state, summaries);
+    const auto totals = timegraph::summarize(state, summaries);
+    result.chaos = {state.hot.civilization.chaos.monsterPressure,
+        state.compiledContent->settings().monsterExpansionThreshold, totals.chaosPower, totals.chaosResistance};
     for (const auto& source : regions) {
         Region region;
         region.id = state.name(source.id);
@@ -805,6 +809,54 @@ ResearchLibrary Session::researchLibrary() const
 std::optional<CardReading> Session::card(std::string_view id, std::string_view tier) const
 {
     return readCard(previewState_ ? *previewState_ : *run_->live, id, tier);
+}
+
+ChaosReading Session::chaos() const
+{
+    const auto& state = previewState_ ? *previewState_ : *run_->live;
+    const auto& civ = state.hot.civilization;
+    ChaosReading reading;
+    reading.practiceResistance = civ.phaseModifiers.faithResistance;
+    reading.populationResistance = std::max(0., displayed()->chaos.resistance - reading.practiceResistance);
+    reading.repelGain = sim::territory::repel_strength_gain;
+    if (civ.chaos.lastMoonIncome) {
+        const auto& moon = *civ.chaos.lastMoonIncome;
+        reading.pressure = {{"Primordial", moon.primordialPressure.value_or(0)}, {"Unrest", moon.unrestPressure},
+            {"Premature deaths", moon.prematureDeathPressure}, {"Old age", moon.oldAgeDeathPressure},
+            {"Emigration", moon.externalEmigrationPressure}, {"Internal migration", moon.internalMigrationPressure},
+            {"Mitigation applied", moon.prematureDeathMitigation}, {"Total Chaos gained", moon.totalIncome.value_or(0)}};
+    }
+    if (const auto& spawn = civ.chaos.lastMonsterSpawn) {
+        using sim::browser::SpawnOutcome;
+        reading.spawnSecond = static_cast<Second>(spawn->tSec);
+        const auto target = spawn->targetRegionId ?
+            std::string(state.topology->region_name(*spawn->targetRegionId)) : std::string{};
+        const auto source = spawn->sourceRegionId ?
+            std::string(state.topology->region_name(*spawn->sourceRegionId)) : std::string{};
+        switch (spawn->outcome) {
+        case SpawnOutcome::intercepted: reading.spawn = "Repelled"; break;
+        case SpawnOutcome::expanded: reading.spawn = "Region overrun"; break;
+        case SpawnOutcome::appeared: reading.spawn = "Monster appeared"; break;
+        case SpawnOutcome::strengthened: reading.spawn = "Monster strengthened"; break;
+        case SpawnOutcome::blocked: reading.spawn = "Spawn blocked"; break;
+        }
+        if (!target.empty()) reading.spawn += " · " + target;
+        if (!source.empty() && source != target) reading.spawn += " · from " + source;
+        if (spawn->strengthAfter) {
+            reading.spawn += " · Strength ";
+            if (spawn->strengthBefore && *spawn->strengthBefore != *spawn->strengthAfter)
+                reading.spawn += std::to_string(static_cast<int>(*spawn->strengthBefore)) + " to ";
+            reading.spawn += std::to_string(static_cast<int>(*spawn->strengthAfter));
+        }
+        reading.spawn += spawn->cause == sim::browser::SpawnCause::creep ? " · Creep" : " · Direct Spawn";
+    }
+    return reading;
+}
+
+std::string_view Session::lastActionKind() const
+{
+    const auto& actions = run_->journal.entries();
+    return actions.empty() ? std::string_view{} : std::string_view(actions.back().kind);
 }
 
 std::string Session::calendarCost(double seconds) const

@@ -125,6 +125,9 @@ private:
     void refreshReadout();
     void refreshGraph(bool loading);
     void refreshRun();
+    void refreshComingDark(const Snapshot* snapshot);
+    void showComingDark(bool open);
+    void refreshCommittedFeedback();
     void refreshAudio();
     void resetRun();
     void showRunOutcome(const RunOutcome& outcome, bool projected, bool emphasis);
@@ -202,6 +205,16 @@ private:
     std::optional<Second> confirmedAdvance_;
     Uint64 runFrameAt_{};
     bool outcomeProjected_{}, runStripVisible_{};
+    bool chaosOpen_{};
+    std::string chaosBadge_, chaosDetails_, committedFeedback_;
+    std::optional<int> chaosFill_;
+    std::uint64_t chaosRevision_ = ~std::uint64_t{};
+    struct CommittedReading {
+        Second second{};
+        double prestige{}, gross{};
+        std::uint64_t generation{};
+    };
+    std::optional<CommittedReading> committedReading_;
     std::string panelMarkup_, currentReadout_, currentHelp_;
     bool libraryOpen_{};
     std::uint64_t researchRevision_ = ~std::uint64_t{};
@@ -342,7 +355,7 @@ private:
     double mapDrawMs_{};
     bool measureMapDraw_{};
     SDL_FPoint pointer_{}, last_{}, pressed_{};
-    enum class Drag { none, map, graph, wheel, overview, card, panel, shell, lifePanel, lifeOffers, shop, cards, pinch };
+    enum class Drag { none, map, graph, wheel, overview, card, panel, shell, lifePanel, lifeOffers, shop, cards, chaos, pinch };
     float density_ = 1;
     Drag drag_ = Drag::none;
     std::size_t draggedCard_{};

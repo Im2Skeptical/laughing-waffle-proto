@@ -10,7 +10,7 @@
 <div id="header">
   <h1 id="screen-title">Regional Map</h1>
   <div id="header-controls">
-    <div id="clock">{{clock}}</div>
+    <div id="clock">{{clock}}<div id="prestige-accent"></div></div>
     <button id="run-advance" class="button primary" data-op="run-advance"
       data-help="Commit time from Live before appointing a Vassal.">Advance Live</button>
     <button id="motion" class="toggle" data-op="motion" data-help="Reduce camera and interface motion.">Motion On</button>
@@ -39,9 +39,17 @@
 <div id="map" role="group" aria-label="Regional map" data-help="Select a region. Drag to pan, or use the arrow keys to select a settlement.">
   <div id="markers"></div>
   <div id="map-tools">
+    <button id="chaos-control" class="button" data-op="coming-dark" aria-expanded="false" aria-controls="chaos-panel"
+      data-help="Open the Coming Dark. A full Creep meter triggers a Monster Spawn.">
+      <span id="chaos-badge">Creep</span><div id="chaos-meter"><div id="chaos-fill"></div></div>
+    </button>
     <button class="button" data-op="zoom-out" data-help="Zoom out." aria-label="Zoom out">−</button>
     <button class="button" data-op="zoom-in" data-help="Zoom in." aria-label="Zoom in">+</button>
   </div>
+  <div id="chaos-panel" class="panel" role="region" aria-label="The Coming Dark" tab-index="auto">
+    <h2>The Coming Dark</h2><div id="chaos-details"></div>
+  </div>
+  <div id="committed-feedback" role="status"></div>
   <div id="legend" class="quiet"><span class="player-key">Your holdings</span> &nbsp; <span class="crown-key">Crown</span> &nbsp; Unheld &nbsp; <span class="creep-key">Creep</span></div>
 </div>
 <div id="panel" class="panel"><div id="panel-content"></div></div>
