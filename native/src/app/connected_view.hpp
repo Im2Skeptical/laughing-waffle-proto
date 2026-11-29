@@ -36,6 +36,7 @@ public:
     double terrainBakeMs() const { return map_.bakeMs(); }
     double terrainUploadMs() const { return map_.uploadMs(); }
     std::size_t mapTextureBytes() const { return map_.textureBytes(); }
+    std::size_t crestTextureBytes() const { return crests_.textureBytes(); }
     bool terrainReady() const { return map_.terrainReady(); }
     void measureMapDraw() { measureMapDraw_ = true; }
     void setBenchmarkDisplay(MapGraphics graphics) { graphics_ = graphics; reduced_ = false; updatePreferenceControls(); }
@@ -109,6 +110,10 @@ private:
     std::string practiceBoard(const Snapshot& snapshot, const Region& site, bool editable) const;
     std::string structureBoard(const StructureReading* structures);
     void refreshLife(const Snapshot& snapshot);
+    std::string decisionCard(std::size_t index, const LifeChoice&, bool selected, bool disabled) const;
+    std::string decisionPreview(const LifePreview&) const;
+    std::string lifeCostMarkup(const LifePreview&, bool blocked) const;
+    void refreshDock(const Snapshot* snapshot);
     void refreshLifeFlow();
     void syncLifeAtlas(bool atlas);
     void stageLife(const LifeCommand&);
@@ -242,6 +247,7 @@ private:
     std::optional<Second> confirmedAdvance_;
     Uint64 runFrameAt_{};
     bool outcomeProjected_{}, runStripVisible_{};
+    bool timelineBackdrop_{};
     bool chaosOpen_{};
     std::string chaosBadge_, chaosDetails_, committedFeedback_;
     std::optional<int> chaosFill_;
@@ -253,6 +259,7 @@ private:
     };
     std::optional<CommittedReading> committedReading_;
     std::string panelMarkup_, currentReadout_, currentHelp_;
+    Rml::Vector2i helpPosition_{-1,-1};
     bool libraryOpen_{};
     std::uint64_t researchRevision_ = ~std::uint64_t{};
     std::string researchHud_;
@@ -312,6 +319,7 @@ private:
     std::string selectedRegion_;
     std::optional<std::size_t> selectedCard_, staged_, dropTarget_;
     std::optional<Second> hoverSecond_;
+    int readoutLeft_ = -1;
     struct ExactPlot {
         timegraph::GenerationId generation{};
         std::size_t scope{}, count{};
@@ -329,7 +337,10 @@ private:
     static constexpr std::size_t seriesCount = std::tuple_size_v<SeriesValues>;
     using SeriesSet = std::bitset<seriesCount>;
     std::array<SeriesSet, 2> seriesChoices_{SeriesSet{3}, SeriesSet{3}};
-    const SeriesSet& seriesChoices() const { return seriesChoices_[localGraph_]; }
+    SeriesSet previousGraphSeries_{};
+    std::size_t previousGraphScope_{};
+    std::string previousGraphScopeLabel_;
+    const SeriesSet& seriesChoices() const { return graphPreviousContext_ ? previousGraphSeries_ : seriesChoices_[localGraph_]; }
     std::vector<Series> activeSeries_;
     std::size_t graphScope_{}, readoutScope_{}, legendPage_{};
     bool seriesDirty_{true}, seriesMenu_{}, moonReport_{};
@@ -352,7 +363,7 @@ private:
     double wheelAngle_{}, wheelTarget_{};
     timegraph::GenerationId readoutGeneration_{};
     SeriesValues readoutValues_{};
-    bool readoutExact_{}, localGraph_{}, graphZoomed_{}, graphWorking_{}, comparisonVisible_{};
+    bool readoutExact_{}, localGraph_{}, graphZoomed_{}, graphWorking_{}, comparisonVisible_{}, graphPreviousContext_{};
     std::string graphScopeLabel_, graphComparisonLabel_;
     std::array<std::vector<Column>, 2 * seriesCount> graphColumns_;
     std::vector<Column> overviewColumns_;

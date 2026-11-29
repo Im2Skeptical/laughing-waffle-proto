@@ -14,7 +14,9 @@ public:
 	void SetRenderer(SDL_Renderer* renderer) { renderer_ = renderer; error_.clear(); }
 	void ClearError() { error_.clear(); }
 	void SetPreparedAtlas(Rml::Vector2i size, std::vector<Rml::byte> pixels);
-	void DrawAtlasRegion(const SDL_FRect& sprite, const SDL_FRect& area, double angle = 0);
+	void SetPreparedTitle(Rml::Vector2i size, std::vector<Rml::byte> pixels);
+	void SetPreparedCalendar(Rml::Vector2i size, std::vector<Rml::byte> pixels);
+	void DrawCalendarRegion(const SDL_FRect& sprite, const SDL_FRect& area, double angle = 0);
 
 	Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int> indices) override;
 	void RenderGeometry(Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation, Rml::TextureHandle texture) override;
@@ -46,8 +48,12 @@ private:
 	std::string art_root_;
 	std::string error_;
 	Rml::Vector2i atlas_size_{};
-	SDL_Texture* atlas_texture_{};
+	SDL_Texture* calendar_texture_{};
 	std::vector<Rml::byte> atlas_pixels_;
+	Rml::Vector2i title_size_{};
+	std::vector<Rml::byte> title_pixels_;
+	Rml::Vector2i calendar_size_{};
+	std::vector<Rml::byte> calendar_pixels_;
 	std::vector<SDL_Vertex> draw_vertices_;
 	Rml::Matrix4f transform_ = Rml::Matrix4f::Identity();
 	bool transformed_ = false;

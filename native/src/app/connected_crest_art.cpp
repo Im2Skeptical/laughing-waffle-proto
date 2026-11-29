@@ -22,9 +22,8 @@ MapRect tile(int index)
 
 void prepareSymbols(CrestArtwork& art, int& index)
 {
-    constexpr auto directory = WAFFLE_ART_ROOT "images/sprite-sheets/resource-language";
-    const auto manifest = core::json::parse(readAsset((std::string(directory) + ".json").c_str()));
-    const auto encoded = readAsset((std::string(directory) + ".png").c_str());
+    const auto manifest = core::json::parse(readGameAsset("images/sprite-sheets/resource-language.json"));
+    const auto encoded = readGameAsset("images/sprite-sheets/resource-language.png");
     int width{}, height{};
     const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> image(stbi_load_from_memory(
         reinterpret_cast<const stbi_uc*>(encoded.data()), static_cast<int>(encoded.size()),
@@ -56,7 +55,7 @@ void prepareSymbols(CrestArtwork& art, int& index)
 
 void prepareGlyphs(CrestArtwork& art, int& index)
 {
-    const auto font = readAsset(WAFFLE_CONNECTED_FONT);
+    const auto font = readGameAsset("ui/LatoLatin-Regular.ttf");
     FT_Library library{};
     if (FT_Init_FreeType(&library)) throw std::runtime_error("Could not prepare atlas lettering");
     const std::unique_ptr<std::remove_pointer_t<FT_Library>, decltype(&FT_Done_FreeType)> libraryGuard(library, FT_Done_FreeType);

@@ -28,8 +28,8 @@ public:
     void release() { texture_.reset(); }
 #if WAFFLE_DEVELOPMENT
     void replaceArtwork(std::shared_ptr<const CrestArtwork> art) { release(); artwork_ = std::move(art); }
-    std::size_t textureBytes() const { return texture_ ? artwork_->atlas.pixels.rgba.size() : 0; }
 #endif
+    std::size_t textureBytes() const { return texture_ ? artwork_->atlas.pixels.rgba.size() : 0; }
     bool needsLayout(const Snapshot& snapshot, std::string_view selected);
     void position(const RegionalMap& map, SDL_FRect area, const Snapshot& snapshot,
         std::span<const RegionShape> shapes, std::string_view selected, std::string_view hovered,

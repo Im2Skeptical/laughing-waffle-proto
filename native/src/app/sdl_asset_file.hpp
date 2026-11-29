@@ -5,6 +5,9 @@
 namespace waffle {
 
 std::string readAsset(const char* path);
+std::string gameAssetPath(const std::string& relative);
+std::string readGameAsset(const std::string& relative);
+void verifyGameAssets();
 
 // SDL reads UTF-8 file paths on Windows and relative package assets on Android.
 class SdlAssetFile final : public Rml::FileInterface {

@@ -10,6 +10,7 @@
 namespace waffle::connected {
 
 class View;
+struct MapArtwork;
 
 class DevelopmentUi {
 public:
@@ -39,7 +40,11 @@ private:
     std::string markup_, atlasCss_;
     std::filesystem::path directory_;
     std::map<std::filesystem::path, std::filesystem::file_time_type> times_;
-    std::future<Artwork> artJob_;
+    struct ReloadedArt {
+        Artwork ui;
+        std::shared_ptr<const MapArtwork> map;
+    };
+    std::future<ReloadedArt> artJob_;
     std::set<std::string> textures_;
     bool atlasDirty_{}, watched_{};
     Uint64 nextPoll_{}, frameStart_{}, renderStart_{}, messageUntil_{};

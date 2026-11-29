@@ -7,6 +7,10 @@
 #include <memory>
 #include <stdexcept>
 
+#if defined(_WIN32)
+#include "required_assets.hpp"
+#endif
+
 namespace waffle {
 namespace {
 
@@ -21,6 +25,43 @@ std::string readAsset(const char* path) {
 	const std::unique_ptr<void, decltype(&SDL_free)> data(SDL_LoadFile(path, &size), SDL_free);
 	if (!data) throw std::runtime_error("Could not read " + std::string(path) + ": " + SDL_GetError());
 	return {static_cast<const char*>(data.get()), size};
+}
+
+std::string gameAssetPath(const std::string& relative) {
+#if WAFFLE_DEVELOPMENT
+	if (relative == "ui/LatoLatin-Regular.ttf") return WAFFLE_DEV_FONT;
+	if (relative == "ui/FONT-LICENSE.txt") return WAFFLE_DEV_FONT_LICENSE;
+	if (relative == "game/opening.json") return WAFFLE_DEV_NATIVE_ROOT "reference/fixtures/seed-1/state-0.json";
+	if (relative.starts_with("ui/")) return WAFFLE_DEV_NATIVE_ROOT "assets/" + relative;
+	return WAFFLE_DEV_NATIVE_ROOT "../" + relative;
+#elif defined(_WIN32)
+	const auto* base = SDL_GetBasePath();
+	if (!base) throw std::runtime_error("Could not locate the game folder: " + std::string(SDL_GetError()));
+	return std::string(base) + "assets/" + relative;
+#else
+	// SDL opens relative paths through the Android asset manager.
+	return relative;
+#endif
+}
+
+std::string readGameAsset(const std::string& relative) {
+	return readAsset(gameAssetPath(relative).c_str());
+}
+
+void verifyGameAssets() {
+#if defined(_WIN32)
+	for (const auto* relative : requiredGameAssets) {
+		const auto path = gameAssetPath(relative);
+		SDL_PathInfo info{};
+		if (!SDL_GetPathInfo(path.c_str(), &info) || info.type != SDL_PATHTYPE_FILE || info.size == 0)
+			throw std::runtime_error(
+#if WAFFLE_DEVELOPMENT
+				"The development assets are incomplete. Missing or empty file: " + path);
+#else
+				"The game package is incomplete. Re-extract the entire ZIP. Missing or empty file: " + path);
+#endif
+	}
+#endif
 }
 
 Rml::FileHandle SdlAssetFile::Open(const Rml::String& path) {

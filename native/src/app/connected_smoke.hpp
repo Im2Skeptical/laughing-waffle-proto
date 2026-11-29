@@ -13,6 +13,8 @@ class View;
 using SmokeFrame = std::function<void(const char* capture)>;
 void preparePracticeShop(Session& session, Selection& selection, const SmokeFrame& frame);
 void waitFor(Session& session, const std::function<bool()>& condition, const SmokeFrame& frame);
+void profileStartup(Session& session, Selection& selection, Shell& shell, View& view, const SmokeFrame& frame,
+                    const std::function<void(const char*)>& sample, std::uint32_t seed);
 void smoke(Session& session, Selection& selection, const SmokeFrame& frame, View* view = nullptr);
 void shellSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store);
 void shellRecoverySmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store);

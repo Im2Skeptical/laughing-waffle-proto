@@ -31,10 +31,15 @@ struct HeirloomReading {
     std::string id, label, rarity, effect, inheritance;
 };
 
+struct LifeCost {
+    std::string icon, text;
+};
+
 struct LifePreview {
     std::string settlement, duration, note;
     std::vector<LifeEffect> effects;
-    std::vector<std::string> costs, risks, consequences;
+    std::vector<LifeCost> costs;
+    std::vector<std::string> risks, consequences;
     std::optional<HeirloomReading> incoming, displaced;
 };
 

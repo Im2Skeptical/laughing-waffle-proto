@@ -53,6 +53,48 @@ The three headless tests cover the RmlUi document, UTF-8 RML/font paths, map
 camera math, and frame-time percentiles. They run without a window or SDL.
 Fetched dependencies build under each preset's binary directory.
 
+### Full game package
+
+Run the following PowerShell command from the repository root in a clean checkout.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1
+```
+
+The script runs the pinned Windows bootstrap, configures the optimized build
+and builds the `waffle_full_game` CMake target. Pass `-Preset optimized-clang`
+to use the pinned llvm-mingw compiler. If the toolchain and configure step are
+already in place, run `cmake --build --preset optimized --target waffle_full_game`
+from `native/`. Dependency versions and digests are recorded in
+[THIRD_PARTY.md](THIRD_PARTY.md).
+
+Open `native/build/optimized/package/Laughing-Waffle/` or extract the adjacent
+`Laughing-Waffle-win64.zip` anywhere on a Windows x64 machine and double-click
+`waffle_native_game.exe`. Keep its `assets/` directory and DLLs beside the
+executable. Play is offline. The first build may download tools and sources.
+SDL3, RmlUi, FreeType and WebP are statically linked in the pinned builds.
+The MSVC package includes the app-local Visual C++ runtime DLLs.
+
+The package uses the optimized connected executable. CMake stages only the
+native game's approved browser artwork, declared in
+[`assets/browser-art.txt`](assets/browser-art.txt), alongside the RML, styles,
+font and opening configuration. The app assembles its atlases from those
+read-only copies. Optimized assets resolve from the executable's directory.
+The game checks the staged files on startup and reports the path of a missing
+or empty asset. The title shows the version and abbreviated build commit.
+`waffle_native_game.exe --version` prints the version and full commit.
+Normal play uses SDL's per-user directory, typically
+`%APPDATA%\Laughing Waffle\Native Game\`. It stores saves in the `saves`
+subdirectory and writes `preferences.json` alongside it.
+
+Run `waffle_native_game.exe --profile-startup report.json --seed 42 --size 1120 640`
+for a fresh-process startup and texture report. It presents the title, sends
+New Game input, waits for the illustrated atlas, selects the capital and
+exits. Texture bytes are resident RGBA8 payloads. Working set and private
+bytes are process counters sampled after each screen presents.
+
+### Presentation demo
+
 Launch without arguments to explore. Drag to pan the map, use its +/− buttons
 or the wheel to zoom, and select a Practice card to inspect it. The inspector
 accepts wheel and finger scrolling. `--touch` routes desktop mouse presses and
@@ -96,7 +138,7 @@ mailbox presentation at vsync zero. D3D12's median was near the display's
 
 The slice uses the PNG-only build of stb_image. It decodes the five existing PNG
 sheets from SDL's UTF-8 file reads without adding a separate decoder library or
-toolchain. The Windows executable reads the checkout's art in place. The five
+toolchain. The Windows demo reads the checkout's art in place. The five
 cards share a full atlas upload, which accounts for about 60 MiB of estimated
 texture storage in this slice.
 
@@ -168,7 +210,8 @@ is outside this rebuild.
 
 ### Development iteration on Windows
 
-Build and run `native/build/dev/waffle_native_game.exe`. The running game checks
+Build and run `native/build/dev/waffle_native_game.exe`. Development opens the
+checkout's UI, artwork and opening configuration directly. The running game checks
 for edits to `native/assets/ui/connected.rml` and the five RCSS files beside it
 every 500 ms. It also checks the shared sprite sheets and the runtime map
 atlases. **F5** reloads immediately and repacks the artwork on a background

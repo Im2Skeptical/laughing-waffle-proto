@@ -23,7 +23,7 @@ public:
         std::size_t region;
         bool settlement{};
     };
-    explicit RegionalMap(std::shared_ptr<const MapArtwork> art) : art_(std::move(art)) {}
+    explicit RegionalMap(std::shared_ptr<const MapArtwork> art = {}) : art_(std::move(art)) {}
     void prepare(std::shared_ptr<const MapGeography> geography, const Snapshot& opening);
     void reset();
     void overview();
@@ -47,10 +47,14 @@ public:
     bool terrainReady() const { return (terrain_ || terrainComposite_) && towns_; }
     bool transitioning() const { return changedAt_.has_value(); }
 #if WAFFLE_DEVELOPMENT
-    const MapArtwork& artwork() const { return *art_; }
+    const MapArtwork* artwork() const { return art_.get(); }
+    bool canReplaceArtwork() const
+    {
+        return !pendingTerrain_.valid() || pendingTerrain_.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    }
     void replaceArtwork(std::shared_ptr<const MapArtwork> art)
     {
-        if (pendingTerrain_.valid()) pendingTerrain_.wait();
+        if (pendingTerrain_.valid()) pendingTerrain_.get();
         art_ = std::move(art);
         geography_.reset();
         baked_.reset();
@@ -87,6 +91,7 @@ private:
     void settlement(SDL_FPoint point, float size, const Territory& territory, bool capital, bool selected,
         bool hovered, bool pressed);
     void buildings(SDL_FRect area, std::size_t index, Point anchor, const Territory& territory);
+    void moveMonsterSprites(Uint64 phase);
     void sprite(const MapRect& frame, SDL_FPoint lo, SDL_FPoint hi, float alpha, bool mirror = false);
     static Territory blend(const Territory& from, const Territory& to, float progress);
     float progress(Uint64 now) const;
@@ -97,6 +102,9 @@ private:
     std::vector<std::size_t> garrisonTargets_;
     std::vector<SDL_Vertex> mesh_;
     std::vector<SDL_Vertex> faded_, occupation_, occupationCoarse_, buildings_;
+    struct MonsterSprite { std::size_t first, region; float left, right, amplitude; };
+    std::vector<MonsterSprite> monsterSprites_;
+    Uint64 monsterPhase_{};
     std::vector<Territory> from_, ink_, incoming_;
     std::vector<Road> roads_, incomingRoads_;
     std::vector<RoadInk> roadInk_;
@@ -108,7 +116,7 @@ private:
     SDL_FRect drawnArea_{};
     std::shared_ptr<const MapArtwork> art_;
     std::shared_ptr<const MapGeography> geography_;
-    std::future<MapTerrain> pendingTerrain_;
+    std::future<std::pair<std::shared_ptr<const MapArtwork>, MapTerrain>> pendingTerrain_;
     std::shared_ptr<const MapTerrain> baked_;
     MapAtmosphere atmosphere_;
     std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> terrain_{nullptr, SDL_DestroyTexture};

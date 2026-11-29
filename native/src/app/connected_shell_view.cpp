@@ -1,4 +1,6 @@
 #include "connected_view.hpp"
+#include "game_build_info.hpp"
+#include "sdl_rml_renderer.hpp"
 #include "connected_markup.hpp"
 
 #include <RmlUi/Core/ElementText.h>
@@ -65,7 +67,10 @@ void View::refreshShell()
             if (graphicsOpen_) showGraphics(false);
             showGraphInspector(false, false);
             showSeriesHelp({});
+            if (shownScreen_ == Screen::game || shownScreen_ == Screen::pause || shownScreen_ == Screen::save)
+                Rml::ReleaseTextures(&bridge_);
         }
+        if (shownScreen_ == Screen::title) Rml::ReleaseTexture("connected-title", &bridge_);
         if (dialogClosedAt_) {
             show(element("reform-dialog"), false);
             dialogClosedAt_ = 0;
@@ -86,10 +91,7 @@ void View::refreshShell()
 
         std::string html;
         if (screen == Screen::title) {
-            std::string mural;
-            if (const auto sprite = sprites_.find("titleArtwork"); sprite != sprites_.end())
-                mural = " style=\"decorator:image(" + sprite->second + " cover);\"";
-            html = "<div class=\"title-mural\"" + mural + "><div class=\"mural-border\"></div></div>"
+            html = "<div class=\"title-mural\"><div class=\"mural-border\"></div></div>"
                 "<div class=\"title-menu enter\"><h1>Laughing Waffle</h1>"
                 "<p class=\"title-motto\">The empire fell. What will you build?</p>"
                 "<div class=\"title-rule\"></div>";
@@ -111,7 +113,8 @@ void View::refreshShell()
             html += button("start", {}, "New Game", shell_.latest() ? "menu-choice" : "primary menu-choice",
                         "Start a new world with the seed above.") +
                 button("load", {}, "Load", "menu-choice", "Browse Autosave and the manual slots.") + "</div>"
-                "<p id=\"shell-status\" class=\"toast\" role=\"status\"></p></div>";
+                "<p class=\"title-build quiet\" title=\"" + buildCommit + "\">v" + gameVersion +
+                " · " + shortBuildCommit + "</p><p id=\"shell-status\" class=\"toast\" role=\"status\"></p></div>";
         } else if (screen == Screen::pause) {
             html = "<div class=\"slot-page enter\"><div class=\"slot-head\"><h2>Paused</h2>" +
                 button("resume", {}, "Continue", "slot-action primary") + "</div>"

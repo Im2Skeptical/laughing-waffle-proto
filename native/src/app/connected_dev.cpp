@@ -1,6 +1,7 @@
 #include "connected_dev.hpp"
 #include "connected_smoke.hpp"
 #include "connected_view.hpp"
+#include "sdl_asset_file.hpp"
 #include "sdl_rml_renderer.hpp"
 
 #include <RmlUi/Core/ElementText.h>
@@ -238,7 +239,7 @@ DevelopmentUi::DevelopmentUi(View& view, std::string markup, std::string atlasCs
 {
     StagedDocument authored(view_.context_, markup_);
     layout_->initialize(*authored.node, *view_.document_);
-    useDirectory(fs::u8path(WAFFLE_CONNECTED_RML).parent_path());
+    useDirectory(fs::u8path(gameAssetPath("ui/connected.rml")).parent_path());
 }
 
 DevelopmentUi::~DevelopmentUi() = default;
@@ -332,15 +333,14 @@ void DevelopmentUi::poll()
         bool layout = changed(directory_ / "connected.rml");
         for (const auto file : styles) layout |= changed(directory_ / file);
         const bool text = changed(directory_ / "presentation.json");
-        if (changed(fs::u8path(WAFFLE_OPENING_CONFIG))) {
+        if (changed(fs::u8path(gameAssetPath("game/opening.json")))) {
             runContentMessage_ = "Opening content edited. Changes apply to New Game.";
             contentRun_ = view_.shell_.runRevision();
             report(runContentMessage_);
         }
-        const auto artRoot = fs::u8path(WAFFLE_ART_ROOT);
         for (const auto& subdir : {"images/sprite-sheets", "images/dark-fantasy/map-generation-prototype",
                 "images/dark-fantasy/map-generation-prototype/assets/runtime"}) {
-            const auto folder = artRoot / subdir;
+            const auto folder = fs::u8path(gameAssetPath(subdir));
             atlasDirty_ |= changed(folder);
             std::error_code error;
             for (fs::directory_iterator it(folder, error), end; it != end && !error; it.increment(error)) {
@@ -349,7 +349,7 @@ void DevelopmentUi::poll()
             }
         }
         for (const auto& source : Rml::GetTextureSourceList())
-            if (source.starts_with("/images/") && (changed(artRoot / fs::u8path(source.substr(1))) || forced))
+            if (source.starts_with("/images/") && (changed(fs::u8path(gameAssetPath(source.substr(1)))) || forced))
                 textures_.insert(source);
         watched_ = true;
         atlasDirty_ |= forced;
@@ -368,21 +368,25 @@ void DevelopmentUi::poll()
             } catch (const std::exception& error) { report(error.what(), true); }
         }
     }
-    if (artJob_.valid() && artJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+    if (artJob_.valid() && artJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready &&
+        view_.map_.canReplaceArtwork()) {
         try {
-            auto art = artJob_.get();
-            const auto& currentMap = view_.map_.artwork();
-            for (const auto atlas : {&MapArtwork::ground, &MapArtwork::banks, &MapArtwork::monster,
-                    &MapArtwork::relief, &MapArtwork::towns}) {
-                for (const auto& [name, frame] : (currentMap.*atlas).frames)
-                    if (!(art.map.get()->*atlas).frames.contains(name))
-                        throw std::runtime_error("Map atlas removed the active frame " + name);
+            auto [art, map] = artJob_.get();
+            if (const auto* currentMap = view_.map_.artwork()) {
+                for (const auto atlas : {&MapArtwork::ground, &MapArtwork::banks, &MapArtwork::monster,
+                        &MapArtwork::relief, &MapArtwork::towns}) {
+                    for (const auto& [name, frame] : (currentMap->*atlas).frames)
+                        if (!(map.get()->*atlas).frames.contains(name))
+                            throw std::runtime_error("Map atlas removed the active frame " + name);
+                }
             }
             reloadLayout(art.css);
-            Rml::ReleaseTexture("/connected-cards", &view_.bridge_);
-            Rml::ReleaseTexture("connected-cards", &view_.bridge_);
-            view_.bridge_.SetPreparedAtlas({art.width, art.height}, std::move(art.rgba));
-            view_.map_.replaceArtwork(std::move(art.map));
+            for (const std::string name : {"connected-cards", "connected-title", "connected-calendar"}) {
+                Rml::ReleaseTexture('/' + name, &view_.bridge_);
+                Rml::ReleaseTexture(name, &view_.bridge_);
+            }
+            installArtworkTextures(view_.bridge_, art);
+            view_.map_.replaceArtwork(std::move(map));
             view_.crests_.replaceArtwork(std::move(art.crests));
             view_.sprites_ = std::move(art.sprites);
             for (std::size_t i = 0; i < moonPhases.size(); ++i)
@@ -395,7 +399,9 @@ void DevelopmentUi::poll()
     }
     if (atlasDirty_ && !artJob_.valid()) {
         atlasDirty_ = false;
-        artJob_ = std::async(std::launch::async, prepareReloadedArtwork, view_.sprites_);
+        artJob_ = std::async(std::launch::async, [sprites = view_.sprites_] {
+            return ReloadedArt{prepareReloadedArtwork(sprites), prepareMapArtwork()};
+        });
     }
     if (contentRun_ != view_.shell_.runRevision() && view_.shell_.freshLaunch() &&
         view_.session_.liveSnapshot() && !view_.session_.opening())

@@ -19,10 +19,20 @@ void SdlRmlRenderer::SetPreparedAtlas(Rml::Vector2i size, std::vector<Rml::byte>
 	atlas_pixels_ = std::move(pixels);
 }
 
-void SdlRmlRenderer::DrawAtlasRegion(const SDL_FRect& sprite, const SDL_FRect& area, double angle) {
-	if (!atlas_texture_) return;
-	const bool drawn = angle == 0 ? SDL_RenderTexture(renderer_, atlas_texture_, &sprite, &area) :
-		SDL_RenderTextureRotated(renderer_, atlas_texture_, &sprite, &area, angle, nullptr, SDL_FLIP_NONE);
+void SdlRmlRenderer::SetPreparedTitle(Rml::Vector2i size, std::vector<Rml::byte> pixels) {
+	title_size_ = size;
+	title_pixels_ = std::move(pixels);
+}
+
+void SdlRmlRenderer::SetPreparedCalendar(Rml::Vector2i size, std::vector<Rml::byte> pixels) {
+	calendar_size_ = size;
+	calendar_pixels_ = std::move(pixels);
+}
+
+void SdlRmlRenderer::DrawCalendarRegion(const SDL_FRect& sprite, const SDL_FRect& area, double angle) {
+	if (!calendar_texture_) return;
+	const bool drawn = angle == 0 ? SDL_RenderTexture(renderer_, calendar_texture_, &sprite, &area) :
+		SDL_RenderTextureRotated(renderer_, calendar_texture_, &sprite, &area, angle, nullptr, SDL_FLIP_NONE);
 	if (!drawn) error_ = SDL_GetError();
 }
 
@@ -68,18 +78,31 @@ void SdlRmlRenderer::ReleaseGeometry(Rml::CompiledGeometryHandle geometry) {
 }
 
 Rml::TextureHandle SdlRmlRenderer::LoadTexture(Rml::Vector2i& dimensions, const Rml::String& source) {
+	if (source == "connected-title" || source == "/connected-title") {
+		dimensions = title_size_;
+		const auto texture = GenerateTexture({title_pixels_.data(), title_pixels_.size()}, dimensions);
+		if (texture) ++art_count_;
+		return texture;
+	}
 	if (source == "connected-cards" || source == "/connected-cards") {
 		dimensions = atlas_size_;
 		const auto texture = GenerateTexture({atlas_pixels_.data(), atlas_pixels_.size()}, dimensions);
+		if (texture) ++art_count_;
+		return texture;
+	}
+	if (source == "connected-calendar" || source == "/connected-calendar") {
+		dimensions = calendar_size_;
+		const auto texture = GenerateTexture({calendar_pixels_.data(), calendar_pixels_.size()}, dimensions);
 		if (texture) {
-			atlas_texture_ = reinterpret_cast<const Texture*>(texture)->handle;
+			calendar_texture_ = reinterpret_cast<const Texture*>(texture)->handle;
 			++art_count_;
 		}
 		return texture;
 	}
 	// The RML uses root-relative artwork paths. SDL reads UTF-8 paths on Windows
 	// and the same relative paths from the Android asset manager.
-	const std::string path = art_root_ + source;
+	std::string path = art_root_;
+	path.append(source, !source.empty() && source.front() == '/' ? 1 : 0, std::string::npos);
 	std::size_t size = 0;
 	const std::unique_ptr<void, decltype(&SDL_free)> encoded(SDL_LoadFile(path.c_str(), &size), SDL_free);
 	if (!encoded || size > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
@@ -127,7 +150,7 @@ Rml::TextureHandle SdlRmlRenderer::GenerateTexture(Rml::Span<const Rml::byte> so
 void SdlRmlRenderer::ReleaseTexture(Rml::TextureHandle texture) {
 	const std::unique_ptr<Texture> image(reinterpret_cast<Texture*>(texture));
 	if (!image) return;
-	if (atlas_texture_ == image->handle) atlas_texture_ = nullptr;
+	if (calendar_texture_ == image->handle) calendar_texture_ = nullptr;
 	texture_bytes_ -= image->bytes;
 	SDL_DestroyTexture(image->handle);
 }

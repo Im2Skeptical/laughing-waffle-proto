@@ -283,7 +283,7 @@ void Session::open(const Launch& launch)
             if (launch.nativeSave) return readNativeSave(launch.save);
             if (!launch.save.empty()) return readBrowserSave(core::json::parse(
                 readAsset(reinterpret_cast<const char*>(launch.save.u8string().c_str()))));
-            auto wire = core::json::parse(readAsset(WAFFLE_OPENING_CONFIG));
+            auto wire = core::json::parse(readGameAsset("game/opening.json"));
             if (launch.longBenchmark) {
                 auto config = field(wire, "gameConfig");
                 auto settings = field(config, "settings");

@@ -5926,7 +5926,289 @@ The native worker discards these masks after each bake. A browser trial
 should compare three seeds with the regional presentation probe and check
 that mask reuse improves the slowest cooperative slice.
 
-### N05b - Development iteration loop
+### N04y - Coverage finish and polish
+
+Task branch `t3/native-coverage-polish` starts from v1.1.89 (`0d7f4c0e`).
+The Atlas, Life Map and Settlement dock covers the normal and preview views.
+Locate uses the viewed Vassal’s region. The overview atlas uses the available
+width, with the holdings readout above the map and the settlement panel laid
+out when a region is selected. The Coming Dark clears the zoom controls at
+compact size. Pause, save and outcome dimmers composite over the timeline
+ink and calendar art. Live Creep sprite sway mutates only the existing
+batched vertices, holds their ground contacts and stops with reduced motion.
+The compact graph footer fits the outcome label alongside the previous
+forecast, and contextual help clears visible notifications.
+
+Life Map choices use the existing icons for quoted calendar time, Prestige,
+Currency, Food and Monster pressure. Blocked costs share the shop treatment.
+The replacement forecast keeps all published ink readable and brings the
+bright trace forward on an authored, Motion-aware delay and sweep. The
+previous forecast keeps its original scope and selected series. Comparison
+uses matching traces on a shared scale, and prior-only browsing restores its
+original graph context. Forecast publication, restore and action payloads
+retain their existing authority. Simulation, RNG, saves and replay are
+outside these presentation changes.
+
+The capture matrix has before and after sets at 1120×640 and 640×360 in
+`artifacts/n04y`. The shell preferences checks reuse each corresponding
+shell capture directory. Prepared starts follow the N04n recipe. The
+long-benchmark control is the optimized v1.1.89 executable paired with its
+original RML and RCSS. Its embedded RML resource path points to the frozen
+asset copy in this worktree.
+
+#### Frame attribution
+
+Following N04t, temporary RmlUi timers recorded inclusive per-element
+formatting, document searches and writes on loaded benchmark frames. The
+before column uses the first candidate layout with auto-sized controls. The
+after column uses fixed button and group widths for the transport and series
+controls. Parent and child time overlap. Both passes include timer overhead
+and ran during other Windows work.
+
+| Loaded p50 | Before | After |
+| --- | ---: | ---: |
+| Context update, including layout (ms) | 2.562 | 2.216 |
+| Run strip layout (ms) | 0.415 | 0.186 |
+| Transport layout (ms, calls) | 0.207, 6 | 0.043, 2 |
+| Graph series layout (ms, calls) | 0.126, 4 | 0.025, 2 |
+| Open Settlement panel layout (ms) | 0.781 | 0.761 |
+| Map tools layout (ms) | 0.031 | 0.030 |
+| Dock plus atlas totals layout (ms) | 0.065 | 0.065 |
+| Document ID searches per frame | 0 | 0 |
+| Text writes per frame (calls, ms) | 15, 0.0018 | 15, 0.0018 |
+| Property writes per frame (calls, ms) | 2, 0.0018 | 2, 0.0022 |
+| Closed Coming Dark, Life Map, and outcome layouts (calls) | 0 | 0 |
+
+The main reduction came from eliminating repeated shrink-to-fit passes on
+the transport and series rows. Settlement time uses the existing text node,
+the Settlement panel uses scoped lookups for its dynamic content, and the
+empty Settlement panel is out of layout. The modal ink path runs only
+behind a visible game dimmer. The interaction smoke independently timed
+240 updates of two live Creep sprites at 0.0001 ms p50 and p95. The draw
+still submits the existing town batch. Diagnostic scripts, TSVs and JSON
+are in `artifacts/n04y`, and the timers were removed after measurement.
+
+#### Paired benchmark
+
+Seven alternating control and candidate pairs used Windows x64 MSVC
+optimized, D3D11 and 1120×640. Each run used
+`--size 1120 640 --bench 2400 <report.json> --long-benchmark`.
+The frame includes input, session update, view preparation, drawing and
+present. Loaded scrub latency starts at the request and ends at the
+first present of its restored snapshot. The columns give per-run median
+percentiles, median paired differences and the median absolute difference
+between successive controls. Each cell lists p50 / p95 / p99 in ms.
+
+| Metric | v1.1.89 control | N04y | Paired difference | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Frame | 2.728 / 3.335 / 3.924 | 2.332 / 2.780 / 3.118 | −0.435 / −0.545 / −0.807 | 0.238 / 0.468 / 0.592 |
+| Loaded scrub to present | 2.728 / 3.335 / 3.924 | 2.332 / 2.790 / 3.118 | −0.435 / −0.545 / −0.807 | 0.234 / 0.468 / 0.697 |
+| Render and present | 2.578 / 3.174 / 3.750 | 2.207 / 2.617 / 2.927 | −0.398 / −0.563 / −0.736 | 0.206 / 0.487 / 0.593 |
+| Steady map draw | 0.055 / 0.075 / 0.120 | 0.053 / 0.069 / 0.107 | −0.0004 / −0.0069 / −0.0065 | 0.0035 / 0.0153 / 0.0157 |
+
+All 847 candidate and 724 control loaded scrubs presented in their
+requesting frame in the final pairs. Every replacement reached second 32,192.
+Earlier pairs during the capture and build matrix had a candidate maximum
+of six frames and a control maximum of two. Reports and
+paired calculations are in `artifacts/n04y/pairs-review` and
+`artifacts/n04y/pair-summary.txt`.
+
+#### Reproduction
+
+After linking the toolchain, run from the worktree root. The N04n recipe
+creates the two prepared N04y starts in the same fixture directory. Each
+app capture uses a fresh directory except for the shell preferences check.
+
+```powershell
+. native/tools/env.ps1
+$d = 'artifacts/n04y'
+node native/reference/trace.mjs
+node native/src/tests/life_ui_fixture.mjs "$d/life"
+node native/reference/territory-ui-fixture.mjs "$d/territory.json"
+node native/src/tests/vassal_ui_fixture.mjs "$d/vassal"
+node native/reference/research-ui-fixture.mjs "$d/research"
+node native/reference/time-inspection-fixture.mjs "$d/time-inspection.json"
+foreach ($preset in 'optimized','optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    foreach ($w in 1120,640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        $shots = "$d/$preset-$w"
+        foreach ($mode in 'settlement','crest','interaction','run','shell','chaos','research') {
+            & $game "--$mode-smoke" --seed 42 --size $w $h --capture "$shots-$mode"
+        }
+        & $game --shell-preferences --seed 42 --size $w $h --capture "$shots-shell"
+        & $game --life-smoke "$d/life" --seed 42 --size $w $h --capture "$shots-life"
+        & $game --territory-smoke "$d/territory.json" --seed 42 --size $w $h --capture "$shots-territory"
+        & $game --vassal-smoke "$d/vassal" --seed 42 --size $w $h --capture "$shots-vassal"
+        foreach ($tier in 'silver','gold','diamond') {
+            & $game --research-smoke --load "$d/research/research-$tier.json" --seed 42 --size $w $h --capture "$shots-$tier"
+        }
+        & $game --time-inspection-smoke --load "$d/time-inspection.json" --seed 42 --size $w $h --capture "$shots-time"
+        foreach ($start in 'last-tenure','territorial-loss') {
+            & $game --run-smoke --load "$d/$start.json" --seed 42 --size $w $h --capture "$shots-$start"
+        }
+        & $game --seed 42 --size $w $h --capture "$shots-standard"
+    }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+}
+npm run verify
+```
+
+Both optimized presets passed 67 CTests and all 37 matrix invocations each.
+Step parity matched 30 windows and 153 comparisons with zero masks on both
+compilers. Replay parity matched 34 journals, 18 action kinds, 252
+checkpoints and 55 expected rejections on both compilers. No new action
+kind or payload was introduced.
+
+Raw captures are in `artifacts/n04y/baseline`,
+`artifacts/n04y/after-msvc-final` and `artifacts/n04y/after-clang`.
+The final tooltip and toolbar captures are in
+`artifacts/n04y/polished-time-640`,
+`artifacts/n04y/polished-time-1120` and the corresponding
+`polished-interaction` directories. The two `comparisons-640` and
+`comparisons-1120` folders show the matching before and after for the
+atlas, settlement, Coming Dark, modals, Life Map, forecast and transport.
+Manual OS file picker, physical Android lifecycle and real GPU device
+loss checks remain open. Browser-specific atlas relief and road stencils
+and the Stock boundary tradeoff retain their coverage inventory status.
+
+**Cross-runtime handoff.** The [timegraph guardrails](../docs/timegraph-optimisation-guardrails.md)
+require published coverage and responsiveness to govern browsing. Native
+adopts the browser’s original-subject comparison and Motion bypass. The
+native sweep affects ink intensity only, leaving published coverage
+immediately interactive. RmlUi layout and SDL submission timings describe
+the native workload.
+
+## N05a - Windows Full game package
+
+The Windows `waffle_full_game` target installs the connected game, UI, font,
+opening configuration, third-party notices and full artwork into
+`native/build/optimized/package/Laughing-Waffle/`. It also creates the adjacent
+`Laughing-Waffle-win64.zip`. The Windows bootstrap and dependency pins are
+shared with the existing optimized builds. SDL3, RmlUi, FreeType and WebP
+are static in these builds. The MSVC package carries the Visual C++ runtime
+DLLs beside the executable.
+
+The game locates its assets through SDL's executable base path, validates
+the inventory at entry, and keeps the regular per-user save and preference
+paths. Android keeps the relative APK asset paths. The title and
+`--version` identify the source version and build commit. The title mural
+and calendar have their own texture uploads. RmlUi loads card and loose
+art as their views use them. The first world bake decodes atlas artwork
+on the map worker. The simulation, RNG, replay and schemas are unchanged.
+
+### Reproduction
+
+From the repository root, bootstrap and package, then extract the ZIP to a
+new directory outside the checkout. PowerShell commands below run all
+package probes from that directory. Use fresh output paths for captures.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1
+$local = (Resolve-Path native/build/optimized/package).Path
+$proof = New-Item -ItemType Directory (Join-Path $env:TEMP ("Waffle proof " + [guid]::NewGuid()))
+Copy-Item "$local/Laughing-Waffle-win64.zip" "$proof/portable.zip"
+tar.exe -xf "$proof/portable.zip" -C $proof
+Push-Location $proof
+try {
+    $game = "$proof/Laughing-Waffle/waffle_native_game.exe"
+    & $game --version
+    foreach ($w in 1120,640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        & $game --profile-startup "$proof/profile-$w.json" --seed 42 --size $w $h
+        & $game --smoke --seed 42 --size $w $h
+        & $game --shell-smoke --seed 42 --size $w $h --capture "$proof/shell-$w"
+        & $game --settlement-smoke --seed 42 --size $w $h --capture "$proof/settlement-$w"
+        & $game --seed 42 --size $w $h --capture "$proof/capture-$w"
+    }
+} finally {
+    Pop-Location
+}
+```
+
+Use the N04t verifier matrix and the N04n prepared starts on both optimized
+presets. Add `--chaos-smoke`, `--shell-smoke --capture DIR` and then
+`--shell-preferences --capture DIR` at each size. Use the same capture
+directory for the shell and preferences pair. The benchmark command is
+`waffle_native_game.exe --seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+Alternate control-first and candidate-first pairs against a fresh optimized
+build at `0d7f4c0e`. The raw commands and results are in `artifacts/n05a/`.
+
+### Windows evidence
+
+The MSVC ZIP was 82,486,273 bytes (78.66 MiB). The extracted game ran
+from Windows Temp with a Windows-only PATH. Startup and the connected
+smokes passed at both sizes while the checkout's RML, art directories
+and opening fixture were temporarily renamed. The files were restored.
+The shell and settlement smokes and standard captures also passed at
+both sizes from Temp. Removing the packaged hourglass PNG produced
+exit code 1 with a startup message naming that file. PE imports showed
+system DLLs and the Visual C++ runtime. Windows loaded all four imported
+Visual C++ DLLs from the extracted folder. All 78 packaged art files
+matched their browser originals by SHA-256.
+
+`ctest --preset optimized --output-on-failure` and
+`ctest --preset optimized-clang --output-on-failure` each passed 67 tests.
+Both 39-command matrices passed. Each compiler matched 153 comparisons
+across 30 step windows with zero masks, and 252 checkpoints across 34
+replay journals with 55 expected rejections. The Clang package target,
+`--version` and seed-42 smoke also passed. Title comparisons and package
+captures are in `artifacts/n05a/before-1120/`, `artifacts/n05a/before-640/`
+and `artifacts/n05a/final-proof/`.
+
+Browser docs, architecture, reachability, assets and build checks passed.
+The aggregate `npm run verify` stopped at the Node 24 Windows preview
+fixture with HTTP timeouts and a native process abort on retry. The
+checkout's regular `npm start` preview, build badge, artwork cache and
+graphics options checks passed separately. Android bootstrap script
+parsing passed. Android APK and device runs were outside this verification.
+
+Startup samples are from fresh extracted processes on Windows 11,
+i9-10900K, RTX 3080 and D3D11. Windows file caches were left in place.
+The first present and accepted New Game input measured 1,873.2 / 1,873.5 ms
+at 1120 × 640 and 1,277.2 / 1,277.5 ms at 640 × 360. Atlas samples wait
+for the opening forecast and illustrated terrain. The settlement sample
+follows a pointer selection of the capital. Texture bytes count resident
+RGBA8 payloads, including RmlUi, terrain, weather and crests.
+
+| Window | Screen | Texture bytes | Working set (bytes) | Private bytes |
+| --- | --- | ---: | ---: | ---: |
+| 1120 × 640 | Title | 1,024,688 | 77,139,968 | 87,523,328 |
+| | Atlas | 27,890,464 | 206,217,216 | 254,541,824 |
+| | Settlement | 28,706,720 | 206,503,936 | 260,575,232 |
+| 640 × 360 | Title | 795,312 | 77,369,344 | 86,573,056 |
+| | Atlas | 25,736,608 | 206,778,368 | 246,718,464 |
+| | Settlement | 25,891,520 | 207,044,608 | 247,701,504 |
+
+Seven alternating 1120 × 640 MSVC benchmark pairs reached second 32,192
+with terrain ready before timing. All values are milliseconds, except the
+scrub frame count. Control spread is the median absolute difference
+between consecutive control runs.
+
+| Metric | Control p50 / p95 / p99 | Package p50 / p95 / p99 | Median paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 5.345 / 6.242 / 6.836 | 5.394 / 6.314 / 6.474 | −0.097 / +0.030 / +0.003 | 0.240 / 0.228 / 0.381 |
+| Loaded scrub to present | 5.369 / 6.242 / 6.836 | 5.412 / 6.314 / 6.474 | +0.021 / +0.030 / +0.003 | 0.240 / 0.197 / 0.484 |
+
+All paired deltas were within control spread. The slowest loaded scrub
+took two frames in one control run and two package runs. Other worktrees
+were active during the measurements. Control frame p99 ranged from
+6.193 to 187.228 ms.
+
+**Cross-runtime handoff.** The Windows package reuses the approved browser
+assets read-only and shows the title with an independent mural texture.
+The staging, texture and startup figures apply to the native renderer.
+Browser artwork delivery and cache behavior are unchanged.
+
+## N05b - Development iteration loop
 
 `t3/native-dev-iteration-loop` owns Windows Development reload and diagnostics.
 The starting revision is `0d7f4c0e` (v1.1.89). The live document retains its

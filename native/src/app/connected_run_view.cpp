@@ -208,6 +208,10 @@ void View::refreshRun()
         graphWorking_, active, live->terminal};
     if (runHudKey_ == key) return;
     const bool returnChanged = !runHudKey_ || runHudKey_->preview != key.preview || runHudKey_->terminal != key.terminal;
+    const bool outcomeChanged = !runHudKey_ || runHudKey_->outcome != key.outcome ||
+        runHudKey_->active != key.active || runHudKey_->terminal != key.terminal;
+    const bool transportChanged = !runHudKey_ || runHudKey_->rate != key.rate ||
+        runHudKey_->follow != key.follow || runHudKey_->active != key.active;
     const bool showAdvance = active && advance.has_value();
     if (!runHudKey_ || (runHudKey_->active && runHudKey_->advance.has_value()) != showAdvance)
         visible(element("run-advance"), showAdvance);
@@ -252,25 +256,27 @@ void View::refreshRun()
         runLabels_[i] = std::move(value);
     }
 
-    auto& outcome = element("run-outcome");
-    outcome.SetClass("foreseen", end.has_value() && !live->terminal);
-    outcome.SetClass("ended", live->terminal);
-    disabled(outcome, !end || !active);
+    if (outcomeChanged) {
+        auto& outcome = element("run-outcome");
+        outcome.SetClass("foreseen", end.has_value() && !live->terminal);
+        outcome.SetClass("ended", live->terminal);
+        disabled(outcome, !end || !active);
+    }
     if (returnChanged) {
         auto& returnButton = element("live");
         returnButton.SetInnerRML(live->terminal ? (key.preview ? "Back to end" : "End") :
             key.preview ? "Back to Live" : "Live");
         returnButton.SetAttribute("data-help", live->terminal ?
             "Return to the confirmed end (Home)." : "Return to committed time (Home).");
+        element("run-mode").SetClass("read-only", key.preview || live->terminal);
     }
-    element("run-mode").SetClass("read-only", key.preview || live->terminal);
-    for (const auto& [id, rate] : speeds) {
+    if (transportChanged) for (const auto& [id, rate] : speeds) {
         auto& button = element(id);
         pressed(button, !key.follow && key.rate == rate);
         disabled(button, !active);
     }
     auto& follow = element("run-follow");
-    pressed(follow, key.follow);
+    if (transportChanged) pressed(follow, key.follow);
     disabled(follow, !active || live->terminal || session_.chart().through <= live->second);
 }
 

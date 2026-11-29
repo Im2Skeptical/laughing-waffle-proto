@@ -15,11 +15,11 @@ namespace waffle::connected {
 namespace {
 
 using core::json::Value;
-constexpr std::string_view directory = WAFFLE_ART_ROOT "images/dark-fantasy/map-generation-prototype/assets/runtime/";
+constexpr std::string_view directory = "images/dark-fantasy/map-generation-prototype/";
 
 std::string mapAsset(std::string_view name, std::string_view extension)
 {
-    return readAsset((std::string(directory) + std::string(name) + std::string(extension)).c_str());
+    return readGameAsset(std::string(directory) + "assets/runtime/" + std::string(name) + std::string(extension));
 }
 
 MapPixels decode(std::string_view name)
@@ -38,8 +38,7 @@ MapPixels decode(std::string_view name)
 
 MapPixels decodeCloud(std::string_view name, int columns)
 {
-    const auto source = readAsset((WAFFLE_ART_ROOT "images/dark-fantasy/map-generation-prototype/" +
-        std::string(name) + ".png").c_str());
+    const auto source = readGameAsset(std::string(directory) + std::string(name) + ".png");
     int sourceWidth{}, sourceHeight{};
     const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
         stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(source.data()), static_cast<int>(source.size()),
