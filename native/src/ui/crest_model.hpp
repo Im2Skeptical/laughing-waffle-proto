@@ -47,6 +47,7 @@ struct TransferReading {
     Resource resource{};
     std::string trait;
     bool require{};
+    friend bool operator==(const TransferReading&, const TransferReading&) = default;
 };
 
 struct CrestAtlas {
@@ -55,5 +56,6 @@ struct CrestAtlas {
 };
 
 CrestAtlas readCrests(const sim::RuntimeState& state);
+void appendStockTransfers(const sim::RuntimeState& state, double second, std::vector<TransferReading>& into);
 
 }

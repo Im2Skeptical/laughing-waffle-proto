@@ -56,6 +56,9 @@ public:
     std::optional<Second> advanceTarget() const;
     bool advanceLive(Second confirmed);
     bool scrub(Second second);
+    void noteScrubInput();
+    void updateTransferRecovery(bool dragging);
+    std::span<const TransferReading> recoveredTransfers() const { return recoveredTransfers_; }
     void live();
     bool followForecast();
     bool setPlayback(int rate);
@@ -107,6 +110,7 @@ public:
 #endif
 
 private:
+    friend struct InteractionProbe;
     struct Run {
         std::shared_ptr<const sim::RuntimeState> base, live;
         std::shared_ptr<const MapGeography> geography;
@@ -123,11 +127,16 @@ private:
     void transact(std::vector<sim::Action> actions, bool resolve = false, std::optional<Second> target = {});
     void readChart(const timegraph::Coverage& coverage);
     bool requestPreview(Second second, bool allowComparison);
+    void clearTransferRecovery();
 
     timegraph::Forecast forecast_;
     std::future<std::shared_ptr<const Run>> job_;
     std::shared_ptr<const Run> run_;
     std::future<timegraph::Restore> restore_;
+    std::future<timegraph::Restore> transferRestore_;
+    std::chrono::steady_clock::time_point transferInputAt_{};
+    std::vector<TransferReading> recoveredTransfers_;
+    bool transferPreviewPrepared_{}, attemptedTransferRecovery_{};
     timegraph::GenerationId requestedGeneration_{}, previewGeneration_{};
     std::optional<Second> requested_;
     std::optional<sim::RuntimeState> previewState_;
