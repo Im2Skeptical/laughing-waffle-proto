@@ -416,11 +416,18 @@ void View::activateHelp(std::string_view op, Rml::Element& control)
             return;
         }
     }
+    renderHelpPage();
+    element("help-pin-scroll").SetScrollTop(0);
+    element("help-pin-close").Focus(true);
+}
+
+void View::renderHelpPage()
+{
     auto& title = element("help-pin-title");
     auto& body = element("help-pin-scroll");
     if (helpPage_ == HelpPage::topic) {
         title.SetInnerRML(escape(helpTitle_));
-        body.SetInnerRML("<p>" + escape(helpBody_) + "</p>" + button("help-glossary", {}, "Effect glossary"));
+        body.SetInnerRML("<p>" + escape(helpCopy(helpTitle_, helpBody_)) + "</p>" + button("help-glossary", {}, "Effect glossary"));
     } else if (helpPage_ == HelpPage::glossary) {
         title.SetInnerRML("Effect glossary");
         body.SetInnerRML((helpTitle_.empty() ? "" : button("help-back", {}, "‹ " + helpTitle_)) + cardGlossary());
@@ -428,8 +435,6 @@ void View::activateHelp(std::string_view op, Rml::Element& control)
         title.SetInnerRML(escape(helpTerm_));
         body.SetInnerRML(button("help-back", {}, "‹ Glossary") + cardGlossary(helpTerm_));
     }
-    body.SetScrollTop(0);
-    element("help-pin-close").Focus(true);
 }
 
 }

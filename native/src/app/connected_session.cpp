@@ -635,6 +635,10 @@ void Session::updatePreview()
         preview_ = snapshot(*previewState_, false);
         previewGeneration_ = result.generation;
         ++viewRevision_;
+#if WAFFLE_DEVELOPMENT
+        restoreMs_ = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - restoreRequestedAt_).count();
+#endif
     } else {
         live();
         error_ = result.error.empty() ? "That second is unavailable" : result.error;
@@ -741,6 +745,9 @@ bool Session::requestPreview(Second second, bool allowComparison)
     if (requested_ == second && requestedGeneration_ == id) return false;
     requested_ = second;
     requestedGeneration_ = id;
+#if WAFFLE_DEVELOPMENT
+    restoreRequestedAt_ = std::chrono::steady_clock::now();
+#endif
     restore_ = forecast_.stateAtSecond(id, second);
     return true;
 }

@@ -102,6 +102,9 @@ public:
     std::size_t actionCount() const { return run_->journal.entries().size(); }
     core::json::Value journalForTest() const { return run_->journal.to_json(); }
     bool suspended() const { return suspended_; }
+#if WAFFLE_DEVELOPMENT
+    double restoreMs() const { return restoreMs_; }
+#endif
 
 private:
     struct Run {
@@ -143,6 +146,10 @@ private:
     bool opening_{true};
     bool suspended_{};
     std::optional<Second> suspendedView_;
+#if WAFFLE_DEVELOPMENT
+    std::chrono::steady_clock::time_point restoreRequestedAt_;
+    double restoreMs_{};
+#endif
 };
 
 }

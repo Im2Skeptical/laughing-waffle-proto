@@ -1,4 +1,4 @@
-# Keep the development executable and the installed game on the same asset layout.
+# Stage the executable-relative assets used by optimized and installed builds.
 set(game_asset_root "${CMAKE_CURRENT_BINARY_DIR}/assets")
 set(browser_art_list "${CMAKE_CURRENT_SOURCE_DIR}/assets/browser-art.txt")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${browser_art_list}")
@@ -22,7 +22,7 @@ function(waffle_stage_game_asset source path)
 	install(FILES "${output}" DESTINATION "assets/${install_dir}" COMPONENT waffle-full-game)
 endfunction()
 
-foreach(asset connected.rml interaction.rcss connected-layout.rcss connected-settlement.rcss
+foreach(asset connected.rml presentation.json interaction.rcss connected-layout.rcss connected-settlement.rcss
 		connected-vassal.rcss connected-cards.rcss)
 	waffle_stage_game_asset("${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/${asset}" "ui/${asset}")
 endforeach()

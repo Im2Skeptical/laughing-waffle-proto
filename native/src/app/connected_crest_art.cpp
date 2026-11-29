@@ -1,4 +1,5 @@
 #include "connected_crests.hpp"
+#include "connected_art_manifest.hpp"
 
 #include "core/json.hpp"
 #include "sdl_asset_file.hpp"
@@ -28,17 +29,18 @@ void prepareSymbols(CrestArtwork& art, int& index)
         reinterpret_cast<const stbi_uc*>(encoded.data()), static_cast<int>(encoded.size()),
         &width, &height, nullptr, 4), stbi_image_free);
     if (!image) throw std::runtime_error("Could not decode the resource icon sheet");
-    for (const auto& row : manifest.find("frames")->as_object()) {
+    for (const auto& row : artField(manifest, "frames").as_object()) {
         const auto key = std::filesystem::path(row.key).stem().string();
         if (key != "prestige" && key != "stock" && key != "housing" && key != "phase" && key != "death" &&
             !key.starts_with("stock-")) continue;
-        const auto& frame = *row.value.find("frame");
-        const auto read = [&](std::string_view fields) { return static_cast<int>(frame.find(fields)->as_number()); };
+        const auto& frame = artField(row.value, "frame");
+        const auto read = [&](std::string_view field) { return static_cast<int>(artField(frame, field).as_number()); };
         const MapRect source{read("x"), read("y"), read("w"), read("h")};
         if (source.x < 0 || source.y < 0 || source.w < 1 || source.h < 1 || source.x + source.w > width ||
-            source.y + source.h > height || row.value.find("rotated")->as_bool() || row.value.find("trimmed")->as_bool())
+            source.y + source.h > height || artField(row.value, "rotated").as_bool() || artField(row.value, "trimmed").as_bool())
             throw std::runtime_error("Unsupported resource icon frame " + row.key);
         auto dst = tile(index++);
+        if (dst.y + dst.h > art.atlas.pixels.height) throw std::runtime_error("Resource icon atlas is full");
         // Keep a transparent margin between adjacent filtered sprites.
         ++dst.x; ++dst.y; dst.w -= 2; dst.h -= 2;
         for (int y = 0; y < dst.h; ++y) for (int x = 0; x < dst.w; ++x) {

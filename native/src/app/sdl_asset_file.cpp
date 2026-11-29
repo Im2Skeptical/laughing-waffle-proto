@@ -28,7 +28,13 @@ std::string readAsset(const char* path) {
 }
 
 std::string gameAssetPath(const std::string& relative) {
-#if defined(_WIN32)
+#if WAFFLE_DEVELOPMENT
+	if (relative == "ui/LatoLatin-Regular.ttf") return WAFFLE_DEV_FONT;
+	if (relative == "ui/FONT-LICENSE.txt") return WAFFLE_DEV_FONT_LICENSE;
+	if (relative == "game/opening.json") return WAFFLE_DEV_NATIVE_ROOT "reference/fixtures/seed-1/state-0.json";
+	if (relative.starts_with("ui/")) return WAFFLE_DEV_NATIVE_ROOT "assets/" + relative;
+	return WAFFLE_DEV_NATIVE_ROOT "../" + relative;
+#elif defined(_WIN32)
 	const auto* base = SDL_GetBasePath();
 	if (!base) throw std::runtime_error("Could not locate the game folder: " + std::string(SDL_GetError()));
 	return std::string(base) + "assets/" + relative;
@@ -44,12 +50,16 @@ std::string readGameAsset(const std::string& relative) {
 
 void verifyGameAssets() {
 #if defined(_WIN32)
-	const auto root = gameAssetPath("");
 	for (const auto* relative : requiredGameAssets) {
+		const auto path = gameAssetPath(relative);
 		SDL_PathInfo info{};
-		if (!SDL_GetPathInfo((root + relative).c_str(), &info) || info.type != SDL_PATHTYPE_FILE || info.size == 0)
-			throw std::runtime_error("The game package is incomplete. Re-extract the entire ZIP. Missing or empty file: " +
-				root + relative);
+		if (!SDL_GetPathInfo(path.c_str(), &info) || info.type != SDL_PATHTYPE_FILE || info.size == 0)
+			throw std::runtime_error(
+#if WAFFLE_DEVELOPMENT
+				"The development assets are incomplete. Missing or empty file: " + path);
+#else
+				"The game package is incomplete. Re-extract the entire ZIP. Missing or empty file: " + path);
+#endif
 	}
 #endif
 }

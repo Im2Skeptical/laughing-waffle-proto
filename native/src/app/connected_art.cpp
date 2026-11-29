@@ -1,6 +1,7 @@
 #include "connected_art.hpp"
 #include "connected_crests.hpp"
-#include "core/json.hpp"
+#include "connected_art_manifest.hpp"
+#include "sdl_rml_renderer.hpp"
 #include "sdl_asset_file.hpp"
 
 #include <algorithm>
@@ -19,9 +20,11 @@ void premultiply(unsigned char* dst, const unsigned char* src)
     dst[3] = src[3];
 }
 
-}
-
-Artwork prepareArtwork()
+Artwork buildArtwork(
+#if WAFFLE_DEVELOPMENT
+    const std::map<std::string, std::string, std::less<>>& current
+#endif
+)
 {
     constexpr int columns = 16, tileWidth = 96, tileHeight = 128;
     constexpr std::array wheelArt{"solar-wheel", "moon-wheel", "birth", "food",
@@ -37,6 +40,11 @@ Artwork prepareArtwork()
     calendar.height = tileHeight;
     calendar.rgba.resize(static_cast<std::size_t>(calendar.width) * calendar.height * 4);
     art.css = "<style>@spritesheet connectedCards { src: /connected-cards;";
+#if WAFFLE_DEVELOPMENT
+    int nextIndex = 0;
+    for (const auto& [key, sprite] : current)
+        if (sprite.starts_with("card")) nextIndex = std::max(nextIndex, std::stoi(sprite.substr(4)) + 1);
+#endif
     for (const std::string name : {"full-map-content-prototype", "settlement-pieces-0",
                                     "settlement-pieces-1", "settlement-pieces-2", "full-map-chaos-dictator",
                                     "resource-language"}) {
@@ -48,15 +56,15 @@ Artwork prepareArtwork()
             reinterpret_cast<const stbi_uc*>(encoded.data()), static_cast<int>(encoded.size()),
             &width, &height, nullptr, 4), stbi_image_free);
         if (!image) throw std::runtime_error("Could not decode " + name);
-        for (const auto& row : manifest.find("frames")->as_object()) {
+        for (const auto& row : artField(manifest, "frames").as_object()) {
             auto key = std::filesystem::path(row.key).stem().string();
             if (name == "full-map-chaos-dictator" && key.starts_with("chaos_")) key.erase(0, 6);
             if (wheel && std::ranges::find(wheelArt, key) == wheelArt.end()) continue;
-            const auto& frame = *row.value.find("frame");
-            const auto coord = [&](std::string_view name) { return static_cast<int>(frame.find(name)->as_number()); };
+            const auto& frame = artField(row.value, "frame");
+            const auto coord = [&](std::string_view name) { return static_cast<int>(artField(frame, name).as_number()); };
             const auto sx = coord("x"), sy = coord("y"), sw = coord("w"), sh = coord("h");
             if (sx < 0 || sy < 0 || sw < 1 || sh < 1 || sx + sw > width || sy + sh > height ||
-                row.value.find("rotated")->as_bool() || row.value.find("trimmed")->as_bool())
+                artField(row.value, "rotated").as_bool() || artField(row.value, "trimmed").as_bool())
                 throw std::runtime_error("Unsupported atlas frame " + row.key);
             if (key == "fm_frontierWatch") {
                 title.width = sw;
@@ -69,7 +77,14 @@ Artwork prepareArtwork()
                 }
             }
             auto& target = wheel ? calendar : cards;
+#if WAFFLE_DEVELOPMENT
+            if (!wheel && art.sprites.contains(key)) continue;
+            const auto existing = current.find(key);
+            const int index = wheel ? static_cast<int>(art.calendarFrames.size()) :
+                existing == current.end() ? nextIndex++ : std::stoi(existing->second.substr(4));
+#else
             const int index = static_cast<int>(wheel ? art.calendarFrames.size() : art.sprites.size());
+#endif
             const int targetColumns = wheel ? wheelColumns : columns;
             const int x = index % targetColumns * tileWidth, y = index / targetColumns * tileHeight;
             if (wheel) {
@@ -78,8 +93,8 @@ Artwork prepareArtwork()
             } else {
                 const auto sprite = "card" + std::to_string(index);
                 if (!art.sprites.emplace(key, sprite).second) continue;
-                if (y == cards.height) {
-                    cards.height += tileHeight;
+                if (y >= cards.height) {
+                    cards.height = y + tileHeight;
                     cards.rgba.resize(static_cast<std::size_t>(cards.width) * cards.height * 4);
                 }
                 art.css += sprite + ": " + std::to_string(x) + "px " + std::to_string(y) + "px " +
@@ -96,6 +111,7 @@ Artwork prepareArtwork()
             }
         }
     }
+    if (art.calendarFrames.size() != wheelArt.size()) throw std::runtime_error("The calendar atlas is missing wheel artwork");
     if (title.rgba.empty()) throw std::runtime_error("The card atlas is missing the Frontier Watch title artwork");
     art.crests = prepareCrestArtwork();
     const auto& resources = art.crests->atlas;
@@ -117,6 +133,34 @@ Artwork prepareArtwork()
     }
     art.css += "}</style>";
     return art;
+}
+
+}
+
+Artwork prepareArtwork()
+{
+#if WAFFLE_DEVELOPMENT
+    return buildArtwork({});
+#else
+    return buildArtwork();
+#endif
+}
+
+#if WAFFLE_DEVELOPMENT
+Artwork prepareReloadedArtwork(const std::map<std::string, std::string, std::less<>>& sprites)
+{
+    auto next = buildArtwork(sprites);
+    for (const auto& [key, sprite] : sprites)
+        if (!next.sprites.contains(key)) throw std::runtime_error("Atlas removed the active sprite " + key);
+    return next;
+}
+#endif
+
+void installArtworkTextures(SdlRmlRenderer& bridge, Artwork& art)
+{
+    bridge.SetPreparedAtlas({art.cards.width, art.cards.height}, std::move(art.cards.rgba));
+    bridge.SetPreparedTitle({art.title.width, art.title.height}, std::move(art.title.rgba));
+    bridge.SetPreparedCalendar({art.calendar.width, art.calendar.height}, std::move(art.calendar.rgba));
 }
 
 }

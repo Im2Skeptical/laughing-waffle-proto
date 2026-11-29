@@ -46,6 +46,22 @@ public:
     std::size_t textureBytes() const { return textureBytes_ + atmosphere_.textureBytes(); }
     bool terrainReady() const { return (terrain_ || terrainComposite_) && towns_; }
     bool transitioning() const { return changedAt_.has_value(); }
+#if WAFFLE_DEVELOPMENT
+    const MapArtwork* artwork() const { return art_.get(); }
+    bool canReplaceArtwork() const
+    {
+        return !pendingTerrain_.valid() || pendingTerrain_.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    }
+    void replaceArtwork(std::shared_ptr<const MapArtwork> art)
+    {
+        if (pendingTerrain_.valid()) pendingTerrain_.get();
+        art_ = std::move(art);
+        geography_.reset();
+        baked_.reset();
+        invalidateTerrain();
+        dirty_ = true;
+    }
+#endif
 
 private:
     friend struct InteractionProbe;

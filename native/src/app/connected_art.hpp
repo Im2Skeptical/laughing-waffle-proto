@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+class SdlRmlRenderer;
+
 namespace waffle::connected {
 
 struct CrestArtwork;
@@ -25,5 +27,9 @@ struct Artwork {
 };
 
 Artwork prepareArtwork();
+void installArtworkTextures(SdlRmlRenderer& bridge, Artwork& art);
+#if WAFFLE_DEVELOPMENT
+Artwork prepareReloadedArtwork(const std::map<std::string, std::string, std::less<>>& sprites);
+#endif
 
 }
