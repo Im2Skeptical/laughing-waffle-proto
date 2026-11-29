@@ -46,7 +46,7 @@ public:
 private:
     friend struct InteractionProbe;
 
-    Rml::Element& element(const char* id) const { return *document_->GetElementById(id); }
+    Rml::Element& element(const char* id) const;
     SDL_FRect bounds(const char* id) const;
     static SDL_FRect bounds(Rml::Element& node);
     std::optional<std::string> hit(SDL_FPoint point) const;
@@ -179,6 +179,7 @@ private:
 
     Rml::Context& context_;
     Rml::ElementDocument* document_{};
+    mutable std::map<std::string, Rml::ObserverPtr<Rml::Element>, std::less<>> elements_;
     Rml::DataModelHandle bindings_;
     SDL_Renderer* renderer_;
     SdlRmlRenderer& bridge_;

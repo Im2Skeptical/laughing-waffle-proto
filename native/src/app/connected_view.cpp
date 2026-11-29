@@ -142,6 +142,20 @@ View::~View()
     context_.RemoveDataModel("connected");
 }
 
+Rml::Element& View::element(const char* id) const
+{
+    // RmlUi searches the entire document breadth first. Reacquire controls
+    // when a panel remounts and its observer expires.
+    auto found = elements_.find(id);
+    if (found != elements_.end()) {
+        if (auto* node = found->second.get()) return *node;
+    }
+    auto* node = document_->GetElementById(id);
+    if (!node) throw std::runtime_error(std::string("Missing connected control: ") + id);
+    elements_.insert_or_assign(id, node->GetObserverPtr());
+    return *node;
+}
+
 SDL_FRect View::bounds(const char* id) const
 {
     return bounds(element(id));
