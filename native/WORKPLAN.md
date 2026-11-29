@@ -6455,6 +6455,15 @@ replay journals with 252 checkpoints and 55 expected rejections.
 benchmark above predates this merge. Logs, profile JSON files, and smoke
 captures are in `artifacts/n05b-merge/`.
 
+## N06a - Cutover readiness assessment
+
+The [cutover assessment](docs/cutover-assessment.md) records player coverage,
+fresh desktop benchmarks, parity and package evidence, and the trade-offs of
+keeping the browser primary, running both builds, or making native primary.
+Its appendix gives the commands. Raw measurements are in `artifacts/n06a/`.
+N05c emulator validation, N05d clean-checkout verification and the physical
+Pixel 6 Pro app run remain separate work. Cam owns any rollout decision.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
