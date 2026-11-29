@@ -1,4 +1,5 @@
 #include "connected_save.hpp"
+#include "diagnostics.hpp"
 
 #include "core/sha256.hpp"
 
@@ -157,15 +158,9 @@ void atomicWrite(const std::filesystem::path& path, std::string_view data)
 
 SaveSlots SaveSlots::forUser()
 {
-#if defined(__ANDROID__)
-    const char* directory = SDL_GetAndroidInternalStoragePath();
-    if (!directory) throw std::runtime_error(SDL_GetError());
-    return SaveSlots(std::filesystem::u8path(directory) / "saves");
-#else
     const std::unique_ptr<char, decltype(&SDL_free)> directory(SDL_GetPrefPath("Laughing Waffle", "Native Game"), SDL_free);
     if (!directory) throw std::runtime_error(SDL_GetError());
     return SaveSlots(std::filesystem::u8path(directory.get()) / "saves");
-#endif
 }
 
 std::filesystem::path SaveSlots::path(Slot slot) const
@@ -282,7 +277,7 @@ SavedRun readBrowserSave(const Value& data)
     return {std::move(initial), {}, std::move(live)};
 }
 
-DevicePreferences DevicePreferences::read(const std::filesystem::path& path)
+DevicePreferences DevicePreferences::read(const std::filesystem::path& path, Diagnostics* diagnostics)
 {
     DevicePreferences result;
     try {
@@ -294,18 +289,23 @@ DevicePreferences DevicePreferences::read(const std::filesystem::path& path)
         };
         result = {read("reducedMotion", false), read("fog", true), read("clouds", true),
             read("shadows", true), read("wisps", true), read("water", true)};
-    } catch (const std::exception& error) {
-        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Could not read preferences: %s", error.what());
+    } catch (const std::exception&) {
+        if (diagnostics) diagnostics->warning("Could not read preferences.json. Using defaults");
     }
     return result;
 }
 
-void DevicePreferences::write(const std::filesystem::path& path) const
+std::string DevicePreferences::json() const
 {
-    atomicWrite(path, core::json::stringify(Value(Value::Object{
+    return core::json::stringify(Value(Value::Object{
         {"reducedMotion", Value(reducedMotion)}, {"fog", Value(fog)}, {"clouds", Value(clouds)},
         {"shadows", Value(shadows)}, {"wisps", Value(wisps)}, {"water", Value(water)}
-    })));
+    }));
+}
+
+void DevicePreferences::write(const std::filesystem::path& path) const
+{
+    atomicWrite(path, json());
 }
 
 }

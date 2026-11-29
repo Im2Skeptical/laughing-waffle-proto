@@ -6,6 +6,8 @@
 
 namespace waffle::connected {
 
+class Diagnostics;
+
 struct SavedRun {
     sim::RuntimeState base;
     sim::ActionJournal journal;
@@ -54,7 +56,8 @@ struct DevicePreferences {
     bool reducedMotion{};
     bool fog{true}, clouds{true}, shadows{true}, wisps{true}, water{true};
 
-    static DevicePreferences read(const std::filesystem::path& path);
+    static DevicePreferences read(const std::filesystem::path& path, Diagnostics* diagnostics = nullptr);
+    std::string json() const;
     void write(const std::filesystem::path& path) const;
 };
 
