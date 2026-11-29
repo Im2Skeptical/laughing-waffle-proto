@@ -2,6 +2,7 @@
 #include "connected_markup.hpp"
 #include "connected_view.hpp"
 #include "core/sha256.hpp"
+#include "diagnostics.hpp"
 #include "frame_stats.hpp"
 #include "sdl_asset_file.hpp"
 #include "sim/practice/stock.hpp"
@@ -3017,9 +3018,11 @@ void saveSmoke(const Launch& launch, const std::filesystem::path& directory)
 {
     SaveSlots store(directory);
     for (auto slot : slots) std::filesystem::remove(store.path(slot));
+    Diagnostics diagnostics;
+    diagnostics.start(directory);
     Session session;
     Selection selection;
-    Shell shell(session, selection, store);
+    Shell shell(session, selection, store, true, &diagnostics);
     shell.open(launch);
     smoke(session, selection, {});
     const auto digest = session.displayedDigest();
@@ -3065,8 +3068,73 @@ void saveSmoke(const Launch& launch, const std::filesystem::path& directory)
     shell.continueGame();
     verifyReopened();
 
-    const auto manualPath = store.path(Slot::first).u8string();
-    auto bytes = readAsset(reinterpret_cast<const char*>(manualPath.c_str()));
+    const auto contents = [](const std::filesystem::path& path) {
+        return readAsset(reinterpret_cast<const char*>(path.u8string().c_str()));
+    };
+    const auto manualPath = store.path(Slot::first);
+    const auto original = contents(manualPath);
+    const auto backup = directory / "private-n05f-backup.save";
+    shell.exportFile(backup.string());
+    require(shell.message() == "Backup exported." && std::filesystem::remove(manualPath),
+        "Could not export and delete the original slot");
+    require(shell.returnToTitle(), "Could not return to title for backup restore");
+    shell.show(Screen::load);
+    const auto import = [&](const auto& path) {
+        shell.importFile(path.string());
+        waitFor(session, [&] {
+            shell.update();
+            return shell.messageError() || shell.screen() == Screen::import;
+        }, {});
+    };
+    import(backup);
+    require(shell.screen() == Screen::import, "Could not validate the native backup");
+    shell.selectSlot(Slot::third);
+    require(shell.screen() == Screen::load && !std::filesystem::exists(manualPath),
+        "Could not restore to a different slot");
+    shell.selectSlot(Slot::third);
+    verifyReopened();
+    const auto portable = contents(backup);
+    require(portable.substr(portable.find('\n')) == original.substr(original.find('\n')),
+        "The backup did not preserve the complete journal and digest");
+    require(shell.returnToTitle(), "Could not return to title after backup restore");
+    shell.show(Screen::load);
+
+    const auto target = store.path(Slot::third);
+    const auto restored = contents(target);
+    const auto invalid = directory / "private-n05f-invalid.json";
+    auto wrongChecksum = restored;
+    constexpr std::string_view checksumField = "\"sha256\":\"";
+    const auto checksumStart = wrongChecksum.find(checksumField);
+    require(checksumStart != std::string::npos, "Save checksum is missing");
+    const auto checksum = checksumStart + checksumField.size();
+    wrongChecksum.at(checksum) = wrongChecksum.at(checksum) == '0' ? '1' : '0';
+    for (const auto& [data, expected] : {
+             std::pair{restored.substr(0, restored.size() / 2), "Corrupt save data"},
+             std::pair{wrongChecksum, "Corrupt save data"},
+             std::pair{std::string{}, "Save file is empty"},
+             std::pair{std::string{"{\"format\":\"some-other-game\"}"}, "Unrecognized save format"}}) {
+        std::ofstream(invalid, std::ios::binary) << data;
+        import(invalid);
+        require(shell.screen() == Screen::load && shell.message().find(expected) != std::string::npos,
+            "Invalid import did not give the expected message");
+        require(contents(target) == restored, "An invalid import changed the restored slot");
+    }
+#if defined(_WIN32)
+    import(backup);
+    require(shell.screen() == Screen::import, "Could not validate backup for read-only destination");
+    constexpr auto writeBits = std::filesystem::perms::owner_write | std::filesystem::perms::group_write |
+        std::filesystem::perms::others_write;
+    shell.selectSlot(Slot::third);
+    require(shell.overwrite() == Slot::third, "Could not confirm overwrite for a read-only slot");
+    std::filesystem::permissions(target, writeBits, std::filesystem::perm_options::remove);
+    shell.confirmOverwrite();
+    std::filesystem::permissions(target, writeBits, std::filesystem::perm_options::add);
+    require(shell.screen() == Screen::import && shell.messageError() &&
+        shell.message().starts_with("Could not write the imported save.") && contents(target) == restored,
+        "Failed import overwrite did not preserve the read-only slot");
+#endif
+
+    auto bytes = original;
     const auto version = bytes.find("\"saveVersion\":1");
     require(version != std::string::npos, "Save version stamp is missing");
     bytes[version + std::string_view("\"saveVersion\":").size()] = '2';
@@ -3090,13 +3158,31 @@ void saveSmoke(const Launch& launch, const std::filesystem::path& directory)
     }
     shell.open(launch);
     waitFor(session, [&] { return !session.opening(); }, {});
-    Shell unableToSave(session, selection, SaveSlots(store.path(Slot::first)));
+    Shell unableToSave(session, selection, SaveSlots(target));
     unableToSave.show(Screen::save);
     unableToSave.selectSlot(Slot::first);
     if (unableToSave.overwrite()) unableToSave.confirmOverwrite();
     require(unableToSave.screen() == Screen::save && unableToSave.messageError() && session.liveSnapshot(),
         "Failed save lost the run or hid its error");
-    std::puts("Native save slots passed: live digest, overwrite, load, autosave, continue, suspend/resume, invalid files and write failure");
+    std::filesystem::path latestLog;
+    for (const auto& file : std::filesystem::directory_iterator(directory / "diagnostics")) {
+        if (file.path().extension() == ".log" && file.path() > latestLog) latestLog = file.path();
+    }
+    require(!latestLog.empty(), "Save diagnostics did not create a log");
+    std::ifstream logFile(latestLog, std::ios::binary);
+    const std::string log(std::istreambuf_iterator<char>{logFile}, {});
+    std::size_t importErrors{};
+    constexpr std::string_view importError = "Could not read or replay an imported save";
+    for (auto pos = log.find(importError); pos != std::string::npos; pos = log.find(importError, pos + importError.size()))
+        ++importErrors;
+    require(importErrors >= 4 && log.find("private-n05f") == std::string::npos &&
+        log.find(directory.string()) == std::string::npos, "Diagnostics omitted failures or exposed save paths");
+#if defined(_WIN32)
+    require(log.find("Could not write the imported save to <manual slot>") != std::string::npos,
+        "Diagnostics omitted the read-only destination failure");
+#endif
+    std::puts("Native save slots passed: live digest, overwrite, load, autosave, continue, suspend/resume, "
+        "backup restore, invalid files, write failure and path-free diagnostics");
 }
 
 }
