@@ -30,10 +30,27 @@
     −0.341 / −0.308 / −0.331 ms at p50 / p95 / p99. Every scrub presented in
     its requesting frame. This recovers wave 5's p50 cost. Raw reports are in
     `artifacts/int-wave6/bench-wave6/`.
-  - N05b development iteration loop (live RML/RCSS/art/help reload, F5 forced
-    reload and an F8 diagnostics overlay) is reviewed but not merged. It
-    conflicts with N05a's asset resolution. Its worker is reconciling it so the
-    dev profile reads source files while packages read beside the executable.
+  - v1.1.91 adds N05b, the development iteration loop, after its worker
+    reconciled it with N05a.
+    - The `dev` build live-reloads RML, RCSS, artwork, glossary and help.
+      **F5** forces a reload and **F8** toggles the diagnostics overlay.
+    - Reload keeps the screen, selection, viewed second and scroll positions.
+      Edits to captured rule definitions apply on New Game, with a notice.
+    - `gameAssetPath()` reads checkout sources in Development and `assets/`
+      beside the executable in packaged and optimized builds.
+    - Median incremental rebuilds: a UI `.cpp` takes 12–14 s and a sim `.cpp`
+      10 s. RCSS reloads in about 0.7–0.9 s and presentation JSON in about
+      0.1 s.
+    - Supervisor checks:
+      - the full two-compiler matrix (67/67 CTests, 80 smoke runs, parity);
+      - the dev build's `--reload-smoke` at both sizes;
+      - the optimized build rejects `--reload-smoke`;
+      - seven pairs against the v1.1.90 package showed median paired deltas of
+        −0.279 / −0.232 / −0.019 ms (p50/p95/p99), within spread, with every
+        scrub presented in one frame. Absolute times were about 5 ms for both
+        builds because of other machine load.
+    - A full Debug CTest run times out seven UI smokes against their 60 s
+      limit. The optimized presets are the supported test path.
   - Native CI awaits Cam's decision on GitHub runner use.
 
 - **Wave 5 (v1.1.89, 29 Nov 2026)** covers the inventory's remaining Partial
