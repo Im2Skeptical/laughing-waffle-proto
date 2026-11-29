@@ -23,7 +23,13 @@ Android build and device behavior are unverified. Start with
 
 ## Windows build
 
-From the repository root in PowerShell, after a clean checkout:
+Use 64-bit Windows with Git, PowerShell, `curl.exe` and `tar.exe`. Use Node.js
+24 for the browser reference fixtures and the full CTest suite. For MSVC,
+install the Visual Studio Build Tools C++ desktop workload with the Windows
+SDK and Visual C++ redistributable files. The bootstrap uses the installed
+MSVC toolset and SDK. It can also provision the pinned llvm-mingw compiler.
+
+From the repository root in PowerShell:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/bootstrap-windows.ps1
@@ -42,9 +48,11 @@ ctest --preset optimized --output-on-failure
 `bootstrap-windows.ps1` only fills `native/.tools`, which git ignores. It
 downloads CMake and Ninja. It does not install them for the machine. If
 `vswhere` finds Visual Studio Build Tools, that MSVC is the compiler and
-llvm-mingw is not downloaded. Otherwise the script downloads the pinned
-llvm-mingw UCRT toolchain. `env.ps1` imports `vcvars64` or the llvm-mingw
-binaries into the current PowerShell process only.
+the default bootstrap skips llvm-mingw. Pass `-WithClang` to provision the
+two Clang presets on an MSVC host. If MSVC is absent, bootstrap downloads
+the same pinned llvm-mingw UCRT toolchain and the default presets use it.
+`env.ps1` imports `vcvars64` or the llvm-mingw binaries into the current
+PowerShell process only.
 
 `--smoke` checks mouse and SDL finger input, nested inspection and scroll
 restoration, clipped map readback, counters, and window resize, then exits.
@@ -92,6 +100,56 @@ for a fresh-process startup and texture report. It presents the title, sends
 New Game input, waits for the illustrated atlas, selects the capital and
 exits. Texture bytes are resident RGBA8 payloads. Working set and private
 bytes are process counters sampled after each screen presents.
+
+#### Clean-checkout proof
+
+Run from a local repository with the revision to verify on `main`. This
+creates a separate checkout with its own tool and build directories.
+
+```powershell
+$source = (Get-Location).Path
+$clone = Join-Path $env:TEMP ("Waffle package " + [guid]::NewGuid().ToString("N").Substring(0,8))
+git clone --local --no-hardlinks --single-branch --branch main -- $source $clone
+Push-Location $clone
+try {
+    powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/bootstrap-windows.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1
+} finally {
+    Pop-Location
+}
+```
+
+With an empty tool cache, bootstrap downloads SHA-256-pinned CMake and
+Ninja archives. It also downloads the pinned llvm-mingw archive when
+requested or when MSVC is absent. CMake fetches and checks the SHA-256
+of five source archives on the first configure. The checked-in artwork
+manifest and game fixture supply the rest of the package. RmlUi supplies the
+font. The package build uses Git for the source revision and needs no
+browser build or npm install. See [tool and library pins](THIRD_PARTY.md)
+and [CMake download URLs](cmake/dependencies.cmake).
+
+Extract the resulting ZIP outside the clone and launch with a system-only
+`PATH` to exercise the app-local runtime files.
+
+```powershell
+$extract = New-Item -ItemType Directory (Join-Path $env:TEMP ("Waffle portable " + [guid]::NewGuid()))
+$zip = "$clone/native/build/optimized/package/Laughing-Waffle-win64.zip"
+tar.exe -xf $zip -C $extract.FullName
+$savedPath = $env:Path
+Push-Location "$($extract.FullName)/Laughing-Waffle"
+try {
+    $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+    .\waffle_native_game.exe --version
+    .\waffle_native_game.exe --smoke --seed 42
+} finally {
+    Pop-Location
+    $env:Path = $savedPath
+}
+```
+
+Remove the temporary clone after verification. See
+[N05d](WORKPLAN.md#n05d---clean-checkout-and-profile-parity) for the
+measured build and download record.
 
 ### Presentation demo
 
@@ -203,10 +261,60 @@ browser project; produce native packages under ignored native build output.
 Content changes must respect captured per-run definitions and replay. Reloading
 a definition is not permission to silently change an existing run's rules.
 
-Dependency versions, compiler/SDK versions and build commands will be pinned
-during bootstrap. Keep build outputs and native saves separate from browser
-outputs and saves. Fresh native saves are acceptable; obsolete-save migration
-is outside this rebuild.
+The bootstrap and CMake pin downloaded tools and libraries. Keep build
+outputs and native saves separate from browser outputs and saves. Fresh
+native saves are acceptable. Obsolete-save migration is outside this rebuild.
+
+### Windows profile parity
+
+| Profile | Build preset | Verification binaries |
+| --- | --- | --- |
+| Development, MSVC | `dev` | `waffle_parity`, connected game |
+| Development, llvm-mingw | `dev-clang` | `waffle_parity`, connected game |
+| Performance, MSVC | `optimized` | `waffle_parity`, connected game |
+| Performance, llvm-mingw | `optimized-clang` | `waffle_parity`, connected game |
+| Windows Full game | `optimized` package target | `waffle_parity` built in the package build tree, extracted connected game |
+
+Provision Clang with `-WithClang` on an MSVC host. Configure and build each
+preset from `native/` with `cmake --preset` and `cmake --build --preset`.
+From the repo root, run `node native/reference/trace.mjs` once to create the
+browser corpus, then run each profile through the same checks:
+
+```powershell
+$preset = "optimized" # Change per row.
+$build = "native/build/$preset"
+$parity = "$build/src/sim/waffle_parity.exe"
+node native/reference/step-windows.mjs $parity
+node native/reference/replay-windows.mjs $parity --out-dir "artifacts/native-profile-replay/$preset"
+& "$build/waffle_native_game.exe" --smoke --seed 42
+```
+
+For the package row, build `waffle_parity` with
+`cmake --build --preset optimized --target waffle_parity` from `native/`
+in the same clone and build tree that produced the ZIP. The parity CLI
+and packaged game link the same compiled core, sim and timegraph. Run the fixture
+scripts with that CLI and run the smoke with the extracted game. The ZIP
+contains the player executable, its assets and notices, and any runtime DLLs.
+
+Run `ctest --preset dev --output-on-failure` from `native/` for the full
+Development suite. The Debug presets allow 300 seconds per connected
+smoke because they execute unoptimized forecasts. Optimized CTest budgets
+use their existing limits.
+
+After building both optimized presets, compare the forecast worker builds
+from the repo root:
+
+```powershell
+node native/tools/check-forecast-compiler-parity.mjs `
+    native/build/optimized/src/sim/waffle_parity.exe `
+    native/build/optimized-clang/src/sim/waffle_parity.exe `
+    artifacts/native-forecast-parity
+```
+
+The check uses seeds 42, 1867 and 7 with the longevity fixture settings.
+Each worker compares all 32,001 per-second summary digests and restored
+state digests at the 501 fixed anchor seconds against the same serial
+oracle through year 1,000.
 
 ### Development iteration on Windows
 

@@ -6455,6 +6455,181 @@ replay journals with 252 checkpoints and 55 expected rejections.
 benchmark above predates this merge. Logs, profile JSON files, and smoke
 captures are in `artifacts/n05b-merge/`.
 
+## N05d - Clean checkout and profile parity
+
+`t3/native-clean-checkout-parity` started from `44043640` (v1.1.91).
+Windows scope covers cold dependency and artwork acquisition, the portable
+package, full Development CTest and fixture comparisons across profiles.
+Simulation state, RNG, schema, replay and layer dependencies are unchanged.
+
+### Cold Windows build
+
+On Windows 11 25H2 with an i9-10900K, clone local `main` at `44043640` with
+`git clone --local --no-hardlinks --single-branch --branch main -- SOURCE TEMP_CLONE`.
+Start with no `native/.tools`, `native/build` or `node_modules` in the clone.
+Follow the [clean-checkout recipe](README.md#clean-checkout-proof). The
+updated bootstrap, environment setup and notices were applied before
+running `package-windows.ps1` in the clone.
+The host provided MSVC 19.50.35730.0, toolset 14.50.35717, and Windows SDK
+10.0.26100.0. The clone took about 130.3 s, measured using Git checkout
+timestamps. Cold CMake and Ninja downloads plus tool extraction took about
+375 s. The optional LLVM download was stopped after about 1 s because of
+the GitHub release download rate. The MSVC package uses the host compiler.
+The default bootstrap then validated the two downloaded archives in 1.72 s.
+The package script took 577.16 s, with about 246 s for configure and 321 s
+for compile, staging and ZIP creation. The companion parity target took
+25.52 s. ZIP extraction took 0.89 s.
+
+| Download | Verified SHA-256 | Estimated transfer seconds |
+| --- | --- | ---: |
+| [CMake 4.5.0](https://github.com/Kitware/CMake/releases/download/v4.5.0/cmake-4.5.0-windows-x86_64.zip) | `301b1728317ccd84e984b02e366a8293735bc5ac618757d3d8f58b578f062411` | 356.33 |
+| [Ninja 1.13.2](https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip) | `07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65` | 2.07 |
+| [FreeType 2.15.0](https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.gz) | `9186627467a616d9a9e3e574748ac0c45fa77398e6364edef3041a8ba8d92f64` | 5.56 |
+| [SDL 3.4.20](https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz) | `f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f` | 111.26 |
+| [RmlUi 6.3](https://github.com/mikke89/RmlUi/archive/refs/tags/6.3.tar.gz) | `d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede` | 0.77 |
+| [stb_image 2.30 / 013ac3be](https://codeload.github.com/nothings/stb/tar.gz/013ac3beddff3dbffafd5177e7972067cd2b5083) | `b01aa93e1a968aed55f43e072c98ee401d2f20e897aabdb1a166c7166886ed11` | 0.40 |
+| [libwebp 1.6.0](https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz) | `e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564` | 0.23 |
+
+Transfer times use the files' creation and last-write timestamps. The
+[optional llvm-mingw 20261104 transfer](https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/llvm-mingw-20261104-ucrt-x86_64.zip)
+was incomplete. Its pin is
+`552191b5754c49a5a20723276a6fc56541ea1922c4c50b7b669022333fc1b40f`.
+The five dependency sources came from CMake's configured URLs. Lato came
+from the RmlUi archive. The clone supplied all 78 browser art files. All 88
+installed assets and the extracted executable matched their inputs by SHA-256.
+The ZIP was 82,498,360 bytes. No shared toolchain junction was used in the
+cold clone. It was deleted in 19.32 s. The extracted game passed
+`--version`, `--smoke --seed 42` and
+`--profile-startup REPORT.json --seed 42 --size 640 360` after removal,
+with a system-only `PATH`.
+
+For the cached llvm-mingw route, make a second local clone, link its
+`native/.tools` to the existing toolchain, and dot-source `native/tools/env.ps1`.
+From `native/`, run `cmake --preset optimized-clang` and
+`cmake --build --preset optimized-clang --target waffle_full_game --parallel 5`.
+Clone, configure, package and extract took 99.60, 124.33, 214.29 and 0.24 s
+respectively. The configure downloaded only libwebp 1.6.0 from the URL
+above, with the same verified SHA-256 and about 0.19 s of transfer.
+The extracted Clang executable passed `--version` and `--smoke --seed 42`
+with a system-only `PATH`. The junction was removed before deleting that clone.
+
+On a machine without Visual Studio, the old bootstrap could fail at
+`Join-Path` before selecting llvm-mingw. Bootstrap and environment setup
+now query for the installed C++ component and handle an empty result.
+With Visual Studio discovery hidden in a child PowerShell, a separate
+tool directory unpacked and verified CMake, Ninja and LLVM from copies of
+the three pinned archives in 29.22 s. The default `optimized` preset then
+configured with llvm-mingw 23.1.5. The normal MSVC path clears a stale
+fallback selection in the current shell. The four in-repo profile builds
+used the existing shared toolchain read-only.
+
+### Windows verification
+
+After dot-sourcing `native/tools/env.ps1` from the root, run the configure,
+build and CTest commands from `native/`.
+
+```powershell
+foreach ($preset in 'optimized', 'optimized-clang', 'dev') {
+    $jobs = if ($preset -eq 'optimized') { 4 } else { 5 }
+    cmake --preset $preset
+    cmake --build --preset $preset --parallel $jobs
+}
+cmake --preset dev-clang
+cmake --build --preset dev-clang --parallel 5 --target waffle_parity waffle_native_game
+ctest --preset optimized --output-on-failure --parallel 4
+ctest --preset optimized-clang --output-on-failure --parallel 4
+$env:CTEST_PARALLEL_LEVEL = '2'
+ctest --preset dev --output-on-failure
+Remove-Item Env:CTEST_PARALLEL_LEVEL
+```
+
+First configure / build wall times were 29.00 / 444.55 s for MSVC optimized,
+469.49 / 419.42 s for Clang optimized, 129.54 / 412.78 s for MSVC Debug,
+and 527.02 / 226.77 s for Clang Debug. Other builds and tests ran on the
+host during these measurements.
+
+Generate traces with `node native/reference/trace.mjs` or reuse captures
+from matching reference and browser model sources. These runs reused
+captures from `db34da8e` after checking those source paths. Run
+`node native/reference/step-windows.mjs PARITY_EXE`,
+`node native/reference/replay-windows.mjs PARITY_EXE` and
+`waffle_native_game.exe --smoke --seed 42` for each profile. For parallel
+replay runs, pass `--out-dir DIR` after the parity executable to isolate the
+hash streams. The package row uses the parity executable from its clean
+build tree and the game from the extracted ZIP.
+
+| Build | Step seconds | Replay seconds | Connected smoke seconds |
+| --- | ---: | ---: | ---: |
+| `dev` | 544.70 | 1115.49 | 9.51 |
+| `dev-clang` | 113.45 | 392.49 | 18.56 |
+| `optimized` | 45.72 | 78.57 | 0.83 |
+| `optimized-clang` | 17.02 | 55.77 | 0.62 |
+| Extracted MSVC package and its parity target | 36.84 | 117.94 | 0.89 |
+
+All rows matched 30 step windows and 153 comparisons with zero masks, 34
+replay journals and 252 checkpoints, and 55 expected rejections. The
+connected smoke reported the same opening, journal, scrub and Live state
+across all five rows.
+
+Use the [N05b matrix](#n05b---development-iteration-loop), with the
+[N04n prepared starts](#n04n---run-time-outcome-and-restart) and
+`--version` plus `--profile-startup REPORT.json --seed 42 --size W H`
+at both sizes as in the N05b merge verification. The explicit matrix
+passed 40/40 commands per optimized build. MSVC took 168.76 s and Clang
+took 144.16 s summed across the invocations. Both optimized CTest suites
+passed 67/67, in 47.28 s and 51.35 s respectively.
+
+Debug connected smokes now have a 300 s CTest budget. The optimized budgets
+are unchanged. The first Debug run passed 67/68, with the compact interaction
+probe failing on the terminal marker. With the probe fix, the isolated test
+passed in 83.35 s and the full `dev` CTest rerun passed 68/68 in 411.97 s.
+
+### Forecast compiler parity
+
+From the repo root, run
+
+```powershell
+node native/tools/check-forecast-compiler-parity.mjs `
+    native/build/optimized/src/sim/waffle_parity.exe `
+    native/build/optimized-clang/src/sim/waffle_parity.exe `
+    artifacts/n05d/forecast-parity
+```
+
+Both optimized workers matched 32,001 summary digests and all 501 restored
+anchor-state digests for each of seeds 42, 1867 and 7. Every run reached
+second 32,000 with the existing longevity settings. The serial oracle and
+worker comparisons took 105.09 s end to end.
+
+### Connected probe benchmark
+
+The compact graph smoke could sample a terminal marker just as the previous
+forecast expired and the graph rescaled. The smoke still verifies the
+comparison first, then retires it before testing the marker's hover, long
+press, click and replay. This code only runs in the interaction probe.
+
+Use the v1.1.91 control and candidate from the same MSVC optimized build
+directory with the staged assets. Run four consecutive pairs, alternating
+which build goes first. For each binary, run
+`--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+All eight D3D11 runs reached second 32,192 with terrain ready before timing.
+The frame and loaded scrub values below are in milliseconds. They were
+measured while other processes were building or testing.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Median paired delta |
+| --- | --- | --- | --- |
+| Frame | 4.488 / 5.458 / 5.616 | 4.295 / 5.331 / 5.745 | −0.197 / −0.045 / +0.128 |
+| Loaded scrub to present | 4.493 / 5.458 / 5.616 | 4.301 / 5.331 / 5.745 | −0.205 / −0.081 / +0.128 |
+
+Loaded scrub p50, p95 and p99 were one frame in both builds. Logs and raw
+reports are in `artifacts/n05d/bench/`.
+
+The browser build, docs, architecture, source reachability, asset and
+graphics-options checks passed, and `npm test` passed independently.
+`npm run verify` timed out twice in the Windows browser-preview fixture.
+The regular `npm start` LAN preview served HTTP 200. Native CI, Android
+and the cutover assessment remain separate work. Raw Windows verification
+logs and timings are in `artifacts/n05d/`.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
