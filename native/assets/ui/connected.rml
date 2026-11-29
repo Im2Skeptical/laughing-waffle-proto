@@ -131,8 +131,10 @@
   <div id="axis-start" class="quiet"></div>
   <div id="graph-overview" role="group" aria-label="Forecast overview" data-help="Drag to pan the forecast."></div>
   <div id="axis-end" class="quiet"></div>
-  <div id="graph-status" class="quiet">{{status}}</div>
-  <div id="graph-comparison" class="quiet"></div>
+  <div id="graph-footer-status">
+    <div id="graph-comparison" class="quiet"></div>
+    <div id="graph-status" class="quiet">{{status}}</div>
+  </div>
   <div id="readout" class="tooltip"></div>
 </div>
 <div id="opening">

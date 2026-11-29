@@ -109,6 +109,9 @@ private:
     void activateLife(std::string_view op, const std::string& id);
     void submitLife(const LifeCommand& command);
     void drawLifePaths();
+    void positionVassalLocation(const Snapshot&, SDL_FRect, std::vector<SDL_FRect>&);
+    void drawVassalLocation();
+    void focusVassalRegion(const std::string&);
     const ShopItem* selectedOffer() const;
     using ShopControl = std::pair<std::string, std::string>;
     struct ShopTarget {
@@ -342,6 +345,8 @@ private:
     std::vector<std::pair<SDL_FRect, std::size_t>> markerTargets_;
     std::vector<Rml::Vector2f> markerPositions_;
     std::vector<SDL_FRect> mapObstacles_;
+    std::string markerVassalRegion_;
+    std::optional<std::array<SDL_Vertex, 12>> vassalMarker_;
     bool reduced_{}, dialog_{}, noticeError_{}, touch_{}, longPress_{}, pointerDown_{};
     SDL_Keycode keyDown_{};
     Rml::ObserverPtr<Rml::Element> keyControl_;
@@ -350,6 +355,10 @@ private:
     LifeReading life_;
     std::string lifeChartMarkup_, lifeInspectorMarkup_, lifeHudMarkup_;
     std::string lifeNode_, lifeFeedback_, shopNode_, shopError_;
+    std::string candidateId_, inspectedHeirloom_, lifePinActor_;
+    std::vector<std::string> lifePins_;
+    std::vector<std::size_t> lifePlan_;
+    bool founderDossier_{}, candidateAtlas_{}, prestigeLedger_{};
     ShopDraft shopDraft_;
     ShopControl shopSource_;
     std::vector<ShopTarget> shopTargets_;

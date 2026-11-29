@@ -248,6 +248,8 @@ bool View::back()
         const auto* recap = session_.lifeResolution();
         if (recap && recap->ready && dismissedLifeRecap_ != session_.generation() && !session_.previewing())
             continueLife();
+        else if (prestigeLedger_ || !inspectedHeirloom_.empty()) activateLife("life-close-inspection", {});
+        else if (candidateAtlas_ || founderDossier_) activateLife("life-candidate-back", {});
         else setLifeOpen(false);
     }
     else if (selection_.destination && pendingAction_ != "reform") selection_.destination.reset();

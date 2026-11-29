@@ -34,6 +34,9 @@ void View::refreshShell()
         resetGraph();
         resetRun();
         setLifeOpen(false);
+        lifePins_.clear();
+        lifePlan_.clear();
+        lifePinActor_.clear();
         refreshMarkers(nullptr);
         hoveredRegion_.clear();
         hoverSecond_.reset();

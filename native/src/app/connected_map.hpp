@@ -34,7 +34,7 @@ public:
     void beginPan();
     void pan(SDL_FPoint delta, SDL_FRect area);
     void pinch(float factor, SDL_FPoint from, SDL_FPoint to, SDL_FRect area);
-    void focus(Point point);
+    void focus(Point point, float minimumZoom = 1.03f);
     SDL_FPoint project(Point point, SDL_FRect area) const;
     std::optional<Hit> hit(SDL_FPoint point, SDL_FRect area, const Snapshot& snapshot,
         const std::vector<RegionShape>& shapes) const;

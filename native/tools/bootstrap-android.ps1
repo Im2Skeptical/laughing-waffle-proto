@@ -209,8 +209,11 @@ $artPaths += Get-ChildItem -LiteralPath (Join-Path $repo 'images/dark-fantasy/ch
     ForEach-Object { 'images/dark-fantasy/chronicle-hud-frames-v1/' + $_.Name }
 $artPaths += @(
     "images/dark-fantasy/vassal-class-v1/scholar-founder.png",
-    "images/dark-fantasy/vassal-class-v1/warrior-founder.png"
+    "images/dark-fantasy/vassal-class-v1/warrior-founder.png",
+    "images/dark-fantasy/vassal-class-v1/mystery.png"
 )
+$artPaths += Get-ChildItem -LiteralPath (Join-Path $repo "images/dark-fantasy/vassal-portraits-v1") -File -Filter "legacy-*.png" |
+    ForEach-Object { "images/dark-fantasy/vassal-portraits-v1/$($_.Name)" }
 $artPaths += Get-ChildItem -LiteralPath (Join-Path $repo "images/dark-fantasy/heirlooms-v1") -File -Filter "*.png" |
     ForEach-Object { "images/dark-fantasy/heirlooms-v1/$($_.Name)" }
 $mapArtRoot = "images/dark-fantasy/map-generation-prototype/assets/runtime"

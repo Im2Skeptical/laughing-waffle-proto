@@ -5641,6 +5641,150 @@ counts are in `artifacts/n04w/bench-repeat`. The final layout keeps the
 closed threat panel out of layout, scales the Creep fill without changing
 its geometry and suppresses committed feedback while scrubbing.
 
+### N04u - Vassal identity, succession choice and Life Map planning
+
+**Windows verified.** Branch `t3/vassal-identity-life-map` from v1.1.88
+(`96923091`), ready for supervisor review.
+The first-leader introduction compares the Philosopher and Warlord and opens
+a dossier with their attributes, abilities and two locked future class
+slots. Appointment starts the first tenure. The later Founding milestone
+establishes the specialist class. Successor portraits use the browser's
+descriptor hash and paintings. Selecting a successor previews their
+Signature, class and location on the atlas before appointment.
+
+The Life Map uses node silhouettes from the browser, exposes entry details
+and lets players pin a chain of reachable nodes. An incompatible pin starts
+a route on the selected branch. The Vassal HUD links to the Atlas, a
+Prestige source ledger and the equipped, carried and vaulted Heirlooms.
+Relic replacement displays both items' rarity and effect before confirmation.
+The forecast comparison label sits inside the timegraph and an empty EXP
+meter is hidden.
+
+Candidate and Heirloom inspection, atlas focus and route pins belong to
+the native view. Browser action kinds, payloads and second boundaries go
+through the existing session path. The Vassal smoke exercises these controls
+and verifies the committed journal, state digest and authoritative replay
+against browser fixtures.
+
+#### Reproduction
+
+From the repository root after linking the shared toolchain:
+
+```powershell
+. native/tools/env.ps1
+$out = 'artifacts/n04u'
+node native/src/tests/life_ui_fixture.mjs "$out/life"
+node native/src/tests/vassal_ui_fixture.mjs "$out/vassal"
+node native/reference/territory-ui-fixture.mjs "$out/territory.json"
+node native/reference/research-ui-fixture.mjs "$out/research"
+node native/reference/time-inspection-fixture.mjs "$out/time.json"
+node native/reference/export-vassal-tables.mjs --check
+node native/reference/trace.mjs
+```
+
+Prepare `last-tenure.json` and `territorial-loss.json` in the same directory
+using the [N04n recipe](#n04n---run-time-outcome-and-restart). The equivalent
+last-tenure start is also generated as `vassal/final-tenure-start.json`.
+Use a fresh directory for each capture.
+
+```powershell
+foreach ($preset in 'optimized', 'optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    foreach ($w in 1120, 640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        foreach ($smoke in '--settlement-smoke', '--crest-smoke', '--interaction-smoke', '--run-smoke', '--research-smoke') {
+            & $game $smoke --seed 42 --size $w $h
+        }
+        & $game --life-smoke "$out/life" --seed 42 --size $w $h --capture "$out/$preset-life-$w"
+        & $game --vassal-smoke "$out/vassal" --seed 42 --size $w $h --capture "$out/$preset-vassal-$w"
+        & $game --territory-smoke "$out/territory.json" --size $w $h
+        & $game --time-inspection-smoke --load "$out/time.json" --size $w $h
+        foreach ($tier in 'silver', 'gold', 'diamond') {
+            & $game --research-smoke --load "$out/research/research-$tier.json" --size $w $h
+        }
+        foreach ($save in 'last-tenure', 'territorial-loss') {
+            & $game --run-smoke --load "$out/$save.json" --size $w $h
+        }
+        & $game --seed 42 --size $w $h --capture "$out/$preset-standard-$w"
+    }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+}
+npm --node-options=--dns-result-order=ipv4first run verify
+```
+
+#### Verification and captures
+
+Both presets passed 63 CTests and all 31 app invocations in the matrix.
+Step parity passed 30 windows and 153 comparisons with zero masks. Replay
+matched 34 journals, 18 action kinds, 252 checkpoints in three modes and
+55 rejections per compiler. The pinned corpus came from the supervisor
+worktree at the same browser revision. Logs are in
+`artifacts/n04u/ctest-final-{optimized,optimized-clang}.log` and
+`artifacts/n04u/matrix-final-{optimized,clang}.log`.
+
+The Vassal smoke covers 15 browser exhibits,
+including the first appointment and a Relic that replaces an occupied
+socket. It checks the locked founder slots, the two dossiers, the atlas
+preview, compatible route pins, the Prestige ledger, socket and bag
+inspection, and the level-0 EXP layout. It checks journal length during
+browsing and compares the completed journal and authoritative replay with
+the browser.
+
+Direct3D 11 captures at 1120×640 and 640×360 are in
+`artifacts/n04u/verified-vassal-1120/` and
+`artifacts/n04u/verified-vassal-640/`. See `founder-introduction.png`,
+`founder-dossier.png`, `retirement-successor-preview.png`,
+`life-route-pin.png`, `prestige-ledger.png`, `heirloom-sockets.png`,
+`relic-comparison.png` and `vassal-atlas-location.png`.
+The corresponding v1.1.88 baselines are in
+`artifacts/n04u/before-life-1120/`, `artifacts/n04u/before-life-640/`,
+`artifacts/n04u/before-1120/`, `artifacts/n04u/before-640/`,
+`artifacts/n04u/before-relic-1120/` and `artifacts/n04u/before-relic-640/`.
+The first two directories include `02-vassal-candidates.png`,
+`03-life-route.png` and `15-succession.png`. The Relic baselines include
+`relic-comparison-preview.png`. Android asset staging includes the
+portrait variants. Device testing belongs to the later Android pass.
+
+#### Frame measurements
+
+Nine pairs alternated which optimized MSVC executable ran first. The control
+was built at `96923091` and read that revision's UI assets from a separate
+local directory. Run each executable with
+`--size 1120 640 --bench 2400 <json> --long-benchmark`.
+Windows x64, Core i9-10900K, RTX 3080, Direct3D 11. Every run reached second
+32,192. Each cell is in milliseconds. Control spread is the median absolute
+difference between successive controls.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Median paired delta | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Frame time | 5.123 / 6.291 / 6.979 | 5.206 / 6.733 / 7.277 | +0.180 / +0.414 / −0.149 | 0.956 / 2.211 / 6.022 |
+| Loaded scrub to present | 5.123 / 6.291 / 6.979 | 5.206 / 6.733 / 7.277 | +0.117 / +0.414 / −0.149 | 1.104 / 2.010 / 6.022 |
+
+The paired deltas fit the control spread. Shared-machine frame p99 ranged
+from 5.142 to 21.357 ms on control and 6.378 to 13.581 ms on candidate.
+All measured loaded scrubs presented in one frame in eight of the nine
+candidate runs. One run reached two frames. Four control runs reached
+two to four frames. The initial measurement narrowly exceeded the median
+frame spread. The final atlas marker reserves space during layout and
+draws from cached geometry with one renderer submission. Raw reports are
+`artifacts/n04u/final-bench-{1..9}-{control,candidate}.json`. The control
+binary and its private asset directory were deleted after the run.
+
+**Cross-runtime handoff.** The native planner applies the browser's
+reachable-branch pinning semantics to the captured topology. The same
+Vassal smoke demonstrates browse-only founder, succession, route and
+Heirloom steps followed by matching browser actions and replay digests.
+The atlas marker uses the viewed snapshot and shares the existing marker
+layout pass. Timing evidence here measures the native Windows renderer.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
