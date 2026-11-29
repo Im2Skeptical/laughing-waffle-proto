@@ -23,15 +23,27 @@
       (with silver/gold/diamond starts) and `--time-inspection-smoke`;
     - 30 windows / 153 comparisons and 34 journals / 252 checkpoints;
     - `npm run verify` and `check:docs`.
-  - **Frame budget is open.** Seven quiet MSVC pairs against a `4e5bb119`
-    control measured frame p50 2.455 → 2.687 ms (+0.235 against a 0.071
-    spread). p95 and p99 deltas were within spread, and every scrub presented
-    in its requesting frame. The cost is in `render_present` (+0.22 ms).
-    Restore cost is unchanged. The chart cache grew from 7.0 to 19.3 MB.
-    Raw reports are in `artifacts/int-n04qrs/bench-merged/`. A profiling
-    follow-up (N04t) owns recovering the budget.
+  - Frame budget, recovered in v1.1.88 by N04t (astra). It removed repeated
+    toolbar sizing and per-frame document searches, and regional chart
+    envelopes now share identical records. Seven quiet MSVC pairs of the
+    v1.1.88 tip against a `4e5bb119` (v1.1.85) control:
+    - median paired frame deltas of −0.273 / −0.293 / −0.115 ms at p50 / p95
+      / p99, against spreads of 0.078 / 0.096 / 0.190;
+    - every scrub presented in its requesting frame;
+    - `chart_bytes` 8.05 MB (19.3 MB in v1.1.87, 7.0 MB in control).
+    - p99 is noisy with about 110 scrub frames per run: one candidate run
+      reached 5.03 ms. Raw reports are in `artifacts/int-n04qrs/bench-n04t/`.
+    - Before the fix, v1.1.87 measured +0.235 ms at p50 against a 0.071
+      spread (`artifacts/int-n04qrs/bench-merged/`).
   - Minor: the "Before edit" tooltip overlaps the decision panel's EXP row,
-    and the HUD shows an empty EXP bar outline at level 0.
+    and the HUD shows an empty EXP bar outline at level 0. Both are assigned to
+    N04u.
+  - Wave 5 from v1.1.88 covers the inventory's remaining Partial rows:
+    - N04u Vassal identity, succession choice and Life Map planning;
+    - N04v shell, saves, help and onboarding (including the 640×360
+      Overview crowding from N04p);
+    - N04w settlement depth, global threat and feedback;
+    - N04x atlas fidelity (interiors, wetlands, city plans and roads).
 
 - **Resumed 25 Nov 2026.** Cam benched the browser performance backport and the
   laptop worker setup (the laptop keeps sleeping). Native app work continues.
