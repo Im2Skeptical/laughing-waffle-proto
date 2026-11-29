@@ -3,12 +3,16 @@ param(
     [string]$Adb,
     [string]$Serial = $env:ANDROID_SERIAL,
     [string]$OutDir,
-    [string]$LateFixture
+    [string]$LateFixture,
+    [string]$Binary,
+    [switch]$Emulator
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-if (!$OutDir) { $OutDir = Join-Path $repo 'artifacts/n04b/android' }
+if (!$OutDir) {
+    $OutDir = Join-Path $repo $(if ($Emulator) { 'artifacts/n04b/emulator' } else { 'artifacts/n04b/android' })
+}
 $generateLateFixture = !$LateFixture
 if ($generateLateFixture) {
     $LateFixture = Join-Path $repo 'artifacts/native-reference/traces/seed-2026-late/state-3200.json'
@@ -20,8 +24,21 @@ if (!$Adb) {
 }
 
 function Invoke-Adb {
-    & $Adb @deviceArgs @args
-    if ($LASTEXITCODE -ne 0) { throw "adb failed ($LASTEXITCODE): $args" }
+    Write-Verbose "adb $deviceArgs $args"
+    # adb writes successful transfer progress to stderr, including on Windows PowerShell.
+    $preference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $Adb @deviceArgs @args 2>&1 | ForEach-Object {
+            if ($_ -is [System.Management.Automation.ErrorRecord]) { Write-Verbose $_.ToString() }
+            else { $_ }
+        }
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $preference
+    }
+    if ($code -ne 0) { throw "adb failed ($code): $args" }
+    Write-Verbose 'adb exit 0'
 }
 
 $deviceArgs = @()
@@ -41,11 +58,17 @@ if (!$Serial -or $Serial -notin $online) {
 $deviceArgs = @('-s', $Serial)
 $abi = (Invoke-Adb shell getprop ro.product.cpu.abi).Trim()
 $api = [int](Invoke-Adb shell getprop ro.build.version.sdk)
-if ($abi -ne 'arm64-v8a' -or $api -lt 31) { throw "Expected an API 31+ arm64 device, got API $api / $abi." }
+$qemu = ([string](Invoke-Adb shell getprop ro.kernel.qemu)).Trim() -eq '1'
+$expectedAbi = if ($Emulator) { 'x86_64' } else { 'arm64-v8a' }
+$runtime = if ($Emulator) { 'emulator' } else { 'physical device' }
+if ($abi -ne $expectedAbi -or $api -lt 31 -or $qemu -ne [bool]$Emulator) {
+    throw "Expected an API 31+ $expectedAbi $runtime, got API $api / $abi (emulator=$qemu)."
+}
 
-$binary = Join-Path $repo 'native/build/android/src/sim/waffle_parity'
-if (!(Test-Path -LiteralPath $binary)) {
-    throw 'Build waffle_parity using cmake --build --preset android --target waffle_parity in native first.'
+$build = if ($Emulator) { 'android-x86_64' } else { 'android' }
+if (!$Binary) { $Binary = Join-Path $repo "native/build/$build/src/sim/waffle_parity" }
+if (!(Test-Path -LiteralPath $Binary)) {
+    throw "Build waffle_parity using cmake --build build/$build --target waffle_parity in native first."
 }
 if ($generateLateFixture -and !(Test-Path -LiteralPath $LateFixture)) {
     & node (Join-Path $repo 'native/reference/trace.mjs') seed-2026-late
@@ -82,7 +105,7 @@ printf '%s %s\n' "$best_cpu" "$best_mask"
 
 Invoke-Adb shell "mkdir -p $remote/topology"
 try {
-    Invoke-Adb push $binary "$remote/waffle_parity"
+    Invoke-Adb push $Binary "$remote/waffle_parity"
     Invoke-Adb shell "chmod 755 $remote/waffle_parity"
     Get-ChildItem (Join-Path $reference 'topology/*.json') | ForEach-Object {
         Invoke-Adb push $_.FullName "$remote/topology/"
@@ -107,6 +130,7 @@ try {
         $runner = "taskset $($Matches[2]) $runner"
     }
     $environment = [ordered]@{
+        runtime = $runtime
         model = (Invoke-Adb shell getprop ro.product.model).Trim()
         abi = $abi
         api = $api
@@ -114,7 +138,7 @@ try {
         affinityCommand = $runner
     }
     $environment | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $OutDir 'device.json')
-    Write-Host "Device $($environment.model), command: $runner"
+    Write-Host "Android $runtime $($environment.model), command: $runner"
 
     Invoke-Adb shell "cd $remote && $runner run --from seed-1.json --topology-dir topology --seconds 2048 --hashes cross-compiler.tsv --expect expected.tsv --report cross-compiler.json"
     foreach ($file in 'cross-compiler.tsv', 'cross-compiler.json') {

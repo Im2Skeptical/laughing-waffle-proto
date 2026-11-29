@@ -264,7 +264,7 @@ if(TARGET waffle_native_game)
 	set(build_info "${CMAKE_CURRENT_BINARY_DIR}/generated/game_build_info.hpp")
 	add_custom_target(waffle_game_build_info
 		COMMAND "${CMAKE_COMMAND}" "-Drepository=${repository}" "-Dgit=${GIT_EXECUTABLE}"
-			"-Doutput=${build_info}" "-Drequire_commit=${WIN32}"
+			"-Doutput=${build_info}" "-Drequire_commit=ON"
 			-P "${CMAKE_CURRENT_LIST_DIR}/cmake/game-build-info.cmake"
 		BYPRODUCTS "${build_info}" VERBATIM)
 	add_dependencies(waffle_native_game waffle_game_build_info)
