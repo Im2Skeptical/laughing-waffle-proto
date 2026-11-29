@@ -612,12 +612,13 @@ void Session::update()
         const auto start = Clock::now();
         readChart(*info);
         summaryMs_ = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-        if (info->completion != timegraph::Completion::running) {
-            if (info->completion == timegraph::Completion::failed) error_ = info->error;
-            if (chart_.through == info->publishedThrough) opening_ = false;
-        }
+        const bool chartComplete = info->completion != timegraph::Completion::running &&
+            chart_.through == info->publishedThrough;
+        if (info->completion == timegraph::Completion::failed) error_ = info->error;
+        if (chartComplete) opening_ = false;
+        // A finished worker can still have summaries waiting to enter the chart.
         if (suspendedView_ && chart_.through &&
-            (*chart_.through >= *suspendedView_ || info->completion != timegraph::Completion::running)) {
+            (*chart_.through >= *suspendedView_ || chartComplete)) {
             const auto target = *suspendedView_;
             suspendedView_.reset();
             requestPreview(target, false);
