@@ -19,6 +19,13 @@ void SdlRmlRenderer::SetPreparedAtlas(Rml::Vector2i size, std::vector<Rml::byte>
 	atlas_pixels_ = std::move(pixels);
 }
 
+void SdlRmlRenderer::DrawAtlasRegion(const SDL_FRect& sprite, const SDL_FRect& area, double angle) {
+	if (!atlas_texture_) return;
+	const bool drawn = angle == 0 ? SDL_RenderTexture(renderer_, atlas_texture_, &sprite, &area) :
+		SDL_RenderTextureRotated(renderer_, atlas_texture_, &sprite, &area, angle, nullptr, SDL_FLIP_NONE);
+	if (!drawn) error_ = SDL_GetError();
+}
+
 Rml::CompiledGeometryHandle SdlRmlRenderer::CompileGeometry(Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int> indices) {
 	auto mesh = std::make_unique<Mesh>();
 	mesh->vertices.reserve(vertices.size());
@@ -64,7 +71,10 @@ Rml::TextureHandle SdlRmlRenderer::LoadTexture(Rml::Vector2i& dimensions, const 
 	if (source == "connected-cards" || source == "/connected-cards") {
 		dimensions = atlas_size_;
 		const auto texture = GenerateTexture({atlas_pixels_.data(), atlas_pixels_.size()}, dimensions);
-		if (texture) ++art_count_;
+		if (texture) {
+			atlas_texture_ = reinterpret_cast<const Texture*>(texture)->handle;
+			++art_count_;
+		}
 		return texture;
 	}
 	// The RML uses root-relative artwork paths. SDL reads UTF-8 paths on Windows
@@ -117,6 +127,7 @@ Rml::TextureHandle SdlRmlRenderer::GenerateTexture(Rml::Span<const Rml::byte> so
 void SdlRmlRenderer::ReleaseTexture(Rml::TextureHandle texture) {
 	const std::unique_ptr<Texture> image(reinterpret_cast<Texture*>(texture));
 	if (!image) return;
+	if (atlas_texture_ == image->handle) atlas_texture_ = nullptr;
 	texture_bytes_ -= image->bytes;
 	SDL_DestroyTexture(image->handle);
 }

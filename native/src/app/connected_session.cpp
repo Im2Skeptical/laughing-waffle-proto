@@ -199,6 +199,8 @@ Snapshot snapshot(const RuntimeState& state, bool live)
         cold(state, state.hot.persistentKnowledge).maxObservedCivilizationSurvivalYear.value_or(0));
     const auto seasons = state.tables.view(state.hot.seasons);
     if (const auto index = state.hot.currentSeasonIndex; index >= 0 && index < static_cast<double>(seasons.size())) {
+        result.seasonWheelTurns = (index + state.hot.seasonClockSec / std::max(1., state.hot.seasonDurationSec)) /
+            static_cast<double>(seasons.size());
         result.season = state.name(seasons[static_cast<std::size_t>(index)]);
         if (!result.season.empty())
             result.season.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(result.season.front())));
@@ -296,6 +298,7 @@ void Session::open(const Launch& launch)
         run->journal = std::move(data.journal);
         run->geography = geometry(*run->live);
         run->snapshot = snapshot(*run->live, true);
+        run->tenures = readTenures(*run->live);
         run->horizon = launch.horizon;
         if (launch.nativeSave) {
             const auto* actor = currentVassal(*run->live);
@@ -414,6 +417,7 @@ void Session::transact(std::vector<sim::Action> actions, bool resolve, std::opti
         run->geography = previous->geography;
         run->horizon = previous->horizon;
         run->snapshot = snapshot(*run->live, true);
+        run->tenures = readTenures(*run->live);
         // Waiting for time without a decision preserves the forecast's branch.
         // An already computed terminal timeline remains usable immediately.
         if (target && projected && run->snapshot.outcome == projected) {
@@ -670,6 +674,11 @@ std::array<Second, 4> Session::calendarSteps() const
     return {1, 6 * phase, season, season * std::max<Second>(1, run_->base->hot.seasons.size())};
 }
 
+PhaseTotals Session::moonPhase(std::size_t phase) const
+{
+    return readMoonPhase(previewState_ ? *previewState_ : *run_->live, phase);
+}
+
 bool Session::scrub(Second second)
 {
     followingForecast_ = false;
@@ -725,6 +734,13 @@ bool Session::setPlayback(int rate)
     playbackSecond_ = static_cast<double>(requested_.value_or(displayed()->second));
     if (rate) requestPreview(static_cast<Second>(playbackSecond_), true);
     return true;
+}
+
+double Session::playbackTime() const
+{
+    const auto second = displayed()->second;
+    return playbackRate_ && static_cast<Second>(playbackSecond_) == second
+        ? playbackSecond_ : static_cast<double>(second);
 }
 
 void Session::updatePlayback(double elapsed)

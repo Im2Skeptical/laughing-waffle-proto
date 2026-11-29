@@ -76,6 +76,7 @@ struct Snapshot {
     std::optional<RunOutcome> outcome;
     Second bestSurvivalYear{};
     int tenuresRemaining{};
+    double seasonWheelTurns{};
     std::string season;
     std::string capital, vassalRegion, shop;
     std::optional<Second> shopSeconds;

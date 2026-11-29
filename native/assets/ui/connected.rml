@@ -52,20 +52,66 @@
 <div id="timegraph" class="panel">
   <div id="graph-series">
     <button id="graph-scope" class="tab" data-op="graph-scope" data-help="Switch between all your holdings and the selected settlement.">Civilization</button>
-    <button id="graph-people" class="tab on" data-op="graph-people" data-help="Population and Food.">People</button>
-    <button id="graph-belief" class="tab" data-op="graph-belief" data-help="Population-weighted Faith and Happiness.">Belief</button>
-    <button id="graph-stock" class="tab" data-op="graph-stock" data-help="Food and Currency Stock.">Stock</button>
-    <button id="graph-realm" class="tab" data-op="graph-realm" data-help="Civilization Prestige and controlled regions.">Realm</button>
-    <button id="graph-chaos" class="tab" data-op="graph-chaos" data-help="Civilization Chaos and Monster count.">Chaos</button>
+    <button id="graph-choose-series" class="tab" data-op="graph-choose-series" aria-expanded="false">Series</button>
+    <button id="graph-moon-reference" class="tab" data-op="graph-moon-reference" aria-expanded="false"
+      data-help="Read rules and Civilization totals for all six Moon phases.">Moon</button>
+    <button id="graph-audio" class="tab" data-op="graph-audio" aria-pressed="false"
+      data-help="Play the timeline score while time runs.">Sound Off</button>
   </div>
   <div id="graph-navigation">
+    <button id="graph-tenure-prev" class="button" data-op="graph-tenure-prev" aria-label="Previous tenure" data-help="Focus the previous Vassal tenure.">‹</button>
+    <button id="graph-tenure" class="tab" data-op="graph-tenure" data-help="Focus the Vassal tenure at the viewed second. Press again for the full timeline.">Tenure</button>
+    <button id="graph-tenure-next" class="button" data-op="graph-tenure-next" aria-label="Next tenure" data-help="Focus the next Vassal tenure.">›</button>
     <button id="graph-prev" class="button" data-op="graph-prev" aria-label="Previous event" data-help="Previous event (Page Up).">‹ Event</button>
     <button id="graph-next" class="button" data-op="graph-next" aria-label="Next event" data-help="Next event (Page Down).">Event ›</button>
     <button id="graph-out" class="button" data-op="graph-out" aria-label="Zoom time out" data-help="Zoom time out. Drag the overview to pan.">−</button>
     <button id="graph-in" class="button" data-op="graph-in" aria-label="Zoom time in" data-help="Zoom time in. Scroll over the chart to zoom around the pointer.">+</button>
     <button id="live" class="tab on" data-op="live" data-help="Return to committed time (Home).">Live</button>
   </div>
-  <div id="graph-labels" class="quiet"><div id="graph-label-one"></div><div id="graph-label-two"></div></div>
+  <div id="graph-calendar">
+    <div class="calendar-face">
+      <button id="graph-sun" class="calendar-wheel" data-op="graph-sun-step" aria-label="Scrub the Sun wheel"
+        data-help="Turn to scrub one year per revolution. Tap a side or use arrow keys to step one season.">
+        <div class="wheel-needle"></div>
+      </button>
+      <div id="graph-season" class="quiet">Sun</div>
+    </div>
+    <div class="calendar-face">
+      <button id="graph-moon" class="calendar-wheel" data-op="graph-moon-reference" aria-label="Scrub the Moon wheel"
+        data-help="Turn to scrub one Moon per revolution. Tap a side or use arrow keys to step one phase.">
+        <div class="wheel-needle"></div>
+      </button>
+      <div id="graph-phase" class="quiet">Moon</div>
+    </div>
+  </div>
+  <div id="graph-labels" aria-label="Series legend">
+    <button id="graph-label-one" class="legend-key" data-op="graph-help-one"></button>
+    <button id="graph-label-two" class="legend-key" data-op="graph-help-two"></button>
+    <div id="graph-key-page">
+      <button id="graph-key-prev" class="button" data-op="graph-key-prev" aria-label="Previous legend page">‹</button>
+      <span id="graph-key-count"></span>
+      <button id="graph-key-next" class="button" data-op="graph-key-next" aria-label="Next legend page">›</button>
+    </div>
+  </div>
+  <div id="graph-choices" class="panel graph-inspector" role="group" aria-label="Graph series">
+    <div class="graph-inspector-head"><h3 id="graph-choices-title">Graph series</h3>
+      <button class="button" data-op="graph-choose-series">Close</button></div>
+    <div id="graph-groups">
+      <button id="graph-people" class="tab" data-op="graph-people">Population</button>
+      <button id="graph-belief" class="tab" data-op="graph-belief">Belief</button>
+      <button id="graph-stock" class="tab" data-op="graph-stock">Resources</button>
+      <button id="graph-realm" class="tab" data-op="graph-realm">Territory</button>
+      <button id="graph-chaos" class="tab" data-op="graph-chaos">Chaos</button>
+    </div>
+    <div id="graph-individual"></div>
+  </div>
+  <div id="graph-moon-report" class="panel graph-inspector" role="group" aria-label="Moon phase reference">
+    <div class="graph-inspector-head"><h3>Moon phases</h3>
+      <button class="button" data-op="graph-moon-reference">Close</button></div>
+    <div id="graph-moon-tabs"></div>
+    <div id="graph-moon-reading"></div>
+  </div>
+  <div id="graph-series-help" class="tooltip"></div>
   <div id="plot" role="slider" aria-label="Forecast time" data-help="Arrow keys step one second. Hold Shift for a moon, Ctrl for a season, or Alt for a year."></div>
   <div id="axis-start" class="quiet"></div>
   <div id="graph-overview" role="group" aria-label="Forecast overview" data-help="Drag to pan the forecast."></div>

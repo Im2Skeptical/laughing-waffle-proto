@@ -19,6 +19,7 @@ void settlementSmoke(Session& session, View& view, const SmokeFrame& frame);
 void researchSmoke(Session& session, View& view, const SmokeFrame& frame);
 void crestSmoke(Session& session, View& view, const SmokeFrame& frame);
 void runSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store);
+void timeInspectionSmoke(Session& session, View& view, const SmokeFrame& frame);
 void territorySmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store,
                     const std::filesystem::path& fixture);
 void lifeMapSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store,
