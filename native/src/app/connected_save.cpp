@@ -89,7 +89,7 @@ std::string loadFile(std::string_view location, std::size_t limit = maxSaveBytes
 {
     const std::unique_ptr<SDL_IOStream, decltype(&SDL_CloseIO)> file(
         SDL_IOFromFile(std::string(location).c_str(), "rb"), SDL_CloseIO);
-    if (!file) throw std::invalid_argument(SDL_GetError());
+    if (!file) throw std::invalid_argument("Could not open save file");
     std::string data;
     std::array<char, 16384> chunk;
     while (const auto count = SDL_ReadIO(file.get(), chunk.data(), chunk.size())) {
@@ -102,6 +102,7 @@ std::string loadFile(std::string_view location, std::size_t limit = maxSaveBytes
 
 Envelope readEnvelope(std::string_view data)
 {
+    if (data.empty()) throw std::invalid_argument("Save file is empty");
     const auto separator = data.find('\n');
     if (separator >= 511) throw std::invalid_argument("Unreadable save header");
     const auto wire = [&] {
@@ -245,6 +246,7 @@ SavedRun readNativeSave(const std::filesystem::path& path)
 SavedRun readPortableSave(std::string_view location)
 {
     const auto data = loadFile(location);
+    if (data.empty()) throw std::invalid_argument("Save file is empty");
     const auto separator = data.find('\n');
     if (separator < 511) {
         const auto native = [&] {
@@ -256,22 +258,35 @@ SavedRun readPortableSave(std::string_view location)
         };
         if (native()) return replayEnvelope(readEnvelope(data));
     }
-    return readBrowserSave(core::json::parse(data));
+    const auto browser = [&] {
+        try {
+            return core::json::parse(data);
+        } catch (const std::exception&) {
+            throw std::invalid_argument("Unreadable save file");
+        }
+    }();
+    return readBrowserSave(browser);
 }
 
 SavedRun readBrowserSave(const Value& data)
 {
+    const auto* snapshot = &data;
     if (const auto* timeline = data.find("timeline")) {
         if (field(field(data, "meta"), "schemaVersion").as_number() != 33)
             throw std::invalid_argument("Browser runner save must use schema 33");
-        const auto* base = timeline->find("baseStateData");
-        if (!base || base->kind() == Value::Kind::null) base = &field(data, "state");
-        const auto frontier = second(field(*timeline, "historyEndSec"));
-        if (second(field(*timeline, "cursorSec")) > frontier)
-            throw std::invalid_argument("Browser cursor extends past its live frontier");
-        return rebuild(admit(*base), sim::ActionJournal::from_json(field(*timeline, "actions")), frontier);
+        if (timeline->kind() != Value::Kind::null) {
+            const auto* base = timeline->find("baseStateData");
+            if (!base || base->kind() == Value::Kind::null) base = &field(data, "state");
+            const auto frontier = second(field(*timeline, "historyEndSec"));
+            if (second(field(*timeline, "cursorSec")) > frontier)
+                throw std::invalid_argument("Browser cursor extends past its live frontier");
+            return rebuild(admit(*base), sim::ActionJournal::from_json(field(*timeline, "actions")), frontier);
+        }
+        snapshot = &field(data, "state");
     }
-    auto initial = admit(data);
+    if (!snapshot->find("gameStateSchemaVersion"))
+        throw std::invalid_argument("Unrecognized save format. Choose a Laughing Waffle save.");
+    auto initial = admit(*snapshot);
     auto live = initial;
     sim::initialize_replay_clock(live);
     return {std::move(initial), {}, std::move(live)};

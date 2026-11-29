@@ -7172,6 +7172,135 @@ The Android package uses platform tombstones for native faults. A Windows
 symbol archive for distributed builds and physical Android validation remain
 open.
 
+## N05f - Save portability, upgrade and rollback
+
+Started on `t3/native-save-portability` from `2c62cb24` (v1.1.93).
+Native Save 1, GameState 53 and browser runner 33 remain unchanged. The
+importer accepts the browser's snapshot-only export and gives explicit
+messages for empty and unrecognized files. Slot inspection reports read
+failures through local diagnostics using fixed labels. Android's import
+picker accepts all document types so it can select `.save` backups, which
+Android's MIME filter omitted when the same picker admitted JSON.
+
+### Reproduction
+
+From the repository root, source `native/tools/env.ps1`. Use detached
+worktrees at `4e5bb119` (v1.1.85), `96923091` (v1.1.88) and `8455dabd`
+(v1.1.92). Link each worktree's `native/.tools` to the pinned tools. Use
+`native/tools/package-windows.ps1` where present. For v1.1.85 and v1.1.88,
+configure `optimized` and build `waffle_native_game`, since those commits
+predate the ZIP packager.
+
+The opt-in probe links each revision's own native save codec, slot writer,
+and replay. Run the following configure and build commands from each
+worktree's `native/` directory. Set `$candidate` to the absolute root of
+the N05f checkout.
+
+```powershell
+$include = "$candidate/native/src/tests/save_portability_probe.cmake"
+$source = "$candidate/native/src/tests/save_portability_probe.cpp"
+cmake --preset optimized "-DCMAKE_PROJECT_waffle_native_INCLUDE=$include" "-DWAFFLE_SAVE_PORTABILITY_SOURCE=$source"
+cmake --build --preset optimized --target waffle_save_portability_probe
+```
+
+From the N05f root, run `node native/tools/check-save-portability.mjs
+artifacts/n05f 1.1.85=PROBE85 1.1.88=PROBE88 1.1.92=PROBE92
+1.1.93=PROBE93`. Replace each probe placeholder with its
+`native/build/optimized/waffle_save_portability_probe.exe` path. The script
+generates browser exports using the current browser's serializer. Each
+writer replays those inputs and writes native slots at a normal journal
+frontier and during a timed Vassal resolution. Readers compare state,
+journal and continuation digests and assert byte-for-byte preservation of
+the source slot. The script also checks a genuinely unsupported envelope
+version, raw reference states, and a browser export with no timeline.
+
+In both Windows presets, `ctest --preset PRESET -R connected_save_slots
+--output-on-failure` checks backup export, deletion of the original slot,
+restore to a different slot, and load. It also checks truncated, bad-checksum,
+empty and foreign saves, plus a read-only overwrite destination. The test
+requires the existing slot to stay byte-identical and the diagnostics log
+to omit paths. The full Windows verification uses the N05b fixture and smoke
+matrix, the two parity scripts, the portable ZIP and the N05e paired benchmark
+command at 1120 × 640.
+
+### Results
+
+| Windows writer | Read in v1.1.93 | Reads v1.1.93 |
+| --- | --- | --- |
+| v1.1.85 · `4e5bb119` | Matched | Matched |
+| v1.1.88 · `96923091` | Matched | Matched |
+| v1.1.92 · `8455dabd` | Matched | Matched |
+
+All 32 ordered writer/reader and fixture combinations matched, including
+same-build controls. The ordinary fixture saved at second 7 with one
+decision. The timed Vassal fixture saved at second 81 with eight decisions.
+Its digest `8876528819945596909` continued to `8760195319550040283` at
+second 229, matching the browser export after resolution. This schema
+supports rollback among these releases. A fixture marked Save 2 returned
+**Incompatible save version** in all four builds and remained byte-identical.
+
+The independently launched games also wrote a seed-42 slot at second 148
+with five decisions. The v1.1.93 reader reproduced all three older writers'
+digest `8410602962500785980`. The three older readers reproduced that
+digest from the unmodified v1.1.93 game's slot. The browser's raw opening
+and tick fixtures and its runner exports, including the snapshot-only
+variant, retained their digests after saving and reopening natively.
+
+On the read-only `Waffle_N05c_API_34` emulator at 420 dpi, the v1.1.92
+picker disabled a `.save` it had just exported. It imported the current
+browser's JSON to Slot 3 at second 81.
+The v1.1.93 picker enabled that same backup and restored it to Slot 2.
+Windows replay of both Android slots matched the original state, journal,
+and continuation digests. The v1.1.92 same-version reinstall and the
+v1.1.93 upgrade kept the original Slot 1 and browser-import Slot 3 bytes.
+Reinstalling the corrected v1.1.93 APK with `adb install -r` kept all
+three slots byte-identical. Continue reopened Slot 2, and exporting that
+slot through the Android picker again produced the same state and journal.
+Density was reset and the emulator was shut down after testing.
+
+Both Windows presets passed all 68 CTests and all 37 explicit app runs at
+1120 × 640 and 640 × 360. Both matched 30 step windows and 153 comparisons
+with zero masks, plus 34 replay journals, 252 checkpoints and 55 expected
+rejections. The step and replay scripts used the N05e captures with
+identical browser and reference sources. `native/tools/package-windows.ps1
+-Preset PRESET` built both portable ZIPs. With a Windows-only PATH, their
+Temp extractions passed `--version`, `--smoke --seed 42` and
+`--save-smoke DIR --seed 42`. APK bootstrap with
+`-Abi x86_64 -OutputDirectory artifacts/n05f/candidate-android` built and
+inspected the full-art debug APK. Commands, results and picker captures are
+under `artifacts/n05f/`.
+
+Four alternating pairs used the optimized MSVC builds on Direct3D 11 and
+an RTX 3080, with `2c62cb24` as control. Each ran
+`--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+Median frame p50 / p95 / p99 were 4.946 / 6.110 / 7.219 ms for control
+and 5.021 / 5.983 / 6.322 ms for N05f. The paired changes were
++0.058 / −0.178 / −0.522 ms, within the control spreads of
+0.168 / 0.393 / 1.512 ms. All eight runs forecast through second
+32,192. Each candidate loaded scrub presented within one frame. One
+control run had a 19.801 ms frame p95. The repeat and the first set taken
+during builds are under `artifacts/n05f/bench-quiet/` and
+`artifacts/n05f/bench/`.
+
+**Cross-runtime handoff.** The fixture generator uses the browser runner's
+serializer. It compares the exported browser snapshot with native replay
+at the saved frontier and after the pending decision resolves. Future
+changes to captured state or action serialization can rerun this check
+alongside the browser's own save tests.
+
+### Installed picker checks
+
+On Android, use **Save & menu → Export backup**, choose Downloads, type a
+filename ending in `.save`, and tap **Save**. Return to the title, use
+**Load → Import save**, choose that file in Downloads, and select a different
+slot. Force-stop, run `adb install -r APK`, reopen the game and load the
+imported slot. A debug APK permits `adb shell run-as org.waffle.nativedemo
+sha256sum files/saves/slot-2.save` before and after reinstall.
+
+On Windows, the automated tests pass the selected filename to the same shell
+methods as the picker. To check the OS dialog itself, repeat export and import
+in the extracted build and select a fresh slot.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
