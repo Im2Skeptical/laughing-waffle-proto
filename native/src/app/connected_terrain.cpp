@@ -8,6 +8,7 @@
 #include <limits>
 #include <numeric>
 #include <span>
+#include <tuple>
 
 namespace waffle::connected {
 namespace {
@@ -29,6 +30,20 @@ constexpr std::array<std::array<unsigned, 4>, 7> palette{{
 struct Edge { Point a, b; std::size_t region; int neighbor, worldSide; };
 struct Core { Point centre; double radius, phase; };
 struct Neck { Point a, mid, b; double radius; };
+
+Point centreReservation(CrownRank rank)
+{
+    if (rank == CrownRank::capital) return {42, 52};
+    if (rank == CrownRank::province) return {32, 40};
+    return {28, 28};
+}
+
+bool insideCentre(Point p, Point centre, CrownRank rank)
+{
+    const auto radius = centreReservation(rank);
+    const auto x = (p[0] - centre[0]) / radius[0], y = (p[1] - centre[1]) / radius[1];
+    return x * x + y * y < 1.;
+}
 struct Box { double left, top, right, bottom; };
 
 Box bounds(const std::vector<Point>& points)
@@ -231,37 +246,110 @@ void paintRivers(MapTerrain& terrain, const MapGeography& geography)
     }
 }
 
-void paintWetlands(MapTerrain& terrain, const MapGeography& geography, const Snapshot& snapshot,
-    const std::vector<int>& regions, const std::vector<int>& dryDistance)
+// Peat water from the browser inland-water sampler. The bed, mats and
+// reeds are static underneath the existing viewed-time water overlay.
+int groundVariant(std::uint32_t seed, int wx, int wy);
+
+unsigned peatWater(std::uint32_t seed, double x, double y, double distance)
+{
+    const auto clamp = [](double t) { return std::clamp(t, 0., 1.); };
+    const auto warpX = (noise(seed ^ 4817u, x, y, 54) - .5) * 27;
+    const auto warpY = (noise(seed ^ 9217u, x + 53, y - 71, 61) - .5) * 27;
+    const auto shelf = noise(seed ^ 17233u, x + warpX, y + warpY, 28);
+    const auto mixing = noise(seed ^ 3167u, x + warpY, y - warpX, 25);
+    const auto patch = noise(seed ^ 8171u, x * .65, y, 11);
+    const auto hash = std::sin(x * 12.9898 + y * 78.233 + seed) * 43758.5453;
+    const auto grain = hash - std::floor(hash);
+    const auto shallow = std::exp(-distance / (5 + shelf * shelf * 13));
+    const auto cloud = noise(seed ^ 7319u, x + warpX, y + warpY, 39);
+    auto base = mix(0x35433f, 0x545a44, clamp((mixing - .32) * 2.4));
+    base = mix(base, 0x67664f, shallow * (.32 + shelf * .28));
+    base = mix(base, 0x6c7773, clamp((cloud - .5) * 2) * .18);
+    base = mix(base, 0x786b50, shallow * clamp((shelf - .48) * 2) * .25);
+    base = mix(base, grain > .5 ? 0x869583 : 0x394a4b, .025);
+    const auto mat = shallow * clamp((patch - .4) * 4.5) * (grain > .25 ? .8 : .25);
+    base = mix(base, mix(0x566044, 0x87906a, grain * .65), mat);
+    if (distance < 6 && patch > .59 && grain > .7)
+        base = mix(base, grain > .9 ? 0x969573 : 0x515b40, .56);
+    return base;
+}
+
+void paintWetlands(MapTerrain& terrain, const MapArtwork& art, const MapGeography& geography, const Snapshot& snapshot,
+    const std::vector<int>& regions, const std::vector<int>& dryDistance, const std::array<MapRect, 8>& profiles,
+    const std::array<int, 16>& bankStyles)
 {
     const auto width = terrain.full.width, height = terrain.full.height / 2;
+    const auto pool = MapTerrain::Surface::pool;
     std::vector<Point> centres;
     for (const auto& shape : geography.shapes) centres.push_back(terrain.pixel(shape.label));
     const auto seed = geography.seed;
+    bool hasPools = false;
     for (int y = 8; y < height - 8; ++y) for (int x = 8; x < width - 8; ++x) {
         const int i = y * width + x, id = regions[i];
         if (id < 0 || snapshot.regions[id].biome != 5 || terrain.surfaces[i] != ground || dryDistance[i] < 14) continue;
         if (regions[i - 8] != id || regions[i + 8] != id || regions[i - width * 8] != id || regions[i + width * 8] != id) continue;
-        const auto center = centres[id];
-        const auto dx = (x - center[0]) / 21., dy = (y - center[1]) / 16.;
-        if (dx * dx + dy * dy < 1.2) continue;
+        const Point p{double(x), double(y)};
+        if (insideCentre(p, centres[id], snapshot.regions[id].crown)) continue;
         const auto broad = noise(seed ^ 51991u, x, y * 1.6, 58);
         const auto fine = noise(seed ^ 9713u, x, y, 16);
-        const auto approach = std::hypot(x - center[0], y - center[1]) / 24.;
-        const auto field = broad * .8 + fine * .2 - .28 * std::exp(-approach * approach);
-        if (field <= .55) continue;
+        auto approachSquared = std::numeric_limits<double>::infinity();
+        for (const auto c : centres) {
+            const auto dx = x - c[0], dy = y - c[1];
+            approachSquared = std::min(approachSquared, dx * dx + dy * dy);
+        }
+        const auto field = broad * .8 + fine * .2 - .28 * std::exp(-approachSquared / (24 * 24));
         if (field > .61) {
-            terrain.surfaces[i] = MapTerrain::Surface::pool;
-            const auto shelf = noise(seed ^ 17233u, x, y, 28);
-            const auto mixing = noise(seed ^ 3167u, x, y, 25);
-            const auto water = mix(0x35433f, 0x67664f, std::clamp((mixing - .32) * 2.4, 0., 1.));
-            const auto colour = mix(water, 0x87906a, smooth(.55, .87, shelf) * .7);
-            paint(terrain.full.at(x, y), colour);
-            paint(terrain.full.at(x, height + y), colour);
-        } else {
+            terrain.surfaces[i] = pool;
+            hasPools = true;
+        } else if (field > .55) {
             auto* pixel = terrain.full.at(x, y);
             paint(pixel, mix(rgb(pixel), fine > .5 ? 0x74765c : 0x514d4e, .48));
         }
+    }
+    if (!hasPools) return;
+
+    constexpr int cap = 144;
+    std::vector<int> wet(terrain.surfaces.size()), dry(terrain.surfaces.size());
+    for (std::size_t i = 0; i < wet.size(); ++i) {
+        const auto submerged = terrain.surfaces[i] == pool;
+        wet[i] = submerged ? cap : 0;
+        dry[i] = submerged ? 0 : cap;
+    }
+    // Four-neighbour distances match the shape and depth gradients in the
+    // source pool bake. Extend both fields before sampling any bank colours.
+    for (auto* field : {&wet, &dry}) {
+        auto& d = *field;
+        for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+            const auto i = y * width + x;
+            d[i] = std::min({d[i], x ? d[i - 1] + 3 : cap, y ? d[i - width] + 3 : cap});
+        }
+        for (int y = height - 1; y >= 0; --y) for (int x = width - 1; x >= 0; --x) {
+            const auto i = y * width + x;
+            d[i] = std::min({d[i], x + 1 < width ? d[i + 1] + 3 : cap, y + 1 < height ? d[i + width] + 3 : cap});
+        }
+    }
+    for (int y = 1; y < height - 1; ++y) for (int x = 1; x < width - 1; ++x) {
+        const auto i = y * width + x, id = regions[i];
+        if (id < 0 || snapshot.regions[id].biome != 5) continue;
+        const auto submerged = terrain.surfaces[i] == pool;
+        if (!submerged && terrain.surfaces[i] != ground) continue;
+        const auto& field = submerged ? wet : dry;
+        const auto d = field[i] / 3.;
+        const auto reach = submerged ? 14 : 18;
+        if (!submerged && d >= reach) continue;
+        const auto wx = x + static_cast<int>(terrain.origin[0]), wy = y + static_cast<int>(terrain.origin[1]);
+        auto* pixel = terrain.full.at(x, y);
+        auto colour = submerged ? peatWater(seed, wx, wy, d) : rgb(pixel);
+        if (d < reach) {
+            const auto horizontal = std::abs(field[i + 1] - field[i - 1]) < std::abs(field[i + width] - field[i - width]);
+            const auto depth = submerged ? .53 + .42 * d / reach : .46 * (1 - d / reach);
+            const auto variant = groundVariant(seed, wx, wy);
+            const auto bank = mix(sample(art.banks, profiles[bankStyles[variant]], (horizontal ? wx : wy) * 2,
+                static_cast<int>(std::round(depth * 31))), 0x646c55, .28);
+            colour = mix(colour, bank, std::pow(1 - d / reach, .7) * .86 * (submerged ? .48 : 1));
+        }
+        paint(pixel, colour);
+        if (submerged) paint(terrain.full.at(x, height + y), colour);
     }
 }
 
@@ -572,17 +660,35 @@ std::vector<std::uint8_t> siteExclusions(const MapTerrain& terrain)
         box(court[0] - 7 * unit, court[1] - 5 * unit, court[0] + 7 * unit, court[1] + 5 * unit, [&](int x, int y) {
             return std::hypot((x - court[0]) / (7 * unit), (y - court[1]) / (5 * unit)) < 1;
         });
-        const auto dx = approach[0] - court[0], dy = approach[1] - court[1], d = dx * dx + dy * dy;
-        box(std::min(court[0], approach[0]) - 2 * unit, std::min(court[1], approach[1]) - 2 * unit,
-            std::max(court[0], approach[0]) + 2 * unit, std::max(court[1], approach[1]) + 2 * unit, [&](int x, int y) {
-                const auto t = d ? std::clamp(((x - court[0]) * dx + (y - court[1]) * dy) / d, 0., 1.) : 0.;
-                return std::hypot(x - court[0] - t * dx, y - court[1] - t * dy) < 2 * unit;
-            });
+        const auto reserveLane = [&](Point a, Point b, double reach) {
+            const auto dx = b[0] - a[0], dy = b[1] - a[1], d = dx * dx + dy * dy;
+            box(std::min(a[0], b[0]) - reach, std::min(a[1], b[1]) - reach,
+                std::max(a[0], b[0]) + reach, std::max(a[1], b[1]) + reach, [&](int x, int y) {
+                    const auto t = d ? std::clamp(((x - a[0]) * dx + (y - a[1]) * dy) / d, 0., 1.) : 0.;
+                    return std::hypot(x - a[0] - t * dx, y - a[1] - t * dy) < reach;
+                });
+        };
+        reserveLane(approach, terrain.pixel(site.apron), 3 * unit);
+        for (const auto& lane : site.lanes) reserveLane(terrain.pixel(lane[0]), terrain.pixel(lane[1]), 2 * unit);
     }
     return mask;
 }
 
-struct Piece { int x, y, size; MapRect frame; bool mirror; int region; std::string_view family; int variant{}; };
+struct ReliefSilhouette {
+    std::vector<std::uint8_t> alpha;
+    std::vector<std::array<std::uint16_t, 2>> painted;
+    int area{};
+};
+
+struct Piece {
+    int x, y, size;
+    MapRect frame;
+    bool mirror;
+    int region;
+    std::string_view family;
+    int variant{};
+    const ReliefSilhouette* silhouette{};
+};
 
 MapRect footprint(const Piece& piece)
 {
@@ -601,40 +707,57 @@ bool solidRelief(const Piece& p, const std::uint8_t* texel, int alpha)
     return texel[3] >= alpha && (p.family == "forest" || texel[2] <= texel[0] + 8 || texel[1] <= texel[0] + 3);
 }
 
-double reliefOverlap(const MapAtlas& atlas, const Piece& a, const Piece& b)
+class ReliefSilhouettes {
+public:
+    const ReliefSilhouette& get(const MapAtlas& atlas, const Piece& piece)
+    {
+        const auto key = std::tuple{piece.frame.x, piece.frame.y, piece.size, piece.mirror};
+        auto [entry, inserted] = cache_.try_emplace(key);
+        auto& result = entry->second;
+        if (!inserted) return result;
+        const auto box = footprint(piece);
+        result.alpha.resize(static_cast<std::size_t>(box.w) * box.h);
+        for (int y = 0; y < box.h; ++y) for (int x = 0; x < box.w; ++x) {
+            const auto* texel = reliefTexel(atlas, piece, box, x, y);
+            if (!solidRelief(piece, texel, 65)) continue;
+            result.alpha[y * box.w + x] = texel[3];
+            result.painted.push_back({static_cast<std::uint16_t>(x), static_cast<std::uint16_t>(y)});
+            result.area += texel[3] >= 115;
+        }
+        return result;
+    }
+
+private:
+    std::map<std::tuple<int, int, int, bool>, ReliefSilhouette> cache_;
+};
+
+double reliefOverlap(const Piece& a, const Piece& b)
 {
     const auto aa = footprint(a), bb = footprint(b);
     const auto x0 = std::max(aa.x, bb.x), x1 = std::min(aa.x + aa.w, bb.x + bb.w);
     const auto y0 = std::max(aa.y, bb.y), y1 = std::min(aa.y + aa.h, bb.y + bb.h);
     if (x0 >= x1 || y0 >= y1) return 0;
     const auto solid = [&](const Piece& p, const MapRect& r, int x, int y) {
-        return solidRelief(p, reliefTexel(atlas, p, r, x - r.x, y - r.y), 115);
+        return p.silhouette->alpha[(y - r.y) * r.w + x - r.x] >= 115;
     };
     int overlap = 0;
     for (int y = y0; y < y1; y += 2) for (int x = x0; x < x1; x += 2)
         overlap += solid(a, aa, x, y) && solid(b, bb, x, y);
     if (!overlap) return 0;
-    const auto area = [&](const Piece& p, const MapRect& r) {
-        int count = 0;
-        for (int y = r.y; y < r.y + r.h; ++y) for (int x = r.x; x < r.x + r.w; ++x)
-            count += solid(p, r, x, y);
-        return count;
-    };
-    return std::min(1., overlap * 4. / std::max(1, std::min(area(a, aa), area(b, bb))));
+    return std::min(1., overlap * 4. / std::max(1, std::min(a.silhouette->area, b.silhouette->area)));
 }
 
-bool fitsRelief(const Piece& piece, const MapAtlas& art, const MapTerrain& terrain,
-    const std::vector<int>& regions, std::span<const std::uint8_t> sites, int adjacent = -1)
+bool fitsRelief(const Piece& piece, const MapTerrain& terrain, const std::vector<int>& regions,
+    std::span<const std::uint8_t> sites, int adjacent = -1, std::span<const Region> natural = {})
 {
     const auto box = footprint(piece);
     const auto width = terrain.full.width, height = terrain.full.height / 2;
     if (box.x < 0 || box.y < 0 || box.x + box.w > width || box.y + box.h > height) return false;
     const auto bone = piece.family == "bone-border";
-    int painted{}, outside{}, foot{}, dryFoot{}, rooted{};
-    for (int y = 0; y < box.h; ++y) for (int x = 0; x < box.w; ++x) {
-        if (!solidRelief(piece, reliefTexel(art, piece, box, x, y), 65)) continue;
+    const auto painted = piece.silhouette->painted.size();
+    int outside{}, foot{}, dryFoot{}, rooted{};
+    for (const auto [x, y] : piece.silhouette->painted) {
         const auto index = (box.y + y) * width + box.x + x;
-        ++painted;
         if (bone) {
             const auto dry = terrain.surfaces[index] == ground;
             if (y >= box.h * .7) { ++foot; dryFoot += dry; }
@@ -642,58 +765,94 @@ bool fitsRelief(const Piece& piece, const MapAtlas& art, const MapTerrain& terra
             continue;
         }
         if (terrain.surfaces[index] != ground || (!sites.empty() && sites[index])) return false;
-        outside += regions[index] != piece.region && (adjacent < 0 || regions[index] != adjacent);
+        const auto other = regions[index];
+        if (other == piece.region || (adjacent >= 0 && other == adjacent)) continue;
+        if (!natural.empty() && other >= 0 && natural[other].biome == natural[piece.region].biome) continue;
+        if (++outside >= painted * .025) return false;
     }
     if (bone) return foot > 0 && dryFoot >= foot * .85 && rooted >= painted * .18;
-    return painted > 0 && outside < painted * .025;
+    return painted > 0;
 }
 
-void joinRelief(std::vector<Piece>& pieces, const MapTerrain& terrain, const MapAtlas& atlas,
-    const std::vector<int>& regions, std::span<const std::uint8_t> sites, std::span<const Point> path,
-    std::span<const int> indices, std::string_view family, int region, int adjacent, std::uint32_t seed, unsigned pathSalt,
-    Point interior = {})
+struct ReliefChoice {
+    std::optional<Piece> piece;
+    double overlap{};
+};
+
+// Browser terrain-composition ranks whole atlas paintings, including mirrors
+// and smaller variants, by alpha overlap and seeded ordering.
+ReliefChoice chooseRelief(const std::vector<Piece>& pieces, const MapTerrain& terrain, const MapAtlas& atlas,
+    ReliefSilhouettes& silhouettes, const std::vector<int>& regions, std::span<const std::uint8_t> sites, Point point, unsigned salt,
+    std::span<const int> variants, std::string_view family, int region, int adjacent, std::uint32_t seed,
+    const std::optional<Piece>& previous = {}, bool interior = false, bool canopy = false, int initialSize = 0,
+    std::span<const Region> natural = {})
 {
     const auto prefix = "terrain-" + std::string(family) + "-";
     const auto random = [&](unsigned n) { return decorationRandom(seed ^ 48317u, n); };
+    const auto ridge = family == "ridge-border", bone = family == "bone-border";
+    std::array<std::pair<double, int>, 24> ranked;
+    std::size_t count = 0;
+    for (const auto n : variants) for (int mirrored : {0, 1}) {
+        ranked[count] = {random(salt + static_cast<unsigned>(count) * 79), n * 2 + mirrored};
+        ++count;
+    }
+    std::ranges::sort(ranked.begin(), ranked.begin() + count);
+    const auto scales = bone ? std::array{1.3, 1., .72, .5} : std::array{1., .72, .5, 0.};
+    const auto repeat = family == "forest" ? 36. : bone ? 64. : family == "plains" ? 64. : 116.;
+    std::vector<const Piece*> nearby;
+    for (const auto& p : pieces)
+        if (std::abs(p.x - point[0]) < 145 && std::abs(p.y - point[1]) < 145) nearby.push_back(&p);
+    for (int level = initialSize; level < static_cast<int>(scales.size()) && scales[level] > 0; ++level) {
+        ReliefChoice choice;
+        double best = -1e9;
+        for (std::size_t n = 0; n < std::min<std::size_t>(interior ? 8 : 12, count); ++n) {
+            const auto code = ranked[n].second;
+            const auto found = atlas.frames.find(prefix + std::to_string(code / 2));
+            if (found == atlas.frames.end()) continue;
+            const auto frame = found->second;
+            const auto x = static_cast<int>(std::round(point[0] + (random(salt + n * 31 + 2) - .5) * (bone ? 3 : 10)));
+            const auto w = static_cast<int>(std::round(frame.w * scales[level]));
+            const auto h = w * frame.h / frame.w;
+            const auto y = static_cast<int>(std::round(point[1] + (random(salt + n * 31 + 3) - .5) *
+                (bone ? 3 : 12) + (ridge || bone ? .18 * h : 0)));
+            Piece p{x, y, w, frame, code % 2 != 0, region, family, code / 2};
+            if (std::ranges::any_of(nearby, [&](const auto* other) {
+                    if (p.frame != other->frame) return false;
+                    const auto a = footprint(p), b = footprint(*other);
+                    const auto dx = double(a.x - b.x), dy = double(a.y - b.y);
+                    return dx * dx + dy * dy < repeat * repeat;
+                })) continue;
+            p.silhouette = &silhouettes.get(atlas, p);
+            if (!fitsRelief(p, terrain, regions, sites, adjacent, natural)) continue;
+            const auto join = previous ? reliefOverlap(p, *previous) : 0.;
+            if (previous && (join < (ridge ? .12 : .06) || join > .46)) continue;
+            double overlap{};
+            const auto limit = canopy ? .82 : .58;
+            for (const auto* existing : nearby) {
+                overlap = std::max(overlap, reliefOverlap(p, *existing));
+                if (overlap > limit) break;
+            }
+            if (overlap > limit) continue;
+            const auto score = random(salt + n * 31 + 4) * .3 + (previous ? 1 - std::abs(join - .22) * 3 :
+                std::min(canopy ? .5 : .3, overlap)) - std::max(0., overlap - (canopy ? .6 : .38));
+            if (score > best) { best = score; choice = {p, overlap}; }
+        }
+        if (choice.piece || ridge || family == "mountains" || family == "swamp") return choice;
+    }
+    return {};
+}
+
+void joinRelief(std::vector<Piece>& pieces, const MapTerrain& terrain, const MapAtlas& atlas,
+    ReliefSilhouettes& silhouettes, const std::vector<int>& regions, std::span<const std::uint8_t> sites, std::span<const Point> path,
+    std::span<const int> indices, std::string_view family, int region, int adjacent, std::uint32_t seed, unsigned pathSalt,
+    Point interior = {})
+{
+    const auto random = [&](unsigned n) { return decorationRandom(seed ^ 48317u, n); };
     const auto ridge = family == "ridge-border";
     const auto bone = family == "bone-border";
-    const auto select = [&](Point point, unsigned salt, const std::optional<Piece>& previous, std::span<const int> variants) {
-        std::vector<std::pair<double, int>> ranked;
-        for (const auto n : variants) for (int mirrored : {0, 1})
-            ranked.emplace_back(random(salt + static_cast<unsigned>(ranked.size()) * 79), n * 2 + mirrored);
-        std::ranges::sort(ranked);
-        std::optional<Piece> chosen;
-        double best = -1e9;
-        const auto scales = bone ? std::array{1.3, 1., .72, .5} : std::array{1., .72, .5, 0.};
-        for (const auto scale : scales) {
-            if (scale == 0) break;
-            for (std::size_t n = 0; n < std::min<std::size_t>(12, ranked.size()); ++n) {
-                const auto code = ranked[n].second;
-                const auto frame = atlas.frames.find(prefix + std::to_string(code / 2));
-                if (frame == atlas.frames.end()) continue;
-                const auto x = static_cast<int>(std::round(point[0] + (random(salt + n * 31 + 2) - .5) * (bone ? 3 : 10)));
-                const auto w = static_cast<int>(std::round(frame->second.w * scale));
-                const auto h = w * frame->second.h / frame->second.w;
-                const auto y = static_cast<int>(std::round(point[1] + (random(salt + n * 31 + 3) - .5) *
-                    (bone ? 3 : 12) + (ridge || bone ? .18 * h : 0)));
-                const Piece p{x, y, w, frame->second, code % 2 != 0, region, family, code / 2};
-                if (std::ranges::any_of(pieces, [&](const Piece& other) {
-                        return p.frame == other.frame && std::hypot(p.x - other.x, p.y - other.y) <
-                            (family == "forest" ? 36 : bone ? 64 : 70);
-                    })) continue;
-                if (!fitsRelief(p, atlas, terrain, regions, sites, adjacent)) continue;
-                const auto join = previous ? reliefOverlap(atlas, p, *previous) : 0.;
-                if (previous && (join < (ridge ? .12 : .06) || join > .46)) continue;
-                double overlap{};
-                for (const auto& existing : pieces) overlap = std::max(overlap, reliefOverlap(atlas, p, existing));
-                if (overlap > .58) continue;
-                const auto score = random(salt + n * 31 + 4) * .3 + (previous ? 1 - std::abs(join - .22) * 3 :
-                    std::min(.3, overlap)) - std::max(0., overlap - .38);
-                if (score > best) { best = score; chosen = p; }
-            }
-            if (chosen || ridge || family == "mountains") break;
-        }
-        return chosen;
+    const auto select = [&](Point p, unsigned salt, const std::optional<Piece>& previous, std::span<const int> variants) {
+        return chooseRelief(pieces, terrain, atlas, silhouettes, regions, sites, p, salt, variants, family, region,
+            adjacent, seed, previous).piece;
     };
     constexpr std::array flat{0, 1, 6, 7, 10};
     constexpr std::array steep{4, 5, 7, 10}, rising{2, 6, 7, 10}, falling{3, 6, 7, 10};
@@ -742,6 +901,7 @@ void joinRelief(std::vector<Piece>& pieces, const MapTerrain& terrain, const Map
 
 void planBones(MapTerrain& terrain, const MapArtwork& art, const MapGeography& geography, const std::vector<int>& regions)
 {
+    ReliefSilhouettes silhouettes;
     constexpr std::array variants{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
     const auto sx = (terrain.max[0] - terrain.min[0]) / terrain.full.width;
     const auto sy = (terrain.max[1] - terrain.min[1]) / (terrain.full.height / 2);
@@ -752,7 +912,7 @@ void planBones(MapTerrain& terrain, const MapArtwork& art, const MapGeography& g
         for (const auto p : line.points) path.push_back(terrain.pixel(p));
         const auto plan = [&](int region, int neighbor) {
             std::vector<Piece> pieces;
-            joinRelief(pieces, terrain, art.relief, regions, {}, path, variants, "bone-border", region, neighbor,
+            joinRelief(pieces, terrain, art.relief, silhouettes, regions, {}, path, variants, "bone-border", region, neighbor,
                 geography.seed, salt, terrain.pixel(geography.shapes[region].label));
             if (pieces.empty()) return;
             auto& strip = terrain.bones.emplace_back(MapTerrain::BoneStrip{static_cast<std::size_t>(region), neighbor, {}});
@@ -768,23 +928,122 @@ void planBones(MapTerrain& terrain, const MapArtwork& art, const MapGeography& g
     }
 }
 
+std::string_view regionRelief(unsigned biome) { return biome == 4 ? "island-basalt" : biomes[biome]; }
+
+void placeSettlementFringes(std::vector<Piece>& pieces, const MapTerrain& terrain, const MapArtwork& art,
+    ReliefSilhouettes& silhouettes, const MapGeography& geography, const Snapshot& snapshot, const std::vector<int>& regions,
+    std::span<const std::uint8_t> exclusions)
+{
+    constexpr int rear[][8]{{6, 7, 8, -1}, {7, 8, 9, -1}, {0, 1, 2, 3, 4, 5, 7, -1},
+        {6, 7, 8, -1}, {4, 6, 7, -1}, {3, 6, 8, -1}};
+    constexpr int front[][5]{{9, 10, 11, -1}, {8, 9, 11, -1}, {8, 9, 10, 11, -1},
+        {9, 10, 11, -1}, {8, 10, 11, -1}, {9, 10, 11, -1}};
+    const auto random = [&](unsigned n) { return decorationRandom(geography.seed ^ 48317u, n); };
+    const auto scale = terrain.pixel({terrain.min[0] + 1, terrain.min[1] + 1});
+    for (std::size_t i = 0; i < terrain.sites.size(); ++i) {
+        const auto& site = terrain.sites[i];
+        const auto centre = terrain.pixel(geography.shapes[i].label);
+        const auto biome = snapshot.regions[i].biome;
+        const auto woodland = biome == 2, plains = biome == 0 || biome == 3;
+        int placed = 0;
+        for (auto n : {7, 10, 4, 1, 8, 5, 11, 2, 6, 3, 0, 9}) {
+            const auto angle = n * pi / 6 + (random(i * 43 + n + 8101) - .5) * (woodland ? .65 : .22);
+            if (std::abs(std::remainder(angle - site.angle, 2 * pi)) < .65) continue;
+            const auto behind = std::sin(angle) < -.25;
+            const auto row = behind ? rear[biome] : front[biome];
+            const std::span<const int> variants(row, std::find(row, row + (behind ? 8 : 5), -1));
+            const auto fringe = woodland ? .78 + random(i * 57 + n + 9101) * .44 : 1.;
+            const auto rings = woodland ? std::array{1.05, 1.3, 1.6, 1.9} :
+                plains ? std::array{1.15, 1.45, 1.75, 0.} : std::array{1.4, 1.75, 2.1, 0.};
+            for (const auto ring : rings) {
+                if (!ring) break;
+                const Point p{centre[0] + std::cos(angle) * (site.radiusX * scale[0] * ring * fringe + 8),
+                    centre[1] + std::sin(angle) * (site.radiusY * scale[1] * ring * fringe + 6)};
+                const auto level = plains || woodland ? (behind ? 0 : 1) : biome == 4 ? 1 : 0;
+                const auto pick = chooseRelief(pieces, terrain, art.relief, silhouettes, regions, exclusions, p,
+                    620001u + static_cast<unsigned>(i) * 9887u + n * 431u, variants,
+                    regionRelief(biome), static_cast<int>(i), -1, geography.seed, {}, false, false, level, snapshot.regions);
+                if (!pick.piece) continue;
+                pieces.push_back(*pick.piece);
+                ++placed;
+                break;
+            }
+            if (placed >= (woodland ? 11 : plains ? 8 : 6)) break;
+        }
+    }
+}
+
+void placeInteriors(std::vector<Piece>& pieces, const MapTerrain& terrain, const MapArtwork& art,
+    ReliefSilhouettes& silhouettes, const MapGeography& geography, const Snapshot& snapshot, const std::vector<std::vector<Point>>& outlines,
+    const std::vector<int>& regions, std::span<const std::uint8_t> exclusions)
+{
+    struct Candidate { Point p; double density; std::uint32_t salt; };
+    const auto random = [&](unsigned n) { return decorationRandom(geography.seed ^ 48317u, n); };
+    // Browser scatter measures polygon area rather than its rectangular bounds.
+    for (std::size_t i = 0; i < outlines.size() && pieces.size() < 600; ++i) {
+        const auto& outline = outlines[i];
+        const auto box = bounds(outline);
+        double area = 0.;
+        auto a = outline.back();
+        for (const auto b : outline) {
+            area += a[0] * b[1] - a[1] * b[0];
+            a = b;
+        }
+        area = std::abs(area) * .5;
+        const auto biome = snapshot.regions[i].biome;
+        const auto forest = biome == 2;
+        constexpr int spacing[]{320, 560, 55, 320, 1000, 1100};
+        const auto limit = static_cast<int>(std::ceil(area / (spacing[biome] * 4)));
+        const auto attempts = std::min(forest ? 1000 : 650,
+            static_cast<int>(std::ceil((box.right - box.left) * (box.bottom - box.top) / (forest ? 64 : 120))));
+        std::vector<Candidate> candidates;
+        for (int n = 0; n < attempts; ++n) {
+            const auto salt = 270001u + static_cast<std::uint32_t>(i) * 91813u + n * 137u;
+            const Point p{std::lerp(box.left, box.right, random(salt)), std::lerp(box.top, box.bottom, random(salt + 1))};
+            if (terrain.surfaceAt(p) != ground ||
+                regions[static_cast<int>(p[1]) * terrain.full.width + static_cast<int>(p[0])] != static_cast<int>(i)) continue;
+            const auto density = noise(geography.seed ^ 7281u, p[0], p[1], 86) * .65 +
+                noise(geography.seed ^ 8167u, p[0], p[1], 32) * .35;
+            if (density >= (forest ? .28 : .53)) candidates.push_back({p, density, salt});
+        }
+        std::ranges::stable_sort(candidates, std::greater{}, &Candidate::density);
+        int placed = 0;
+        for (const auto& c : candidates) {
+            if (placed >= limit || pieces.size() >= 600) break;
+            const auto canopy = forest && c.density >= .40;
+            constexpr std::array trees{0, 1, 2, 3}, low{8, 9, 10, 11}, mountains{7, 8, 9, 11};
+            constexpr std::array fringe{4, 5, 8, 9, 10, 11};
+            constexpr std::array swamp{0, 1, 2, 3, 6, 7, 8, 9, 10, 11};
+            const std::span<const int> variants = forest ? (canopy ? std::span<const int>(trees) : fringe) :
+                biome == 1 ? std::span<const int>(mountains) : biome == 5 ? std::span<const int>(swamp) : low;
+            const auto pick = chooseRelief(pieces, terrain, art.relief, silhouettes, regions, exclusions, c.p, c.salt, variants,
+                regionRelief(biome), static_cast<int>(i), -1, geography.seed, {}, true, canopy, 0, snapshot.regions);
+            if (!pick.piece || (forest && !canopy && pick.overlap < .05 && random(c.salt + 8) > .16)) continue;
+            pieces.push_back(*pick.piece);
+            ++placed;
+        }
+    }
+}
+
 void relief(MapTerrain& terrain, const MapArtwork& art, const Snapshot& snapshot,
     const MapGeography& geography, const std::vector<std::vector<Point>>& outlines, const std::vector<int>& regions,
     std::span<const std::uint8_t> siteMask)
 {
     const int width = terrain.full.width, height = terrain.full.height / 2;
+    ReliefSilhouettes silhouettes;
     const auto random = [&](std::uint32_t n) { return decorationRandom(geography.seed ^ 48317u, n); };
     for (int occupied : {0, 1}) {
         std::vector<Piece> pieces;
         const auto exclusions = occupied ? std::span<const std::uint8_t>{} : siteMask;
         if (!occupied) {
+            placeSettlementFringes(pieces, terrain, art, silhouettes, geography, snapshot, regions, exclusions);
             unsigned edgeIndex = 0;
             for (std::size_t i = 0; i < geography.shapes.size(); ++i) for (const auto& line : geography.shapes[i].ink) {
                 const auto id = edgeIndex++;
                 if (line.feature != RegionShape::Feature::ridge || line.neighbor < 0) continue;
                 std::vector<Point> path;
                 for (const auto p : line.points) path.push_back(terrain.pixel(p));
-                joinRelief(pieces, terrain, art.relief, regions, exclusions, path, {}, "ridge-border",
+                joinRelief(pieces, terrain, art.relief, silhouettes, regions, exclusions, path, {}, "ridge-border",
                     static_cast<int>(i), line.neighbor, geography.seed, 3001u + id * 991u);
             }
         }
@@ -813,9 +1072,10 @@ void relief(MapTerrain& terrain, const MapArtwork& art, const Snapshot& snapshot
                 constexpr std::array mountains{0, 1, 2, 3, 4, 6, 10};
                 const auto variants = occupied ? std::span<const int>(scars) : biome == 1 ? std::span<const int>(mountains) :
                     biome == 2 ? std::span<const int>(forest) : biome == 4 ? std::span<const int>(islands) : std::span<const int>(plains);
-                joinRelief(pieces, terrain, art.relief, regions, exclusions, path, variants, family, static_cast<int>(i),
+                joinRelief(pieces, terrain, art.relief, silhouettes, regions, exclusions, path, variants, family, static_cast<int>(i),
                     -1, geography.seed, (biome == 1 ? 130001u : biome == 4 ? 160001u : 180001u) + static_cast<unsigned>(i) * 877u);
             }
+            if (!occupied) continue;
             struct Candidate { int x, y; double density; std::uint32_t salt; };
             std::vector<Candidate> candidates;
             const auto area = (box.right - box.left) * (box.bottom - box.top);
@@ -849,12 +1109,14 @@ void relief(MapTerrain& terrain, const MapArtwork& art, const Snapshot& snapshot
                 if (entry == art.relief.frames.end()) continue;
                 const auto frame = entry->second;
                 const auto size = static_cast<int>(frame.w * (biome == 2 ? .62 : occupied ? .48 : .78));
-                const Piece piece{item.x, item.y, size, frame, random(item.salt + 79) < .5, static_cast<int>(i), family};
-                if (!fitsRelief(piece, art.relief, terrain, regions, exclusions)) continue;
+                Piece piece{item.x, item.y, size, frame, random(item.salt + 79) < .5, static_cast<int>(i), family};
+                piece.silhouette = &silhouettes.get(art.relief, piece);
+                if (!fitsRelief(piece, terrain, regions, exclusions)) continue;
                 pieces.push_back(piece);
                 ++placed;
             }
         }
+        if (!occupied) placeInteriors(pieces, terrain, art, silhouettes, geography, snapshot, outlines, regions, exclusions);
         std::ranges::stable_sort(pieces, {}, [](const Piece& p) { const auto box = footprint(p); return box.y + box.h; });
         for (const auto& p : pieces) {
             const auto box = footprint(p);
@@ -1024,8 +1286,8 @@ MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, 
         if (id >= 0 && snapshot.regions[id].biome == 4) {
             const Point p{(x0 + x + .5) / worldWidth, (y0 + y + .5) / worldHeight};
             const auto center = terrain.pixel(geography.shapes[id].label);
-            const auto xOffset = (x - center[0]) / 21., yOffset = (y - center[1]) / 15.;
-            land = xOffset * xOffset + yOffset * yOffset < 1 || islandLand(p, cores[id], necks[id], shore, id);
+            land = insideCentre({double(x), double(y)}, center, snapshot.regions[id].crown) ||
+                islandLand(p, cores[id], necks[id], shore, id);
         }
         terrain.surfaces[i] = land ? ground : sea;
         seaDistance[i] = land ? 0 : 768;
@@ -1093,7 +1355,7 @@ MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, 
         paint(terrain.full.at(x, height + y), occupied);
     }
     paintRivers(terrain, geography);
-    paintWetlands(terrain, geography, snapshot, regions, dryDistance);
+    paintWetlands(terrain, art, geography, snapshot, regions, dryDistance, profiles[5], bankStyles[5]);
     paintEcotones(terrain, art, snapshot, geography.seed, regions, tiles);
     paintHinterland(terrain, art, geography, snapshot, boundary, regions);
     planMapSites(terrain, art, geography, snapshot, regions);

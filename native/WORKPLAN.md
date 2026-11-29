@@ -5785,6 +5785,107 @@ Heirloom steps followed by matching browser actions and replay digests.
 The atlas marker uses the viewed snapshot and shares the existing marker
 layout pass. Timing evidence here measures the native Windows renderer.
 
+### N04x - Atlas interiors, wetlands, city plans and roads
+
+Native atlas presentation follows the browser's density fields, biome-specific
+scenery recipes, mirrored and scaled art choices, and painted-silhouette
+overlap. Forest canopy cores can overlap and shade neighbouring same-biome
+regions. Lower scenery follows the settlement fringe and retains a gap at
+each approach. Peat pools reserve the browser's dry centre footprints and
+sample warped beds, mats and reeds under illustrated bank profiles.
+
+The villages have biome layouts, an offset court, dry lanes, and broken
+enclosures. Crown capitals fit the full, terraced or compact citadel at their
+regional centre. Provinces use the governor hall and gate court. The plans
+add linked wards, more distant ruins and dry local lanes. Upper citadel
+tiers sit above the road collision plane. The route planner uses a two-texel
+lattice, avoids ground contacts, relaxes dry corners, and adds long shallow
+bends between fixed approaches and crossings.
+
+The native renderer uses continuous code-drawn road, bridge, and enclosure
+strokes. The thin strokes keep the route legible at compact map scale and
+avoid the stepped edges of a low-resolution browser raster. The browser's
+road clearance stencil and exact individual scenery placement remain
+different. All city and landscape art comes from the existing browser
+atlases. GameState, map identity, RNG, saves, actions and replay are unchanged.
+
+#### Reproduction
+
+From the worktree root, build and test `optimized` and `optimized-clang` by
+following N04t's command matrix, with `artifacts/n04x` as the fixture directory.
+The map interaction probe also checks the Crown street plan and verifies
+that every opening gameplay connection resolves to a presentation route.
+
+```powershell
+foreach ($seed in 42,1867,7) {
+    node scripts/regional-presentation-browser-probe.mjs $seed --windowed
+    foreach ($w in 1120,640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        native/build/optimized/waffle_native_game.exe --seed $seed --size $w $h --capture "artifacts/n04x/verified-map-$seed-$w"
+    }
+}
+```
+
+The side-by-side comparator uses the browser probe's opening session with
+its real occupancy, the native overview projection, and viewed second zero.
+The browser image shows the underlying illustration without the app's crest
+and selection overlays. Run the saved `artifacts/n04x/matched-browser.mjs`
+with the seed, window width and `--windowed`, then run
+`python artifacts/n04x/compare.py` once the matching control and candidate
+captures exist. Matched sheets are `artifacts/n04x/comparison-1120x640.png`
+and `artifacts/n04x/comparison-640x360.png`. Complete native captures are
+under `before-<seed>-<width>/` and `verified-map-<seed>-<width>/` in the
+same directory.
+
+Both optimized presets passed all 63 CTests and all 33 explicit commands
+in the N04t matrix. The two native runs each matched 153 step comparisons
+across 30 windows with zero masks and 252 checkpoints across 34 replay
+journals. All 55 expected rejections left state unchanged. The browser
+regional presentation probe passed for each of the three seeds, including
+exact pixel restoration after changing the camera. Commands and logs are
+under `artifacts/n04x/verify-optimized-verified/` and
+`artifacts/n04x/verify-optimized-clang-verified/`.
+
+#### Performance
+
+Windows x64, i9-10900K, RTX 3080 Direct3D 11, MSVC `optimized`, vsync off.
+Seven alternating desktop pairs and three compact pairs compared the candidate
+with a copy of the v1.1.88 executable built unmodified from `96923091`.
+Each executable ran `--seed 42 --size W H --bench 2400 <json> --long-benchmark`
+and published to second 32,192. Time values are medians of per-run statistics
+in milliseconds. Texture bytes count resident SDL map textures.
+
+| Window and build | Worker bake | Map texture bytes | Steady map draw p50 / p95 / p99 | Frame p50 / p95 / p99 | Loaded scrub to present p50 / p95 / p99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1120 × 640 control | 834.37 | 3,333,816 | 0.128 / 0.281 / 0.367 | 4.499 / 5.596 / 6.099 | 4.499 / 5.596 / 6.099 |
+| 1120 × 640 candidate | 804.74 | 3,333,816 | 0.145 / 0.252 / 0.340 | 4.941 / 6.557 / 7.238 | 4.941 / 6.557 / 7.238 |
+| 640 × 360 control | 763.66 | 1,701,912 | 0.076 / 0.190 / 0.300 | 3.307 / 4.987 / 5.747 | 3.307 / 4.987 / 5.747 |
+| 640 × 360 candidate | 734.21 | 1,701,912 | 0.120 / 0.242 / 0.293 | 3.849 / 5.068 / 5.622 | 3.849 / 5.068 / 5.622 |
+
+Desktop median paired frame deltas were +0.475 / +0.824 / +0.795 ms,
+within control spreads of 0.858 / 1.693 / 2.661 ms. The control spread is the
+median absolute difference between consecutive controls. The loaded scrub
+deltas were +0.498 / +0.767 / +0.795 ms against spreads of 0.856 / 1.664 /
+2.661 ms. Scrubs presented in one frame in most runs and took up to three
+frames on both builds amid machine contention. All compact scrubs presented
+in one frame. Compact p50 rose 0.675 ms in the pairs, exceeding its 0.629 ms
+control spread by 0.046 ms in this smaller sample. Other workers ran on this
+machine during the measurements. The desktop control frame p99 range of
+5.038–36.890 ms shows why the concurrent figures need a quiet-machine check.
+
+Identical texture payloads preserve the atlas texture budget. The desktop
+median paired bake fell by 29.63 ms after caching silhouette masks within
+the worker and shortening the route search. The candidate bake ranged from
+564 to 1,042 ms, so the quiet N04l absolute bake figures still need a repeat.
+The runner and raw reports are in `artifacts/n04x/bench.ps1`,
+`artifacts/n04x/repeat/` and `artifacts/n04x/repeat-compact/`.
+
+**Cross-runtime handoff.** The browser's whole-painting overlap rules can
+reuse immutable alpha masks keyed by artwork, raster size and mirror state.
+The native worker discards these masks after each bake. A browser trial
+should compare three seeds with the regional presentation probe and check
+that mask reuse improves the slowest cooperative slice.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

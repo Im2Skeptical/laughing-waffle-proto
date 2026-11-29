@@ -439,7 +439,9 @@ void RegionalMap::buildings(SDL_FRect area, std::size_t index, Point anchor,
     if (territory.creep < 1.f && !plan.buildings.empty()) {
         const auto alpha = territory.presence * (1.f - territory.creep);
         for (const auto& piece : plan.buildings) {
-            const auto size = .86 + territory.scale * .020; // Live growth preserves the seeded town plan.
+            // Scale the individual village buildings around their planted feet.
+            // Crown modules keep their fitted dimensions through Live growth.
+            const auto size = !plan.enclosure.empty() ? .86 + territory.scale * .020 : 1.;
             const auto lo = project({piece.at[0] - piece.width * size * .5, piece.at[1] - piece.height * size}, area);
             const auto hi = project({piece.at[0] + piece.width * size * .5, piece.at[1]}, area);
             if (piece.frame == piece.market) sprite(piece.frame, lo, hi, alpha);
@@ -573,9 +575,10 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
                 }
                 return;
             }
+            return; // An unroutable connection has no painted land route.
         }
-        const auto from = baked_ ? baked_->sites[road.first].entrance : shapes[road.first].label;
-        const auto to = baked_ ? baked_->sites[road.second].entrance : shapes[road.second].label;
+        const auto from = shapes[road.first].label;
+        const auto to = shapes[road.second].label;
         auto a = at(from);
         auto previous = MapTerrain::Surface::ground;
         for (int step = 1; step <= 16; ++step) {
@@ -623,9 +626,23 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
             const auto& site = baked_->sites[i];
             const float alpha = region.presence * (1.f - region.creep);
             if (alpha > 0 && !site.buildings.empty()) {
-                const auto court = at(site.court);
-                stroke(p, court, 3.5f, {.48f, .39f, .26f, .48f * alpha});
-                stroke(court, at(site.entrance), 2.5f, {.59f, .50f, .34f, .62f * alpha});
+                const auto wetland = snapshot.regions[i].biome == 5;
+                const SDL_FColor paving = wetland ? SDL_FColor{.53f, .46f, .40f, alpha * .56f}
+                    : SDL_FColor{.68f, .60f, .46f, alpha * .56f};
+                const auto width = std::clamp(area.w * camera_.zoom / 820.f, .75f, 2.5f);
+                for (const auto& lane : site.lanes) stroke(at(lane[0]), at(lane[1]), width, paving);
+                if (!site.enclosure.empty()) {
+                    const auto open = snapshot.regions[i].biome == 0 || snapshot.regions[i].biome == 2;
+                    const auto& wall = site.enclosure;
+                    for (std::size_t n = 1; n < wall.size(); ++n) {
+                        if (open && n % 4) continue;
+                        const auto between = [](Point a, Point b) -> Point {
+                            return {std::lerp(a[0], b[0], .75), std::lerp(a[1], b[1], .75)};
+                        };
+                        const auto end = open ? between(wall[n - 1], wall[n]) : wall[n];
+                        stroke(at(wall[n - 1]), at(end), width, {.34f, .32f, .24f, alpha * .68f});
+                    }
+                }
             }
             buildings(area, i, anchor, region);
         }
