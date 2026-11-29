@@ -2,6 +2,43 @@
 
 ## Handoff
 
+- **Wave 8 (v1.1.93, 29 Nov 2026)** closes the last player-facing Partial
+  rows. The inventory now has 74 Done, 0 Partial and 0 Missing player rows.
+  - N04aa atlas composition:
+    - mountain relief joined along shared borders, with painted feet blended
+      into local terrain;
+    - terrain-kit road and bridge stencils at close zoom, with continuous ink
+      kept at overview for compact legibility;
+    - Motion-aware ferries on viewed time, with no idle pose updates.
+  - N04z Stock-boundary transfers: after a scrub settles (the requested second
+    has presented and 150 ms without input), a cancellable background restore
+    recovers the overwritten previous batch.
+    - The timegraph gained `backgroundStateAtSecond`. It yields to any
+      interactive restore and checks for cancellation between replay seconds.
+    - The foreground restore path is unchanged.
+  - N05e local diagnostics:
+    - rotating logs, Windows minidumps with a next-launch crash notice, and
+      **Copy diagnostics** (logs, crash notes, dumps and preferences, never
+      saves);
+    - Android mirrors warnings to logcat;
+    - logs carry only application-owned text, with no paths or error
+      strings;
+    - nothing is sent anywhere. Locations are in `native/README.md`.
+  - Supervisor checks of the v1.1.93 tip:
+    - both compilers' full matrix (68/68 CTests, 80 smoke runs, parity);
+    - the dev reload smokes and the compiler forecast parity check;
+    - seven quiet pairs against the v1.1.92 package showed median paired
+      deltas of +0.020 / +0.071 / +0.145 ms at p50 / p95 / p99, against
+      spreads of 0.032 / 0.159 / 0.355, with every scrub presented in one
+      frame (`artifacts/int-wave8/bench-wave8/`);
+    - `npm run verify` and `check:docs`.
+  - Waiting on Cam:
+    - the Pixel 6 Pro full-art run;
+    - native CI;
+    - the cutover choice (see `native/docs/cutover-assessment.md`);
+    - release signing and distribution;
+    - Windows symbol archiving for minidumps, which depends on distribution.
+
 - **Wave 7 (v1.1.92, 29 Nov 2026)** completes the desktop N05 evidence and
   adds the cutover assessment.
   - N05c Android full-art package:
