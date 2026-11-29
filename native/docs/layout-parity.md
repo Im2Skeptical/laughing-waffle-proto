@@ -35,7 +35,7 @@ documented separately below. [Browser design space](../../src/views/layout-pixi.
 | Disclosed region | Up to `(.396,.072,.597,.693)` | Selected-region identity, local readings, board slots and structures or relevant market/lair detail. Keep the visible remainder of the map and the return affordance. Deselection restores the full map and Civilization graph scope. |
 | Navigation dock | `(.012,.765,.127,.217)`, lower left | Two broad rounded pads with people/house/folded-map/branch symbols. At atlas start, Choose Vassal then Settlement. After selection the Vassal path opens Life Map. On other screens substitute the available destinations with the same pads. The smaller clock above the right pad returns to Present; the active portrait provides locate/settlement entry where available. |
 | Timegraph | Approximately `(.149,.753,.701,.239)`, lower centre | Parchment assembly. Top controls Chaos, Resources, Population, individual series, scope, previous and next tenure, focus, then max/reset. Key cabinet in the left recess, four rows and up to eight entries per page, with entry help and page arrows when needed. Plot and time labels in the middle. Read-only scrub moves the viewed time. Focus limits the visible span, and Present restores the committed view. |
-| Lever and compass | Lever immediately left of wheel, roughly `(.86,.80,.027,.185)`. Wheel in lower-right .12×.25 | Vertical Hold lever with signed speed steps. Sun and Moon compass with draggable time and current phase. Phase reference opens above it; phase clicks cycle or choose a reading and Close dismisses it in place. Zoom −/+, Reset sit above the wheel on the atlas. |
+| Lever and compass | Lever `(.843,.780,.026,.185)`. Wheel centre `(.943,.872)` with nominal diameter .131 of canvas width. | Vertical Hold lever with signed speed steps. Sun and Moon compass with draggable time and current phase. Phase reference opens above it; phase clicks cycle or choose a reading and Close dismisses it in place. Zoom −/+, Reset sit above the wheel on the atlas. |
 
 At all landscape sizes, retain the full-width unselected map, the two thumb
 zones and central parchment. Use the graph legend as a cabinet with anchored
@@ -126,10 +126,10 @@ inspection, placement and checkout retain distinct controls.
 | --- | --- | --- |
 | Title | Full-viewport Chronicle Gate backdrop under a left text/action stack, approximately first .43 width. Eyebrow, Civilization Survivor, short setup, Continue when a slot exists, New game, Load game and expandable Developer tools. | New game or Load replaces the action stack in the shell. Native uses an inset two-column title with its own right illustration and smaller action row. Make the gate fill its scene and keep the browser's title hierarchy and action stack. |
 | New game and load/save | Shell left stack and scrolling slot book. New shows slots 1–3, Start here/Replace and Back. Load shows Import save file, slots 1–3 with status/Continue and Back. Browser saves to the current slot from Save & menu. Destination slots also appear on New or Import. | Overwrite/import requires explicit choice, Back goes to shell home. In native, explicit Save Game shows a separate slot book with overwrite confirmation. Keep supported native save operations but use the browser's order and back hierarchy. |
-| Save & menu / pause | Utility at upper right of play. Save status stays near its entry. Shell menu offers Continue, New game and Load game. Continue returns to the preserved view. | Browser opens its illustrated shell over gameplay and holds opening/time while obscured. Native uses a smaller centred Paused dialog over visibly dimmed gameplay. Restore the larger browsing surface and title/menu continuity. |
+| Save & menu / pause | Utility at upper right of play. Save status stays near its entry. Shell menu offers Continue, New game and Load game. Continue returns to the preserved view. | Browser fills the viewport with its illustrated shell and holds the active opening or run while the menu is open. Native uses a smaller centred Paused dialog over visibly dimmed gameplay. Restore the larger browsing surface and title/menu continuity. |
 | Guided opening | Loading progress and Back in shell. First prepared forecast reveals over atlas, with moving viewed time and graph emphasis. World fills the same body as normal Atlas. | New slot starts loading, then introduction. Menu holds the reveal. Returning can continue it. The reveal reaches foreseen extinction, with Return to Present and Choose Vassal sequence. Native opening tour adds a central status strip over its inset atlas and full-width graph. Use the same dock and HUD geometry as ordinary play. |
-| Foreseen extinction | Centred outcome over time and world, above the central graph, base width .545 scaled to available space. Heading, clock, reason and Return to Present. Emphasize graph endpoint and Present control. | Returning to Present enables the opening decision. Close/minimize can leave the HUD details entry. Native uses an outcome panel and a chart footer outside the browser's sight line. Connect the panel, graph and Present placements. |
-| Run end | Centred Game Over or Dynasty Complete, reason, time, Browse history and New game. Minimized details stay in the survival HUD during history inspection. | Browse retains the ended run and its archive graph. New game returns to slot selection and requires confirmation where applicable. Native has equivalent states over its own shell; move the anchors together with landing, graph and menu. |
+| Foreseen extinction | Centred outcome over time and world, above the central graph, base width .545 scaled to available space. Heading, clock, cause, guidance and Minimise · Browse history. Emphasize the graph endpoint and the dock's Present clock. | Minimise keeps the viewed forecast and leaves a details entry in the survival HUD. Returning to Present enables Choose Vassal. Native uses a separate opening guide and chart footer. Connect the dialog, graph and Present placements. |
+| Run end | Centred Game Over or Dynasty Complete, reason, time, Minimise · Browse history and New game. Minimized details stay in the survival HUD during history inspection. | Browse retains the ended run and its archive graph. New game returns to slot selection and requires confirmation where applicable. Native uses a simpler text dialog over its own shell. Move the anchors together with landing, graph and menu. |
 
 The title/saves shell uses real DOM dimensions. At shorter landscape heights
 it keeps its left stack and scrolls the slot book. Portrait touch retains
@@ -203,9 +203,10 @@ directory so previous images cannot satisfy a missing check.
    the title and slot menus and the rotation gate when attempting to enter.
    Keep the preview in full graphics where available and identify any
    performance-graphics images.
-2. Start seed 42 through New game → Slot 1 to capture the loading/reveal
+2. Start seed 1867 through New game → Slot 1 to capture the loading/reveal
    transition and the forecast outcome. Use Return to Present to unlock
-   the ordinary atlas, then Save & menu for pause. Capture idle, selected
+   the ordinary atlas, then Save & menu for pause. Use seed 42 for the
+   ordinary atlas fixtures. Capture idle, selected
    and pressed states using the map probe's hit targets. Expand the Creep
    readout with its bar. Open Settlement, capture the Overview and
    Demographics tabs and pin a Practice reading. Use Research in the HUD
@@ -236,14 +237,15 @@ directory so previous images cannot satisfy a missing check.
    `--settlement-smoke --load SETTLEMENT_JSON`, `--life-smoke LIFE_DIR`,
    `--vassal-smoke VASSAL_DIR`, `--research-smoke --load GOLD_JSON`,
    `--time-inspection-smoke --load TIME_JSON` and `--run-smoke`.
-   Use `SDL_VIDEODRIVER=dummy` for repeatable desktop readback or the
-   default Windows renderer for physical-device interaction evidence.
+   Use `SDL_VIDEODRIVER=dummy` for repeatable Windows readback. The default
+   Windows renderer is useful for renderer-specific retries. Both runs
+   produce desktop evidence.
    For reproducible terminal cases pass one of the verifier's run-outcome
    fixtures with `--load`. Report dimensions independently from smoke status.
 6. Pair matching screens without cropping or resizing, with the browser on
-   the left. Put every screen/size in its own PNG with source labels. An
-   unavailable state gets a reason in its pane, not a different state
-   silently substituted. Record panel capture paths and gaps in the index.
+   the left. Put every screen/size in its own PNG with source labels. Label
+   an unavailable state with the reason in its pane. Record panel capture
+   paths and gaps in the index.
 
 The audit drivers and generated evidence are in `artifacts/n07a/`. From the
 repository root, run `native-fixtures.ps1` and `native-captures.ps1` under
@@ -254,3 +256,23 @@ select cases. `N07A_FULL=1` selects full artwork and `N07A_EXTRAS=1` adds
 pointer captures. Run `python artifacts/n07a/make-sheets.py` to generate
 `artifacts/n07a/sheets/<width>x<height>/<screen>.png` and the source-path and
 gap manifest `artifacts/n07a/sheet-index.json`.
+
+### Evidence limits
+
+The index records the PNG actually used for each runtime and size. The
+images compare layout, with fixture details such as region, year and card
+varying between runtimes. The 915×412 gameplay images measure the landscape
+viewport on Windows and Chromium. Only the phone shell used a mobile,
+coarse-pointer Chromium context. There is no physical-device capture.
+
+Browser fixture restores cover later scenes without a full playthrough.
+Several full-graphics restores stalled before the panel was ready, so the
+index includes performance-graphics captures where those succeeded and
+marks the graphics mode in the sheet. The early-loss setup from the existing
+browser run-end probe did not produce its expected terminal second on
+v1.1.94. The ordinary seed 1867 opening exercises the foreseen dialog, and
+the restored run-complete fixture exercises terminal layout. The
+native Vassal smoke asserts both level-up and Commission confirmation but
+does not take a named frame at either gate. Browser manual Save-to-slot
+and native New Game slot selection differ by product flow as described
+above. Any remaining single-sided images identify the missing capture.
