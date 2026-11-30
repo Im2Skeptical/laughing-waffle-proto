@@ -114,6 +114,10 @@ Local instructions for agents working in this repo.
   [test-link reporting requirement](docs/agent-test-links-prototype.md#reporting-requirement)
   for the capture recipe, exceptions and file fallback. Include relevant
   screenshots as well, with before/after images for visual changes.
+- Reports of native behavior or UI changes that a game situation can
+  demonstrate must include a verified native case: the case file path, its
+  LAN install page link, the expected second and panel, and a screenshot from
+  a fresh reopen. See [Native cases](native/README.md#native-cases).
 
 1. Every PR includes the next version bump in `package.json`, both package-lock
    version fields, and `ai/ai-context.md`, per [development workflow](docs/development-workflow.md).

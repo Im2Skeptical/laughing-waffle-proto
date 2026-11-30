@@ -2,7 +2,7 @@
 
 ## Handoff
 
-- **Layout rebuild (v1.1.95–v1.1.97, 30 Nov 2026).** Cam flagged that native had
+- **Layout rebuild (v1.1.95–v1.1.98, 30 Nov 2026).** Cam flagged that native had
   drifted into a generic desktop layout. Native layout now follows the
   browser's arrangement (root `AGENTS.md`).
   - N07a audited 33 screens at three sizes. The spec and rebuild plan are in
@@ -22,8 +22,9 @@
   - N08a scoped native developer tools in
     [developer-tools-scope.md](docs/developer-tools-scope.md). Phase 1 is
     native case files (the test-link counterpart) and a Development-only
-    launcher after N07b and N07f. Cam's answers to its four questions are
-    pending.
+    launcher after N07b and N07f. Cam answered on 30 Nov: Windows and Android,
+    cases open directly on the phone, the three proposed starters, and
+    browser-side authoring stays with authored maps deferred.
   - **The browser game is frozen (Cam, 30 Nov).** No browser work from now on;
     native phone testing is next. N08a's browser checks found these known
     browser issues. They are recorded here and left unfixed:
@@ -47,6 +48,40 @@
     - Next: the five parallel N07 items (N07c Settlement, N07d Vassal and
       Life Map, N07e Shop and Library, N07f Shell and outcome with the
       save-slot fix, N07g graph tabs and regional overlays).
+  - **v1.1.98 integrated the five parallel N07 items and N08b** (30 Nov). Each
+    was reviewed against its browser/native sheets; N07d, N07e and N07f took a
+    supervisor revision pass for arrangement parity.
+    - **N07g** (`9adfa16b`): fixed Chaos/Resources/Population baskets, single
+      line key with overlap cycling, regional atlas overlays. Region summaries
+      grew to 176 bytes (five Stock types per region; more types in a custom
+      market are not shown).
+    - **N07c** (`8e2d2aac`): full-width Settlement Overview and Demographics;
+      native's extra readings moved into card, tile and Moon contexts.
+    - **N07f** (`5e28fb68`): Chronicle Gate title, pause and loading; slot book
+      three across with full-width Back and an overflow cue only on genuine
+      overflow; outcomes over the graph.
+    - **N07e** (`714e6881`): Shop/Public Works in the browser's arrangement,
+      Research Library sheet, anchored inspector and nested glossary, and the
+      shared round dock action (`View::setDockAction`).
+    - **N07d** (`414397e5`): Choose Vassal drawer, founder flow, full-width Life
+      Map, illustrated decisions, centred recap, Commission/Level-up/Heirlooms;
+      Enter, Confirm and Choose Vassal use the dock action.
+    - **N08b** (`f6a80545`): versioned native case files; F6 capture and
+      Developer tools on title/pause in Windows Development; a side-by-side
+      Android dev app (`org.waffle.nativedemo.dev`, `phone-build.ps1 -Dev`)
+      that opens cases from LAN page links, three bundled starters and the
+      file picker. Player builds compile none of it. See
+      [Native cases](README.md#native-cases).
+    - Supervisor resolved merge conflicts in `connected_controls.cpp`,
+      `connected_view.cpp` and `connected_card_view.cpp` (see the merge
+      commits). Full `verify-native -Dev -Package` passed 126/126.
+    - **Performance regression, recorded and being fixed.** Seven quiet pairs
+      against the v1.1.97 build: frame p50 2.31 vs 2.26 ms, p95 2.80 vs 2.62,
+      p99 3.16 vs 2.79 (control spread .05/.03/.12). Loaded scrubs still
+      present in one frame. Summary transfer p95 rose from 0.14 to 0.44 ms and
+      chart bytes from 8.05 to 9.86 MB, both from N07g's region summaries.
+      Evidence: `artifacts/int-v198/bench/`. N07h recovers this next.
+    - Pending for Cam: physical Pixel install of the player and dev APKs.
 - **Wave 9 (v1.1.94, 29 Nov 2026)** reduces cutover risk.
   - **Standard pre-integration check:**
     `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
