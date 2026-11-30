@@ -4,14 +4,14 @@
 
 - **1 Dec 2026, v1.1.100:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-device-verified)
   and [N02d desktop updates](#n02d---in-app-dev-updater-over-tailscale-device-verified)
-  are on `t3/mobile-build-iteration` (PR #110), with the landscape-phone screen
+  merged from `t3/mobile-build-iteration` (PR #110), with the landscape-phone screen
   fit from N02b. The branch includes main v1.1.99 (layout rebuild, N08b
   developer cases and N07h). N08b's dev flavor and N02c/N02d's dev flavor are now one
   app, "Laughing Waffle Dev": case links, starter shortcuts, overlay, updater
   and the Builds shortcut. Both APKs pack all art. Laughing Waffle (player)
   updates from the dev app's Builds screen, downloading only changed APK
-  entries. Still to settle with Cam: N05h's LAN install page
-  (`phone-build.ps1`) and the desktop update server overlap.
+  entries (6.4 MB on the phone for a 104 MB APK). The LAN install page stays
+  for native case links. Main releases should run `phone.ps1 -Lane publish`.
 - **Layout rebuild (v1.1.95–v1.1.99, 30 Nov 2026).** Cam flagged that native had
   drifted into a generic desktop layout. Native layout now follows the
   browser's arrangement (root `AGENTS.md`).
@@ -995,9 +995,9 @@ in the same package. They are now one dev app:
   entries of 32 KB or more as separate objects, the rest as one glue object.
   The phone (`DevApks`) rebuilds an APK from entries in either installed app
   and the overlay, downloads the rest, and checks each piece and the whole
-  file. A code change is about 13 MB (`libmain.so`) instead of 75 MB. The whole
-  dev APK is also stored, for dev apps from before v1.1.100. Publish removes
-  objects that no slot lists after an hour.
+  file. A code change downloads about 5 MB (gzipped `libmain.so`) instead of
+  a 100 MB APK. The whole dev APK is also stored, for dev apps from before
+  v1.1.100. Publish removes objects that no slot lists after an hour.
 - The Builds screen lists each slot with "Load in Dev" and "Install/Update
   Laughing Waffle" (or "installed", or "older than installed": Android cannot
   downgrade the player in place). The dev app installs the player through
@@ -1006,12 +1006,22 @@ in the same package. They are now one dev app:
 - Split-and-rebuild check on the v1.1.87 full APK (75.3 MB): 34 pieces plus a
   225 KB glue object rebuilt it byte for byte.
 
-Not verified: long-pressing the launcher icon for the Builds shortcut (adb
-opened the same screen) and two real branches.
+Phone (Pixel 6 Pro), 30 Nov 2026, from the desktop server log:
 
-Next ready action: with phone Tailscale on and Wi-Fi off, publish a UI change
-and confirm that the prompt and the download arrive. Then N02b. Code updates
-on the phone go more smoothly through `phone.ps1` (no Play Protect).
+- The v1.1.97 dev app took the one-time v1.1.100 update over Tailscale: 42
+  objects, 116 MB raw (the whole dev APK plus art).
+- Builds → "Install Laughing Waffle" over the LAN fetched 4 objects for the
+  104 MB player APK: the recipe, a 0.49 MB glue object, a 2.15 MB entry and
+  `libmain.so` (12.4 MB). That is 6.4 MB gzipped. Cam reported that it
+  works and authorized merging PR #110.
+
+Not verified: two real branches in the Builds list.
+
+The LAN install page (`phone-build.ps1`, `phone-install-server.mjs`) stays:
+native case reports link to it (root `AGENTS.md`, README Native cases).
+
+Next ready action: every main release runs `phone.ps1 -Lane publish` so the
+release reaches the dev app's Builds list. Then N02b on the phone.
 
 ## N03a - Core foundations (done)
 
