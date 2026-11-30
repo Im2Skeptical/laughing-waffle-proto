@@ -3,6 +3,7 @@
 #include "tools/timegraph_tool.hpp"
 
 #include <array>
+#include <cstring>
 #include <iostream>
 #include <thread>
 
@@ -112,6 +113,29 @@ void restore_and_replace(const char* path)
            headers[0].chronicle == metadata,
            "reader mutated cached summary");
     expect(forecast.readSummaries(old, 217, headers, sites) == 1, "read crossed previous reveal cutoff");
+    // Resume inside a page, cross page boundaries, and stop at the retained
+    // cutoff. Applying only published changes must reconstruct every dense row.
+    graph::SummaryChanges batch;
+    std::vector<graph::SiteSummary> reconstructedSites(directSites.size());
+    graph::SummaryHeader dense;
+    expect(forecast.readSummaries(old, 16, std::span(&dense, 1), reconstructedSites) == 1, "Missing initial dense row");
+    for (graph::Second first = 17; first <= 217;) {
+        const auto count = forecast.readChanges(old, first, batch);
+        expect(count > 0 && first + count <= 218, "Invalid changed-summary coverage");
+        std::size_t cursor = 0;
+        for (std::size_t row = 0; row < count; ++row) {
+            while (cursor < batch.ends[row]) {
+                const auto& change = batch.regions[cursor++];
+                reconstructedSites.at(change.region) = change.values;
+            }
+            expect(forecast.readSummaries(old, first + row, std::span(&dense, 1), directSites) == 1 &&
+                dense.second == batch.headers[row].second &&
+                std::memcmp(reconstructedSites.data(), directSites.data(), reconstructedSites.size() * sizeof(reconstructedSites.front())) == 0,
+                "Sequential region changes differ from the exact forecast");
+        }
+        first += count;
+    }
+    expect(forecast.readChanges(old, 218, batch) == 0, "Changes escaped retained coverage");
     forecast.releasePrevious();
     expect(!forecast.coverage(old), "released generation still accessible");
 

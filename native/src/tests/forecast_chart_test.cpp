@@ -88,6 +88,48 @@ void envelopes()
     expect(!columns.empty() && columns.front().band.high == 0, "Stock escaped its regional scope");
 }
 
+void sparseRanges()
+{
+    Chart chart;
+    chart.begin({.generation = 1, .start = 7, .target = 4102, .regions = 1});
+    std::vector<float> exact;
+    std::vector<Column> columns;
+    RegionChange change{};
+    SummaryHeader header;
+    for (Second i = 0; i < 4096; ++i) {
+        // Dense changes, hundreds of unchanged blocks, then a returning holder.
+        const float amount = (i > 107 && i < 3001) ? 9.f : static_cast<float>((i * 13) % 51);
+        const bool installed = i < 789 || i > 1890;
+        change.values.stock[0] = installed ? StockAmount{2, amount} : StockAmount{};
+        change.values.food = installed ? amount : 0;
+        header.second = static_cast<double>(chart.start + i);
+        exact.push_back(static_cast<float>(change.values.food));
+        chart.append(header, std::span(&change, 1));
+
+        if (i % 131 && i != 4095) continue;
+        for (const auto first : {Second{0}, i / 3}) {
+            for (const auto last : {i / 2, i}) {
+                for (const auto limit : {1u, 5u, 79u}) {
+                    for (const bool stock : {false, true}) {
+                        if (stock) chart.stockColumns(2, 1, chart.start + first, chart.start + last, limit, columns);
+                        else chart.columns(Series::food, 1, chart.start + first, chart.start + last, limit, columns);
+                        expect(!columns.empty() && columns.back().last == chart.start + last, "Missing sparse range");
+                        for (const auto& col : columns) {
+                            const auto lo = col.first - chart.start;
+                            const auto hi = std::min(i, ((col.last - chart.start) / Chart::blockSeconds + 1) * Chart::blockSeconds - 1);
+                            const auto values = std::span(exact).subspan(lo, hi - lo + 1);
+                            const auto extrema = std::ranges::minmax(values);
+                            expect(col.band.first == values.front() && col.band.last == values.back() &&
+                                col.band.low == extrema.min && col.band.high == extrema.max,
+                                "Indexed regional band differs from dense samples");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 void chronicle()
 {
     Chart chart;
@@ -138,7 +180,10 @@ int main(int argc, char** argv)
     try {
         if (argc != 2) throw std::invalid_argument("Usage: forecast_chart_test <envelopes|chronicle>");
         const std::string_view mode = argv[1];
-        if (mode == "envelopes") envelopes();
+        if (mode == "envelopes") {
+            envelopes();
+            sparseRanges();
+        }
         else if (mode == "chronicle") chronicle();
         else throw std::invalid_argument("Unknown forecast chart test");
         return 0;
