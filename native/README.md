@@ -337,6 +337,13 @@ seed, RNG, and content and snapshot digests. Reopening creates a paused,
 disposable run with save-slot writes disabled. Use a Development executable
 or APK built from the case's source revision.
 
+Open **Developer tools** from the title or from **Save & menu** during play.
+Choose a starter, use **Open case** to select a JSON file, or enter a world
+seed for a disposable run. **Copy case/build details** includes the build
+identity and the case's second, panel and digests when a case is active.
+On Android, **Opened from a link** keeps the five most recent distinct LAN
+cases available while the app is running.
+
 On Windows, build with the `dev` preset. Press **F6** in the game to capture
 the displayed moment, including a loaded forecast second. The capture appears
 in `artifacts/native-cases/`. To export from a seed or compatible browser
@@ -354,7 +361,8 @@ $game = 'native/build/dev/waffle_native_game.exe'
 The export panel names are `atlas`, `settlement`, `life-map` and
 `life-decision`. Use `--case-region ID` for a specific region and
 `--case-node ID` for a specific Life Map node. Settlement defaults to the
-capital and Overview. The generator ships seed 42 Atlas, Capital Census
+capital and `overview`. Use `--case-tab census` for Demographics.
+The generator ships seed 42 Atlas, Capital Census
 and the founder's open Practice Reform.
 
 Run `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone-build.ps1 -Dev`

@@ -59,7 +59,15 @@ void View::refreshShell()
     const auto screen = shell_.screen();
     const bool game = screen == Screen::game;
     auto& panel = element("shell-panel");
-    if (shownScreen_ != screen) {
+    const bool newScreen = shownScreen_ != screen;
+#if WAFFLE_DEV_CASES
+    if (newScreen) caseToolsOpen_ = caseToolsChanged_ = false;
+    const bool caseToolsChanged = std::exchange(caseToolsChanged_, false);
+    const bool developerPane = caseToolsOpen_;
+#else
+    constexpr bool caseToolsChanged = false, developerPane = false;
+#endif
+    if (newScreen || caseToolsChanged) {
         const auto previousScreen = shownScreen_;
         if ((screen == Screen::pause || screen == Screen::newGame) && shownScreen_ == Screen::game && context_.GetFocusElement())
             pauseFocus_ = context_.GetFocusElement()->GetObserverPtr();
@@ -85,6 +93,10 @@ void View::refreshShell()
 
         constexpr auto statusMarkup = "<p id=\"shell-status\" class=\"toast\" role=\"status\"></p>";
         std::string html;
+#if WAFFLE_DEV_CASES
+        if (developerPane) html = caseToolsMarkup();
+        else
+#endif
         if (screen == Screen::title) {
             html = "<div class=\"shell-home\">";
             if (const auto latest = shell_.latest()) {
@@ -95,8 +107,11 @@ void View::refreshShell()
                     " · " + std::to_string(meta.second) + " s</p>";
             }
             html += button("start", {}, "New game", shell_.latest() ? "menu-choice" : "primary menu-choice") +
-                button("load", {}, "Load game", "menu-choice") +
-                // N08a phase 1b mounts the Development-only Developer tools entry here.
+                button("load", {}, "Load game", "menu-choice");
+#if WAFFLE_DEV_CASES
+            html += button("dev-tools", {}, "Developer tools", "menu-choice");
+#endif
+            html +=
                 "<div class=\"shell-secondary\" role=\"group\" aria-label=\"Setup and diagnostics\">"
                 "<div class=\"seed-row\"><label for=\"seed\">World seed</label>"
                 "<input id=\"seed\" type=\"text\" maxlength=\"10\" placeholder=\"Random\" "
@@ -112,7 +127,11 @@ void View::refreshShell()
                 gameVersion + " · " + shortBuildCommit + "</p></div>";
         } else if (screen == Screen::pause) {
             html = "<div class=\"shell-home\">" + button("resume", {}, "Continue", "primary menu-choice") +
-                button("start", {}, "New game", "menu-choice") + button("load", {}, "Load game", "menu-choice") +
+                button("start", {}, "New game", "menu-choice") + button("load", {}, "Load game", "menu-choice");
+#if WAFFLE_DEV_CASES
+            html += button("dev-tools", {}, "Developer tools", "menu-choice");
+#endif
+            html +=
                 "<p id=\"pause-reason\" class=\"gold\"></p><p id=\"last-save\" class=\"quiet\"></p>"
                 "<div id=\"shell-recovery\" class=\"shell-recovery\"></div>"
                 "<div class=\"shell-actions\">"
@@ -174,7 +193,8 @@ void View::refreshShell()
         }
         else {
             const char* focusTarget = slotBook(screen) ? "#slot-scroll" : "button";
-            if (screen == Screen::pause || screen == Screen::title) {
+            if (caseToolsChanged) focusTarget = developerPane ? "[data-op=dev-back]" : "[data-op=dev-tools]";
+            else if (screen == Screen::pause || screen == Screen::title) {
                 if (previousScreen == Screen::newGame) focusTarget = "[data-op=start]";
                 if (previousScreen == Screen::load) focusTarget = "[data-op=load]";
                 if (previousScreen == Screen::save) focusTarget = "#save-game";
@@ -196,15 +216,19 @@ void View::refreshShell()
         status.SetClass("error", shell_.messageError());
         status.SetInnerRML(escape(shell_.message()));
         show(status, !shell_.message().empty());
-        if (screen == Screen::pause) {
+        if (screen == Screen::pause && !developerPane) {
             auto& reason = element("pause-reason");
             reason.SetInnerRML(escape(shell_.pauseReason()));
             show(reason, !shell_.pauseReason().empty());
+#if WAFFLE_DEV_CASES
+            if (shell_.disposableCase()) element("last-save").SetInnerRML("Disposable developer session");
+            else
+#endif
             element("last-save").SetInnerRML(shell_.lastSave() ?
                 "Last saved " + escape(shell_.lastSave()->savedAt) + " · Live " +
                     std::to_string(shell_.lastSave()->second) + " s" : "This run has yet to be saved.");
         }
-        if (screen == Screen::pause || screen == Screen::save) {
+        if ((screen == Screen::pause || screen == Screen::save) && !developerPane) {
             auto& recovery = element("shell-recovery");
             const auto& error = shell_.saveFailure();
             const bool failed = !error.empty();
@@ -261,8 +285,14 @@ void View::refreshUtility(const Snapshot* snapshot)
         menu.SetClass("save-error", failed);
         menu.SetClass("busy-save", busy);
     }
+#if WAFFLE_DEV_CASES
+    if (caseToolsOpen_) return;
+    const bool disposable = shell_.disposableCase();
+#else
+    constexpr bool disposable = false;
+#endif
     if (shell_.screen() == Screen::pause) {
-        disabled(element("save-game"), session_.busy() || !session_.liveSnapshot());
+        disabled(element("save-game"), disposable || session_.busy() || !session_.liveSnapshot());
         disabled(element("export-game"), session_.busy() || !session_.liveSnapshot());
         disabled(element("title-game"), session_.busy());
     }

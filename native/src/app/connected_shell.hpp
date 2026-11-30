@@ -68,12 +68,29 @@ public:
 #endif
 #if WAFFLE_DEV_CASES
     const CaseFile* caseFile() const { return launch_.caseFile.get(); }
+    bool disposableCase() const { return launch_.caseSandbox || caseFile(); }
+    bool caseOperationPending() const { return caseLoading_.valid() || pickingCase_; }
+    const auto& linkedCases() const { return linkedCases_; }
     void caseError(std::string error) { message(std::move(error), true); }
+    bool openCase(std::shared_ptr<const CaseFile> file, bool fromLink = false);
+    void openStarterCase(std::string id);
+    void openLinkedCase(std::size_t index);
+    void pickCaseFile(SDL_Window* window);
+    void startCaseSeed(std::string_view seed);
+    void copyCaseDetails();
+    void cancelCaseLoad();
 #endif
     void updateAutosave(std::chrono::steady_clock::time_point now);
     void backFromSlots();
 
 private:
+#if WAFFLE_DEV_CASES
+    void loadDeveloperCase(std::function<CaseFile()> read);
+    void pollCaseTools();
+    std::future<std::shared_ptr<const CaseFile>> caseLoading_;
+    std::vector<std::shared_ptr<const CaseFile>> linkedCases_;
+    bool pickingCase_{}, ignoreCaseLoad_{};
+#endif
     std::optional<Launch> newLaunch(std::string_view seed);
     void startInSlot(Slot slot);
     void refreshSlots();

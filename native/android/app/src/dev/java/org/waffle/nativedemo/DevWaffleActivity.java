@@ -23,7 +23,7 @@ public final class DevWaffleActivity extends WaffleActivity {
     private Future<?> download;
     private int sequence;
 
-    private static native void caseReady(byte[] bytes, String error);
+    private static native void caseReady(byte[] bytes, String error, boolean fromLink);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -49,6 +49,7 @@ public final class DevWaffleActivity extends WaffleActivity {
     private void accept(Intent intent) {
         final Uri link = intent.getData();
         if (!Intent.ACTION_VIEW.equals(intent.getAction()) || link == null || !"waffle-dev".equals(link.getScheme())) return;
+        final boolean fromLink = "case".equals(link.getHost());
         final int id = ++sequence;
         if (download != null) download.cancel(true);
         download = requests.submit(() -> {
@@ -67,18 +68,18 @@ public final class DevWaffleActivity extends WaffleActivity {
                     }
                     bytes = fetch(link.getQueryParameter("src"));
                 }
-                runOnUiThread(() -> deliver(id, bytes, null));
+                runOnUiThread(() -> deliver(id, bytes, null, fromLink));
             } catch (Exception error) {
                 final String message = error.getMessage();
-                runOnUiThread(() -> deliver(id, null, message == null ? "Could not read case." : message));
+                runOnUiThread(() -> deliver(id, null, message == null ? "Could not read case." : message, fromLink));
             }
         });
     }
 
-    private void deliver(int id, byte[] bytes, String error) {
+    private void deliver(int id, byte[] bytes, String error, boolean fromLink) {
         if (id != sequence || isFinishing() || isDestroyed()) return;
         try {
-            caseReady(bytes, error);
+            caseReady(bytes, error, fromLink);
         } catch (UnsatisfiedLinkError failure) {
             Log.e("WaffleCase", "Could not connect to the native case reader.", failure);
         }

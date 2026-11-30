@@ -75,6 +75,7 @@ public:
         return caseRestored() && (settlementScreen_ || (lifeOpen_ && !lifeAtlas_) || terrainReady());
     }
     CaseIntent caseIntent() const;
+    void caseToolsSmoke(const std::function<void(const char*)>& frame);
 #endif
 
 private:
@@ -107,7 +108,11 @@ private:
     void refresh();
 #if WAFFLE_DEV_CASES
     void restoreCase();
+    std::string caseToolsMarkup() const;
+    void showCaseTools(bool open);
+    bool activateCaseTools(std::string_view op, const std::string& id);
     std::uint64_t caseRevision_{};
+    bool caseToolsOpen_{}, caseToolsChanged_{};
 #endif
     void refreshPanel(const Snapshot* snapshot);
     void refreshSettlementTime();

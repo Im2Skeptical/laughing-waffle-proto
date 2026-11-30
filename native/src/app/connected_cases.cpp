@@ -13,7 +13,7 @@ namespace waffle::connected {
 namespace {
 
 using core::json::Value;
-constexpr double caseVersion = 1, stateVersion = 53;
+constexpr double caseVersion = 1;
 constexpr std::array<std::string_view, 4> panels{"atlas", "settlement", "life-map", "life-decision"};
 
 const Value& field(const Value& value, const char* key)
@@ -88,12 +88,10 @@ const Value& caseRng(const Value& snapshot) { return field(snapshot, "rng"); }
 const Value& caseSeed(const Value& snapshot) { return field(caseRng(snapshot), "baseSeed"); }
 std::string contentDigest(const Value& snapshot) { return core::json::sha256_value(field(snapshot, "gameConfig")); }
 
-void exportStarter(Session& session, const std::filesystem::path& directory, const char* id,
-    const char* label, const char* note, CaseIntent intent)
+CaseFile captureStarter(Session& session, const StarterCase& starter, CaseIntent intent)
 {
     validateCaseIntent(intent, *session.displayed(), session.lifeMap(true));
-    writeCase(directory / (std::string(id) + ".waffle-case.json"),
-        {label, note, std::move(intent), session.caseSnapshot()});
+    return {std::string(starter.label), std::string(starter.note), std::move(intent), session.caseSnapshot()};
 }
 
 }
@@ -258,14 +256,14 @@ CaseFile parseCase(std::string_view bytes)
     const auto& build = field(document, "sourceBuild");
     require(field(build, "version").as_string() == gameVersion && field(build, "commit").as_string() == buildCommit,
         "Incompatible case build. Open the case with its source version and commit");
-    require(field(document, "gameStateSchema").as_number() == stateVersion, "Incompatible case GameState schema");
+    require(field(document, "gameStateSchema").as_number() == caseStateSchema, "Incompatible case GameState schema");
 
     CaseFile result{field(document, "label").as_string(), field(document, "note").as_string(),
         readIntent(field(document, "panelIntent")), field(document, "state")};
     validateText(result);
     const auto& state = result.snapshot;
     require(!state.find("timeline"), "Case state must be a raw GameState snapshot");
-    require(field(state, "gameStateSchemaVersion").as_number() == stateVersion, "Incompatible case snapshot schema");
+    require(field(state, "gameStateSchemaVersion").as_number() == caseStateSchema, "Incompatible case snapshot schema");
     require(field(document, "seed").as_number() == caseSeed(state).as_number(), "Case seed does not match its snapshot");
     const auto second = field(document, "second").as_number();
     require(second >= 0 && second <= 0x1p53 - 1 && second == std::floor(second), "Invalid case second");
@@ -317,17 +315,20 @@ void writeCase(const std::filesystem::path& path, const CaseFile& file)
     writeCaseBytes(path, bytes);
 }
 
-void makeStarterCases(const std::filesystem::path& directory)
+namespace {
+
+CaseFile makeStarterCase(const StarterCase& starter)
 {
     Session session;
-    Launch launch;
+    const Launch launch;
     session.open(launch);
     waitFor(session, [&] { return !session.opening(); }, {});
-    exportStarter(session, directory, "seeded-opening", "Seeded opening", "Seed 42 at the opening atlas.", {});
+    if (starter.id == "seeded-opening") return captureStarter(session, starter, {});
     const auto regionId = session.displayed()->capital;
     const auto region = std::ranges::find(session.displayed()->regions, regionId, &Region::id);
-    exportStarter(session, directory, "settlement", "Capital Census", "Inspect the opening capital's Census.",
-        {CasePanel::settlement, regionId, region->siteId, {}, "census"});
+    require(region != session.displayed()->regions.end() && region->hasSite, "The starter seed has no capital site");
+    if (starter.id == "settlement")
+        return captureStarter(session, starter, {CasePanel::settlement, regionId, region->siteId, {}, "census"});
     const auto candidates = session.lifeMap(true).candidates;
     require(!candidates.empty() && session.submit(candidates.front().command), "Could not appoint a founder for the starter case");
     waitFor(session, [&] { return !session.busy(); }, {});
@@ -336,10 +337,9 @@ void makeStarterCases(const std::filesystem::path& directory)
     require(node != life.nodes.end() && session.submit({"vassalEnterLifeNode",
         {{"nodeId", Value(node->id)}}, {}}), "Could not enter a Life Map node for the starter case");
     waitFor(session, [&] { return !session.busy(); }, {});
-    const auto specialty = session.lifeMap(true);
-    const auto general = std::ranges::find(specialty.choices, "Random", &LifeChoice::label);
-    require(specialty.shopSpecialty && general != specialty.choices.end() && general->reason.empty() &&
-        session.submit(general->command), "Could not open the general Practice Reform offers");
+    require(session.lifeMap(true).shopSpecialty && session.submit({"vassalSelectLifeOption",
+        {{"nodeId", Value(node->id)}, {"optionId", Value("random")}}, {}}),
+        "Could not open the general Practice Reform offers");
     waitFor(session, [&] { return !session.busy(); }, {});
     const auto* opened = session.displayed();
     const auto site = std::ranges::find(opened->regions, opened->vassalRegion, &Region::id);
@@ -350,9 +350,26 @@ void makeStarterCases(const std::filesystem::path& directory)
     waitFor(session, [&] { return !session.busy(); }, {});
     const auto staged = session.lifeMap(true);
     require(staged.shop && staged.shop->changed, "Practice Reform stage is missing from the starter case");
-    exportStarter(session, directory, "life-decision", "Practice Reform decision",
-        "A founder has staged their first Practice reorder. The decision is ready to confirm.",
-        {CasePanel::lifeDecision, regionId, {}, node->id, {}});
+    return captureStarter(session, starter, {CasePanel::lifeDecision, regionId, {}, node->id, {}});
+}
+
+}
+
+CaseFile loadStarterCase(std::string_view id)
+{
+    const auto starter = std::ranges::find(starterCases, id, &StarterCase::id);
+    require(starter != starterCases.end(), "Unknown starter case");
+#if defined(__ANDROID__)
+    return readCase("cases/" + std::string(starter->id) + ".waffle-case.json");
+#else
+    return makeStarterCase(*starter);
+#endif
+}
+
+void makeStarterCases(const std::filesystem::path& directory)
+{
+    for (const auto& starter : starterCases)
+        writeCase(directory / (std::string(starter.id) + ".waffle-case.json"), makeStarterCase(starter));
 }
 
 }

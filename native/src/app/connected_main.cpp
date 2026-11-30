@@ -48,7 +48,7 @@ struct Options {
     std::string casePath, casePanel, caseRegion, caseNode, caseTab, caseLabel, caseNote;
     std::filesystem::path exportCase, starterCases;
     std::optional<Second> caseSecond;
-    bool caseCheck{};
+    bool caseCheck{}, caseToolsSmoke{};
 #endif
 #if WAFFLE_DEVELOPMENT
     bool reloadSmoke{};
@@ -77,6 +77,7 @@ bool parse(int argc, char** argv, Options& options)
         else if (arg == "--export-case" && i + 1 < argc) options.exportCase = std::filesystem::u8path(argv[++i]);
         else if (arg == "--make-starter-cases" && i + 1 < argc) options.starterCases = std::filesystem::u8path(argv[++i]);
         else if (arg == "--case-check") options.caseCheck = true;
+        else if (arg == "--case-tools-smoke") options.caseToolsSmoke = true;
         else if (arg == "--case-panel" && i + 1 < argc) options.casePanel = argv[++i];
         else if (arg == "--case-region" && i + 1 < argc) options.caseRegion = argv[++i];
         else if (arg == "--case-node" && i + 1 < argc) options.caseNode = argv[++i];
@@ -155,6 +156,9 @@ bool scripted(const Options& options)
 {
     return options.interactionSmoke || options.settlementSmoke || options.researchSmoke || options.crestSmoke ||
         options.runSmoke || options.timeInspectionSmoke || options.shellSmoke || options.shellPreferences ||
+#if WAFFLE_DEV_CASES
+        options.caseToolsSmoke ||
+#endif
 #if WAFFLE_DEVELOPMENT
         options.reloadSmoke ||
 #endif
@@ -653,7 +657,11 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         SaveSlots(std::filesystem::u8path(options.capture) / "saves") : isScripted || profiling || latency ?
         SaveSlots(temporary.directory / "saves") : SaveSlots::forUser();
     Shell shell(session, selection, store, !isAutomated || options.shellSmoke, &diagnostics);
-    if (!profiling) {
+    if (!profiling
+#if WAFFLE_DEV_CASES
+        && !options.caseToolsSmoke
+#endif
+    ) {
 #if WAFFLE_DEV_CASES
         if (options.launch.caseFile) {
             shell.open(options.launch);
@@ -796,6 +804,10 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
             check(SDL_RenderPresent(graphics.renderer), SDL_GetError());
             if (label == "08-return-to-live") recordActive = false;
         };
+#if WAFFLE_DEV_CASES
+        if (options.caseToolsSmoke) view.caseToolsSmoke(frame);
+        else
+#endif
         if (options.atlasStudy) atlasCapture(session, view, frame);
         else if (lifeSmoke) lifeMapSmoke(session, view, frame, store, options.lifeShop);
         else if (vassalSmoke) vassalDecisionSmoke(session, view, frame, store, options.vassalFixture);
@@ -934,7 +946,7 @@ int main(int argc, char** argv)
 #if WAFFLE_DEV_CASES
                    "[--case FILE [--case-check [--capture DIR]]] [--export-case FILE [--case-second N] "
                    "[--case-panel PANEL] [--case-region ID] [--case-node ID] [--case-tab TAB] [--case-label LABEL] "
-                   "[--case-note NOTE]] [--make-starter-cases DIR] "
+                   "[--case-note NOTE]] [--make-starter-cases DIR] [--case-tools-smoke] "
 #endif
                    "[--smoke | --interaction-smoke | --shell-smoke | --shell-preferences --capture DIR | --settlement-smoke | --chaos-smoke | --research-smoke | --crest-smoke | --run-smoke | --time-inspection-smoke --load SAVE_JSON | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --vassal-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record | --atlas-study] | --profile-startup JSON | --input-latency FIXTURE_JSON REPORT_JSON | --bench FRAMES [JSON] [--long-benchmark [--bench-copy-diagnostics DIR]] [--no-map-effects] [--bench-reduced-motion]]\n", stderr);
         return 2;

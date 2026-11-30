@@ -14,6 +14,7 @@ namespace {
 
 struct Request {
     std::string bytes, error;
+    bool fromLink{};
 };
 
 std::mutex requestMutex;
@@ -23,9 +24,10 @@ std::atomic<bool> pending{};
 }
 
 extern "C" JNIEXPORT void JNICALL Java_org_waffle_nativedemo_DevWaffleActivity_caseReady(
-    JNIEnv* env, jclass, jbyteArray bytes, jstring error)
+    JNIEnv* env, jclass, jbyteArray bytes, jstring error, jboolean fromLink)
 {
     Request incoming;
+    incoming.fromLink = fromLink;
     if (error) {
         const auto* message = env->GetStringUTFChars(error, nullptr);
         if (!message) return;
@@ -50,7 +52,8 @@ namespace waffle::connected {
 
 void pollAndroidCase(Session& session, Shell& shell)
 {
-    if (!pending.load(std::memory_order_acquire) || session.busy() || session.suspended() || shell.choosingFile()) return;
+    if (!pending.load(std::memory_order_acquire) || session.busy() || session.suspended() ||
+        shell.choosingFile() || shell.caseOperationPending()) return;
     auto incoming = [] {
         const std::lock_guard lock(requestMutex);
         pending.store(false, std::memory_order_release);
@@ -59,11 +62,9 @@ void pollAndroidCase(Session& session, Shell& shell)
     if (!incoming) return;
     try {
         if (!incoming->error.empty()) throw std::invalid_argument(incoming->error);
-        Launch launch;
-        launch.caseFile = std::make_shared<CaseFile>(parseCase(incoming->bytes));
-        if (shell.hasUnsavedProgress() && !shell.autosave())
+        auto file = std::make_shared<CaseFile>(parseCase(incoming->bytes));
+        if (!shell.openCase(std::move(file), incoming->fromLink))
             throw std::runtime_error("Recover the current save before opening a case.");
-        shell.open(launch);
     } catch (const std::exception& error) {
         SDL_Log("WaffleCase rejected: %s", error.what());
         if (shell.screen() == Screen::game) shell.pause(error.what());

@@ -49,6 +49,11 @@ for (const [width, height] of [[1120, 640], [640, 360]]) {
   roundTrip('seeded-opening', 0, 'atlas', width, height);
   roundTrip('settlement', 0, 'settlement', width, height);
   roundTrip('life-decision', 0, 'life-decision', width, height);
+  const launcher = join(output, `launcher-${width}`);
+  run(`launcher-${width}`, ['--case-tools-smoke', '--size', String(width), String(height), '--capture', launcher],
+    0, /Developer tools smoke passed/);
+  assert.equal(readFileSync(join(launcher, '02-title-developer-tools.png')).subarray(1, 4).toString(), 'PNG');
+  assert.equal(readFileSync(join(launcher, '04-pause-developer-tools.png')).subarray(1, 4).toString(), 'PNG');
 }
 
 const opening = JSON.parse(readFileSync(join(cases, 'seeded-opening.waffle-case.json'), 'utf8'));
@@ -75,4 +80,4 @@ for (const [name, change, expected] of [
 const oversized = join(output, 'invalid-oversized.json');
 writeFileSync(oversized, Buffer.alloc(8 * 1024 * 1024 + 1));
 run('reject-size', ['--case', oversized, '--case-check'], 1, /Case exceeds the 8 MiB size limit/);
-console.log('Verified starter and forecast round trips, replay, save isolation, and malformed case rejection.');
+console.log('Verified case round trips, Developer tools, replay, save isolation, and malformed case rejection.');

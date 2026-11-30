@@ -27,6 +27,7 @@ struct Launch {
     bool longBenchmark{};
 #if WAFFLE_DEV_CASES
     std::shared_ptr<const CaseFile> caseFile;
+    bool fromCaseLink{}, caseSandbox{};
 #endif
 };
 
