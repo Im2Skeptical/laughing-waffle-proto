@@ -919,8 +919,12 @@ Over Tailscale, 30 Nov 2026, after merging main v1.1.96 into the branch
 - It then fetched 41 UI and art files (12.7 MB), finishing at 02:12:07.
 - The 14.8 MB APK (gzip) took 3.1 s, ending at 02:12:11.
 - It checked in again at 02:12:21.
-- INSTALL_RESULT_PENDING (confirmation, Play Protect and fingerprint on the
-  phone).
+- After Cam confirmed (Android confirmation, Play Protect, fingerprint), the
+  title read `v1.1.97 · 755bdedf1041 · dev` and `t3/mobile-build-iteration ·
+  code 190eb8e · ui 02c8fa8 · art ca1fdd7` (Cam's screenshot). The commit is
+  the pre-merge HEAD, because the build ran before the merge was committed.
+- The full app (Laughing Waffle) is not covered by the updater. It stayed at
+  the v1.1.87 build that adb installed. Update it with `phone.ps1 -Lane full`.
 
 Not verified: long-pressing the launcher icon for the Builds shortcut (adb
 opened the same screen) and two real branches.
