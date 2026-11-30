@@ -7615,6 +7615,49 @@ Evidence uses `npm start` and the named browser/model probes.
 Probe results and limits are recorded in the scope, with details under
 `artifacts/n08a/`. This was a docs-only item.
 
+## N05h - One-step phone install
+
+Started on `t3/native-phone-install` from `eb4274b2` (v1.1.95).
+`native/tools/phone-build.ps1` builds the full-art arm64 debug APK and
+serves it on port 5200. `-Install` updates and launches an already connected
+ADB device.
+
+From the checkout, run
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone-build.ps1`.
+Keep PowerShell open and open the printed URL on the Pixel on the same local
+network. Tap **Download APK** and open it from **Downloads**. Tap **Update**
+over the existing install to keep saves, or **Install** the first time.
+If Android blocks the source, tap **Settings**, enable **Allow from this
+source**, and return to the installer. If the update still fails, leave the old
+game installed and check the exact error. See [Test on your phone](README.md#test-on-your-phone).
+
+APK version name and version code come from the game version in
+`package.json`. At v1.1.95, the new code is 1001097, up from legacy code 1.
+The existing title and diagnostics already expose the build identity.
+This work does not change simulation, RNG, save formats, replay or UI layout.
+
+The signed arm64 APK downloaded over the Windows host's Ethernet address
+matched the original by SHA-256. The server returned 404 for checkout and
+build-log paths, rejected POST, and stopped with Ctrl+C.
+
+An API 34 x86_64 Pixel 6 Pro AVD, made from the installed SDK image,
+reported ARM64 translation support. Its legacy x86_64 APK from `eb4274b2`
+created a manual Slot 1 and an autosave. The downloaded arm64 APK installed
+with `adb install -r` and launched as arm64. Both save hashes stayed equal
+and Slot 1 reopened to the Atlas. The title displayed the short commit and
+the diagnostics ZIP contained the full commit. A separate `-Install -Serial`
+invocation reinstalled and launched the game on the AVD. Evidence is in
+`artifacts/n05h/`. The AVD was deleted after testing.
+
+Windows `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick -Package`
+passed 20 checks with zero failures or skips. That includes 59 CTests,
+the optimized app smokes, 153 step comparisons, 252 replay checkpoints
+and the extracted ZIP's version and launch checks. See
+`artifacts/n05h/verify-native-final/summary.json`.
+
+ADB listed no attached device. The remaining check is Cam's physical Pixel
+download, installation and first launch after integration.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

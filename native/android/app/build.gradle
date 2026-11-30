@@ -10,6 +10,16 @@ def sdlJava = file("${toolsDir}/src/SDL3-3.4.20/android-project/app/src/main/jav
 def debugStore = file("${toolsDir}/android-debug.keystore")
 def gameAbi = providers.gradleProperty('waffle.abi').getOrElse('arm64-v8a')
 def gameVersion = new groovy.json.JsonSlurper().parse(file('../../../package.json')).version
+def versionParts = gameVersion =~ /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$/
+if (!versionParts.matches()) {
+    throw new GradleException("Expected a major.minor.patch game version with minor and patch below 1000: ${gameVersion}")
+}
+def (major, minor, patch) = versionParts[0].drop(1).collect { it.toInteger() }
+// Allocate three decimal digits each to minor and patch. Code 1 is legacy.
+def gameVersionCode = major * 1_000_000L + minor * 1_000 + patch + 2
+if (gameVersionCode > 2_100_000_000) {
+    throw new GradleException("Android versionCode exceeds 2100000000: ${gameVersion}")
+}
 
 android {
     namespace = "org.waffle.nativedemo"
@@ -22,7 +32,7 @@ android {
         applicationId "org.waffle.nativedemo"
         minSdkVersion 31
         targetSdkVersion 35
-        versionCode 1
+        versionCode gameVersionCode.intValue()
         versionName gameVersion
         externalNativeBuild {
             cmake {
