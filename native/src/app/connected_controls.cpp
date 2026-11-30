@@ -386,6 +386,7 @@ bool View::key(SDL_Event event)
         }
     }
     if (keySettlement(key, focus)) return true;
+    if (keySeries(key, focus)) return true;
     if (focus == &element("map")) {
         if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN) navigateMap(key);
         if (!event.key.repeat && (key == SDLK_RETURN || key == SDLK_SPACE)) {
@@ -469,12 +470,15 @@ void View::pointer(const SDL_Event& event)
     const bool game = shell_.screen() == Screen::game && !shownOutcome_ && !cardOverlayOpen() &&
         helpPage_ == HelpPage::closed && !loadingVisible_ && !openingTour_;
     if (event.type == SDL_EVENT_MOUSE_MOTION) {
+        if (!pointerDown_) touch_ = event.motion.which == SDL_TOUCH_MOUSEID;
         pointer_ = {event.motion.x, event.motion.y};
         hoveredAt_ = SDL_GetTicks();
         const auto map = bounds("map");
         hoverSecond_ = game && !touch_ && session_.browseThrough() && contains(plot(), pointer_) &&
             graphWindow_.at((pointer_.x - plot().x) / std::max(1.f, plot().w)) <= *session_.browseThrough()
             ? std::optional(secondAt(pointer_.x)) : std::nullopt;
+        if (hoverSecond_ && !pointerDown_ && !eventAt(pointer_) && !lifeEventAt(pointer_))
+            pickSeries(pointer_, false);
         if (drag_ == Drag::graph) {
             moved_ |= std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) > 5;
             if (moved_ || !graphPin_) scrubAt(pointer_.x);

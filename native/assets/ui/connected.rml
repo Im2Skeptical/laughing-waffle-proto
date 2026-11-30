@@ -94,7 +94,7 @@
 <div id="timegraph">
   <div id="graph-control-row">
     <!-- mount:graph-tabs -->
-    <button id="graph-scope" class="tab" data-op="graph-scope" data-help="Switch between all your holdings and the selected settlement.">Civilization</button>
+    <button id="graph-scope" class="tab" data-op="graph-scope" data-help="Switch between Civilization and the selected region.">Civilization</button>
     <button id="graph-tenure-prev" class="button" data-op="graph-tenure-prev" aria-label="Previous tenure" data-help="Focus the previous Vassal tenure.">‹</button>
     <button id="graph-tenure-next" class="button" data-op="graph-tenure-next" aria-label="Next tenure" data-help="Focus the next Vassal tenure.">›</button>
     <button id="graph-tenure" class="tab" data-op="graph-tenure" data-help="Focus the Vassal tenure at the viewed second. Press again for the full timeline.">Focus</button>

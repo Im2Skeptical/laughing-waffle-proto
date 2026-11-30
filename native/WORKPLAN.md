@@ -7653,6 +7653,83 @@ and the extracted ZIP's version and launch checks. See
 ADB listed no attached device. The remaining check is Cam's physical Pixel
 download, installation and first launch after integration.
 
+## N07g - Graph tabs and regional overlays
+
+The atlas defaults to Population. Its three traces count all residents, Crown
+regions and player regions on one scale. The same readings apply to a selected
+region. The Chaos tab uses the browser design's global Monsters, Chaos Resistance
+and Chaos Income at both scopes, with regional retention risk and active Unrest
+on the atlas. Population keeps its normal crests and adopts the Unrest countdown.
+Resources shows player-held Food and Currency at Civilization scope and installed
+Stock types at regional scope. It groups identical sets of traits, keeps empty
+holders at zero, and shows local amounts and supply warnings on the atlas.
+
+The single key reads drawn ink. Hover leaves viewed time in place, a plot tap
+still scrubs, and repeated taps cycle coincident traces. Left and Right work
+on a focused tab or key. The graph retains the original tab and basket when
+browsing a held previous forecast.
+
+The read model adds region control, census totals and compact Stock amounts to
+the existing summaries. Regional badges use the same displayed snapshot as
+the atlas and the same camera transform as its crests. Simulation, save data,
+RNG, action dispatch and authoritative replay use the same paths as N07b.
+
+The Windows time-inspection fixture passed at 1120×640, 640×360 and 915×412.
+The capture directories are `artifacts/n07g/before/` and
+`artifacts/n07g/final/`. The smoke checks mouse hover, touch selection and
+overlap cycling, keyboard selection, exact regional Stock reads and the map
+overlay revision in the frame that presents the restored second. Crest and
+Chaos smokes passed at 1120×640 and 640×360. The chart envelope and chronicle
+tests passed. Start the atlas with
+`native/build/optimized/waffle_native_game.exe --seed 42 --size 640 360`.
+The frozen browser build supplied all six tab/scope captures at each of the
+three sizes. `artifacts/n07g/pairs/index.json` records the source frames and
+labels gaps where the control had no corresponding interaction or capture.
+
+The MSVC CTest sweep passed 67 of 68 tests. The desktop interaction smoke
+lost a timed comparison during that run and passed when re-run by
+`ctest --preset optimized --rerun-failed --output-on-failure`. The native
+step windows matched 153 comparisons with zero masks. Replay windows matched
+34 journals, 252 checkpoints and 55 rejections.
+
+The first comparable RTX 3080 Direct3D 11 runs of `--bench 2400 <json>
+--long-benchmark` at 1120×640 covered the same second 32192. The control and
+candidate had 115 and 129 loaded scrub samples. Frame p50/p95/p99 were
+4.605/6.294/7.393 ms and 4.225/5.436/7.247 ms. Loaded scrub p50/p95/p99 were
+4.617/6.294/7.393 ms and 4.243/5.436/7.247 ms. The maximum was one frame in
+both runs. Chart bytes grew from 8,054,128 to 9,861,024. Summary transfer
+p50/p95 were 0.229/0.361 ms and 0.378/0.725 ms. Twenty-region transfer
+payloads grow from 2,752 to 3,728 bytes per second. The following control
+run collected only four loaded samples, and the next control timed out at a
+session checkpoint. Use `artifacts/n07g/control-*.json` and
+`artifacts/n07g/candidate-*.json` for the individual runs.
+Two further complete pairs reached second 32192. Across pairs 1, 4 and 5,
+frame p50/p95/p99 ranged 4.605–5.381/5.851–30.395/6.237–31.877 ms for the
+control and 4.225–4.827/5.436–5.775/6.054–7.247 ms for the candidate.
+Loaded scrubs in every retained candidate run presented in one frame.
+The control's fourth and fifth runs recorded 111 and 55 loaded samples.
+The candidate's recorded 117 and 115.
+
+The first full verifier attempt recorded a Vassal fixture timeout, an MSVC
+link blocked by a running capture and a clang configure timeout. The result
+is `artifacts/verify-native/20261130T075137819Z-5e9cfde2/summary.json`.
+The clean rerun passed all 104 checks in 931.41 seconds with zero failures
+or skips. That includes 68 CTests per preset, the complete desktop and compact
+smoke matrix, step and replay windows on both compilers, and identical MSVC
+and clang forecasts for three seeds through second 32000. It used
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory <N05h corpus>`.
+The result is `artifacts/verify-native/20261130T082434206Z-a2d21d77/summary.json`.
+
+The regional Stock summary has five type slots, covering the five Practice
+sockets and the authored storefronts with at most four goods. A custom save
+with more than five distinct market types can exceed that presentation limit.
+
+The native chart retains zoomed envelopes for the fixed baskets and the
+existing forecast overview. It reads close zoom and hovered values from
+published exact summaries. The browser's reveal limit and sampled-line
+selection contract apply to the native reader. A browser cache can use the
+same fixed-basket approach with its own wire and storage budget.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

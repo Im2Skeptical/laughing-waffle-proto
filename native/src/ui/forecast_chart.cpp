@@ -8,29 +8,35 @@ namespace waffle::connected {
 
 SeriesValues plotValues(const timegraph::SummaryHeader& header, const timegraph::SiteSummary* site)
 {
+    const auto& stats = header.chronicle;
+    SeriesValues values{static_cast<float>(header.population), static_cast<float>(header.food),
+        static_cast<float>(header.currency), stats.faith, stats.happiness, static_cast<float>(header.housing),
+        static_cast<float>(header.residency[0].population), static_cast<float>(header.residency[1].population),
+        static_cast<float>(header.residency[0].freeWorkers), static_cast<float>(header.residency[1].freeWorkers),
+        0, 0, 0, 0,
+        static_cast<float>(header.totalResidents), static_cast<float>(header.crownResidents),
+        static_cast<float>(header.population),
+        static_cast<float>(header.prestige), static_cast<float>(stats.controlledRegions),
+        static_cast<float>(header.chaosPower), static_cast<float>(header.monsterCount),
+        static_cast<float>(header.chaosRawPressure), static_cast<float>(header.chaosResistance)};
     if (site) {
         const auto& [villagers, strangers] = site->residency;
         const auto weight = [&](double villager, double stranger) {
             return site->population > 0 ? static_cast<float>((villager * villagers.workers.population +
                 stranger * strangers.workers.population) / site->population) : 0.f;
         };
-        return {static_cast<float>(site->population), static_cast<float>(site->food),
+        const std::array local{static_cast<float>(site->population), static_cast<float>(site->food),
             static_cast<float>(site->currency), weight(villagers.faith, strangers.faith),
             weight(villagers.happiness, strangers.happiness), static_cast<float>(site->housing),
             static_cast<float>(villagers.workers.population), static_cast<float>(strangers.workers.population),
             static_cast<float>(villagers.workers.freeWorkers), static_cast<float>(strangers.workers.freeWorkers),
             static_cast<float>(site->loyalSharePercent), static_cast<float>(site->holdingForce),
-            static_cast<float>(site->requiredForce), static_cast<float>(site->unrestYears)};
+            static_cast<float>(site->requiredForce), static_cast<float>(site->unrestYears),
+            static_cast<float>(site->population), site->crown ? static_cast<float>(site->population) : 0.f,
+            site->player ? static_cast<float>(site->population) : 0.f};
+        std::ranges::copy(local, values.begin());
     }
-    const auto& stats = header.chronicle;
-    return {static_cast<float>(header.population), static_cast<float>(header.food),
-        static_cast<float>(header.currency), stats.faith, stats.happiness, static_cast<float>(header.housing),
-        static_cast<float>(header.residency[0].population), static_cast<float>(header.residency[1].population),
-        static_cast<float>(header.residency[0].freeWorkers), static_cast<float>(header.residency[1].freeWorkers),
-        0, 0, 0, 0,
-        static_cast<float>(header.prestige), static_cast<float>(stats.controlledRegions),
-        static_cast<float>(header.chaosPower), static_cast<float>(header.monsterCount),
-        static_cast<float>(header.chaosRawPressure), static_cast<float>(header.chaosResistance)};
+    return values;
 }
 
 void Band::append(float value)
@@ -54,6 +60,7 @@ void Chart::begin(const timegraph::Coverage& info)
     end = info.target;
     currentSites_.resize(info.regions);
     previousSites_.resize(info.regions);
+    stockTracks_.resize(info.regions);
     // These tables have known sizes. Regional records grow in pages so
     // publishing another block never copies all the earlier envelopes.
     const auto reserveRows = info.publishedThrough && info.completion != timegraph::Completion::running
@@ -105,24 +112,63 @@ void Chart::finishBlock()
     }
 }
 
+void Chart::StockTrack::append(Second index, float amount)
+{
+    if (index == 0) current = {amount, amount, amount, amount};
+    else {
+        if (next < index) current.append(0);
+        current.append(amount);
+    }
+    next = index + 1;
+}
+
+void Chart::StockTrack::finish(Second block)
+{
+    if (next < blockSeconds) current.append(0);
+    next = 0;
+    if (levels.empty()) levels.emplace_back().resize(block);
+    levels[0].push_back(std::exchange(current, Band{}));
+    for (std::size_t i = 1; block % 2 == 1; ++i) {
+        block /= 2;
+        if (i == levels.size()) levels.emplace_back().resize(block);
+        const auto& child = levels[i - 1];
+        auto combined = child[2 * block];
+        combined.append(child[2 * block + 1]);
+        levels[i].push_back(combined);
+    }
+}
+
 void Chart::append(const timegraph::SummaryHeader& header, std::span<const timegraph::SiteSummary> sites)
 {
     const auto second = static_cast<Second>(header.second);
     const auto offset = second - start;
     const auto index = offset % blockSeconds;
-    const auto put = [&](auto& bands, const SeriesValues& values) {
+    const auto put = [&](auto& bands, const auto& series, const SeriesValues& values) {
         for (std::size_t i = 0; i < bands.size(); ++i) {
-            if (index) bands[i].append(values[i]);
-            else bands[i] = {values[i], values[i], values[i], values[i]};
+            const auto value = values[static_cast<std::size_t>(series[i])];
+            if (index) bands[i].append(value);
+            else bands[i] = {value, value, value, value};
         }
     };
-    put(currentCiv_, plotValues(header));
+    put(currentCiv_, civSeries, plotValues(header));
     for (std::size_t i = 0; i < sites.size(); ++i) {
         const auto& site = sites[i];
+        auto& tracks = stockTracks_[i];
+        for (const auto& amount : site.stock) {
+            if (!amount.type) break;
+            auto at = std::ranges::find(tracks, amount.type, &StockTrack::type);
+            if (at == tracks.end()) {
+                tracks.push_back({.type = amount.type});
+                at = tracks.end() - 1;
+            }
+            at->append(index, amount.amount);
+        }
+        if (index == blockSeconds - 1)
+            for (auto& track : tracks) track.finish(offset / blockSeconds);
         auto& previous = previousSites_[i];
         if (index && std::memcmp(&site, &previous, sizeof(site)) == 0) continue;
         previous = site;
-        put(currentSites_[i], plotValues(header, &site));
+        put(currentSites_[i], localSeries, plotValues(header, &site));
     }
     if (index == blockSeconds - 1) finishBlock();
 
@@ -160,9 +206,12 @@ void Chart::columns(Series series, std::size_t scope, Second first, Second last,
 {
     out.clear();
     if (!through || last < start || first > *through || !limit) return;
-    const auto column = static_cast<std::size_t>(series);
     const auto regions = currentSites_.size();
-    if (scope > regions || column >= (scope ? localCols : civCols)) return;
+    if (scope > regions) return;
+    const auto choices = scope ? std::span<const Series>(localSeries) : std::span<const Series>(civSeries);
+    const auto found = std::ranges::find(choices, series);
+    if (found == choices.end()) return;
+    const auto column = static_cast<std::size_t>(found - choices.begin());
     const auto lower = std::max(first, start) - start;
     const auto upper = std::min(last, *through) - start;
     if (lower > upper) return;
@@ -196,6 +245,51 @@ void Chart::columns(Series series, std::size_t scope, Second first, Second last,
     }
 }
 
+void Chart::stockColumns(timegraph::StockType type, std::size_t scope, Second first, Second last, std::size_t limit,
+                         std::vector<Column>& out) const
+{
+    out.clear();
+    if (!through || !scope || scope > stockTracks_.size() || last < start || first > *through || !limit) return;
+    const auto lower = std::max(first, start) - start;
+    const auto upper = std::min(last, *through) - start;
+    if (lower > upper) return;
+    const auto& tracks = stockTracks_[scope - 1];
+    const auto track = std::ranges::find(tracks, type, &StockTrack::type);
+    if (track == tracks.end()) {
+        out.push_back({start + lower, start + upper, {}});
+        return;
+    }
+    Second step = blockSeconds;
+    std::size_t level = 0;
+    while ((last - first) / step >= limit && level + 1 < levels_.size()) {
+        ++level;
+        step *= 2;
+    }
+    for (auto block = lower / step * step; block <= upper; block += step) {
+        std::optional<Band> band;
+        const auto end = std::min(block + step - 1, upper);
+        auto size = step;
+        auto layer = level;
+        for (auto row = block; row <= end; row += size) {
+            while (layer && row + size - 1 > end) {
+                --layer;
+                size /= 2;
+            }
+            Band part;
+            const auto index = row / size;
+            if (layer < track->levels.size() && index < track->levels[layer].size())
+                part = track->levels[layer][index];
+            else if (!layer && index == (*through - start) / blockSeconds && (*through - start) % blockSeconds != blockSeconds - 1) {
+                part = track->current;
+                if (track->next <= end - row) part.append(0);
+            }
+            if (band) band->append(part);
+            else band = part;
+        }
+        out.push_back({start + block, start + end, *band});
+    }
+}
+
 std::size_t Chart::bytes() const
 {
     std::size_t total = events.capacity() * sizeof(ChronicleEvent) + landmarks.capacity() * sizeof(std::size_t) +
@@ -207,6 +301,14 @@ std::size_t Chart::bytes() const
         total += level.civilization.capacity() * sizeof(CivBands) + level.indices.capacity() * sizeof(std::size_t) +
             level.pages.capacity() * sizeof(level.pages.front());
         for (const auto& page : level.pages) total += page.capacity() * sizeof(LocalBands);
+    }
+    total += stockTracks_.capacity() * sizeof(stockTracks_.front());
+    for (const auto& tracks : stockTracks_) {
+        total += tracks.capacity() * sizeof(StockTrack);
+        for (const auto& track : tracks) {
+            total += track.levels.capacity() * sizeof(track.levels.front());
+            for (const auto& level : track.levels) total += level.capacity() * sizeof(Band);
+        }
     }
     return total;
 }

@@ -92,6 +92,7 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
     development_ = std::make_unique<DevelopmentUi>(*this, rml, std::move(art.css));
 #endif
     graphPlot_ = &element("plot");
+    mountRegionalOverlay();
     element("graphics").SetInnerRML(cardIcon("hourglass"));
     calendarWheels_ = {&element("graph-sun"), &element("graph-moon")};
     calendarLabels_ = {static_cast<Rml::ElementText*>(element("graph-season").GetChild(0)),
@@ -218,6 +219,12 @@ std::optional<std::string> View::hit(SDL_FPoint point) const
     const auto* view = session_.displayed();
     if (!view || session_.opening() || shell_.screen() != Screen::game || dialog_ || !overMap(point)) return {};
     const auto map = bounds("map");
+    if (overlayVisible_) {
+        for (std::size_t i = 0; i < graphBadges_.size(); ++i) {
+            const auto& badge = graphBadges_[i];
+            if (badge.visible && contains(badge.box, point)) return view->regions[i].id;
+        }
+    }
     if (const auto* crest = crests_.hit(point)) return view->regions[crest->region].id;
     for (const auto& [label, index] : markerTargets_)
         if (index < view->regions.size() && contains(label, point)) return view->regions[index].id;
@@ -324,7 +331,9 @@ void View::positionMarkers()
     placed.push_back(bounds("map-tools"));
     placed.push_back(bounds("coming-dark"));
     positionVassalLocation(*snapshot, area, placed);
-    crests_.position(map_, area, *snapshot, shapes, selection_.region, hoveredRegion_, density_, placed);
+    crests_.position(map_, area, *snapshot, shapes, selection_.region, hoveredRegion_, density_, placed,
+        overlayVisible_ && overlayTab_ == GraphTab::resources, overlayVisible_ && overlayTab_ == GraphTab::chaos);
+    positionRegionalOverlay();
     const auto priority = [&](const Region& region) {
         if (region.id == selection_.region) return 0;
         if (region.id == hoveredRegion_) return 1;
@@ -479,6 +488,8 @@ void View::refresh()
         }
     }
     if (snapshot && lifeOpen_) refreshLife(*snapshot);
+    refreshRegionalOverlay(snapshot, shell_.screen() == Screen::game && !lifeOpen_ &&
+        !session_.opening() && !loadingVisible_);
     if ((!lifeOpen_ || lifeAtlas_) && (map_.animate(now_, reduced_) || markersDirty_)) {
         positionMarkers();
         markersDirty_ = false;
@@ -591,7 +602,9 @@ void View::drawFrame()
         const auto mapStart = measureMapDraw_ ? SDL_GetTicksNS() : 0;
         const RegionalMap::Display display{now_, session_.viewRevision(), reduced_,
             !session_.previewing() && drag_ != Drag::graph && screen == Screen::game && !shownOutcome_,
-            graphics_, lifeAtlas_ ? lifeTargets_ : garrisonHighlights_};
+            graphics_, lifeAtlas_ ? lifeTargets_ : garrisonHighlights_,
+            overlayVisible_ && overlayTab_ == GraphTab::resources,
+            session_.playbackRate() != 0 || session_.followingForecast()};
         const bool pressed = drag_ == Drag::map && !moved_ && pressedRegion_ == hoveredRegion_;
         map_.draw(renderer_, bounds("map"), *snapshot, session_.shapes(), selection_.region, hoveredRegion_, pressed, display);
         if (lifeAtlas_) drawLifeRoute(*snapshot);
