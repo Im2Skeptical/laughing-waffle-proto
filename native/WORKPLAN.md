@@ -7494,6 +7494,41 @@ Evidence uses `npm start` and the named browser/model probes.
 Probe results and limits are recorded in the scope, with details under
 `artifacts/n08a/`. This was a docs-only item.
 
+## N05h - One-step phone install
+
+Started on `t3/native-phone-install` from `eb4274b2` (v1.1.95).
+`native/tools/phone-build.ps1` builds the full-art arm64 debug APK and
+serves it on port 5200. The foreground server serves the install page and
+that build's APK. `-Install` updates and launches an already connected ADB
+device. See [Test on your phone](README.md#test-on-your-phone).
+
+APK version name and version code come from the game version in
+`package.json`. At v1.1.95, the new code is 1001097, up from legacy code 1.
+The existing title and diagnostics already expose the build identity.
+This work does not change simulation, RNG, save formats, replay or UI layout.
+
+The signed arm64 APK downloaded over the Windows host's Ethernet address
+matched the original by SHA-256. The server returned 404 for checkout and
+build-log paths, rejected POST, and stopped with Ctrl+C.
+
+An API 34 x86_64 Pixel 6 Pro AVD, made from the installed SDK image,
+reported ARM64 translation support. Its legacy x86_64 APK from `eb4274b2`
+created a manual Slot 1 and an autosave. The downloaded arm64 APK installed
+with `adb install -r` and launched as arm64. Both save hashes stayed equal
+and Slot 1 reopened to the Atlas. The title displayed the short commit and
+the diagnostics ZIP contained the full commit. A separate `-Install -Serial`
+invocation reinstalled and launched the game on the AVD. Evidence is in
+`artifacts/n05h/`. The physical Pixel's download, install and first launch
+remain untested. The AVD was deleted after testing.
+
+**Paused at Cam's request.** Windows `verify-native.ps1 -Quick -Package` was
+stopped during fixture capture, before the desktop build and package checks.
+The partial run is under `artifacts/n05h/verify-native-interrupted/`. No
+breakage was observed in the completed checks. Resume by running
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick -Package`.
+Then run the phone command from the committed checkout so the APK, title
+and install page identify that commit, and try the install on the Pixel.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

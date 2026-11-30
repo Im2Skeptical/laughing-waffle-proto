@@ -150,7 +150,8 @@ if (-not (Test-Path (Join-Path $jdkHome "bin\java.exe"))) {
 $env:JAVA_HOME = $jdkHome
 $env:ANDROID_HOME = $sdk
 $env:ANDROID_SDK_ROOT = $sdk
-$env:GRADLE_USER_HOME = Join-Path $tools "gradle-user"
+$env:GRADLE_USER_HOME = if ($env:WAFFLE_ANDROID_GRADLE_HOME) { [IO.Path]::GetFullPath($env:WAFFLE_ANDROID_GRADLE_HOME) }
+	else { Join-Path $tools "gradle-user" }
 $env:PATH = "$(Join-Path $jdkHome 'bin');$(Join-Path $tools 'cmake\bin');$(Join-Path $tools 'ninja');$env:PATH"
 $previousPreference = $ErrorActionPreference
 $ErrorActionPreference = "Continue"

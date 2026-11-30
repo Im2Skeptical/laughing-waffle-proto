@@ -277,6 +277,48 @@ texture storage in this slice.
 
 Dependency versions and licenses: [THIRD_PARTY.md](THIRD_PARTY.md).
 
+## Test on your phone
+
+On the Windows PC, run this from the checkout in PowerShell with Node.js on PATH.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone-build.ps1
+```
+
+Keep that window open. On your Pixel, open the printed URL for the network
+the phone is on. The page shows the build version, commit and time. Tap
+**Download APK**, then open the downloaded file. The page walks you through
+Android's first-install permission. For later builds, tap **Update** over the
+existing install to keep your saves. The title screen shows the installed
+version and commit. Updates use the same project-local signing key.
+
+The server uses port 5200 and stops with **Ctrl+C**. If Windows Firewall
+prompts, allow Node.js on private networks so the phone can reach the page.
+Use `-Port <number>` if that port is busy. Use `-BuildOnly` to build the named
+APK without starting the server. The script prints the APK path.
+
+### Optional USB or wireless debugging
+
+With Android SDK Platform Tools available, enable **USB debugging** in the
+phone's Developer options, plug it in, and accept the debugging prompt. For
+Wi-Fi, enable **Wireless debugging**, select **Pair device with pairing code**,
+and run these commands from the checkout. Enter the pairing code at the
+`adb pair` prompt. If ADB doesn't find the phone automatically, use the
+address and connection port on the main Wireless debugging screen.
+
+```powershell
+$adb = 'native/.tools/android-sdk/platform-tools/adb.exe'
+& $adb pair '<phone-ip>:<pairing-port>'
+& $adb devices -l
+# If the phone is missing from the list:
+& $adb connect '<phone-ip>:<connection-port>'
+```
+
+Once the phone is listed as a device, append `-Install` to the phone build
+command. It installs the update with `adb install -r` and opens the game.
+Add `-Serial <serial>` to select your phone if several devices are connected.
+See [Android's ADB setup guide](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi).
+
 ## Android Full game debug package
 
 From the repository root in PowerShell:
@@ -295,7 +337,10 @@ used by the Windows package, plus the font and opening configuration. The
 package reuses the source PNG sprite sheets and WebP terrain atlases. The
 game loads these local assets through `gameAssetPath()` and SDL's Android
 asset manager. Play works offline. The title shows the native version and
-abbreviated source commit.
+abbreviated source commit. Diagnostics record the full commit. Android uses
+the root `package.json` version as its version name and orders updates by the
+major, minor and patch numbers. The minor and patch fields each support
+values through 999. Legacy APKs used version code 1.
 
 Each invocation writes `native/android/app/build/outputs/apk/debug/app-debug.apk`
 and copies the verified APK to `artifacts/native-android/<abi>/app-debug.apk`
@@ -304,6 +349,7 @@ to direct the copy and logs elsewhere.
 First setup needs network access and several GB of disk space. An existing native
 workspace cache can be reused with `-ToolsRoot <absolute-path-to-native/.tools>`;
 the selected tools path is recorded only in ignored `android/local.properties`.
+Set `WAFFLE_ANDROID_GRADLE_HOME` to use a separate writable Gradle cache.
 
 Use the SDK's `adb` with the matching booted device or emulator. Android
 API 31 is the minimum, with compile/target API 35. The default APK is arm64.
