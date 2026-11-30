@@ -529,7 +529,7 @@ void View::prepareFrame()
             refreshReadout();
         }
         const auto screen = shell_.screen();
-        const bool backdrop = (screen == Screen::pause || screen == Screen::save || shownOutcome_) &&
+        const bool backdrop = (screen == Screen::pause || screen == Screen::save || shownOutcome_ || shopOpen_) &&
             !loadingVisible_ && session_.displayed();
         if (timelineBackdrop_ != backdrop) {
             timelineBackdrop_ = backdrop;
@@ -618,7 +618,7 @@ void View::drawFrame()
     context_.Render();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
     SDL_SetRenderClipRect(renderer_, nullptr);
-    if (screen == Screen::game && !shownOutcome_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
+    if (screen == Screen::game && !shownOutcome_ && !shopOpen_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
         drawGraph();
         if (!loadingVisible_) drawCalendar();
     }

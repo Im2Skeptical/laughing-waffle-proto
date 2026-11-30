@@ -1181,16 +1181,51 @@ void InteractionProbe::research(Session& session)
     present("04-library-inspector");
     require(view.inspectedCard_ && view.inspectedCard_->id == "granary" &&
         view.element("card-window-scroll").QuerySelector(".card-glossary"), "Library card did not use the shared inspector");
-    if (view.bounds("safe-content").w <= 820)
-        require(std::abs(control("#card-window").GetBox().GetSize(Rml::BoxArea::Border).x -
-            control("#layout-frame").GetBox().GetSize(Rml::BoxArea::Border).x) < 2,
-            "Compact inspector did not fill the safe width");
+    const auto cardAnchor = center(control("[data-op=cards-card][data-id=granary]"));
+    const auto inspectorBounds = view.bounds("card-window");
+    require(!SDL_PointInRectFloat(&cardAnchor, &inspectorBounds), "Inspector covered the originating card");
+    click("#card-window [data-op=help-term]");
+    present("04a-nested-glossary");
+    require(view.inspectedCard_ && view.helpPage_ == View::HelpPage::term, "Linked effect did not open above the card");
+    const auto readingPosition = view.element("card-window-scroll").GetScrollTop();
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(view.inspectedCard_ && view.helpPage_ == View::HelpPage::closed &&
+        view.element("card-window-scroll").GetScrollTop() == readingPosition, "Closing a definition lost the card reading position");
     key(SDLK_ESCAPE);
     present(nullptr);
     require(view.libraryOpen_ && !view.inspectedCard_ && view.researchFilters_.search == "granary",
         "Closing the inspector lost the Library filters");
     apply("#research-availability", "locked");
     require(view.element("research-scroll").QuerySelector(".empty-reading"), "Locked filter included a Bronze card");
+    click("[data-op=cards-clear]");
+    apply("#research-type", "practice");
+    auto& viewport = view.element("research-scroll");
+    const auto clip = view.bounds("research-scroll");
+    const SDL_FPoint swipeFrom{clip.x + clip.w / 2, clip.y + clip.h * .82f};
+    const SDL_FPoint swipeTo{swipeFrom.x, clip.y + clip.h * .22f};
+    finger(SDL_EVENT_FINGER_DOWN, 1, swipeFrom);
+    finger(SDL_EVENT_FINGER_MOTION, 1, swipeTo);
+    finger(SDL_EVENT_FINGER_UP, 1, swipeTo);
+    present("04b-library-scrolled");
+    require(viewport.GetScrollTop() > 0 && !view.inspectedCard_, "Library swipe did not scroll the cards");
+    cards.clear();
+    viewport.QuerySelectorAll(cards, ".library-card");
+    const auto visible = std::ranges::find_if(cards, [&](auto* item) {
+        const auto at = center(*item);
+        return SDL_PointInRectFloat(&at, &clip);
+    });
+    require(visible != cards.end(), "Scrolled Library has no visible card");
+    const auto opener = (*visible)->GetObserverPtr();
+    const auto libraryPosition = viewport.GetScrollTop();
+    (*visible)->Focus(true);
+    key(SDLK_RETURN);
+    present(nullptr);
+    require(view.inspectedCard_.has_value(), "Keyboard did not open a card in the scrolled Library");
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(view.researchFilters_.type == "practice" && viewport.GetScrollTop() == libraryPosition &&
+        view.context_.GetFocusElement() == opener.get(), "Returning from a card lost the filter, scroll or focus");
     click("#library-close");
     click("[data-op=settlement-tab][data-id='3']");
     click("[data-op=card][data-id='0']");
@@ -2054,12 +2089,28 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         if (view.lifeOpen_ && view.document_->QuerySelector("[data-op=life-continue]"))
             click("[data-op=life-continue]", true);
     };
-    const auto pickOffer = [&](const ShopItem& offer) {
-        click(("[data-op=life-offer][data-id='" + offer.id + "']").c_str());
-    };
     const auto shopControl = [](std::string_view op, std::string_view id) {
         return "[data-op='" + std::string(op) + "'][data-id='" + std::string(id) + "']";
     };
+    const auto locateOffer = [&](std::string_view id) {
+        const auto selector = shopControl("life-offer", id);
+        const auto previous = shopControl("life-shop-page", "previous");
+        while (view.shopPage_ > 0 && !view.document_->QuerySelector(selector)) {
+            const auto page = view.shopPage_;
+            click(previous.c_str());
+            require(view.shopPage_ < page, "The previous offer button did not change page");
+        }
+        const auto next = shopControl("life-shop-page", "next");
+        while (!view.document_->QuerySelector(selector)) {
+            const auto* forward = view.document_->QuerySelector(next);
+            if (!forward || forward->HasAttribute("disabled")) break;
+            const auto page = view.shopPage_;
+            click(next.c_str());
+            require(view.shopPage_ > page, "The next offer button did not change page");
+        }
+        return selector;
+    };
+    const auto pickOffer = [&](const ShopItem& offer) { click(locateOffer(offer.id).c_str()); };
     const auto tap = [&](const std::string& selector) {
         auto& button = control(selector.c_str());
         button.ScrollIntoView(Rml::ScrollAlignment::Nearest);
@@ -2148,7 +2199,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     require(practice != view.life_.shop->offers.end(), "Seed 42 Shop has no Practice offer");
     const auto practiceId = practice->piece;
     const auto firstPractice = view.life_.shop->practices.front().id;
-    control(shopControl("life-offer", practice->id).c_str()).Focus(true);
+    control(locateOffer(practice->id).c_str()).Focus(true);
     key(SDLK_RETURN);
     present(nullptr);
     require(view.context_.GetFocusElement() == &control("[data-op=life-slot][data-id='0']"),
@@ -2158,12 +2209,19 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     require(view.life_.shop->practices.front().art == practiceId &&
         std::ranges::find(view.life_.shop->discarded, firstPractice, &ShopPiece::id) != view.life_.shop->discarded.end(),
         "Practice replacement did not show both cards");
+    click("#shop-decision [data-op=life-route]", true);
+    require(view.lifeOpen_ && !view.shopOpen_ && view.life_.shop->staged.size() == 1,
+        "Minimizing the Shop lost its draft or the Life Map");
+    click("#life-inspector [data-op=life-route]", true);
+    require(view.shopOpen_ && view.life_.shop->practices.front().art == practiceId && session.actionCount() == beforeSpecialty,
+        "Returning to the Shop lost the staged Practice or wrote to the journal");
     const auto receipt = view.life_.shop->staged.front().id;
     click(shopControl("life-receipt", receipt).c_str());
     tap(shopControl("life-slot", "1"));
     require(view.life_.shop->practices[1].art == practiceId, "The staged Practice did not reorder");
     click("[data-op=life-revert]");
     require(view.life_.shop->practices.front().art == practiceId, "Undo did not restore the staged order");
+    present("04c-staged-undo");
     const auto oldPractice = view.life_.shop->practices[1].id;
     drag(shopControl("life-slot", "1"), shopControl("life-slot", "4"));
     require(view.life_.shop->practices[1].id == oldPractice && view.shopError_ == actionReason("invalidPurchaseOrder"),
@@ -2361,7 +2419,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         finishResolution();
     };
     const auto pick = [&](std::string_view id) {
-        click(shopControl("life-offer", id).c_str());
+        click(locateOffer(id).c_str());
     };
     const auto slot = [&](std::size_t index) { return shopControl("life-slot", std::to_string(index)); };
     const auto space = [&](std::size_t index) { return shopControl("life-origin", std::to_string(index)); };
@@ -2388,12 +2446,15 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     const auto shopDigest = session.liveDigest();
     const auto shopJournal = session.journalDigest();
     pick("life-d02-r01:r0:structure:0");
-    click("[data-op=cards-shop]");
+    click(shopControl("cards-shop", "life-d02-r01:r0:structure:0").c_str());
     present("15b-shop-card-inspector");
     require(view.inspectedCard_ && view.inspectedCard_->kind == "structure", "Shop did not open the shared inspector");
     click("#card-close");
     const auto supportOrigin = building("structure:R12:support").origin;
-    pointer(SDL_EVENT_MOUSE_MOTION, center(control(space(supportOrigin).c_str())));
+    auto& supportSpace = control(space(supportOrigin).c_str());
+    supportSpace.ScrollIntoView(Rml::ScrollAlignment::Nearest);
+    present(nullptr);
+    pointer(SDL_EVENT_MOUSE_MOTION, center(supportSpace));
     control("#shop-support").ScrollIntoView(Rml::ScrollAlignment::Start);
     present("15c-hover-consequences");
     require(control("#shop-support").GetInnerRML().find("Fallow Fields") != std::string::npos &&
