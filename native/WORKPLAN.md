@@ -7653,6 +7653,98 @@ and the extracted ZIP's version and launch checks. See
 ADB listed no attached device. The remaining check is Cam's physical Pixel
 download, installation and first launch after integration.
 
+## N07c - Settlement destination and contextual inspection
+
+The [Settlement layout](docs/layout-parity.md#settlement-card-inspection-and-reform)
+uses the shared safe-area frame. The site and cycle controls, survival,
+Overview and Demographics, and utilities occupy the top rail. Regional Stock,
+five Practice slots and the construction strip, and population sit in the
+body above the existing dock. A neutral settlement opens its storefront.
+Atlas selection retains the regional reading. Garrison assignment temporarily
+uses the Atlas and highlights its eligible targets. The portrait locates the
+viewed Vassal on the Atlas.
+
+- Practices move from their own tab to the Overview board. A card's quick
+  rule opens on mouse hover or touch hold. Pinning opens the shared inspector
+  with staffing, inputs and providers, Stock, Charge, activity, multiplier
+  sources and glossary links.
+- Structures move to the construction strip. A pinned tile keeps the progress
+  versus built comparison, per-cycle costs, base modifiers, housing and upkeep.
+- Census becomes Demographics. Age, residency, allegiance, class, housing
+  and meals are directly inspectable. Growth rates live with residents,
+  retained population events live under Last Moon, and staffing and Elder
+  Order are available from the construction strip and Elder cohort.
+- Local Moon opens the current or latest six-phase report beside Population.
+  The compass's shared phase reference remains available below the body.
+- Regional Stock stays on the board behind its pinned reading, with named
+  sources, capacity, local meal priority and itemized priced offers.
+- Practice Reform goes through the Life Map node's detached Shop tableau.
+  The ordinary Settlement board is an inspection surface. The forecast
+  smoke still uses its prepared reorder action to exercise the same replay
+  and forecast replacement fixture.
+
+Mouse, keyboard and SDL finger tests use the same native controls. All reads
+derive from the displayed snapshot. No simulation, RNG, save or journal
+changes are needed.
+
+Shared changes are in `connected_view.cpp/.hpp` and `connected_controls.cpp`
+for overlay drawing, input priority, focus and navigation. `connected_life_view.cpp`
+handles the two destinations, `connected_shell_view.cpp` resets them on a new run,
+and `connected_card_view.cpp` resets the Settlement anchor when the shared
+inspector closes. The shared inspector keeps the same entry point. The
+capture cue in `connected_main.cpp` follows the forecast-edit scene.
+
+`connected_smoke.cpp` exercises Overview and Demographics through their actual
+controls, checks that closing readings retains the origin, and checks garrison
+highlights when the Atlas is visible. The Life Map smoke returns to the Atlas
+before checking map labels and still checks detached Reform checkout against
+authoritative replay. The Research smoke uses the installed Practice control
+to reach the same inspector.
+
+### Captures and benchmark
+
+The Windows smokes cover mouse hover and pinning, SDL finger holds and taps,
+keyboard tab selection and focus return, both site chevrons, the neutral
+storefront, garrison assignment and recall, and the Life Map Reform checkout.
+The 915×412 Settlement, Territory and Life Map smokes exited 0.
+The browser layout captures use v1.1.97, fingerprint `b084a5a039ba`, from the
+local preview at port 18197. The 915×412 captures use a landscape viewport
+on desktop. The 24 comparison sheets under `artifacts/n07c/sheets/` include
+browser and updated native frames for every case. The baseline smokes missed
+the quick card read and both site-cycle frames. The comparison index at
+`artifacts/n07c/sheet-index.json` marks those baseline panes.
+
+An initial comparison found extra Atlas scrub work from the illustrated board.
+The Atlas regional reading now updates compact ledgers and board summaries.
+It opens the same pinned Practice rules on demand. The full illustrated board
+is built for the Settlement destination.
+
+The MSVC optimized builds at 1120×640 used the same workload:
+`--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+The control was compiled from `8badcbb4`. Four alternating pairs completed.
+A fifth control run missed the overlap between scrubbing and forecast
+replacement during parallel work.
+Times are per-run percentile medians in milliseconds, paired deltas are
+the median candidate minus control across pairs, and spread is the median
+absolute difference between consecutive completed controls.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Loaded frame | 4.213 / 4.856 / 5.330 | 4.101 / 4.826 / 5.650 | −0.114 / +0.064 / +0.098 | 0.079 / 0.545 / 1.788 |
+| Loaded scrub to present | 4.215 / 4.856 / 5.330 | 4.106 / 4.920 / 5.958 | −0.111 / +0.064 / +0.406 | 0.077 / 0.545 / 1.788 |
+
+The positive paired deltas were within control spread. Loaded scrub p99 was
+one frame in every completed run. One candidate run recorded a two-frame
+maximum. Raw results are in `artifacts/n07c/bench-final/`.
+
+### Verification
+
+From `native/`, `ctest --preset optimized --output-on-failure --parallel 1`
+exited 0 with 68 tests passed. The MSVC step replay covered 30 windows and
+153 comparisons. The action replay matched 34 journals and 252 checkpoints.
+Separate Vassal smokes at 1120×640 and 640×360 passed all 15 browser exhibits
+after restoring the portrait shortcut to the Atlas.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
