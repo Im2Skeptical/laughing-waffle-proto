@@ -7656,12 +7656,15 @@ download, installation and first launch after integration.
 ## N07e - Shop, Research Library and card inspector
 
 The Shop and Public Works use the shared decision overlay over the Life Map.
-The composer puts the illustrated offer rail beside the Practice tableau and
-construction strip. Each page shows three offers. Placement, replacement,
-Delve, recovery and per-order revision use the existing detached draft.
-Undo and the quote sit beside Review checkout. Minimize keeps the draft in
-the active node. Review opens the existing confirmation and checkout still
-dispatches one validated batch.
+The composer puts tall illustrated offers on the left and the Practice row,
+construction strip and recovery well on the right. Each page shows up to
+three offers, with a quote under each card and Undo under a staged offer.
+The title, region and Prestige quote sit at the upper left. Undo last edit
+sits below the offers, and Clear draft is in the heading. Placement,
+replacement, Delve, recovery and per-order revision use the existing
+detached draft. Minimize keeps the draft in the active node. The shared
+Confirm pad replaces the lever and compass and opens the existing
+confirmation. Checkout dispatches one validated batch.
 
 The Research HUD opens the Library sheet with fixed filters and a scrollable
 illustrated catalogue grouped by unlock tier. Clear restores the lineage
