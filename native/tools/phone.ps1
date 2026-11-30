@@ -308,9 +308,9 @@ function Invoke-Gradle([string[]]$Task) {
 	# passes the environment but no handles; cmd writes the logs.
 	# Wait on the cmd process handle only: Start-Process -Wait also waits for
 	# descendants, which includes the daemon.
-	$command = "gradlew.bat $($Task -join ' ') --daemon --console=plain > `"$log`" 2> `"$log.err`""
-	$process = Start-Process -FilePath cmd.exe -WorkingDirectory $android -ArgumentList @('/d', '/c', "`"$command`"") `
-		-WindowStyle Hidden -PassThru
+	# ShellExecute does not apply -WorkingDirectory to cmd, so change folder in the command.
+	$command = "cd /d `"$android`" && gradlew.bat $($Task -join ' ') --daemon --console=plain > `"$log`" 2> `"$log.err`""
+	$process = Start-Process -FilePath cmd.exe -ArgumentList "/d /s /c `"$command`"" -WindowStyle Hidden -PassThru
 	$null = $process.Handle
 	$process.WaitForExit()
 	if ($process.ExitCode -ne 0) {
