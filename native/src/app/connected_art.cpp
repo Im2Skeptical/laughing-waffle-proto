@@ -28,7 +28,7 @@ Artwork buildArtwork(
 {
     constexpr int columns = 16, tileWidth = 96, tileHeight = 128;
     constexpr std::array wheelArt{"solar-wheel", "moon-wheel", "birth", "food",
-        "housing", "faith", "migration", "death"};
+        "housing", "faith", "migration", "death", "lunar-bezel"};
     constexpr int wheelColumns = static_cast<int>(wheelArt.size());
     const std::string directory = "images/sprite-sheets/";
     Artwork art;

@@ -96,10 +96,11 @@ void View::resetGraph()
     previousGraphScope_ = civilizationScope;
     previousGraphScopeLabel_.clear();
     previousGraphSeries_.reset();
+    graphTab_ = previousGraphTab_ = GraphTab::resources;
     graphScope_ = legendPage_ = 0;
     localGraph_ = graphZoomed_ = false;
     seriesDirty_ = true;
-    showGraphInspector(false, false);
+    showMoonReference(false);
     showSeriesHelp({});
     tenureId_.reset();
     calendarShown_.reset();
@@ -123,6 +124,7 @@ void View::refreshGraph(bool loading)
     if (live && (graphGeneration_ != session_.generation() || graphLive_ != live->second)) {
         if (old.generation && old.generation == graphGeneration_) {
             previousGraphScope_ = graphScope_;
+            previousGraphTab_ = graphTab_;
             previousGraphScopeLabel_ = graphScopeLabel_;
             previousGraphSeries_.reset();
             std::string help = "Before edit · " + previousGraphScopeLabel_;
@@ -181,11 +183,9 @@ void View::refreshGraph(bool loading)
         graphPreviousContext_ = previousContext;
         seriesDirty_ = true;
         legendPage_ = 0;
-        if (previousContext && seriesMenu_) showGraphInspector(false, false);
-        for (const auto id : {"graph-scope", "graph-choose-series"}) {
-            if (previousContext) element(id).SetAttribute("disabled", "");
-            else element(id).RemoveAttribute("disabled");
-        }
+        auto& button = element("graph-scope");
+        if (previousContext) button.SetAttribute("disabled", "");
+        else button.RemoveAttribute("disabled");
     }
     if (previousContext) {
         scope = previousGraphScope_;
@@ -268,7 +268,7 @@ void View::refreshReadout()
     const auto* event = point && !life ? eventAt(*point) : nullptr;
     const auto second = life ? std::optional(life->second) : event ? std::optional(event->second) :
         drag_ == Drag::graph ? session_.requested() : hoverSecond_;
-    if (loadingVisible_ || dialog_ || seriesMenu_ || moonReport_ || seriesHelp_ || shell_.screen() != Screen::game || !second) {
+    if (loadingVisible_ || dialog_ || moonReport_ || seriesHelp_ || shell_.screen() != Screen::game || !second) {
         if (!currentReadout_.empty()) {
             node.SetProperty("display", "none");
             currentReadout_.clear();
@@ -347,33 +347,30 @@ void View::drawGraph()
     };
     const SDL_Rect clip{static_cast<int>(area.x), static_cast<int>(area.y), static_cast<int>(area.w), static_cast<int>(area.h)};
     SDL_SetRenderClipRect(renderer_, &clip);
-    const auto rail = 12.f * density_;
+    const auto rail = std::clamp(area.h * .16f, 5.f, 10.f);
     const auto body = area.y + rail;
     const auto bottom = area.y + area.h - 1.f;
     const auto lane = (bottom - body) / 2;
-    const auto bg = previewing_ ? Ink{24, 35, 40} : Ink{29, 32, 25};
-    fill(area, {17, 22, 20});
-    if (chart.through && stop >= graphWindow_.first)
-        fill({area.x, area.y, std::max(1.f, edge(stop) - area.x), area.h}, bg);
+    const auto bg = previewing_ ? Ink{226, 218, 188} : Ink{239, 219, 173};
     if (graphWindow_.first < graphLive_) {
         const auto past = std::min(graphLive_, stop);
         if (past >= graphWindow_.first)
-            fill({area.x, body, edge(past) - area.x, bottom - body}, {41, 38, 28});
+            fill({area.x, body, edge(past) - area.x, bottom - body}, {218, 195, 149});
     }
     if (!openingTour_ && chart.terminal && stop < graphWindow_.last) {
         const auto x = edge(stop);
-        fill({x, area.y, area.x + area.w - x, area.h}, {42, 26, 24});
+        fill({x, area.y, area.x + area.w - x, area.h}, {208, 169, 133});
         for (float hatch = x - area.h; hatch < area.x + area.w; hatch += 26.f) {
             const auto start = std::max(x, hatch);
-            line(start, bottom - (start - hatch), hatch + area.h, area.y, {57, 35, 30});
+            line(start, bottom - (start - hatch), hatch + area.h, area.y, {190, 145, 112});
         }
     }
-    fill({area.x, area.y, area.w, rail}, {39, 35, 27});
+    fill({area.x, area.y, area.w, rail}, {199, 174, 126});
     for (int i = 0; i <= 2; ++i)
-        line(area.x, body + i * lane, area.x + area.w, body + i * lane, {77, 70, 52});
+        line(area.x, body + i * lane, area.x + area.w, body + i * lane, {182, 150, 101});
     for (int i = 1; i < 8; ++i) {
         const auto x = area.x + area.w * i / 8.f;
-        line(x, body, x, bottom, {52, 52, 40});
+        line(x, body, x, bottom, {211, 184, 132});
     }
 
     const auto started = SDL_GetPerformanceCounter();
@@ -457,8 +454,9 @@ void View::drawGraph()
             if (lit < count) batch.path(std::span(points).subspan(lit ? lit - 1 : 0, count - (lit ? lit - 1 : 0)),
                 mix(bg, ink, .55));
         };
-        if (prior) trace(graphColumns_[seriesCount + i], fork, mix(bg, legend.ink, oldStrength * .43), .75, false);
-        trace(graphColumns_[i], chart.start, legend.ink, .66, sweeping);
+        const auto ink = mix({42, 29, 28}, legend.ink, .48);
+        if (prior) trace(graphColumns_[seriesCount + i], fork, mix(bg, ink, oldStrength * .43), .75, false);
+        trace(graphColumns_[i], chart.start, ink, .66, sweeping);
     }
 
     eventPins_.clear();
@@ -578,10 +576,15 @@ void View::drawGraph()
     batch.submit();
 }
 
+float View::graphEventHitBand(SDL_FRect area) const
+{
+    return std::min((touch_ ? 22.f : 15.f) * density_, area.h * .35f);
+}
+
 const ChronicleEvent* View::eventAt(SDL_FPoint point) const
 {
     const auto area = plot();
-    if (!contains(area, point) || point.y > area.y + (touch_ ? 22.f : 15.f) * density_) return nullptr;
+    if (!contains(area, point) || point.y > area.y + graphEventHitBand(area)) return nullptr;
     const ChronicleEvent* found = nullptr;
     auto distance = (touch_ ? 15.f : 10.f) * density_;
     const auto& events = session_.chart().events;
@@ -694,8 +697,8 @@ void View::jumpEvent(bool next)
 bool View::activateGraph(std::string_view op, std::string_view id)
 {
     if (session_.opening() || !session_.liveSnapshot()) return false;
-    if (activateSeries(op, id)) return true;
-    if (op == "graph-moon-reference") showGraphInspector(false, !moonReport_);
+    if (activateSeries(op)) return true;
+    if (op == "graph-moon-reference") showMoonReference(!moonReport_);
     else if (op == "graph-moon-phase") {
         const auto at = std::ranges::find(moonPhases, id, &PhaseReference::id);
         if (at != moonPhases.end()) selectedPhase_ = static_cast<std::size_t>(at - moonPhases.begin());
@@ -703,6 +706,9 @@ bool View::activateGraph(std::string_view op, std::string_view id)
     else if (op == "graph-tenure-prev" || op == "graph-tenure-next") stepTenure(op == "graph-tenure-next" ? 1 : -1);
     else if (op == "graph-tenure") {
         if (!tenureId_) return stepTenure(0);
+        tenureId_.reset();
+        graphZoomed_ = false;
+    } else if (op == "graph-max") {
         tenureId_.reset();
         graphZoomed_ = false;
     } else if (op == "graph-prev" || op == "graph-next") jumpEvent(op == "graph-next");

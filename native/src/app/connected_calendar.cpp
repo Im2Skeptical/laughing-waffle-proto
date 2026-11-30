@@ -77,11 +77,23 @@ void View::drawCalendar()
 {
     for (const bool moon : {false, true}) {
         const auto face = bounds(*calendarWheels_[moon]);
-        const auto pad = 3.f * density_;
+        const auto pad = 1.f;
         const SDL_FRect artwork{face.x + pad, face.y + pad, face.w - 2 * pad, face.h - 2 * pad};
         bridge_.DrawCalendarRegion(calendarSprites_[moon], artwork, calendarAngles_[moon]);
         if (moon) {
-            const SDL_FRect icon{face.x + face.w * .33f, face.y + face.h * .33f, face.w * .34f, face.h * .34f};
+            const auto centre = SDL_FPoint{face.x + face.w * .5f, face.y + face.h * .5f};
+            const auto radius = face.w * .35f;
+            const auto size = face.w * .17f;
+            constexpr auto turn = 2 * std::numbers::pi;
+            for (std::size_t i = 0; i < moonPhases.size(); ++i) {
+                const auto angle = turn * (calendarAngles_[1] / 360. - .25 - static_cast<double>(i) / moonPhases.size());
+                const SDL_FRect phase{centre.x + radius * static_cast<float>(std::cos(angle)) - size * .5f,
+                    centre.y + radius * static_cast<float>(std::sin(angle)) - size * .5f, size, size};
+                bridge_.DrawCalendarRegion(calendarSprites_[i + 2], phase);
+            }
+            const SDL_FRect bezel{centre.x - face.w * .23f, centre.y - face.h * .23f, face.w * .46f, face.h * .46f};
+            const SDL_FRect icon{centre.x - size * .65f, centre.y - size * .65f, size * 1.3f, size * 1.3f};
+            bridge_.DrawCalendarRegion(calendarBezel_, bezel);
             bridge_.DrawCalendarRegion(calendarSprites_[activePhase_ + 2], icon);
         }
     }
@@ -90,10 +102,11 @@ void View::drawCalendar()
 bool View::beginCalendar(SDL_FPoint point)
 {
     if (session_.opening() || session_.busy() || !session_.browseThrough()) return false;
-    for (const auto moon : {false, true}) {
+    for (const auto moon : {true, false}) {
         auto& wheel = *calendarWheels_[moon];
         const auto face = bounds(wheel);
-        if (!SDL_PointInRectFloat(&point, &face)) continue;
+        if (face.w <= 0 || std::hypot((point.x - face.x) / face.w - .5f,
+            (point.y - face.y) / face.h - .5f) > .5f) continue;
         moonDrag_ = moon;
         wheelAngle_ = angleAt(face, point);
         wheelTarget_ = static_cast<double>(session_.requested().value_or(session_.displayed()->second));
@@ -134,7 +147,7 @@ void View::releaseCalendar()
     if (!SDL_PointInRectFloat(&pointer_, &face)) return;
     const auto dx = pointer_.x - face.x - face.w * .5f;
     const auto dy = pointer_.y - face.y - face.h * .5f;
-    if (moonDrag_ && std::hypot(dx, dy) < face.w * .22f) showGraphInspector(false, !moonReport_);
+    if (moonDrag_ && std::hypot(dx, dy) < face.w * .22f) showMoonReference(!moonReport_);
     else stepCalendar(moonDrag_, dx < 0 ? -1 : 1);
 }
 
@@ -153,37 +166,25 @@ void View::stepCalendar(bool moon, int direction)
 
 bool View::overGraphInspector(SDL_FPoint point) const
 {
-    const auto id = seriesMenu_ ? "graph-choices" : moonReport_ ? "graph-moon-report" :
-        seriesHelp_ ? "graph-series-help" : nullptr;
+    const auto id = moonReport_ ? "graph-moon-report" : seriesHelp_ ? "graph-series-help" : nullptr;
     if (!id) return false;
     const auto area = bounds(id);
     return SDL_PointInRectFloat(&point, &area);
 }
 
-void View::showGraphInspector(bool series, bool moon)
+void View::showMoonReference(bool open)
 {
-    if (seriesMenu_ == series && moonReport_ == moon) return;
-    const bool calendarChanged = moonReport_ != moon;
-    seriesMenu_ = series;
-    moonReport_ = moon;
+    if (moonReport_ == open) return;
+    moonReport_ = open;
     showSeriesHelp({});
-    visible(element("graph-choices"), series);
-    visible(element("graph-moon-report"), moon);
-    for (const auto& [id, open] : {std::pair{"graph-choose-series", series}, {"graph-moon-reference", moon}}) {
-        auto& button = element(id);
-        button.SetClass("on", open);
-        button.SetAttribute("aria-expanded", open ? "true" : "false");
-    }
-    if (series) {
-        rebuildSeriesMenu();
-        seriesDirty_ = true;
-    }
-    if (moon) {
+    visible(element("graph-moon-report"), open);
+    auto& button = element("graph-moon-reference");
+    button.SetClass("on", open);
+    button.SetAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
         selectedPhase_ = activePhase_;
         moonReportedPhase_.reset();
-    }
-    if (!series && !moon && shell_.screen() == Screen::game)
-        element(calendarChanged ? "graph-moon-reference" : "graph-choose-series").Focus();
+    } else if (shell_.screen() == Screen::game) element("graph-moon").Focus();
 }
 
 }

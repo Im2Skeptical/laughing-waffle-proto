@@ -47,6 +47,14 @@ void View::setLifeOpen(bool open)
     if (!open) element("life-toggle").Focus();
 }
 
+void View::setSettlementScreen(bool open)
+{
+    if (settlementScreen_ == open) return;
+    settlementScreen_ = open;
+    document_->SetClass("settlement-screen", open);
+    refreshDock(session_.displayed());
+}
+
 void View::refreshDock(const Snapshot* snapshot)
 {
     const bool settlement = selection_.selected(snapshot) != nullptr;
@@ -64,9 +72,26 @@ void View::refreshDock(const Snapshot* snapshot)
     update("dock-atlas", !lifeOpen_ && !settlement, snapshot);
     update("life-toggle", lifeOpen_, snapshot);
     update("dock-settlement", !lifeOpen_ && settlement, snapshot);
+    const bool choseVassal = snapshot && !snapshot->vassalRegion.empty();
+    auto& route = element("life-toggle");
+    if (route.IsClassSet("life-route") != choseVassal) {
+        route.SetClass("life-route", choseVassal);
+        element("life-pad-label").SetInnerRML(choseVassal ? "Life Map" : "Choose Vassal");
+        auto& symbol = element("life-pad-symbol");
+        symbol.SetClass("person-symbol", !choseVassal);
+        symbol.SetClass("branch-symbol", choseVassal);
+        route.SetAttribute("data-help", choseVassal ? "Open the Vassal Life Map." : "Choose your Vassal.");
+    }
     auto& locate = element("dock-vassal");
     const bool available = snapshot && !snapshot->vassalRegion.empty();
+    const auto portrait = available ? std::string_view(snapshot->vassalPortrait) : std::string_view{};
+    if (portrait != dockPortrait_) {
+        dockPortrait_ = portrait;
+        if (portrait.empty()) locate.RemoveProperty("decorator");
+        else locate.SetProperty("decorator", "image(" + dockPortrait_ + " cover)");
+    }
     if (locate.HasAttribute("disabled") == available) {
+        locate.SetClass("available", available);
         if (available) locate.RemoveAttribute("disabled");
         else locate.SetAttribute("disabled", "");
     }
@@ -476,15 +501,19 @@ void View::activateLife(std::string_view op, const std::string& id)
         const auto previous = selection_.region;
         if (lifeOpen_) setLifeOpen(false);
         if (op == "life-atlas") {
+            setSettlementScreen(false);
+            localGraph_ = false;
             selectRegion({});
             map_.overview();
             markersDirty_ = true;
-        } else if (op == "life-location") focusVassalRegion(snapshot->vassalRegion);
-        else if (!previous.empty()) focusVassalRegion(previous);
-        else focusVassalRegion(snapshot->capital);
-        if (op == "life-atlas") element("dock-atlas").Focus();
-        else if (op == "life-location") element("dock-vassal").Focus();
-        else element("dock-settlement").Focus();
+            element("map").Focus();
+        } else {
+            const auto& destination = op == "life-location" ? snapshot->vassalRegion :
+                previous.empty() ? snapshot->capital : previous;
+            focusVassalRegion(destination);
+            setSettlementScreen(true);
+            element("dock-atlas").Focus();
+        }
         return;
     }
     if (!lifeOpen_) return;

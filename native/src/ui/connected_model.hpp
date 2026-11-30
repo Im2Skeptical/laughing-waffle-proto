@@ -93,7 +93,7 @@ struct Snapshot {
     int tenuresRemaining{};
     double seasonWheelTurns{};
     std::string season;
-    std::string capital, vassalRegion, shop;
+    std::string capital, vassalRegion, vassalPortrait, shop;
     std::optional<Second> shopSeconds;
     std::vector<Choice> choices;
     std::vector<Region> regions;

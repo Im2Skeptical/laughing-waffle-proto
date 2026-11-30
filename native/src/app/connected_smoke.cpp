@@ -120,6 +120,14 @@ struct InteractionProbe {
         present(nullptr);
     }
 
+    void settingsClick(const char* selector, bool touch = false)
+    {
+        const bool opened = !view.graphicsOpen_;
+        if (opened) click("#graphics", touch);
+        click(selector, touch);
+        if (opened) click("#graphics", touch);
+    }
+
     void scrub(Second second, Uint32 type)
     {
         const auto area = view.plot();
@@ -452,7 +460,7 @@ void InteractionProbe::mapScrub(Session& session)
     const auto live = session.liveSnapshot()->second;
     const auto through = *session.chart().through;
     for (const bool reduce : {false, true}) {
-        if (reduced() != reduce) click("#motion");
+        if (reduced() != reduce) settingsClick("#motion");
         const auto target = std::min(live + (reduce ? 91 : 57), through);
         scrub(live + 2, SDL_EVENT_FINGER_DOWN);
         scrub(target, SDL_EVENT_FINGER_MOTION);
@@ -471,7 +479,7 @@ void InteractionProbe::mapScrub(Session& session)
         scrub(target, SDL_EVENT_FINGER_UP);
         click("#live");
     }
-    click("#motion");
+    settingsClick("#motion");
     view.graphics_ = graphics;
 }
 
@@ -484,11 +492,21 @@ void InteractionProbe::mapGraphics(Session& session)
     waitFor(session, [&] { return session.previewReady(); }, present);
     require(session.displayed()->second == target && view.graphics_ == MapGraphics{}, "Graphics should start enabled");
     const auto before = session.displayedDigest();
-    const auto area = view.bounds("map");
+    auto area = view.bounds("map");
+    // The shared readers now float over the atlas. Compare the exposed terrain
+    // between Coming Dark and the map legend so control chrome cannot affect the result.
+    area.w *= .38f;
+    area.y += area.h * .22f;
+    area.h *= .56f;
+    const auto readAtlas = [&] {
+        pointer(SDL_EVENT_MOUSE_MOTION, {1, 1});
+        present(nullptr);
+        view.drawFrame();
+        return atlasPixels(view.renderer_, area);
+    };
     auto& ambient = view.map_.atmosphere_;
     waitFor(session, [&] { return ambient.sampled_ == target; }, present);
-    view.drawFrame();
-    const auto full = atlasPixels(view.renderer_, area);
+    const auto full = readAtlas();
     require(ambient.water_ && ambient.sky_ && ambient.sampled_ == target, "Enabled graphics did not sample the viewed instant");
     click("#graphics");
     require(view.graphicsOpen_, "Could not open graphics settings");
@@ -505,20 +523,17 @@ void InteractionProbe::mapGraphics(Session& session)
     require(view.graphics_ == stillMap && !ambient.water_ && !ambient.sky_ && ambient.sampled_ == 0,
         "All-off graphics retained animated layers or a nonzero sample time");
     present("n04l-graphics-off");
-    view.drawFrame();
-    const auto still = atlasPixels(view.renderer_, area);
+    const auto still = readAtlas();
     require(still != full, "Graphics did not affect the map pixels");
-    click("#motion");
-    view.drawFrame();
-    require(atlasPixels(view.renderer_, area) == still, "Motion changed the phase-zero atlas");
+    settingsClick("#motion");
+    require(readAtlas() == still, "Motion changed the phase-zero atlas");
     for (const auto* name : {"#graphics-fog", "#graphics-clouds", "#graphics-shadows", "#graphics-wisps", "#graphics-water"})
         click(name);
     require(!ambient.water_ && ambient.sky_ && ambient.sampled_ == 0, "Reduced Motion left an animated phase active");
-    click("#motion");
+    settingsClick("#motion");
     click("#graphics");
     present("n04l-graphics-on");
-    view.drawFrame();
-    require(atlasPixels(view.renderer_, area) == full, "Re-enabling graphics did not restore the exact held phase");
+    require(readAtlas() == full, "Re-enabling graphics did not restore the exact held phase");
     view.releaseTerrain();
     require(!view.mapTextureBytes(), "Backgrounding retained graphics textures");
     view.drawFrame();
@@ -548,25 +563,28 @@ void InteractionProbe::forecast(Session& session)
         *session.divergence() < live, "Previous forecast and its divergence did not display after the reform");
     present("n04i-01-comparison");
 
-    click("#graph-choose-series");
-    click("#graph-belief");
+    if (view.graphScope_ == civilizationScope) click("#graph-scope", true);
+    click("#graph-chaos");
     click("#graph-key-next");
-    require(control("#graph-label-one").GetInnerRML() == "Faith" &&
-        control("#graph-label-two").GetInnerRML() == "Happiness", "Legend did not page to the added Belief series");
-    click("#graph-scope", true);
-    click("#graph-belief", true);
-    click("#graph-key-next");
-    require(view.graphScope_ != civilizationScope && !view.graphColumns_[0].empty(), "Settlement scope did not publish local ink");
-    click("#graph-choose-series");
-    present("n04i-02-settlement-belief");
+    require(control("#graph-label-one").GetInnerRML() == "Unrest left" &&
+        view.graphScope_ != civilizationScope && !view.graphColumns_[0].empty(),
+        "Regional Chaos tab did not draw its local threat series");
+    present("n04i-02-settlement-chaos");
     click("#graph-scope");
-    require(view.graphScope_ == civilizationScope && view.activeSeries_.size() == 4,
-        "Civilization scope did not remember the original series");
+    click("#graph-stock");
+    require(view.graphScope_ == civilizationScope && view.activeSeries_.size() == 4 &&
+        view.seriesChoices().test(static_cast<std::size_t>(Series::food)),
+        "Civilization Resources tab did not replace the Chaos preset");
 
     const auto boundsBefore = view.graphWindow();
-    click("#graph-in", true);
+    control("#plot").Focus(true);
+    key(SDLK_EQUALS);
+    present(nullptr);
     require(view.graphWindow().span() < boundsBefore.span(), "Time zoom did not narrow the viewport");
-    while (view.graphWindow().span() > Chart::exactSeconds) click("#graph-in");
+    while (view.graphWindow().span() > Chart::exactSeconds) {
+        key(SDLK_EQUALS);
+        present(nullptr);
+    }
     require(view.exactCurrent_.count > 0, "Close zoom did not read exact summary rows");
     const auto overview = view.bounds("graph-overview");
     pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, {overview.x + overview.w * .95f, overview.y + overview.h / 2}, true);
@@ -798,9 +816,9 @@ void smoke(Session& session, Selection& selection, const SmokeFrame& frame, View
         static_cast<unsigned long long>(target), static_cast<unsigned long long>(liveSecond));
     if (view) {
         InteractionProbe probe{*view, frame};
-        probe.click("#motion");
+        probe.settingsClick("#motion");
         require(probe.reduced(), "Motion toggle did not update the presentation");
-        probe.click("#motion");
+        probe.settingsClick("#motion");
     }
 }
 
@@ -1060,7 +1078,7 @@ void InteractionProbe::chaos(Session& session)
     key(SDLK_ESCAPE);
     require(!view.chaosOpen_ && session.previewing(), "Closing the Coming Dark disturbed viewed time");
     click("#live");
-    click("#motion");
+    settingsClick("#motion");
     click("#run-advance");
     require(view.dialog_ && view.confirmedAdvance_ == end, "Live Advance did not quote the consequential end");
     click("#dialog-confirm", true);
@@ -1165,7 +1183,7 @@ void InteractionProbe::research(Session& session)
         view.element("card-window-scroll").QuerySelector(".card-glossary"), "Library card did not use the shared inspector");
     if (view.bounds("safe-content").w <= 820)
         require(std::abs(control("#card-window").GetBox().GetSize(Rml::BoxArea::Border).x -
-            control("#safe-content").GetBox().GetSize(Rml::BoxArea::Border).x) < 2,
+            control("#layout-frame").GetBox().GetSize(Rml::BoxArea::Border).x) < 2,
             "Compact inspector did not fill the safe width");
     key(SDLK_ESCAPE);
     present(nullptr);
@@ -1296,7 +1314,6 @@ void InteractionProbe::territory(Session& session, const SaveSlots& store, const
 
     pick("R16");
     click("[data-op=settlement-tab][data-id='3']");
-    click("#graph-scope");
     const auto oldScope = view.localGraph_;
     tap("[data-op=settlement-cycle][data-id=next]");
     require(view.selection_.region == "R09" && view.settlementTab_ == SettlementTab::practices &&
@@ -1481,6 +1498,11 @@ void InteractionProbe::crests(Session& session)
     require(std::ranges::none_of(view.crests_.expanded_, std::identity{}), "Overview unexpectedly disclosed full crests");
     const auto playerRegion = index("R12");
     const auto area = view.bounds("map");
+    RegionalMap easternSelection;
+    easternSelection.focus({1., .5}, 1.03f, .29f);
+    easternSelection.animate(SDL_GetTicks(), true);
+    require(easternSelection.project({1., .5}, area).x < area.x + area.w * .39f,
+        "Far eastern selection is hidden by the regional reader");
     const auto playerAnchor = view.map_.project(session.shapes()[playerRegion].label, area);
     view.map_.zoom(12, playerAnchor, area);
     view.map_.animate(SDL_GetTicks(), true);
@@ -1509,11 +1531,14 @@ void InteractionProbe::crests(Session& session)
     pointer(SDL_EVENT_MOUSE_BUTTON_UP, worker);
     present(nullptr);
     require(view.selection_.region == "R12", "Releasing the crest did not select its region");
+    require(view.bounds("map").w == area.w && view.graphScope_ != civilizationScope,
+        "Regional selection changed atlas bounds or kept civilization scope");
+    present("n07b-region-selected");
     view.map_.overview();
     view.map_.animate(SDL_GetTicks(), true);
     view.markersDirty_ = true;
     pointer(SDL_EVENT_MOUSE_MOTION, {1, 1});
-    view.element("motion").Focus();
+    view.element("graphics").Focus();
     view.element("map").Focus(true);
     present("03-held-selected");
     require(!view.crests_.placements_.empty() && view.crests_.placements_.front().full && view.map_.camera_.zoom == 1,
@@ -1521,7 +1546,7 @@ void InteractionProbe::crests(Session& session)
     require(view.crests_.focused_, "Selected crest did not show keyboard focus");
     at("R12", Part::stock);
     pointer(SDL_EVENT_MOUSE_MOTION, {1, 1});
-    view.element("motion").Focus();
+    view.element("graphics").Focus();
     view.selectRegion("R10");
     present("04-crown-selected");
     at("R10", Part::crown);
@@ -1531,6 +1556,7 @@ void InteractionProbe::crests(Session& session)
 
     view.selectRegion("R20");
     town(restore(966), "R20", CrestControl::unrest);
+    waitFor(session, [&] { return view.map_.camera_ == view.map_.target_; }, present);
     present("06-unrest-preview");
     const auto unrest = at("R20", Part::allegiance);
     finger(SDL_EVENT_FINGER_DOWN, 1, unrest);
@@ -1546,6 +1572,7 @@ void InteractionProbe::crests(Session& session)
     const auto& event = *repelledState.hot.civilization.chaos.lastMonsterSpawn;
     require(repelled.repelGain == *event.strengthAfter - *event.strengthBefore && repelled.strength == 3,
         "Restored repel feedback differs from the retained attack outcome");
+    waitFor(session, [&] { return view.map_.camera_ == view.map_.target_; }, present);
     present("08-monster-repel");
     const auto badge = at("R16", Part::monster);
     pointer(SDL_EVENT_MOUSE_MOTION, badge);
@@ -1592,6 +1619,9 @@ void crestSmoke(Session& session, View& view, const SmokeFrame& frame)
 
 void InteractionProbe::stockRecovery(Session& session)
 {
+    if (!view.selection_.region.empty()) click("#region-return");
+    require(view.selection_.region.empty() && view.graphScope_ == civilizationScope,
+        "Regional return did not restore the atlas and Civilization scope");
     constexpr Second boundary = 2;
     constexpr Second previous = boundary - 1;
     const auto live = session.liveDigest();
@@ -1916,7 +1946,7 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     click("[data-op=slot][data-id='1']");
     ready();
 
-    click("#motion");
+    settingsClick("#motion");
     click("#graphics");
     click("#graphics-fog");
     click("#graphics-water", true);
@@ -1940,7 +1970,7 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     click("#opening-retry", true);
     ready();
     require(session.liveDigest() == digest, "Retry did not reopen the original launch");
-    click("#motion");
+    settingsClick("#motion");
     click("#title-game");
     shell.start("42");
     present(nullptr);
@@ -1958,7 +1988,7 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     const auto settlements = std::ranges::count_if(session.displayed()->regions, [](const auto& region) {
         return region.detailed && region.holder == Holder::player;
     });
-    require(control("#atlas-settlements").GetInnerRML().starts_with(std::to_string(settlements) + " "),
+    require(control("#atlas-settlements").GetInnerRML() == std::to_string(settlements),
         "Atlas headline did not use the viewed holdings at the outcome");
     present("n04v-09-opening-outcome");
     click("#opening-moon", true);
@@ -1968,7 +1998,7 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     click("#shell-panel [data-op=opening-founder]", true);
     require(view.lifeOpen_ && !session.previewing(), "Founder pointer did not open the actual introduction");
     present("n04v-10-founder");
-    click("#motion");
+    settingsClick("#motion");
     std::puts("Shell recovery passed: pause, lifecycle, pinned glossary, autosave retry, portable replay, import and opening");
 }
 
@@ -2716,7 +2746,7 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
     waitFor(session, [&] { return view.terrainReady(); }, present);
     present("n04n-01-live");
 
-    click("#run-follow");
+    settingsClick("#run-follow");
     readyAt(end);
     require(session.followingForecast() && !view.shownOutcome_ &&
         control("#run-viewed").GetInnerRML().find("Forecast") != std::string::npos &&
@@ -2790,7 +2820,7 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
         view.shell_.update();
     }
 
-    if (!fullRun) click("#motion");
+    if (!fullRun) settingsClick("#motion");
     if (pending) {
         click("#life-toggle");
         waitFor(session, [&] { return session.liveSnapshot()->terminal && session.lifeResolution() &&
@@ -2855,8 +2885,21 @@ void runSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveS
 
 void InteractionProbe::timeInspection(Session& session)
 {
-    waitFor(session, [&] { return !session.opening(); }, present);
+    waitFor(session, [&] { return !session.opening() && view.terrainReady(); }, present);
     require(session.tenures().size() >= 2, "Time inspection needs the two-tenure fixture");
+    const auto frame = view.bounds("layout-frame");
+    const auto map = view.bounds("map");
+    require(std::abs(frame.w * 1080.f / 2424.f - frame.h) <= 1.f && map.w >= frame.w * .98f,
+        "Native playfield did not use the fitted full-width atlas");
+    auto& pad = control("#dock-settlement");
+    const auto padCenter = center(pad);
+    pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, padCenter, true);
+    present("n07b-pad-pressed");
+    require(pad.IsPseudoClassSet("active") && !view.settlementScreen_,
+        "The dock did not show press feedback before activation");
+    pointer(SDL_EVENT_MOUSE_MOTION, {1, 1}, true);
+    pointer(SDL_EVENT_MOUSE_BUTTON_UP, {1, 1}, true);
+    present("n07b-wheel-hold");
     const auto live = session.liveSnapshot()->second;
     const auto journal = session.journalDigest();
     const auto verifySeek = [&](Second target) {
@@ -2872,7 +2915,8 @@ void InteractionProbe::timeInspection(Session& session)
     };
     const auto wheel = [&](const char* id, bool clockwise, bool touch) {
         const auto at = center(control(id));
-        const auto radius = view.bounds(id + 1).w * .32f;
+        const auto radius = view.bounds(id + 1).w *
+            (std::string_view(id) == "#graph-sun" ? .42f : .29f);
         const SDL_FPoint top{at.x, at.y - radius};
         const SDL_FPoint side{at.x + (clockwise ? radius : -radius), at.y};
         const SDL_FPoint bottom{at.x, at.y + radius};
@@ -2911,27 +2955,23 @@ void InteractionProbe::timeInspection(Session& session)
     click("#live");
     require(session.journalDigest() == journal, "Read-only inspection wrote a journal entry");
 
-    click("#graph-choose-series");
-    click("#graph-people");
-    click("#graph-stock");
-    click("#graph-chaos");
-    const auto civilization = view.seriesChoices();
-    require(civilization.test(static_cast<std::size_t>(Series::strangers)) &&
-        civilization.test(static_cast<std::size_t>(Series::pressure)), "Series groups did not combine");
+    if (view.graphScope_ != civilizationScope) click("#graph-scope");
+    const auto selected = [&](const char* id) { return control(id).IsClassSet("on"); };
+    for (const auto& [id, series, image] : {
+            std::tuple{"#graph-chaos", Series::pressure, "n07b-graph-chaos"},
+            std::tuple{"#graph-stock", Series::currency, "n07b-graph-resources"},
+            std::tuple{"#graph-people", Series::strangers, "n07b-graph-population"}}) {
+        click(id, true);
+        require(view.seriesChoices().test(static_cast<std::size_t>(series)) && selected(id) &&
+            selected("#graph-chaos") + selected("#graph-stock") + selected("#graph-people") == 1,
+            "Graph tabs did not activate exactly one fixed basket");
+        if (view.bounds("layout-frame").w <= 640)
+            require(control(id).GetBox().GetSize(Rml::BoxArea::Border).y >= 23,
+                "Graph tab touch target height is below 24 pixels");
+        present(image);
+    }
     click("#graph-scope");
-    click("#graph-realm");
-    const auto local = view.seriesChoices();
-    require(local.test(static_cast<std::size_t>(Series::loyalShare)), "Local Territory series is missing");
-    const auto force = "#series-" + std::to_string(static_cast<std::size_t>(Series::force));
-    click(force.c_str());
-    require(view.seriesChoices() != local, "Individual series did not toggle");
-    const auto editedLocal = view.seriesChoices();
-    click("#graph-scope");
-    require(view.seriesChoices() == civilization, "Civilization choices were lost");
-    click("#graph-scope");
-    require(view.seriesChoices() == editedLocal, "Local choices were lost");
-    present("n04s-02-local-series");
-    click("#graph-choose-series");
+    require(view.graphScope_ != civilizationScope && selected("#graph-people"), "Changing scope changed the selected tab");
     click("#graph-key-next");
     click("#graph-label-one", true);
     require(view.legendPage_ == 1 && view.seriesHelp_, "Legend paging or help did not respond");
@@ -2969,6 +3009,7 @@ void InteractionProbe::timeInspection(Session& session)
     const auto generation = session.generation();
     wheel("#graph-sun", true, false); // Put a restore in flight, then cancel it via Back to Live.
     click("#live");
+    present("n07b-present");
     const auto& choices = session.liveSnapshot()->choices;
     const auto decision = std::ranges::find(choices, Decision::commission, &Choice::kind);
     require(decision != choices.end() && session.choose(*decision), "Focused fixture could not select a Commission");

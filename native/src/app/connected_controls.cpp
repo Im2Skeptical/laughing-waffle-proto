@@ -100,7 +100,7 @@ void View::refreshHelp()
         show(node, !text.empty());
     }
     if (!text.empty()) {
-        const auto safe = bounds("safe-content");
+        const auto safe = bounds("layout-frame");
         const auto at = crestAnchor ? Rml::Vector2f(crestAnchor->x, crestAnchor->y) :
             focusHelp && target ? target->GetAbsoluteOffset(Rml::BoxArea::Border) : Rml::Vector2f(pointer_.x, pointer_.y);
         const auto width = (crestHelp ? 330.f : 254.f) * density_;
@@ -250,7 +250,7 @@ bool View::back()
     else if (openingTour_) finishOpeningTour();
     else if (backCards()) return true;
     else if (shownOutcome_) hideRunOutcome(true);
-    else if (seriesMenu_ || moonReport_) showGraphInspector(false, false);
+    else if (moonReport_) showMoonReference(false);
     else if (seriesHelp_) showSeriesHelp({});
     else if (chaosOpen_) showComingDark(false);
     else if (graphicsOpen_) showGraphics(false);
@@ -269,7 +269,7 @@ bool View::back()
     else if (pendingAction_ == "reform") return true;
     else if (backSettlement()) return true;
     else if (!selection_.region.empty()) {
-        selection_.select({});
+        selectRegion({});
         map_.overview();
         markersDirty_ = true;
     } else shell_.pause();
@@ -388,8 +388,10 @@ bool View::key(SDL_Event event)
     if (keySettlement(key, focus)) return true;
     if (focus == &element("map")) {
         if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN) navigateMap(key);
-        if (lifeAtlas_ && !event.key.repeat && (key == SDLK_RETURN || key == SDLK_SPACE))
-            chooseLifeRegion(selection_.region);
+        if (!event.key.repeat && (key == SDLK_RETURN || key == SDLK_SPACE)) {
+            if (lifeAtlas_) chooseLifeRegion(selection_.region);
+            else if (!lifeOpen_ && selection_.selected(session_.displayed())) setSettlementScreen(true);
+        }
         if (key == SDLK_PLUS || key == SDLK_EQUALS || key == SDLK_MINUS) {
             const auto area = bounds("map");
             map_.zoom(key == SDLK_MINUS ? -1.f : 1.f, {area.x + area.w / 2, area.y + area.h / 2}, area);
@@ -538,24 +540,20 @@ void View::pointer(const SDL_Event& event)
                 if (const auto* marker = lifeEventAt(pointer_)) graphPin_ = marker->second;
                 else if (const auto* marker = eventAt(pointer_)) graphPin_ = marker->second;
                 const auto* live = session_.liveSnapshot();
+                const auto area = plot();
                 if (!graphPin_ && live && live->second >= graphWindow_.first && live->second <= graphWindow_.last &&
                     std::abs(xAt(live->second) - pointer_.x) <= 5.f &&
-                    pointer_.y >= plot().y + plot().h - 13.f) graphPin_ = live->second;
+                    pointer_.y >= area.y + area.h - std::min(13.f * density_, area.h * .25f)) graphPin_ = live->second;
                 if (!graphPin_) scrubAt(pointer_.x);
-            } else if (game && !dialog_ && beginCalendar(pointer_)) {
+            } else if (game && !dialog_ && !overGraphInspector(pointer_) &&
+                       !contains(bounds("graph-moon-reference"), pointer_) && beginCalendar(pointer_)) {
                 drag_ = Drag::wheel;
                 session_.noteScrubInput();
             } else if (game && !dialog_ && !session_.opening() && contains(bounds("graph-overview"), pointer_)) {
                 drag_ = Drag::overview;
                 element("graph-overview").Focus();
                 panGraph(pointer_.x);
-            } else if (game && (!lifeOpen_ || lifeAtlas_) && !dialog_ && contains(bounds("map"), pointer_) &&
-                       !contains(bounds("map-tools"), pointer_) &&
-                       !contains(bounds("atlas-totals"), pointer_) &&
-                       !(graphicsOpen_ && contains(bounds("map-graphics"), pointer_)) &&
-                       !(openingGuide_ && contains(bounds("opening-guide"), pointer_)) &&
-                       !overGraphInspector(pointer_) && !session_.opening() &&
-                       !(chaosOpen_ && contains(bounds("chaos-panel"), pointer_))) {
+            } else if (game && !dialog_ && !session_.opening() && overMap(pointer_)) {
                 element("map").Focus();
                 drag_ = Drag::map;
                 map_.beginPan();
@@ -592,8 +590,21 @@ void View::pointer(const SDL_Event& event)
             if (drag_ == Drag::map) {
                 const auto distance = std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y);
                 if (!moved_ && !longPress_ && distance <= 4.f && !pressedRegion_.empty() &&
-                    !chooseLifeRegion(pressedRegion_) && !chooseGarrison(pressedRegion_))
-                    selectRegion(pressedRegion_);
+                    !chooseLifeRegion(pressedRegion_) && !chooseGarrison(pressedRegion_)) {
+                    const bool doubleTap = touch_ && lastMapTapRegion_ == pressedRegion_ &&
+                        SDL_GetTicks() - lastMapTapAt_ <= 330;
+                    if ((event.button.clicks > 1 || doubleTap) && selection_.region == pressedRegion_ &&
+                        selection_.selected(session_.displayed()) && !lifeOpen_) {
+                        setSettlementScreen(true);
+                        lastMapTapRegion_.clear();
+                    } else {
+                        selectRegion(pressedRegion_);
+                        if (touch_) {
+                            lastMapTapRegion_ = pressedRegion_;
+                            lastMapTapAt_ = SDL_GetTicks();
+                        }
+                    }
+                }
                 pressedRegion_.clear();
             } else if (drag_ == Drag::graph) {
                 releaseGraph();
@@ -628,8 +639,7 @@ void View::pointer(const SDL_Event& event)
         const auto area = bounds("map");
         if (game && contains(plot(), at) && !session_.opening() && event.wheel.y != 0)
             zoomGraph(std::pow(1.65, -event.wheel.y), graphWindow_.at((at.x - plot().x) / plot().w));
-        else if (game && (!lifeOpen_ || lifeAtlas_) && contains(area, at) && !overGraphInspector(at) && !session_.opening() &&
-                 !(chaosOpen_ && contains(bounds("chaos-panel"), at)))
+        else if (game && !session_.opening() && overMap(at))
             map_.zoom(event.wheel.y, at, area);
         else context_.ProcessMouseWheel({-event.wheel.x, -event.wheel.y}, 0);
     }
@@ -708,7 +718,7 @@ void View::touch(const SDL_TouchFingerEvent& event)
         if (!primary_) {
             primary_ = Finger{event.fingerID, point};
             send(SDL_EVENT_MOUSE_BUTTON_DOWN);
-        } else if (!secondary_ && drag_ == Drag::map && contains(map, point)) {
+        } else if (!secondary_ && drag_ == Drag::map && overMap(point)) {
             secondary_ = Finger{event.fingerID, point};
             drag_ = Drag::pinch;
             moved_ = true;
@@ -816,7 +826,7 @@ void View::activate(Rml::Element& control)
             setLifeOpen(true);
         } else if (op == "opening-moon") {
             shell_.resume();
-            showGraphInspector(false, true);
+            showMoonReference(true);
         }
         return;
     }
@@ -858,6 +868,9 @@ void View::activate(Rml::Element& control)
     } else if (op == "motion") {
         reduced_ = !reduced_;
         persistPreferences();
+    } else if (op == "zoom-reset") {
+        map_.overview();
+        markersDirty_ = true;
     } else if (op == "zoom-in" || op == "zoom-out") {
         const auto area = bounds("map");
         map_.zoom(op == "zoom-in" ? 1.f : -1.f, {area.x + area.w / 2, area.y + area.h / 2}, area);

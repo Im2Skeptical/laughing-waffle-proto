@@ -1,0 +1,15 @@
+<div id="cards-layer">
+    <div id="research-library" class="panel card-window" role="dialog" aria-modal="true" aria-label="Research Library">
+        <div class="card-window-head"><h2>Research Library</h2>
+            <button class="button" id="library-close" data-op="cards-close">Close</button></div>
+        <div id="research-progress"></div>
+        <div id="research-filters"></div>
+        <div id="research-results" role="status"></div>
+        <div id="research-scroll" class="card-window-scroll"></div>
+    </div>
+    <div id="card-window" class="panel card-window" role="dialog" aria-modal="true" aria-label="Card inspector">
+        <div class="card-window-head"><h2 id="card-window-title"></h2>
+            <button class="button" id="card-close" data-op="cards-close">Back</button></div>
+        <div id="card-window-scroll" class="card-window-scroll"></div>
+    </div>
+</div>

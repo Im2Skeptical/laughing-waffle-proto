@@ -1,4 +1,5 @@
 #include "connected_dev.hpp"
+#include "connected_layout.hpp"
 #include "connected_smoke.hpp"
 #include "connected_view.hpp"
 #include "sdl_asset_file.hpp"
@@ -20,9 +21,6 @@ namespace waffle::connected {
 namespace {
 
 namespace fs = std::filesystem;
-constexpr std::string_view styles[] = {"interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss",
-    "connected-vassal.rcss", "connected-cards.rcss"};
-
 std::string utf8(const fs::path& path)
 {
     const auto text = path.generic_u8string();
@@ -330,8 +328,9 @@ void DevelopmentUi::poll()
     const bool forced = std::exchange(reloadRequested, false);
     if (forced || now >= nextPoll_) {
         nextPoll_ = now + 500;
-        bool layout = changed(directory_ / "connected.rml");
-        for (const auto file : styles) layout |= changed(directory_ / file);
+        bool layoutChanged = changed(directory_ / "connected.rml");
+        for (const auto file : layout::styles) layoutChanged |= changed(directory_ / file);
+        for (const auto& fragment : layout::fragments) layoutChanged |= changed(directory_ / fragment.file);
         const bool text = changed(directory_ / "presentation.json");
         if (changed(fs::u8path(gameAssetPath("game/opening.json")))) {
             runContentMessage_ = "Opening content edited. Changes apply to New Game.";
@@ -354,7 +353,7 @@ void DevelopmentUi::poll()
         watched_ = true;
         atlasDirty_ |= forced;
         try {
-            if (layout || forced || !textures_.empty()) {
+            if (layoutChanged || forced || !textures_.empty()) {
                 reloadLayout(atlasCss_);
                 for (const auto& source : textures_) Rml::ReleaseTexture(source, &view_.bridge_);
                 textures_.clear();
@@ -480,13 +479,16 @@ void View::developmentSmoke(const fs::path& temporary)
         fs::path path;
         ~Cleanup() {
             std::error_code ignored;
-            for (const auto file : styles) fs::remove(path / file, ignored);
+            for (const auto file : layout::styles) fs::remove(path / file, ignored);
+            for (const auto& fragment : layout::fragments) fs::remove(path / fragment.file, ignored);
             for (const auto file : {"connected.rml", "presentation.json"}) fs::remove(path / file, ignored);
             fs::remove(path, ignored);
         }
     } cleanup{fixture};
     fs::create_directory(fixture);
-    for (const auto file : styles) fs::copy_file(development_->directory_ / file, fixture / file);
+    for (const auto file : layout::styles) fs::copy_file(development_->directory_ / file, fixture / file);
+    for (const auto& fragment : layout::fragments)
+        fs::copy_file(development_->directory_ / fragment.file, fixture / fragment.file);
     for (const auto file : {"connected.rml", "presentation.json"})
         fs::copy_file(development_->directory_ / file, fixture / file);
     development_->useDirectory(fixture);
@@ -539,10 +541,10 @@ void View::developmentSmoke(const fs::path& temporary)
     const auto css = fixture / "connected-layout.rcss";
     const Rml::Colourb expected(12, 34, 56, 255);
     const auto applied = [&] {
-        return element("screen-title").GetProperty("background-color")->Get<Rml::Colourb>() == expected;
+        return element("header").GetProperty("background-color")->Get<Rml::Colourb>() == expected;
     };
     require(!applied(), "Reload test stylesheet was already active");
-    std::ofstream(css, std::ios::app) << "\n#screen-title { background-color: #0c2238; }\n";
+    std::ofstream(css, std::ios::app) << "\n#header { background-color: #0c2238; }\n";
     const auto cssMs = awaitReload(applied, "Edited RCSS never reached the live document");
 
     const auto rml = fixture / "connected.rml";

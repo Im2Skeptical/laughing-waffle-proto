@@ -210,7 +210,8 @@ void View::refreshResearch()
     research_ = progression;
     const auto current = title(research_.tiers[research_.tier].id);
     const auto total = number(research_.total, research_.total != std::floor(research_.total) ? 1 : 0);
-    const auto hud = cardIcon("research") + "<span class=\"research-label\">Research &nbsp;</span><span>" + total + " · " + current + "</span>";
+    const auto hud = "<span class=\"research-label\">Research ›</span><span class=\"research-value\">" +
+        total + " · " + current + "</span>";
     auto& button = element("research-hud");
     if (hud != researchHud_) {
         button.SetInnerRML(researchHud_ = hud);

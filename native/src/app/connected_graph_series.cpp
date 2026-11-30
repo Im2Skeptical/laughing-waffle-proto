@@ -3,7 +3,6 @@
 #include "connected_markup.hpp"
 
 #include <algorithm>
-#include <charconv>
 
 namespace waffle::connected {
 namespace {
@@ -17,47 +16,25 @@ constexpr std::uint64_t mask(std::initializer_list<Series> series)
     return value;
 }
 
-constexpr std::array groupIds{"graph-people", "graph-belief", "graph-stock", "graph-realm", "graph-chaos"};
-constexpr std::array groupMasks{
+constexpr std::array tabIds{"graph-chaos", "graph-stock", "graph-people"};
+constexpr auto localThreats = mask({Series::unrest, Series::force, Series::requiredForce});
+constexpr std::array tabMasks{
+    mask({Series::chaos, Series::monsters, Series::pressure, Series::resistance}),
+    mask({Series::food, Series::currency, Series::housing, Series::population}),
     mask({Series::population, Series::housing, Series::villagers, Series::strangers,
           Series::villagerWorkers, Series::strangerWorkers}),
-    mask({Series::faith, Series::happiness}),
-    mask({Series::food, Series::currency, Series::housing, Series::population}),
-    mask({Series::prestige, Series::regions, Series::loyalShare, Series::force, Series::requiredForce, Series::unrest}),
-    mask({Series::chaos, Series::monsters, Series::pressure, Series::resistance}),
 };
-
-bool available(std::size_t column, bool local)
-{
-    if (local) return column < localSeriesCount;
-    return column < index(Series::loyalShare) || column >= localSeriesCount;
-}
-
-GroupSet groupSelection(std::size_t group, bool local)
-{
-    GroupSet allowed;
-    for (std::size_t i = 0; i < allowed.size(); ++i) allowed.set(i, available(i, local));
-    return GroupSet(groupMasks[group]) & allowed;
-}
 
 constexpr std::array legendIds{"graph-label-one", "graph-label-two"};
 constexpr std::size_t pageSize = legendIds.size();
 
 }
 
-void View::rebuildSeriesMenu()
+View::SeriesSet View::seriesChoices() const
 {
-    if (seriesMenuLocal_ == localGraph_) return;
-    seriesMenuLocal_ = localGraph_;
-    std::string rml;
-    for (std::size_t i = 0; i < seriesCount; ++i) {
-        if (!available(i, localGraph_)) continue;
-        const auto id = std::to_string(i);
-        const auto& legend = legends[i];
-        rml += "<button class=\"tab\" id=\"series-" + id + "\" data-op=\"graph-series-toggle\" data-id=\"" +
-            id + "\" data-help=\"" + markup::escape(legend.help) + "\">" + legend.name + "</button>";
-    }
-    element("graph-individual").SetInnerRML(rml);
+    if (graphPreviousContext_) return previousGraphSeries_;
+    if (localGraph_ && graphTab_ == GraphTab::chaos) return GroupSet(localThreats);
+    return GroupSet(tabMasks[static_cast<std::size_t>(graphTab_)]);
 }
 
 void View::refreshSeries()
@@ -99,22 +76,16 @@ void View::refreshSeries()
     element("graph-key-page").SetProperty("display", pages > 1 ? "flex" : "none");
     element("graph-key-count").SetInnerRML(std::to_string(legendPage_ + 1) + " / " + std::to_string(pages));
 
-    if (!seriesMenu_) return;
-    rebuildSeriesMenu();
-    element("graph-choices-title").SetInnerRML("Graph series · " + markup::escape(graphScopeLabel_));
-    const auto press = [](Rml::Element& button, bool on) {
-        button.SetClass("on", on);
-        button.SetAttribute("aria-pressed", on ? "true" : "false");
-    };
-    for (std::size_t i = 0; i < groupIds.size(); ++i) {
-        const auto group = groupSelection(i, localGraph_);
-        auto& button = element(groupIds[i]);
-        button.SetProperty("display", group.any() ? "inline-block" : "none");
-        press(button, group.any() && (group & choices) == group);
-    }
-    for (int i = 0; i < element("graph-individual").GetNumChildren(); ++i) {
-        auto& button = *element("graph-individual").GetChild(i);
-        press(button, choices[button.GetAttribute<int>("data-id", 0)]);
+    const auto tab = graphPreviousContext_ ? previousGraphTab_ : graphTab_;
+    for (std::size_t i = 0; i < tabIds.size(); ++i) {
+        auto& button = element(tabIds[i]);
+        const bool on = i == static_cast<std::size_t>(tab);
+        if (button.IsClassSet("on") != on) {
+            button.SetClass("on", on);
+            button.SetAttribute("aria-pressed", on ? "true" : "false");
+        }
+        if (graphPreviousContext_ && !button.HasAttribute("disabled")) button.SetAttribute("disabled", "");
+        else if (!graphPreviousContext_ && button.HasAttribute("disabled")) button.RemoveAttribute("disabled");
     }
 }
 
@@ -131,32 +102,18 @@ void View::showSeriesHelp(std::optional<Series> series)
         label.help + " Each trace uses its own scale.</p>");
 }
 
-bool View::activateSeries(std::string_view op, std::string_view id)
+bool View::activateSeries(std::string_view op)
 {
     if (op == "graph-scope") {
+        if (graphPreviousContext_) return true;
         localGraph_ = !localGraph_;
         legendPage_ = 0;
-    } else if (op == "graph-choose-series") {
-        showGraphInspector(!seriesMenu_, false);
-    } else if (op == "graph-series-toggle") {
-        std::size_t column{};
-        const auto end = id.data() + id.size();
-        const auto [at, error] = std::from_chars(id.data(), end, column);
-        if (error == std::errc{} && at == end && column < seriesCount && available(column, localGraph_))
-            seriesChoices_[localGraph_].flip(column);
-    } else if (const auto it = std::ranges::find(groupIds, op); it != groupIds.end()) {
-        const auto group = groupSelection(static_cast<std::size_t>(it - groupIds.begin()), localGraph_);
-        auto& choices = seriesChoices_[localGraph_];
-        if ((group & choices) != group) choices |= group;
-        else {
-            GroupSet retained;
-            for (std::size_t i = 0; i < groupIds.size(); ++i) {
-                if (i == static_cast<std::size_t>(it - groupIds.begin())) continue;
-                const auto other = groupSelection(i, localGraph_);
-                if ((other & choices) == other) retained |= other;
-            }
-            choices &= ~(group & ~retained);
-        }
+    } else if (const auto it = std::ranges::find(tabIds, op); it != tabIds.end()) {
+        if (graphPreviousContext_) return true;
+        const auto tab = static_cast<GraphTab>(it - tabIds.begin());
+        if (graphTab_ == tab) return true;
+        graphTab_ = tab;
+        legendPage_ = 0;
     } else if (op == "graph-key-prev" || op == "graph-key-next") {
         if (op == "graph-key-next") ++legendPage_;
         else if (legendPage_) --legendPage_;
@@ -166,13 +123,13 @@ bool View::activateSeries(std::string_view op, std::string_view id)
             const auto series = activeSeries_[entry];
             if (seriesHelp_ == series) showSeriesHelp({});
             else {
-                showGraphInspector(false, false);
+                showMoonReference(false);
                 showSeriesHelp(series);
             }
         }
         return true;
     } else return false;
-    if (op != "graph-choose-series") showSeriesHelp({});
+    showSeriesHelp({});
     seriesDirty_ = true;
     return true;
 }

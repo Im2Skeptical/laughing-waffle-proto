@@ -1,5 +1,6 @@
 #include "connected_view.hpp"
 #include "connected_markup.hpp"
+#include "connected_layout.hpp"
 #include "sdl_asset_file.hpp"
 #include "sdl_rml_renderer.hpp"
 #if WAFFLE_DEVELOPMENT
@@ -48,56 +49,25 @@ void show(Rml::Element& element, bool visible)
 std::string View::documentMarkup(const std::string& path, const std::string& atlasCss)
 {
     auto rml = waffle::readAsset(path.c_str());
-    const auto before = [&](std::string_view id) {
-        const auto at = rml.find("id=\"" + std::string(id) + '"');
-        if (at == std::string::npos) throw std::runtime_error("Missing RML anchor: " + std::string(id));
-        return rml.rfind('<', at);
+    const auto replace = [&](std::string_view marker, const std::string& content) {
+        const auto at = rml.find(marker);
+        if (at == std::string::npos) throw std::runtime_error("Missing RML mount: " + std::string(marker));
+        rml.replace(at, marker.size(), content);
     };
-    constexpr std::string_view styles = "<!-- interaction styles -->";
-    std::string directory = path;
-    directory.resize(directory.find_last_of('/') + 1);
-    rml.replace(rml.find(styles), styles.size(), "<style>" + waffle::readAsset((directory + "interaction.rcss").c_str()) +
-        waffle::readAsset((directory + "connected-layout.rcss").c_str()) +
-        waffle::readAsset((directory + "connected-settlement.rcss").c_str()) +
-        waffle::readAsset((directory + "connected-vassal.rcss").c_str()) +
-        waffle::readAsset((directory + "connected-cards.rcss").c_str()) + R"(
-        #map-graphics { display: none; position: absolute; z-index: 2; right: 2%; top: 12%; width: 200dp; padding: 10dp; }
-        #map-graphics .toggle { display: block; width: 100%; box-sizing: border-box; text-align: left;
-            height: 32dp; margin-top: 3dp; }
-        </style>)");
-    rml.insert(before("notice"), R"(
-        <div id="cards-layer">
-            <div id="research-library" class="panel card-window" role="dialog" aria-modal="true" aria-label="Research Library">
-                <div class="card-window-head"><h2>Research Library</h2>
-                    <button class="button" id="library-close" data-op="cards-close">Close</button></div>
-                <div id="research-progress"></div>
-                <div id="research-filters"></div>
-                <div id="research-results" role="status"></div>
-                <div id="research-scroll" class="card-window-scroll"></div>
-            </div>
-            <div id="card-window" class="panel card-window" role="dialog" aria-modal="true" aria-label="Card inspector">
-                <div class="card-window-head"><h2 id="card-window-title"></h2>
-                    <button class="button" id="card-close" data-op="cards-close">Back</button></div>
-                <div id="card-window-scroll" class="card-window-scroll"></div>
-            </div>
-        </div>)");
-    rml.insert(before("opening"), R"(
-        <div id="map-graphics" class="panel" role="group" aria-label="Map graphics">
-            <button id="graphics-fog" class="toggle on" data-op="graphics-fog" aria-pressed="true">Fog On</button>
-            <button id="graphics-clouds" class="toggle on" data-op="graphics-clouds" aria-pressed="true">Clouds On</button>
-            <button id="graphics-shadows" class="toggle on" data-op="graphics-shadows" aria-pressed="true">Cloud shadows On</button>
-            <button id="graphics-wisps" class="toggle on" data-op="graphics-wisps" aria-pressed="true">Wisps On</button>
-            <button id="graphics-water" class="toggle on" data-op="graphics-water" aria-pressed="true">Water animation On</button>
-        </div>)");
+    const auto directory = path.substr(0, path.find_last_of('/') + 1);
+    for (const auto& [slot, file] : layout::fragments)
+        replace("<!-- mount:" + std::string(slot) + " -->", waffle::readAsset((directory + std::string(file)).c_str()));
+    std::string stylesheet = R"(<style>
+        @spritesheet graphChrome {
+            src: /images/dark-fantasy/timegraph-chronicle-v1/timegraph-chronicle-assembly.png;
+            chronicle-scroll: 0px 108px 2172px 504px;
+        }
+    )";
+    for (const auto file : layout::styles)
+        stylesheet += waffle::readAsset((directory + std::string(file)).c_str());
+    replace("<!-- interaction styles -->", stylesheet + "</style>");
     constexpr std::string_view marker = "<!-- atlas styles -->";
-    rml.replace(rml.find(marker), marker.size(), atlasCss);
-    rml.insert(before("life-chart"), "<div id=\"life-hud\" role=\"group\" aria-label=\"Vassal status\"></div>");
-    // RmlUi owns the calendar texture, which the SDL wheel renderer also samples.
-    const auto play = rml.find('>', before("play"));
-    if (play == std::string::npos) throw std::runtime_error("Unclosed RML play element");
-    rml.insert(play + 1,
-        "<div style=\"position:absolute;width:1px;height:1px;pointer-events:none;"
-        "decorator:image(/connected-calendar fill);\"></div>");
+    replace(marker, atlasCss);
     return rml;
 }
 
@@ -121,17 +91,15 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
 #if WAFFLE_DEVELOPMENT
     development_ = std::make_unique<DevelopmentUi>(*this, rml, std::move(art.css));
 #endif
-    element("panel-content").SetInnerRML(
-        "<div id=\"settlement-head\"></div><button id=\"settlement-time\" data-op=\"help-pin\" data-id=\"Settlement time\""
-        " data-help=\"The settlement shows the viewed second. Only Live permits decisions.\" aria-label=\"Settlement time help\"></button>"
-        "<div id=\"settlement-scroll\" role=\"tabpanel\"></div>");
     graphPlot_ = &element("plot");
+    element("graphics").SetInnerRML(cardIcon("hourglass"));
     calendarWheels_ = {&element("graph-sun"), &element("graph-moon")};
     calendarLabels_ = {static_cast<Rml::ElementText*>(element("graph-season").GetChild(0)),
         static_cast<Rml::ElementText*>(element("graph-phase").GetChild(0))};
     tenureButtons_ = {&element("graph-tenure"), &element("graph-tenure-prev"), &element("graph-tenure-next")};
     calendarSprites_[0] = art.calendarFrames.at("solar-wheel");
     calendarSprites_[1] = art.calendarFrames.at("moon-wheel");
+    calendarBezel_ = art.calendarFrames.at("lunar-bezel");
     std::string phaseTabs;
     for (std::size_t i = 0; i < moonPhases.size(); ++i) {
         const auto& phase = moonPhases[i];
@@ -218,18 +186,38 @@ void View::syncWindow()
     root.SetProperty("top", number(start.y) + "px");
     root.SetProperty("width", number(end.x - start.x) + "px");
     root.SetProperty("height", number(end.y - start.y) + "px");
+    const auto scale = std::min((end.x - start.x) / layout::designWidth, (end.y - start.y) / layout::designHeight);
+    const auto frameWidth = std::round(layout::designWidth * scale);
+    const auto frameHeight = std::round(layout::designHeight * scale);
+    auto& frame = element("layout-frame");
+    frame.SetProperty("left", number(std::floor((end.x - start.x - frameWidth) / 2.f)) + "px");
+    frame.SetProperty("top", number(std::floor((end.y - start.y - frameHeight) / 2.f)) + "px");
+    frame.SetProperty("width", number(frameWidth) + "px");
+    frame.SetProperty("height", number(frameHeight) + "px");
+    auto& compass = element("graph-calendar");
+    const auto diameter = number(std::round(frameWidth * .13f)) + "px";
+    compass.SetProperty("width", diameter);
+    compass.SetProperty("height", diameter);
     markersDirty_ = true;
     updateLayout();
+}
+
+bool View::overMap(SDL_FPoint point) const
+{
+    if (!contains(bounds("map"), point) || (lifeOpen_ && !lifeAtlas_)) return false;
+    return !contains(bounds("coming-dark"), point) && !contains(bounds("map-tools"), point) &&
+        !contains(bounds("legend"), point) &&
+        !(document_->IsClassSet("settlement-selected") && !lifeOpen_ && contains(bounds("panel"), point)) &&
+        !(lifeAtlas_ && contains(bounds("life-inspector"), point)) &&
+        !(graphicsOpen_ && contains(bounds("map-graphics"), point)) &&
+        !(openingGuide_ && contains(bounds("opening-guide"), point)) && !overGraphInspector(point);
 }
 
 std::optional<std::string> View::hit(SDL_FPoint point) const
 {
     const auto* view = session_.displayed();
-    if (!view || session_.opening() || shell_.screen() != Screen::game || (lifeOpen_ && !lifeAtlas_) || dialog_) return {};
+    if (!view || session_.opening() || shell_.screen() != Screen::game || dialog_ || !overMap(point)) return {};
     const auto map = bounds("map");
-    if (!contains(map, point) || contains(bounds("map-tools"), point) || contains(bounds("atlas-totals"), point) ||
-        contains(bounds("legend"), point) || (graphicsOpen_ && contains(bounds("map-graphics"), point)) ||
-        (chaosOpen_ && contains(bounds("chaos-panel"), point))) return {};
     if (const auto* crest = crests_.hit(point)) return view->regions[crest->region].id;
     for (const auto& [label, index] : markerTargets_)
         if (index < view->regions.size() && contains(label, point)) return view->regions[index].id;
@@ -334,7 +322,7 @@ void View::positionMarkers()
     placed.reserve(markers.GetNumChildren() * 2 + 3);
     placed.push_back(bounds("legend"));
     placed.push_back(bounds("map-tools"));
-    placed.push_back(bounds("atlas-totals"));
+    placed.push_back(bounds("coming-dark"));
     positionVassalLocation(*snapshot, area, placed);
     crests_.position(map_, area, *snapshot, shapes, selection_.region, hoveredRegion_, density_, placed);
     const auto priority = [&](const Region& region) {
@@ -457,8 +445,15 @@ void View::refresh()
         markerSizesDirty_ |= selectedRegion_.empty() != selection_.region.empty();
         if (selectedRegion_ != selection_.region && snapshot && !selection_.region.empty()) {
             const auto chosen = std::ranges::find(snapshot->regions, selection_.region, &Region::id);
-            if (chosen != snapshot->regions.end())
-                map_.focus(session_.shapes()[static_cast<std::size_t>(chosen - snapshot->regions.begin())].label);
+            if (chosen != snapshot->regions.end()) {
+                localGraph_ = true;
+                const auto label = session_.shapes()[chosen - snapshot->regions.begin()].label;
+                if (!lifeOpen_) map_.focus(label, 1.03f, layout::regionalReadingOffset);
+            }
+        }
+        if (selectedRegion_ != selection_.region && selection_.region.empty()) {
+            localGraph_ = false;
+            setSettlementScreen(false);
         }
         refreshPanel(snapshot);
         refreshComingDark(snapshot);
@@ -539,6 +534,7 @@ void View::prepareFrame()
         if (timelineBackdrop_ != backdrop) {
             timelineBackdrop_ = backdrop;
             element("timegraph").SetClass("timeline-backdrop", backdrop);
+            element("layout-dock").SetClass("timeline-backdrop", backdrop);
         }
         refreshHelp();
         updateLayout();
@@ -563,7 +559,7 @@ void View::refreshAudio()
 {
     const auto window = SDL_GetRenderWindow(renderer_);
     const bool audible = shell_.screen() == Screen::game && session_.displayed() &&
-        !session_.opening() && !session_.suspended() && !dialog_ && !shownOutcome_ && !seriesMenu_ && !moonReport_ &&
+        !session_.opening() && !session_.suspended() && !dialog_ && !shownOutcome_ && !moonReport_ &&
         helpPage_ == HelpPage::closed && !openingTour_ &&
         !(session_.previewing() && !session_.previewReady()) &&
         !(SDL_GetWindowFlags(window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED));
@@ -571,8 +567,8 @@ void View::refreshAudio()
     else audio_.stop();
     auto& button = element("graph-audio");
     const auto text = audio_.enabled() ? audio_.available() ? "Sound On" : "Sound unavailable" : "Sound Off";
-    if (button.GetInnerRML() != text) {
-        button.SetInnerRML(text);
+    if (button.GetAttribute<Rml::String>("aria-label", "") != text) {
+        button.SetAttribute("aria-label", text);
         button.SetClass("on", audio_.enabled() && audio_.available());
         button.SetAttribute("aria-pressed", audio_.enabled() ? "true" : "false");
     }
@@ -584,9 +580,12 @@ void View::drawFrame()
     development_->beginRender();
 #endif
     SDL_SetRenderClipRect(renderer_, nullptr);
-    colour(renderer_, {22, 24, 20, 255});
+    colour(renderer_, {12, 16, 17, 255});
     SDL_RenderClear(renderer_);
     const auto screen = shell_.screen();
+    const auto frame = bounds("layout-frame");
+    colour(renderer_, {23, 30, 30, 255});
+    SDL_RenderFillRect(renderer_, &frame);
     if (const auto* snapshot = session_.displayed(); (!lifeOpen_ || lifeAtlas_) && snapshot && !session_.opening() &&
         (screen == Screen::game || screen == Screen::pause || screen == Screen::save)) {
         const auto mapStart = measureMapDraw_ ? SDL_GetTicksNS() : 0;
@@ -608,9 +607,10 @@ void View::drawFrame()
     if (timelineBackdrop_) {
         // The RmlUi dimmer and dialog composite over these drawing layers.
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
-        const auto panel = bounds("timegraph");
-        colour(renderer_, previewing_ ? Colour{32, 43, 50, 255} : Colour{36, 35, 29, 255});
-        SDL_RenderFillRect(renderer_, &panel);
+        const auto dock = bounds("layout-dock");
+        colour(renderer_, {31, 39, 37, 255});
+        SDL_RenderFillRect(renderer_, &dock);
+        bridge_.DrawTimegraphScroll(bounds("timegraph"));
         drawGraph();
         drawCalendar();
     }

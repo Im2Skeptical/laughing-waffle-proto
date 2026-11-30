@@ -5,3 +5,17 @@ connected-layout.rcss
 connected-settlement.rcss
 connected-vassal.rcss
 connected-cards.rcss
+connected-settlement.rml
+connected-life.rml
+connected-shell.rml
+connected-outcome.rml
+connected-cards.rml
+connected-graph-tabs.rml
+connected-graph-key.rml
+connected-frame.rcss
+connected-shell.rcss
+connected-shop.rcss
+connected-graph.rcss
+connected-opening.rml
+connected-settlement-overlay.rml
+connected-life-overlay.rml

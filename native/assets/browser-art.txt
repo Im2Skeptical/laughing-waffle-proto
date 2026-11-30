@@ -76,3 +76,4 @@ images/dark-fantasy/map-generation-prototype/assets/runtime/crown-modular-v1.web
 images/dark-fantasy/map-generation-prototype/assets/runtime/landmarks-v1.json
 images/dark-fantasy/map-generation-prototype/assets/runtime/landmarks-v1.webp
 images/dark-fantasy/map-generation-prototype/assets/runtime/bank-profiles-v1.webp
+images/dark-fantasy/timegraph-chronicle-v1/timegraph-chronicle-assembly.png

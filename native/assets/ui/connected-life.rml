@@ -1,0 +1,5 @@
+<div id="life-screen" class="layout-map-body" role="group" aria-label="Vassal Life Map">
+  <div id="life-hud" role="group" aria-label="Vassal status"></div>
+  <div id="life-chart"></div>
+  <div id="life-inspector" class="panel"></div>
+</div>

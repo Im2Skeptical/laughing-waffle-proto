@@ -1,0 +1,9 @@
+  <div id="graph-labels" aria-label="Series legend">
+    <button id="graph-label-one" class="legend-key" data-op="graph-help-one"></button>
+    <button id="graph-label-two" class="legend-key" data-op="graph-help-two"></button>
+    <div id="graph-key-page">
+      <button id="graph-key-prev" class="button" data-op="graph-key-prev" aria-label="Previous legend page">‹</button>
+      <span id="graph-key-count"></span>
+      <button id="graph-key-next" class="button" data-op="graph-key-next" aria-label="Next legend page">›</button>
+    </div>
+  </div>

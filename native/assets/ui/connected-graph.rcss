@@ -1,0 +1,9 @@
+#graph-series { display: flex; width: 39%; flex-shrink: 0; gap: 2dp; }
+#graph-series button { flex: 1; min-width: 0; }
+#graph-labels { position: absolute; top: 24%; bottom: 9%; left: 2%; width: 7%; }
+#timegraph .legend-key { display: block; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background-color: #24231d; font-size: 10dp; height: 26%; min-height: 0;
+  width: 100%; box-sizing: border-box; padding: 0 1dp; }
+#timegraph .legend-key:hover, #timegraph .legend-key.on { background-color: #4d3b23; }
+#graph-key-page { display: flex; justify-content: space-between; align-items: center; margin-top: 2dp; color: #dfc9a4; font-size: 8dp; }
+#graph-key-page button { height: 12dp; line-height: 11dp; min-height: 0; min-width: 8dp; padding: 0 1dp; }

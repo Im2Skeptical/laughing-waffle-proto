@@ -151,6 +151,7 @@ void RegionalMap::prepareTerrainComposite(SDL_Renderer* renderer)
 void RegionalMap::reset()
 {
     camera_ = target_ = {};
+    regionalPanAllowance_ = 0.f;
     borders_.clear();
     ink_.clear();
     roads_.clear();
@@ -174,7 +175,11 @@ void RegionalMap::invalidateTerrain()
     textureBytes_ = 0;
 }
 
-void RegionalMap::overview() { target_ = {}; }
+void RegionalMap::overview()
+{
+    target_ = {};
+    regionalPanAllowance_ = 0.f;
+}
 
 void RegionalMap::reveal(Uint64 now) { revealedAt_ = now; }
 
@@ -194,7 +199,7 @@ bool RegionalMap::animate(Uint64 now, bool reduced)
 void RegionalMap::limitCamera()
 {
     const auto stretch = (target_.zoom - 1) / 2;
-    target_.x = std::clamp(target_.x, -.15f - stretch, .15f + stretch);
+    target_.x = std::clamp(target_.x, -.15f - stretch - regionalPanAllowance_, .15f + stretch);
     target_.y = std::clamp(target_.y, -.12f - stretch, .12f + stretch);
 }
 
@@ -235,9 +240,21 @@ void RegionalMap::pinch(float factor, SDL_FPoint from, SDL_FPoint to, SDL_FRect 
     camera_ = target_;
 }
 
-void RegionalMap::focus(Point point, float minimumZoom)
+void RegionalMap::focus(Point point, float minimumZoom, float leftOffset)
 {
     target_.zoom = std::max(minimumZoom, target_.zoom);
+    regionalPanAllowance_ = leftOffset > 0.f ? .4f : 0.f;
+    if (leftOffset > 0.f) {
+        // A reader can cover a selection at the eastern edge. Give the camera
+        // extra leftward travel while the reader is open.
+        const auto x = static_cast<float>(point[0] - .5) * .94f;
+        const auto needed = (.35f + leftOffset - regionalPanAllowance_) / std::max(.04f, .5f - x);
+        target_.zoom = std::clamp(std::max(target_.zoom, needed), minimumZoom, 3.5f);
+        target_.x = -leftOffset - x * target_.zoom;
+        target_.y = -static_cast<float>(point[1] - .5) * .84f * target_.zoom;
+        limitCamera();
+        return;
+    }
     const auto reach = std::min(1.f, .15f + (target_.zoom - 1.f));
     target_.x = -static_cast<float>(point[0] - .5) * target_.zoom * .94f * reach;
     target_.y = -static_cast<float>(point[1] - .5) * target_.zoom * .84f * reach;

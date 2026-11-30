@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <limits>
 #include <memory>
+#include <string_view>
 #include <utility>
 
 SdlRmlRenderer::SdlRmlRenderer(SDL_Renderer* renderer, std::string art_root)
@@ -34,6 +35,11 @@ void SdlRmlRenderer::DrawCalendarRegion(const SDL_FRect& sprite, const SDL_FRect
 	const bool drawn = angle == 0 ? SDL_RenderTexture(renderer_, calendar_texture_, &sprite, &area) :
 		SDL_RenderTextureRotated(renderer_, calendar_texture_, &sprite, &area, angle, nullptr, SDL_FLIP_NONE);
 	if (!drawn) error_ = SDL_GetError();
+}
+
+void SdlRmlRenderer::DrawTimegraphScroll(const SDL_FRect& area) {
+	constexpr SDL_FRect sprite{0, 108, 2172, 504};
+	if (scroll_texture_ && !SDL_RenderTexture(renderer_, scroll_texture_, &sprite, &area)) error_ = SDL_GetError();
 }
 
 Rml::CompiledGeometryHandle SdlRmlRenderer::CompileGeometry(Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int> indices) {
@@ -126,7 +132,13 @@ Rml::TextureHandle SdlRmlRenderer::LoadTexture(Rml::Vector2i& dimensions, const 
 	}
 	dimensions = {width, height};
 	const auto texture = GenerateTexture({pixels.get(), bytes}, dimensions);
-	if (texture) ++art_count_;
+	if (texture) {
+		++art_count_;
+		std::string_view asset = source;
+		if (!asset.empty() && asset.front() == '/') asset.remove_prefix(1);
+		if (asset == "images/dark-fantasy/timegraph-chronicle-v1/timegraph-chronicle-assembly.png")
+			scroll_texture_ = reinterpret_cast<const Texture*>(texture)->handle;
+	}
 	return texture;
 }
 
@@ -151,6 +163,7 @@ void SdlRmlRenderer::ReleaseTexture(Rml::TextureHandle texture) {
 	const std::unique_ptr<Texture> image(reinterpret_cast<Texture*>(texture));
 	if (!image) return;
 	if (calendar_texture_ == image->handle) calendar_texture_ = nullptr;
+	if (scroll_texture_ == image->handle) scroll_texture_ = nullptr;
 	texture_bytes_ -= image->bytes;
 	SDL_DestroyTexture(image->handle);
 }
