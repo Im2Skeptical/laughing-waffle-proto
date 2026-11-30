@@ -311,10 +311,11 @@ void View::refreshLife(const Snapshot& snapshot)
     else if (showGraph) {
         for (const auto& entry : life_.nodes) {
             const bool pinned = std::ranges::find(lifePins_, entry.id) != lifePins_.end();
+            const bool chosen = entry.id == lifeNode_;
             graph += "<button class=\"button life-node " + std::string(nodeClasses[static_cast<std::size_t>(entry.status)]) +
-                (entry.id == lifeNode_ ? " chosen" : "") + (pinned ? " pinned" : "") + "\" data-op=\"life-node\" data-id=\"" + escape(entry.id) +
-                "\" aria-pressed=\"" + (entry.id == lifeNode_ ? "true" : "false") +
-                "\" data-help=\"" + escape(entry.label + (entry.detail.empty() ? "" : " · " + entry.detail)) +
+                (chosen ? " chosen" : "") + (pinned ? " pinned" : "") + "\" data-op=\"life-node\" data-id=\"" + escape(entry.id) +
+                "\" aria-pressed=\"" + (chosen ? "true" : "false") +
+                "\" data-help=\"" + (chosen ? "" : escape(entry.label + (entry.detail.empty() ? "" : " · " + entry.detail))) +
                 "\" aria-label=\"" + escape(entry.label + (entry.signature ? ", Signature" : "") +
                     (entry.risky ? ", Risk" : "") + (pinned ? ", Pinned" : "")) +
                 "\" style=\"left:" + number(nodeX(entry), 2) + "%;top:" + number(nodeY(life_, entry), 2) + "%;\"></button>";

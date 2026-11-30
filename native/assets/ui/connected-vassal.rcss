@@ -24,6 +24,7 @@
   width: 11.5%; z-index: 3; border-radius: 20dp; pointer-events: auto; text-align: center; white-space: normal; }
 #life-dock-action.shown { display: block; }
 .life-dock-covered #graph-calendar, .life-dock-covered #graph-moon-reference { display: none; }
+.life-dock-covered #map.life-atlas ~ #layout-dock #map-tools { display: none; }
 .life-legend { position: absolute; bottom: 4dp; left: 8dp; right: 8dp;
   font-size: 11dp; color: #d5c5a7; white-space: nowrap; pointer-events: none; }
 .life-node { position: absolute; width: 29dp; height: 29dp; margin: -14.5dp 0 0 -14.5dp;
