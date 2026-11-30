@@ -231,7 +231,8 @@ void Chart::stockColumns(timegraph::StockType type, std::size_t scope, Second fi
                          std::vector<Column>& out) const
 {
     out.clear();
-    if (!through || !scope || scope > regions_.size() || last < start || first > *through || !limit) return;
+    if (!through || !scope || scope > regions_.size() || last < first || last < start || first > *through || !limit)
+        return;
     const auto& tracks = regions_[scope - 1].stocks;
     const auto track = std::ranges::find(tracks, type, &StockTrack::type);
     if (track == tracks.end()) {

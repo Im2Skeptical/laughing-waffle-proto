@@ -86,6 +86,8 @@ void envelopes()
         "Stock envelopes lost their late discovery, removal or spike");
     chart.stockColumns(1, 1, chart.start, chart.end, Chart::maxColumns, columns);
     expect(!columns.empty() && columns.front().band.high == 0, "Stock escaped its regional scope");
+    chart.stockColumns(1, 1, 300, 200, Chart::maxColumns, columns);
+    expect(columns.empty(), "An absent Stock line escaped a clipped comparison window");
 }
 
 void sparseRanges()
