@@ -1,25 +1,4 @@
-<div id="opening">
-  <div id="opening-dialog" class="dialog" role="dialog" aria-labelledby="loading-title">
-    <h2 id="loading-title">Preparing the forecast</h2>
-    <p id="loading-status" class="quiet">{{status}}</p>
-    <div class="progress" role="progressbar"><div class="progress-fill" data-style-width="progress"></div></div>
-    <div class="shell-actions">
-      <button id="opening-cancel" class="button" data-op="opening-cancel">Cancel</button>
-      <button id="opening-retry" class="button primary" data-op="opening-retry">Retry</button>
-    </div>
-  </div>
-</div>
 <div id="opening-tour">
-  <div class="panel">
-    <div id="opening-tour-status" role="status">Foreseeing your civilization</div>
-    <button class="button" id="opening-skip" data-op="opening-skip">Skip to outcome</button>
-  </div>
-</div>
-<div id="opening-guide" class="panel">
-  <div class="quiet">The foreseen future is open to inspection.</div>
-  <div class="shell-actions">
-    <button class="button" id="opening-founder" data-op="opening-founder">Meet the founder</button>
-    <button class="button" id="opening-moon" data-op="opening-moon">Moon reference</button>
-    <button class="button" data-op="opening-dismiss" aria-label="Dismiss opening guidance">Close</button>
-  </div>
+  <span id="opening-tour-status" role="status">Foreseeing your civilization</span>
+  <button class="button" id="opening-skip" data-op="opening-skip">Skip to outcome</button>
 </div>

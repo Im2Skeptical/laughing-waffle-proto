@@ -15,7 +15,6 @@ namespace {
 using core::json::Value;
 constexpr double caseVersion = 1, stateVersion = 53;
 constexpr std::array<std::string_view, 4> panels{"atlas", "settlement", "life-map", "life-decision"};
-constexpr std::array<std::string_view, 5> tabs{"overview", "moon", "structures", "practices", "census"};
 
 const Value& field(const Value& value, const char* key)
 {
@@ -230,13 +229,18 @@ CasePanel parseCasePanel(std::string_view name)
 
 std::string_view casePanelName(CasePanel panel) { return panels.at(static_cast<std::size_t>(panel)); }
 
-std::string_view caseTabName(SettlementTab tab) { return tabs.at(static_cast<std::size_t>(tab)); }
+std::string_view caseTabName(SettlementTab tab)
+{
+    if (tab == SettlementTab::overview) return "overview";
+    if (tab == SettlementTab::census) return "census";
+    throw std::invalid_argument("Unknown case settlement tab");
+}
 
 SettlementTab parseCaseTab(std::string_view name)
 {
-    const auto found = std::ranges::find(tabs, name);
-    require(found != tabs.end(), "Unknown case settlement tab");
-    return static_cast<SettlementTab>(found - tabs.begin());
+    if (name == "overview") return SettlementTab::overview;
+    if (name == "census") return SettlementTab::census;
+    throw std::invalid_argument("Unknown case settlement tab");
 }
 
 CaseFile readCase(std::string_view path)

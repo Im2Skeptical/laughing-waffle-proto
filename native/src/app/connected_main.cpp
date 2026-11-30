@@ -774,7 +774,7 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         const auto frame = [&](const char* capture) {
             if (options.shellSmoke) shell.update();
             const std::string_view label = capture ? capture : "";
-            if (options.record && label == "04-reform-staged") recordActive = true;
+            if (options.record && label == "04-forecast-edit") recordActive = true;
             if (capture && !options.capture.empty() && label != "06-forecast-running" && !label.starts_with("n04k-live-")) {
                 // Settle decorative motion before capturing the named state.
                 for (int frame = 0; frame < 18; ++frame) {

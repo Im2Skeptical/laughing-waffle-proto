@@ -1,15 +1,25 @@
+<div id="shop-layer" style="display:none">
+    <div id="shop-decision" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+        <div id="shop-heading"></div>
+        <div id="shop-composer"></div>
+        <div id="shop-checkout"></div>
+    </div>
+</div>
 <div id="cards-layer">
+    <div id="research-scrim"></div>
     <div id="research-library" class="panel card-window" role="dialog" aria-modal="true" aria-label="Research Library">
-        <div class="card-window-head"><h2>Research Library</h2>
+        <div class="card-window-head"><div><h2>Research Library</h2>
+            <p id="research-results" role="status"></p></div>
             <button class="button" id="library-close" data-op="cards-close">Close</button></div>
         <div id="research-progress"></div>
         <div id="research-filters"></div>
-        <div id="research-results" role="status"></div>
         <div id="research-scroll" class="card-window-scroll"></div>
+        <p id="research-notes" class="quiet">Odds are before Ingenuity. Structures keep their printed tier.</p>
     </div>
-    <div id="card-window" class="panel card-window" role="dialog" aria-modal="true" aria-label="Card inspector">
+    <div id="card-scrim"></div>
+    <div id="card-window" class="panel card-window" role="dialog" aria-modal="true" aria-labelledby="card-window-title">
         <div class="card-window-head"><h2 id="card-window-title"></h2>
-            <button class="button" id="card-close" data-op="cards-close">Back</button></div>
+            <button class="button" id="card-close" data-op="cards-close">Close</button></div>
         <div id="card-window-scroll" class="card-window-scroll"></div>
     </div>
 </div>

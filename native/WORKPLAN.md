@@ -7653,6 +7653,430 @@ and the extracted ZIP's version and launch checks. See
 ADB listed no attached device. The remaining check is Cam's physical Pixel
 download, installation and first launch after integration.
 
+## N07g - Graph tabs and regional overlays
+
+The atlas defaults to Population. Its three traces count all residents, Crown
+regions and player regions on one scale. The same readings apply to a selected
+region. The Chaos tab uses the browser design's global Monsters, Chaos Resistance
+and Chaos Income at both scopes, with regional retention risk and active Unrest
+on the atlas. Population keeps its normal crests and adopts the Unrest countdown.
+Resources shows player-held Food and Currency at Civilization scope and installed
+Stock types at regional scope. It groups identical sets of traits, keeps empty
+holders at zero, and shows local amounts and supply warnings on the atlas.
+
+The single key reads drawn ink. Hover leaves viewed time in place, a plot tap
+still scrubs, and repeated taps cycle coincident traces. Left and Right work
+on a focused tab or key. The graph retains the original tab and basket when
+browsing a held previous forecast.
+
+The read model adds region control, census totals and compact Stock amounts to
+the existing summaries. Regional badges use the same displayed snapshot as
+the atlas and the same camera transform as its crests. Simulation, save data,
+RNG, action dispatch and authoritative replay use the same paths as N07b.
+
+The Windows time-inspection fixture passed at 1120×640, 640×360 and 915×412.
+The capture directories are `artifacts/n07g/before/` and
+`artifacts/n07g/final/`. The smoke checks mouse hover, touch selection and
+overlap cycling, keyboard selection, exact regional Stock reads and the map
+overlay revision in the frame that presents the restored second. Crest and
+Chaos smokes passed at 1120×640 and 640×360. The chart envelope and chronicle
+tests passed. Start the atlas with
+`native/build/optimized/waffle_native_game.exe --seed 42 --size 640 360`.
+The frozen browser build supplied all six tab/scope captures at each of the
+three sizes. `artifacts/n07g/pairs/index.json` records the source frames and
+labels gaps where the control had no corresponding interaction or capture.
+
+The MSVC CTest sweep passed 67 of 68 tests. The desktop interaction smoke
+lost a timed comparison during that run and passed when re-run by
+`ctest --preset optimized --rerun-failed --output-on-failure`. The native
+step windows matched 153 comparisons with zero masks. Replay windows matched
+34 journals, 252 checkpoints and 55 rejections.
+
+The first comparable RTX 3080 Direct3D 11 runs of `--bench 2400 <json>
+--long-benchmark` at 1120×640 covered the same second 32192. The control and
+candidate had 115 and 129 loaded scrub samples. Frame p50/p95/p99 were
+4.605/6.294/7.393 ms and 4.225/5.436/7.247 ms. Loaded scrub p50/p95/p99 were
+4.617/6.294/7.393 ms and 4.243/5.436/7.247 ms. The maximum was one frame in
+both runs. Chart bytes grew from 8,054,128 to 9,861,024. Summary transfer
+p50/p95 were 0.229/0.361 ms and 0.378/0.725 ms. Twenty-region transfer
+payloads grow from 2,752 to 3,728 bytes per second. The following control
+run collected only four loaded samples, and the next control timed out at a
+session checkpoint. Use `artifacts/n07g/control-*.json` and
+`artifacts/n07g/candidate-*.json` for the individual runs.
+Two further complete pairs reached second 32192. Across pairs 1, 4 and 5,
+frame p50/p95/p99 ranged 4.605–5.381/5.851–30.395/6.237–31.877 ms for the
+control and 4.225–4.827/5.436–5.775/6.054–7.247 ms for the candidate.
+Loaded scrubs in every retained candidate run presented in one frame.
+The control's fourth and fifth runs recorded 111 and 55 loaded samples.
+The candidate's recorded 117 and 115.
+
+The first full verifier attempt recorded a Vassal fixture timeout, an MSVC
+link blocked by a running capture and a clang configure timeout. The result
+is `artifacts/verify-native/20261130T075137819Z-5e9cfde2/summary.json`.
+The clean rerun passed all 104 checks in 931.41 seconds with zero failures
+or skips. That includes 68 CTests per preset, the complete desktop and compact
+smoke matrix, step and replay windows on both compilers, and identical MSVC
+and clang forecasts for three seeds through second 32000. It used
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory <N05h corpus>`.
+The result is `artifacts/verify-native/20261130T082434206Z-a2d21d77/summary.json`.
+
+The regional Stock summary has five type slots, covering the five Practice
+sockets and the authored storefronts with at most four goods. A custom save
+with more than five distinct market types can exceed that presentation limit.
+
+The native chart retains zoomed envelopes for the fixed baskets and the
+existing forecast overview. It reads close zoom and hovered values from
+published exact summaries. The browser's reveal limit and sampled-line
+selection contract apply to the native reader. A browser cache can use the
+same fixed-basket approach with its own wire and storage budget.
+
+## N07c - Settlement destination and contextual inspection
+
+The [Settlement layout](docs/layout-parity.md#settlement-card-inspection-and-reform)
+uses the shared safe-area frame. The site and cycle controls, survival,
+Overview and Demographics, and utilities occupy the top rail. Regional Stock,
+five Practice slots and the construction strip, and population sit in the
+body above the existing dock. A neutral settlement opens its storefront.
+Atlas selection retains the regional reading. Garrison assignment temporarily
+uses the Atlas and highlights its eligible targets. The portrait locates the
+viewed Vassal on the Atlas.
+
+- Practices move from their own tab to the Overview board. A card's quick
+  rule opens on mouse hover or touch hold. Pinning opens the shared inspector
+  with staffing, inputs and providers, Stock, Charge, activity, multiplier
+  sources and glossary links.
+- Structures move to the construction strip. A pinned tile keeps the progress
+  versus built comparison, per-cycle costs, base modifiers, housing and upkeep.
+- Census becomes Demographics. Age, residency, allegiance, class, housing
+  and meals are directly inspectable. Growth rates live with residents,
+  retained population events live under Last Moon, and staffing and Elder
+  Order are available from the construction strip and Elder cohort.
+- Local Moon opens the current or latest six-phase report beside Population.
+  The compass's shared phase reference remains available below the body.
+- Regional Stock stays on the board behind its pinned reading, with named
+  sources, capacity, local meal priority and itemized priced offers.
+- Practice Reform goes through the Life Map node's detached Shop tableau.
+  The ordinary Settlement board is an inspection surface. The forecast
+  smoke still uses its prepared reorder action to exercise the same replay
+  and forecast replacement fixture.
+
+Mouse, keyboard and SDL finger tests use the same native controls. All reads
+derive from the displayed snapshot. No simulation, RNG, save or journal
+changes are needed.
+
+Shared changes are in `connected_view.cpp/.hpp` and `connected_controls.cpp`
+for overlay drawing, input priority, focus and navigation. `connected_life_view.cpp`
+handles the two destinations, `connected_shell_view.cpp` resets them on a new run,
+and `connected_card_view.cpp` resets the Settlement anchor when the shared
+inspector closes. The shared inspector keeps the same entry point. The
+capture cue in `connected_main.cpp` follows the forecast-edit scene.
+
+`connected_smoke.cpp` exercises Overview and Demographics through their actual
+controls, checks that closing readings retains the origin, and checks garrison
+highlights when the Atlas is visible. The Life Map smoke returns to the Atlas
+before checking map labels and still checks detached Reform checkout against
+authoritative replay. The Research smoke uses the installed Practice control
+to reach the same inspector.
+
+### Captures and benchmark
+
+The Windows smokes cover mouse hover and pinning, SDL finger holds and taps,
+keyboard tab selection and focus return, both site chevrons, the neutral
+storefront, garrison assignment and recall, and the Life Map Reform checkout.
+The 915×412 Settlement, Territory and Life Map smokes exited 0.
+The browser layout captures use v1.1.97, fingerprint `b084a5a039ba`, from the
+local preview at port 18197. The 915×412 captures use a landscape viewport
+on desktop. The 24 comparison sheets under `artifacts/n07c/sheets/` include
+browser and updated native frames for every case. The baseline smokes missed
+the quick card read and both site-cycle frames. The comparison index at
+`artifacts/n07c/sheet-index.json` marks those baseline panes.
+
+An initial comparison found extra Atlas scrub work from the illustrated board.
+The Atlas regional reading now updates compact ledgers and board summaries.
+It opens the same pinned Practice rules on demand. The full illustrated board
+is built for the Settlement destination.
+
+The MSVC optimized builds at 1120×640 used the same workload:
+`--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+The control was compiled from `8badcbb4`. Four alternating pairs completed.
+A fifth control run missed the overlap between scrubbing and forecast
+replacement during parallel work.
+Times are per-run percentile medians in milliseconds, paired deltas are
+the median candidate minus control across pairs, and spread is the median
+absolute difference between consecutive completed controls.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Loaded frame | 4.213 / 4.856 / 5.330 | 4.101 / 4.826 / 5.650 | −0.114 / +0.064 / +0.098 | 0.079 / 0.545 / 1.788 |
+| Loaded scrub to present | 4.215 / 4.856 / 5.330 | 4.106 / 4.920 / 5.958 | −0.111 / +0.064 / +0.406 | 0.077 / 0.545 / 1.788 |
+
+The positive paired deltas were within control spread. Loaded scrub p99 was
+one frame in every completed run. One candidate run recorded a two-frame
+maximum. Raw results are in `artifacts/n07c/bench-final/`.
+
+### Verification
+
+From the repository root, the full verifier exited 0 with 104 checks passed,
+zero failures and zero skips. It used the N07b browser corpus from
+`20261129T235838762Z-39dc2786`. The browser and reference sources match the
+corpus revision. Both optimized profiles passed all 68 CTests and the desktop
+application matrix. Forecast compiler parity matched three seeds through
+second 32,000. The run report is
+`artifacts/verify-native/20261130T083432155Z-bb56ed78/summary.json`.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $reference
+```
+
+Here `$reference` is the N07b run's `reference` directory with `traces` and
+`windows`. The 915×412 capture run used these commands from the repository
+root with `SDL_VIDEODRIVER=dummy` and a fresh output directory per command.
+
+```powershell
+$game = 'native/build/optimized/waffle_native_game.exe'
+& $game --settlement-smoke --seed 42 --size 915 412 --capture $settlementCapture
+& $game --territory-smoke artifacts/n07c/fixtures/territory.json --seed 42 --size 915 412 --capture $territoryCapture
+& $game --life-smoke artifacts/n07c/fixtures/life --seed 42 --size 915 412 --capture $lifeCapture
+```
+
+From `native/`, `ctest --preset optimized --output-on-failure --parallel 1`
+exited 0 with 68 tests passed. The MSVC step replay covered 30 windows and
+153 comparisons. The action replay matched 34 journals and 252 checkpoints.
+Separate Vassal smokes at 1120×640 and 640×360 passed all 15 browser exhibits
+after restoring the portrait shortcut to the Atlas.
+
+`npm run check:docs` and `git diff --check` passed. The capture server was
+stopped and the detached control build was removed. Physical phone testing
+remains in the integration pass.
+
+## N07f - Chronicle Gate, save slots and outcomes
+
+N07f rebuilt the title, slot book, pause shell, opening feedback and run
+outcome on `t3/native-layout-shell-outcome`, based on `8badcbb4`. The illustrated
+shell uses the browser's Chronicle Gate and the native safe area. Continue is
+available once a readable save exists. New Game chooses one of three slots and
+confirms replacement before opening. Load and Import retain their own back paths.
+The compact book keeps Back outside the scroll area and shows when slots continue
+below it. The pause shell holds the player's view or the opening reveal.
+
+Loading stays in the shell. During the reveal the ordinary atlas, HUD and dock
+remain in place. The foreseen ending leads back through Present to Choose Vassal.
+Minimising an ending keeps history and the survival HUD details entry available.
+Restart confirms before opening the slot book and can return to the ended run.
+These changes use existing session commands and save serialization. Simulation,
+RNG, action journals and authoritative replay are unchanged.
+
+From the worktree root, dot-source `native/tools/env.ps1` and build with
+`cmake --build --preset optimized` from `native/`. Launch
+`native/build/optimized/waffle_native_game.exe` without arguments to open the
+title. Enter seed 42, choose New game and pick a slot. Open Save & menu during
+the reveal, choose Continue, and let the foreseen ending open. Use Present to
+reach Choose Vassal, or choose Minimise · Browse history to keep the forecast
+visible. The survival HUD reopens its details. Try Load game and Save to slot
+at `--size 640 360` and `--size 915 412`. Wheel, touch drag, arrows, Page Up,
+Page Down, Home and End scroll the book while Back stays in place.
+
+Slot-bound runs write to their active manual slot. Direct launches continue
+to use Autosave until a manual slot is selected. The initial slot write waits
+for the opening forecast. Save recovery, portable export and import retain
+their replay checks. The Development-only launcher entry is reserved for N08a.
+
+The optimized shell and interaction CTests and the save-slot CTest passed
+together. The 915 × 412 software-renderer shell smoke exercised wheel,
+keyboard and SDL touch scrolling, including opening pause and resume. At the
+same size, the run smokes reached Monster Overrun, Dynasty Complete and
+territorial loss. The shell preferences smoke reopened the settings saved by
+the preceding shell run. The restart check verifies both save digests after
+slot selection and the old digest after cancelling. The seeded interaction and
+startup probes now render the slot book before activating a destination.
+
+```powershell
+# From native/ with native/tools/env.ps1 already dot-sourced
+ctest --preset optimized --output-on-failure -R 'connected_(interaction|save_slots|shell)'
+# From the repository root with a fresh capture directory
+native/build/optimized/waffle_native_game.exe --shell-smoke --seed 42 --size 915 412 --capture artifacts/n07f/phone-shell
+```
+
+Seven alternating optimized D3D11 pairs used
+`--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`
+with a control built from `8badcbb4`. Values below are medians of the
+per-run percentiles in milliseconds, followed by paired median deltas and
+median differences between successive controls.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 5.085 / 7.005 / 7.687 | 5.486 / 6.712 / 7.066 | +0.104 / −0.014 / −0.224 | 0.898 / 10.041 / 16.828 |
+| Loaded scrub to present | 5.093 / 7.005 / 7.687 | 5.515 / 6.810 / 7.654 | +0.031 / −0.195 / −0.033 | 1.368 / 11.594 / 16.828 |
+
+Both sets of paired deltas stayed within control spread. Median per-run
+loaded scrub latency was one frame at all three percentiles. The final
+paired measurements are in `artifacts/n07f/bench-acceptance/`. Earlier
+contended trials in `artifacts/n07f/bench/` and `artifacts/n07f/bench-final/`
+recorded wider present-time differences and one timed-out run.
+
+Shared edits for integration:
+
+- `connected_controls.cpp` routes shell Back, focus, wheel and touch scrolling,
+  opening pause, Present and the two restart confirmations.
+- `connected_view.cpp` and `connected_view.hpp` mount the shell, keep terrain
+  uploads available during loading and draw the outcome clock. The Gate uses
+  a cover blit in `sdl_rml_renderer.cpp` and `sdl_rml_renderer.hpp` because the
+  RmlUi decorator omitted the background on some captured surfaces.
+- `connected_smoke.cpp` checks the fixed Back control, slot input and save
+  digests, opening hold and end details. The save probe polls the shell after
+  reopening so it verifies the recorded saved frontier.
+- `browser-art.txt` packages the browser's Gate. The layout parity spec and
+  coverage inventory record the completed shell and outcome surfaces.
+
+The image index is `artifacts/n07f/pairs/index.json`. It includes the 33
+browser/native comparisons for the title states, slot books, pause, loading,
+reveal, endings and history across 1120 × 640, 640 × 360 and 915 × 412. The
+before/after series labels screens without a corresponding baseline capture.
+The browser reference uses captures from v1.1.97 and labelled v1.1.94 N07a
+audit frames where needed. The native runs used Windows software readback
+and SDL input events. Physical phone validation remains open.
+
+Full verification exited 0 with 104 checks passed. MSVC and Clang each passed
+68 CTests and the desktop and compact app matrices, including the last-tenure
+and territorial-loss starts. Per compiler, step parity matched 153 comparisons
+in 30 windows and replay parity matched 252 checkpoints in 34 journals.
+The compilers matched three forecast seeds through second 32,000.
+The startup profile and `npm run verify` also exited 0.
+
+```powershell
+$env:SDL_VIDEODRIVER = 'dummy'
+$env:SDL_RENDER_DRIVER = 'software'
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $reference
+```
+
+The pinned reference directory and individual commands are recorded in
+`artifacts/verify-native/20261130T082056229Z-c797a65b/summary.json`.
+The browser preview and base benchmark copy have been closed and removed
+respectively. N07f is ready for supervisor integration.
+
+### Supervisor revision
+
+New, Load, Save and Import keep the three numbered cards in a single row
+with a full-width Back underneath. Load places Import save file at the top
+right and lists a readable Autosave below the numbered cards. The overflow
+cue appears when content exceeds the available height, and Back stays in
+place through wheel, touch and keyboard scrolling. The title and pause
+actions centre their labels, with setup and help grouped below the main
+actions. Save to slot retains the overwrite confirmation.
+
+The shell smoke checks the three visible cards, status placement and Back
+width for empty New and Load pages. A compatible save header with a long
+timestamp exercises genuine overflow and the stationary Back at 640 × 360
+and 915 × 412. The interaction smoke captures Save and its overwrite
+confirmation. The revised sheets for all three sizes are indexed at
+`artifacts/n07f/review/pairs/index.json`.
+
+Quick verification passed all 15 checks, including 59 CTests, 153 step
+comparisons and 252 replay checkpoints. Its summary is
+`artifacts/verify-native/20261130T085611250Z-6ef6963e/summary.json`.
+Shell, save-format, interaction, preferences and run smokes passed at
+1120 × 640 and 640 × 360, including the two prepared run endings.
+Shell and interaction also passed at 915 × 412.
+
+The revision updates `connected_smoke.cpp`, the layout parity spec and the
+coverage inventory in addition to the shell view, stylesheet and this entry.
+
+## N07e - Shop, Research Library and card inspector
+
+The Shop and Public Works use the shared decision overlay over the Life Map.
+The composer puts tall illustrated offers on the left and the Practice row,
+construction strip and recovery well on the right. Each page shows up to
+three offers, with a quote under each card and Undo under a staged offer.
+The title, region and Prestige quote sit at the upper left. Undo last edit
+sits below the offers, and Clear draft is in the heading. Placement,
+replacement, Delve, recovery and per-order revision use the existing
+detached draft. Minimize keeps the draft in the active node. The shared
+Confirm pad replaces the lever and compass and opens the existing
+confirmation. Checkout dispatches one validated batch.
+
+The Research HUD opens the Library sheet with fixed filters and a scrollable
+illustrated catalogue grouped by unlock tier. Clear restores the lineage
+default. Hover, keyboard focus and touch hold give a quick card reading.
+Opening the inspector anchors the expanded reading beside the origin. A linked
+effect has its own scrolling reader. Closing each layer restores its opener
+and the reading beneath it. The pause menu retains the Effect glossary.
+
+The work is presentation and input within `native/`. The Shop draft,
+authoritative actions, simulation state, RNG, schema and replay are
+unchanged. `View::openCard(CardReading, std::string)` and
+`View::openSettlementCard()` still serve the Settlement item. `refreshLife`
+controls `#shop-layer` through `life_.shop` and `lifeRoute_`, with the Life Map
+route still mounted behind it.
+
+Use the existing `--life-smoke` and `--research-smoke` entry points with
+`--seed 42 --size W H --capture DIR`. The Life smoke covers both pointer
+and keyboard staging, touch placement, draft minimize and return, undo,
+checkout rejection, browser-journal parity and replay. The Research smoke
+covers touch scrolling, filter reset, nested definitions and preservation of
+focus and scroll on return.
+
+### Captures and Windows checks
+
+The MSVC `optimized` Life and Research smokes passed at 1120 × 640, 640 × 360
+and 915 × 412 on the final layout. Their input probes use mouse, keyboard and
+SDL finger events. The Life smoke confirms the staged Shop opens and closes
+over the route, and compares checkout to four browser journals. Research
+checks the Library's filter, scroll and focus on return and the independent
+definition reader. Run the app with `--seed 42`, open a Shop from Life Map,
+or use Research in the top HUD to exercise the layout directly.
+
+The 18 browser/native comparisons and native before/after sheets are in
+`artifacts/n07e/sheets/`. The index is `artifacts/n07e/sheet-index.json`.
+The browser panes use the pinned v1.1.94 audit build at `ba97ca82`. The base
+native `8badcbb4` smoke captured the Shop, checkout, filtered Library and
+inspector. The sheets mark the missing base panes for the scrolled Library
+and nested definition. These are Windows and Chromium landscape captures.
+
+The full verifier ran against `83cb933c` with the existing N07b browser
+reference corpus and exited 0. Report
+`artifacts/verify-native/20261130T082403952Z-1b4fb600/summary.json` records
+104 passed, 0 failed and 0 skipped. Each compiler passed all 68 CTests, the
+entire app matrix at 1120 × 640 and 640 × 360, 30 step windows with 153
+comparisons and zero masks, and 34 journals with 252 replay checkpoints.
+The two compilers matched three forecast seeds through second 32,000.
+
+```powershell
+$referenceCorpus = Join-Path (Split-Path (Get-Location) -Parent) `
+    't3-31dfe884-5f6b6ff0453a1016/artifacts/verify-native/20261129T235838762Z-39dc2786/reference'
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $referenceCorpus
+```
+
+The Shop review refreshed `shop-staged-undo.png` and
+`public-works-checkout.png` in the browser/native and native before/after
+sheets at 1120 × 640, 640 × 360 and 915 × 412. The review index at
+`artifacts/n07e-review/sheet-index.json` also points to the comparison with
+the prior Shop layout. MSVC Life smokes on `437184ba` passed at all three
+sizes, including the dock action's keyboard path and the left slot's
+disabled and enabled activation. Quick passed with 15 checks. Its summary
+is `artifacts/verify-native/20261130T091016328Z-3a80deba/summary.json`.
+Full verification of the shared dock action passed 104 checks, including
+both 68-test CTest runs, the two-size app matrix, 252 replay checkpoints per
+compiler and three forecast seeds. The MSVC full matrix used `5a960388`.
+The Clang matrix, final MSVC Quick run and three standalone MSVC Life
+smokes used `437184ba`, which includes the compact placement-label tweak.
+The full summary is
+`artifacts/verify-native/20261130T090233952Z-607791fb/summary.json`.
+
+### Frame benchmark
+
+Seven alternating MSVC `optimized` D3D11 pairs compared `83cb933c` with
+`8badcbb4` using `--seed 42 --size 1120 640 --bench 2400 REPORT.json
+--long-benchmark`. Values are milliseconds at p50 / p95 / p99. Spread is the
+median absolute difference between successive control runs.
+
+| Metric | Control | Candidate | Paired median delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 5.088 / 5.998 / 6.790 | 4.881 / 6.096 / 6.692 | −0.421 / +0.386 / +0.482 | 0.520 / 0.631 / 0.612 |
+| Loaded scrub to present | 5.092 / 5.998 / 6.848 | 4.904 / 6.130 / 6.877 | −0.434 / +0.421 / +0.092 | 0.518 / 0.674 / 0.594 |
+
+The final paired deltas stayed within the control spread. Loaded scrub
+presented in one frame at all three percentiles in every pair. The raw runs
+and aggregate are in `artifacts/n07e/bench-final/`.
 ## N08b - Native developer cases
 
 The implementation branch is `t3/native-dev-cases`, based on `8badcbb4`.

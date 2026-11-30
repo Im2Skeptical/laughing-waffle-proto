@@ -188,7 +188,8 @@ void decisions(Snapshot& view, const RuntimeState& state)
     }
 }
 
-Snapshot snapshot(const RuntimeState& state, bool live)
+Snapshot snapshot(const RuntimeState& state, bool live,
+                  const std::shared_ptr<const timegraph::StockCatalog>& stock)
 {
     Snapshot result;
     result.second = static_cast<Second>(state.hot.tSec);
@@ -214,7 +215,8 @@ Snapshot snapshot(const RuntimeState& state, bool live)
     }
     const auto regions = state.tables.view(state.hot.world.regions);
     std::vector<timegraph::SiteSummary> summaries(regions.size());
-    const auto totals = timegraph::summarize(state, summaries);
+    const auto totals = timegraph::summarize(state, summaries, stock.get());
+    result.stockCatalog = stock;
     result.chaos = {state.hot.civilization.chaos.monsterPressure,
         state.compiledContent->settings().monsterExpansionThreshold, totals.chaosPower, totals.chaosResistance};
     for (const auto& source : regions) {
@@ -235,11 +237,25 @@ Snapshot snapshot(const RuntimeState& state, bool live)
         region.loyalSharePercent = data.loyalSharePercent;
         region.holdingForce = data.holdingForce;
         region.requiredForce = data.requiredForce;
+        region.stock = data.stock;
         result.regions.push_back(std::move(region));
     }
     for (const auto& site : state.tables.view(state.hot.world.sites)) {
         auto& region = result.regions.at(site.regionId.value);
         region.hasSite = true;
+        // The same base demand as the Food phase and browser population readout.
+        region.mealDemand = std::ceil(region.population / 30.);
+        const auto& local = site.detailedState;
+        if (local.lastMeal) {
+            const auto& meal = state.tables.at(*local.lastMeal);
+            region.lastMealShort = meal.consumed < meal.demand;
+        }
+        if (local.control && local.control->unrest) {
+            const auto& episode = *local.control->unrest;
+            if (episode.untilSec > episode.startedSec)
+                region.unrestFraction = std::clamp((episode.untilSec - state.hot.tSec) /
+                    (episode.untilSec - episode.startedSec), 0., 1.);
+        }
         region.settlement = cold(state, site.name);
 #if WAFFLE_DEV_CASES
         region.siteId = state.name(site.id);
@@ -316,7 +332,8 @@ void Session::open(const Launch& launch)
         run->live = std::make_shared<RuntimeState>(std::move(data.live));
         run->journal = std::move(data.journal);
         run->geography = geometry(*run->live);
-        run->snapshot = snapshot(*run->live, true);
+        run->stock = std::make_shared<const timegraph::StockCatalog>(*run->base);
+        run->snapshot = snapshot(*run->live, true, run->stock);
 #if WAFFLE_DEV_CASES
         if (launch.caseFile)
             validateCaseIntent(launch.caseFile->intent, run->snapshot, readLifeMap(*run->live, true, true));
@@ -327,7 +344,8 @@ void Session::open(const Launch& launch)
             const auto* actor = currentVassal(*run->live);
             run->resumeLife = actor && actor->lifeMap.pendingResolution && !run->snapshot.terminal;
         }
-        run->generation = forecast_.start(*run->base, run->journal, run->snapshot.second + run->horizon);
+        run->generation = forecast_.start(*run->base, run->journal, run->snapshot.second + run->horizon,
+            timegraph::BoundaryActions::pending, {}, run->stock);
         return std::shared_ptr<const Run>(std::move(run));
     });
 }
@@ -355,7 +373,8 @@ void Session::resume()
     if (!run_) return;
     auto run = std::make_shared<Run>(*run_);
     run->divergence.reset();
-    run->generation = forecast_.start(*run->base, run->journal, run->snapshot.second + run->horizon);
+    run->generation = forecast_.start(*run->base, run->journal, run->snapshot.second + run->horizon,
+        timegraph::BoundaryActions::pending, {}, run->stock);
     run_ = std::move(run);
     chart_ = {};
     previousChart_ = {};
@@ -464,9 +483,10 @@ void Session::transact(std::vector<sim::Action> actions, bool resolve, std::opti
         }
         run->live = std::move(live);
         run->base = previous->base;
+        run->stock = previous->stock;
         run->geography = previous->geography;
         run->horizon = previous->horizon;
-        run->snapshot = snapshot(*run->live, true);
+        run->snapshot = snapshot(*run->live, true, run->stock);
         run->tenures = readTenures(*run->live);
         // Waiting for time without a decision preserves the forecast's branch.
         // An already computed terminal timeline remains usable immediately.
@@ -477,7 +497,7 @@ void Session::transact(std::vector<sim::Action> actions, bool resolve, std::opti
         if (!target) run->divergence = previous->snapshot.second;
         run->generation = forecast_.start(*run->base, run->journal, run->snapshot.second + run->horizon,
             timegraph::BoundaryActions::pending, run->divergence && retain && *retain > *run->divergence
-                ? retain : std::nullopt);
+                ? retain : std::nullopt, run->stock);
         return std::shared_ptr<const Run>(std::move(run));
     });
 }
@@ -649,7 +669,7 @@ void Session::updatePreview()
     if (result.generation != requestedGeneration_ || result.second != requested_) return;
     if (result.status == timegraph::RestoreStatus::ready) {
         previewState_ = std::move(*result.state);
-        preview_ = snapshot(*previewState_, false);
+        preview_ = snapshot(*previewState_, false, run_->stock);
         previewGeneration_ = result.generation;
         ++viewRevision_;
 #if WAFFLE_DEVELOPMENT
@@ -704,7 +724,7 @@ void Session::readChart(const timegraph::Coverage& info)
 }
 
 std::size_t Session::readPlot(timegraph::GenerationId id, std::size_t scope, Second first,
-                              std::span<SeriesValues> values)
+                              std::span<PlotSample> values)
 {
     const auto& source = id == chart_.generation ? chart_ : previousChart_;
     if (!run_ || id != source.generation || !source.through || first > *source.through) return 0;
@@ -717,8 +737,10 @@ std::size_t Session::readPlot(timegraph::GenerationId id, std::size_t scope, Sec
         const auto count = forecast_.readSummaries(id, first + read,
             std::span(headers_).first(std::min(headers_.size(), limit - read)), sites_);
         if (!count) break;
-        for (std::size_t i = 0; i < count; ++i)
-            values[read + i] = plotValues(headers_[i], scope ? &sites_[i * regions + scope - 1] : nullptr);
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto* site = scope ? &sites_[i * regions + scope - 1] : nullptr;
+            values[read + i] = {plotValues(headers_[i], site), site ? site->stock : timegraph::StockAmounts{}};
+        }
         read += count;
     }
     return read;

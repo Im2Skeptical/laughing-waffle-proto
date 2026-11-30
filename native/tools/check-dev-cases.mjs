@@ -55,7 +55,7 @@ const opening = JSON.parse(readFileSync(join(cases, 'seeded-opening.waffle-case.
 const loadedState = join(output, 'raw-state.json');
 writeFileSync(loadedState, JSON.stringify(opening.state));
 run('forecast-export', ['--load', loadedState, '--export-case', join(cases, 'forecast.waffle-case.json'),
-  '--case-second', '6', '--case-panel', 'settlement', '--case-tab', 'practices'], 0, /Case exported at second 6/);
+  '--case-second', '6', '--case-panel', 'settlement', '--case-tab', 'overview'], 0, /Case exported at second 6/);
 roundTrip('forecast', 6, 'settlement', 640, 360);
 
 for (const [name, change, expected] of [

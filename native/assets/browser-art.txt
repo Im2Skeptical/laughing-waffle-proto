@@ -1,3 +1,4 @@
+images/sprite-sheets/chronicle-gate.png
 images/sprite-sheets/full-map-content-prototype.json
 images/sprite-sheets/full-map-content-prototype.png
 images/sprite-sheets/settlement-pieces-0.json

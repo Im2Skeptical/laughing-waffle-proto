@@ -110,6 +110,32 @@
 #screen-dock #life-toggle.life-route:active, #screen-dock #life-toggle.life-route.key-down {
   border-color: #ffe8ad; background-color: #80643c; }
 #screen-dock .dock-pad:disabled { border-color: #675c47; background-color: #32322a; color: #b7ab90; }
+#dock-action { display: none; position: absolute; z-index: 4; bottom: 1.85%; width: 12.7%; height: 15.75%;
+  box-sizing: border-box; min-height: 0; border: 0; padding: 0; color: #eff1c7; background-color: transparent;
+  font-size: 14dp; font-weight: bold; text-align: center; align-items: center; justify-content: center; flex-direction: column; }
+#dock-action.dock-action-open { display: flex; }
+#dock-action.dock-left { left: 1.16%; }
+#dock-action.dock-right { right: 1.16%; }
+#dock-action .dock-cap { position: absolute; top: 0; bottom: 0; width: 50.5%; box-sizing: border-box;
+  border: 2dp #b0bf91; background-color: #425b43; pointer-events: none; }
+#dock-action .dock-cap-left { left: 0; border-right-width: 0; border-radius: 3vw 0 0 3vw; }
+#dock-action .dock-cap-right { right: 0; border-left-width: 0; border-radius: 0 3vw 3vw 0; }
+#dock-action:hover, #dock-action:focus-visible { color: #ffffe5; }
+#dock-action:hover .dock-cap, #dock-action:focus-visible .dock-cap { border-color: #f4eab3; background-color: #52704d; }
+#dock-action:active .dock-cap, #dock-action.key-down .dock-cap { border-color: #fff3c4; background-color: #344c36; }
+#dock-action:disabled { color: #b8b49e; }
+#dock-action:disabled .dock-cap { border-color: #696c53; background-color: #333c33; }
+.has-left-dock-action #screen-dock .dock-pad, .has-right-dock-action #transport { display: none; }
+#dock-action-label, #dock-action-symbol { position: relative; z-index: 1; pointer-events: none; }
+#dock-action-symbol { width: 24dp; height: 18dp; pointer-events: none; }
+#dock-action-symbol span { display: none; border-color: #e7ebbf; }
+#dock-action-symbol.dock-check .symbol-link { display: block; width: 20dp; height: 10dp; top: 0; left: 2dp;
+  border-width: 0 0 2dp 2dp; transform: rotate(-45deg); }
+#dock-action-symbol.dock-enter .symbol-link { display: block; width: 11dp; height: 11dp; top: 3dp; left: 8dp;
+  border-width: 2dp 2dp 0 0; transform: rotate(45deg); }
+#dock-action-symbol.dock-enter .symbol-body { display: block; width: 16dp; height: 0; top: 8dp; left: 3dp;
+  border-width: 2dp 0 0 0; border-radius: 0; }
+#dock-action-symbol.dock-person .symbol-head, #dock-action-symbol.dock-person .symbol-body { display: block; }
 .dock-symbol { display: block; position: relative; width: 20dp; height: 20dp; margin: 0 auto 2dp; }
 .dock-symbol span { position: absolute; box-sizing: border-box; display: block; border: 1dp #ebcf98; }
 .symbol-head { width: 7dp; height: 7dp; top: 2dp; left: 6dp; border-radius: 4dp; }

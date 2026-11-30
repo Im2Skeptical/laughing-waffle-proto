@@ -1,6 +1,7 @@
 #pragma once
 
 #include "crest_model.hpp"
+#include "timegraph/summary.hpp"
 
 #include <array>
 #include <cstdint>
@@ -55,6 +56,9 @@ struct Region {
     std::uint8_t biome{};
     double population{}, food{}, currency{}, housing{};
     double loyalSharePercent{}, holdingForce{}, requiredForce{};
+    timegraph::StockAmounts stock;
+    double mealDemand{}, unrestFraction{};
+    bool lastMealShort{};
     std::array<Card, 5> cards;
     bool hasSite{}, detailed{}, ruin{}, occupied{};
 };
@@ -102,6 +106,7 @@ struct Snapshot {
     std::vector<Region> regions;
     std::vector<std::pair<std::size_t, std::size_t>> roads;
     CrestAtlas crests;
+    std::shared_ptr<const timegraph::StockCatalog> stockCatalog;
     double crestModelMs{};
 };
 

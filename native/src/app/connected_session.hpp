@@ -87,7 +87,7 @@ public:
     void clearComparison();
     bool previousPreview() const { return requested_ && requestedGeneration_ != generation(); }
     std::size_t readPlot(timegraph::GenerationId generation, std::size_t scope, Second first,
-                         std::span<SeriesValues> values);
+                         std::span<PlotSample> values);
     std::array<Second, 4> calendarSteps() const;
     PhaseTotals moonPhase(std::size_t phase) const;
     const std::vector<Tenure>& tenures() const { return run_->tenures; }
@@ -123,6 +123,7 @@ private:
     friend struct InteractionProbe;
     struct Run {
         std::shared_ptr<const sim::RuntimeState> base, live;
+        std::shared_ptr<const timegraph::StockCatalog> stock;
         std::shared_ptr<const MapGeography> geography;
         sim::ActionJournal journal;
         timegraph::GenerationId generation{};

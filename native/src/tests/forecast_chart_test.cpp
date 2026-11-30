@@ -26,6 +26,9 @@ void envelopes()
     sites[1].requiredForce = 29;
     header.residency[0] = {100, 23};
     header.chaosRawPressure = 3;
+    header.totalResidents = 123;
+    header.crownResidents = 24;
+    sites[1].crown = 1;
     const auto values = plotValues(header, &sites[1]);
     expect(values[static_cast<std::size_t>(Series::faith)] == 62.5 &&
         values[static_cast<std::size_t>(Series::happiness)] == 75, "Settlement beliefs are not population weighted");
@@ -34,11 +37,16 @@ void envelopes()
         values[static_cast<std::size_t>(Series::strangers)] == 6 &&
         total[static_cast<std::size_t>(Series::villagerWorkers)] == 23 &&
         total[static_cast<std::size_t>(Series::pressure)] == 3, "Series scopes lost residency or pressure values");
+    const auto get = [](const auto& row, Series series) { return row[static_cast<std::size_t>(series)]; };
+    expect(get(values, Series::totalResidents) == 24 && get(values, Series::crownResidents) == 24 &&
+        get(values, Series::playerResidents) == 0 && get(total, Series::totalResidents) == 123 &&
+        get(total, Series::crownResidents) == 24, "Population follows region control and includes unaffiliated residents");
     std::vector<Column> columns;
     for (Second sec = 64; sec <= chart.end; ++sec) {
         header.second = static_cast<double>(sec);
         header.population = sec == 32063 ? 10000 : 123;
         sites[1].food = sec == 31997 ? 224 : 8;
+        sites[1].stock[0] = sec >= 31993 && sec <= 31999 ? StockAmount{1, static_cast<float>(sites[1].food)} : StockAmount{};
         chart.append(header, sites);
         if (sec >= 31997 && sec <= 32000) {
             // Inspect the same spike while its leaf is growing, when it
@@ -66,6 +74,13 @@ void envelopes()
     max = std::ranges::max_element(columns, {}, [](const auto& col) { return col.band.high; });
     expect(max != columns.end() && max->band.high == 10000 && columns.back().band.last == 123,
         "Civilization tail lost its extrema or final point");
+    chart.stockColumns(1, 2, chart.start, chart.end, Chart::maxColumns, columns);
+    max = std::ranges::max_element(columns, {}, [](const auto& col) { return col.band.high; });
+    expect(columns.size() <= Chart::maxColumns + 1 && columns.front().band.first == 0 && columns.back().band.last == 0 &&
+        max != columns.end() && max->band.high == 224,
+        "Stock envelopes lost their late discovery, removal or spike");
+    chart.stockColumns(1, 1, chart.start, chart.end, Chart::maxColumns, columns);
+    expect(!columns.empty() && columns.front().band.high == 0, "Stock escaped its regional scope");
 }
 
 void chronicle()

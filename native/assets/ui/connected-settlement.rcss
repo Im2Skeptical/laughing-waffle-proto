@@ -3,7 +3,7 @@
 #panel-content { position: relative; height: 100%; }
 #settlement-time {
   display: none;
-  position: absolute; top: 2dp; right: 0; width: 39%; font-size: 13dp;
+  position: absolute; top: 2dp; right: 0; width: 12%; font-size: 13dp;
   height: 20dp; line-height: 18dp; padding: 0; box-sizing: border-box;
   border: 1dp transparent; background-color: #00000000; color: #e0bb79;
   text-align: right; white-space: nowrap;
@@ -14,15 +14,18 @@
 #settlement-scroll { position: absolute; top: 30dp; left: 0; right: 0; bottom: 8%; overflow-y: auto; overflow-x: hidden; }
 /* Reserve the Overview's rail so RmlUi can format the ledgers in one pass. */
 #settlement-scroll.overview-scroll { overflow-y: scroll; }
-.settlement-selected #settlement-scroll { top: 60dp; tab-index: auto; border: 1dp transparent; }
+.settlement-selected #settlement-scroll { top: 48dp; tab-index: auto; border: 1dp transparent; }
 .settlement-selected #settlement-scroll:focus-visible { border-color: #fff0b9 #b7965d #b7965d #fff0b9; }
-.settlement-selected #settlement-scroll.has-settlement-tabs { top: 99dp; }
-.settlement-name { max-width: 60%; line-height: 26dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.settlement-location { display: flex; justify-content: space-between; align-items: center; min-height: 30dp; margin-bottom: 3dp; }
-.settlement-location span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.settlement-cycle { display: flex; flex-shrink: 0; gap: 4dp; margin-left: 4dp; }
-.settlement-step { width: 36dp; height: 29dp; padding: 0; line-height: 26dp; font-size: 21dp; text-align: center; }
-.settlement-tabs { display: flex; gap: 5dp; margin-bottom: 2dp; }
+.settlement-selected #settlement-scroll.has-settlement-tabs { top: 87dp; }
+#settlement-head { padding-right: 27dp; }
+.settlement-identity { display: flex; gap: 4dp; align-items: center; min-width: 0; }
+.settlement-identity-copy { flex: 1; min-width: 0; }
+.settlement-name, .settlement-location { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settlement-name { line-height: 23dp; }
+.settlement-location { font-size: 11dp; line-height: 13dp; }
+.settlement-step { width: 30dp; height: 29dp; padding: 0; line-height: 26dp; font-size: 21dp;
+  text-align: center; flex-shrink: 0; }
+.settlement-tabs { display: flex; gap: 5dp; margin-top: 4dp; }
 .settlement-tab {
   flex: 1; min-width: 0; padding: 0 2dp; height: 37dp; line-height: 36dp;
   text-align: center; font-size: 14dp; white-space: nowrap; border-bottom-width: 2dp;
@@ -70,9 +73,9 @@
   to { background-color: transparent; }
 }
 .reading-changed { animation: 0.38s quadratic-out settlement-value; }
-.settlement-columns .reading-changed { animation: none; background-color: #423b2c; }
+.settlement-overview .reading-changed, .regional-overview .reading-changed { animation: none; background-color: #423b2c; }
 .reduce-motion .reading-changed { animation: none; background-color: #423b2c; }
-.settlement-columns .reading-hidden { display: none; }
+.settlement-overview .reading-hidden, .regional-overview .reading-hidden { display: none; }
 .stock-disclosure {
   display: block; width: 100%; margin: 0; padding: 3dp 0; border: 0;
   background-color: transparent; text-align: left; cursor: pointer;
@@ -136,6 +139,7 @@
 .overview-boards > div { flex: 1; min-width: 0; padding: 3dp 5dp; border: 1dp #50452f; background-color: #292820; }
 .overview-boards p { margin: 2dp 0; font-size: 12dp; color: #e2d4b6; }
 .overview-boards strong { color: #edcb88; }
+.regional-practice { display: block; margin-top: 2dp; padding: 1dp 4dp; min-height: 19dp; text-align: left; }
 .overview-roads { margin: 3dp 0; }
 .overview-economy { margin: 4dp 0; color: #e4ce9b; font-size: 12dp; }
 .census-age-key { display: flex; justify-content: space-between; margin: 4dp 0; }
@@ -193,4 +197,138 @@
   #board { gap: 3dp; margin: 6dp 0; }
   #board .card { height: 86dp; }
   #reform-dialog { left: 16%; right: 16%; }
+}
+
+/* The full destination shares the N07b frame and leaves the regional Atlas panel in place. */
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) #map { visibility: hidden; }
+.settlement-screen:not(.life-open) #atlas-totals,
+.settlement-screen:not(.life-open) #research-hud { display: none; }
+.settlement-screen:not(.life-open) #run-strip { left: 9.8%; width: 33.4%; }
+.settlement-screen:not(.life-open) #header #run-advance { left: 65%; }
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) #panel {
+  left: 2%; right: 2%; bottom: 25.2%; padding: 0; overflow: visible;
+  background-color: #1b2320; border: 0;
+}
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) #settlement-head {
+  position: absolute; left: 0; right: 0; top: -10.5%; height: 9%; padding: 0; pointer-events: none;
+}
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) #settlement-head > * { pointer-events: auto; }
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-identity {
+  position: absolute; left: 0; top: 10%; width: 23%; height: 84%;
+}
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-identity-copy {
+  padding: 0 2dp; text-align: left;
+}
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-name {
+  font-size: 14dp; line-height: 16dp;
+}
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-location {
+  font-size: 9dp; line-height: 10dp;
+}
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-step {
+  width: 11%; min-width: 22dp; height: 100%; line-height: 1; min-height: 0; box-sizing: border-box;
+}
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-tabs {
+  position: absolute; left: 53.3%; width: 16.7%; top: 17%; height: 72%; margin: 0;
+}
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-tab {
+  height: 100%; line-height: 1; box-sizing: border-box; font-size: 12dp;
+}
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-tab:last-child { flex: 1.54; }
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) #region-return { display: none; }
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) #panel #settlement-time {
+  top: 0; right: 6dp; z-index: 1; font-size: 10dp; height: 15dp; line-height: 14dp;
+}
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) #settlement-scroll {
+  top: 0; bottom: 0; overflow: hidden; box-sizing: border-box;
+}
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) #settlement-scroll:focus-visible { border-color: #b6965e; }
+
+.settlement-overview h3 { margin: 0 0 3dp; }
+.settlement-measure { padding: 3dp 5dp; min-height: 25dp; text-align: left; }
+.settlement-overview .settlement-stock-panel .ledger-row { padding: 2dp 0; }
+.settlement-overview .ledger-detail { font-size: 11dp; }
+.settlement-overview .resident-total { margin: 0; }
+.settlement-overview .stock-disclosure, .settlement-overview .settlement-measure { color: #ead9b6; }
+.settlement-overview .stock-disclosure:active, .settlement-measure:active, .settlement-measure.key-down {
+  background-color: #655031;
+}
+.settlement-overview .moon-heading { margin: 0 0 3dp; }
+
+.settlement-screen:not(.settlement-garrison-picking) .settlement-overview,
+.settlement-screen:not(.settlement-garrison-picking) .census-panel { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+.settlement-screen:not(.settlement-garrison-picking) .settlement-stock-panel,
+.settlement-screen:not(.settlement-garrison-picking) .settlement-boards,
+.settlement-screen:not(.settlement-garrison-picking) .settlement-population-panel {
+  position: absolute; top: 0; bottom: 0; box-sizing: border-box; margin: 0;
+}
+.settlement-screen:not(.settlement-garrison-picking) .settlement-stock-panel { left: 0; width: 23.2%; overflow-y: auto; }
+.settlement-screen:not(.settlement-garrison-picking) .settlement-boards { left: 24%; width: 48.1%; }
+.settlement-screen:not(.settlement-garrison-picking) .settlement-population-panel { left: 72.9%; right: 0; overflow-y: auto; }
+.settlement-screen .settlement-practice-panel, .settlement-screen .settlement-construction-panel {
+  position: absolute; left: 0; right: 0; box-sizing: border-box; margin: 0;
+}
+.settlement-screen .settlement-practice-panel { top: 0; height: 61%; }
+.settlement-screen .settlement-construction-panel { bottom: 0; height: 37%; }
+.settlement-screen #settlement-practices { position: absolute; top: 16%; left: 2%; right: 2%; bottom: 7%; }
+.settlement-screen #board { height: 100%; margin: 0; }
+.settlement-screen #board .card { height: 100%; box-sizing: border-box; }
+.settlement-screen #settlement-construction { position: absolute; top: 3%; left: 2%; right: 2%; bottom: 23%; }
+.settlement-screen .construction-board { position: absolute; top: 26%; left: 0; right: 0; bottom: 0; margin: 0; }
+.settlement-screen .construction-empty, .settlement-screen .building { height: 100%; box-sizing: border-box; }
+.settlement-screen .settlement-construction-panel > button {
+  position: absolute; bottom: 2%; left: 2%; right: 2%; height: 19%; min-height: 0; padding: 0 2dp; line-height: 1;
+}
+.settlement-screen .market-landing { position: absolute; left: 14%; right: 14%; top: 1.4%; bottom: 1.4%;
+  overflow-y: auto; margin: 0; }
+
+#layout-overlay #settlement-reading, #layout-overlay #card-window.settlement-anchored {
+  display: none; position: absolute; left: 30%; top: 7.2%; right: auto; bottom: auto; width: 42%; height: 65%;
+  padding: 7dp; box-sizing: border-box; background-color: #1c251f; z-index: 6;
+}
+#layout-overlay #settlement-reading.reading-open, #layout-overlay #card-window.settlement-anchored.card-open {
+  display: flex; flex-direction: column;
+}
+#layout-overlay #cards-layer.settlement-anchored { background-color: #080b0929; }
+#settlement-reading .card-window-head h2, #card-window.settlement-anchored .card-window-head h2 { font-size: 17dp; }
+#settlement-reading .card-window-head button, #card-window.settlement-anchored .card-window-head button {
+  min-width: 44dp; min-height: 25dp;
+}
+#settlement-reading #stock-drilldown { margin: 4dp 0; }
+
+@media (max-width: 820px) {
+  .settlement-screen #settlement-head .settlement-tab { font-size: 11dp; }
+  .settlement-screen .settlement-group h3 { font-size: 13dp; }
+  .settlement-screen .settlement-group .ledger-line { font-size: 12dp; }
+  .settlement-screen .settlement-group .ledger-detail { font-size: 10dp; }
+  .settlement-screen .resident-total .resident-number { font-size: 21dp; }
+  .settlement-screen #board .card-name, .settlement-screen .building-label { font-size: 10dp; }
+  .settlement-screen .settlement-construction-panel button { font-size: 11dp; }
+  #card-window.settlement-anchored .inspected-face > .shop-art { height: 55dp; }
+}
+
+.census-panel h3 { margin: 0 0 5dp; }
+.census-panel .census-measure { display: block; width: 100%; padding: 3dp 5dp; box-sizing: border-box;
+  text-align: left; color: #efe0c2; min-height: 25dp; white-space: normal; }
+.census-panel .census-measure p { margin: 1dp 0; }
+.census-panel .census-number { color: #f1d79c; font-size: 20dp; }
+.census-panel .census-age-key { gap: 3dp; margin: 4dp 0; }
+.census-panel .census-age-key button { flex: 1; min-width: 0; }
+.census-panel .census-age-key button span { display: block; }
+.census-panel .census-grid { align-items: stretch; margin-bottom: 3dp; }
+.census-panel .census-grid .census-measure { width: auto; min-width: 0; }
+.census-panel .census-grid > span { padding: 4dp; }
+.census-panel .census-faction .settlement-meter { margin: 3dp 0 0; }
+.census-panel .census-free .census-measure:first-child { color: #c9dcac; }
+.census-panel .census-crown .census-measure:first-child { color: #e1ad88; }
+.census-panel .census-measure:hover, .census-panel .census-measure:focus-visible { border-color: #ddbd7d; }
+.census-panel .census-measure:active, .census-panel .census-measure.key-down { background-color: #655031; }
+.settlement-screen .census-population, .settlement-screen .census-allegiance {
+  position: absolute; top: 0; bottom: 0; box-sizing: border-box; margin: 0; overflow-y: auto;
+}
+.settlement-screen .census-population { left: 0; width: 34.4%; }
+.settlement-screen .census-allegiance { left: 35.2%; right: 0; }
+@media (max-width: 820px) {
+  .census-panel .census-measure, .census-panel .settlement-measure { font-size: 11dp; }
+  .census-panel .census-number { font-size: 16dp; }
 }
