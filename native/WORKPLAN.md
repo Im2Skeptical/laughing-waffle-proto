@@ -19,9 +19,18 @@
   - Order: N07b (Atlas, HUD, dock and transport) first. Then, in parallel:
     Settlement, Vassal and Life Map, Shop and Library, Shell and outcome, and
     graph tabs with overlays.
-  - Separately, N08a scopes native developer tools. The browser's Development
-    Lab, live workshop, test links and diagnostics have no native equivalent
-    yet.
+  - N08a scoped native developer tools in
+    [developer-tools-scope.md](docs/developer-tools-scope.md). Phase 1 is
+    native case files (the test-link counterpart) and a Development-only
+    launcher after N07b and N07f. Cam's answers to its four questions are
+    pending.
+  - **The browser game is frozen (Cam, 30 Nov).** No browser work from now on;
+    native phone testing is next. N08a's browser checks found these known
+    browser issues. They are recorded here and left unfixed:
+    - Node Sandbox raises a Pixi rotation error when probed;
+    - `probe:test-links` fails its own setup at `assert.ok(ledgerPractice)`;
+    - the menu-profile probe's IndexedDB reader misses a store;
+    - the Map Lab, Development Lab and Prototypes probes assert outdated counts.
 - **Wave 9 (v1.1.94, 29 Nov 2026)** reduces cutover risk.
   - **Standard pre-integration check:**
     `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`

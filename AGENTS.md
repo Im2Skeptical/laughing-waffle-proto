@@ -56,10 +56,13 @@ Local instructions for agents working in this repo.
   `reasoningEffort: high`). Give it bounded, well-specified work (profiling,
   a hard design or port). It drifts on long tasks, so audit its output:
   re-run build, tests and parity yourself and read the key code paths.
-- No GitHub issues. Don't file issues or ask whether to. Fix browser bugs a
-  port or analysis finds in a new top-level sol thread, in a worktree from
-  `origin/main`, through the normal PR workflow. The PR is the record. Track
-  native work in `native/WORKPLAN.md`.
+- The browser game is frozen as of 30 Nov 2026. Native is the game, and phone
+  testing of the native build is the next milestone. Don't change the browser
+  game or start browser work. Keep it runnable as the layout and rules
+  reference, for captures and for its authoring tools. Record browser bugs a
+  port or analysis finds in `native/WORKPLAN.md` rather than fixing them.
+- No GitHub issues. Don't file issues or ask whether to. Track native work in
+  `native/WORKPLAN.md`.
 - Native: performance outranks exact JS parity. See
   [native priorities](native/ARCHITECTURE.md#priorities).
 - Native layout follows the browser: match its screen arrangement, button
