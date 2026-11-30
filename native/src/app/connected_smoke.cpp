@@ -608,8 +608,10 @@ void profileStartup(Session& session, Selection& selection, Shell& shell, View& 
     const auto start = probe.center(probe.control("[data-op=start]"));
     probe.pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, start);
     probe.pointer(SDL_EVENT_MOUSE_BUTTON_UP, start);
-    require(shell.screen() == Screen::game, "The first title frame did not accept New Game input");
+    require(shell.screen() == Screen::newGame, "The first title frame did not open the slot book");
     sample("title_interactive");
+    frame(nullptr);
+    probe.click("[data-op=slot][data-id='1']");
     waitFor(session, [&] { return !session.opening() && view.terrainReady(); }, frame);
     sample("atlas");
     probe.selectCapital(session, selection);
@@ -1756,15 +1758,20 @@ void InteractionProbe::shell(Session& session, const SaveSlots& store)
     text.text.text = "42";
     view.input(text);
     key(SDLK_RETURN);
+    require(shell.screen() == Screen::newGame, "New Game did not open the slot book");
+    present(nullptr);
+    click("[data-op=slot][data-id='2']");
+    require(view.dialog_ && shell.overwrite() == Slot::second, "New Game did not confirm replacement");
+    click("#dialog-confirm");
     require(session.opening(), "New Game did not start a fresh run");
     waitFor(session, [&] { return !session.opening(); }, present);
+    shell.update();
     require(shell.seedInput() == "42" && session.actionCount() == 0 && view.selection_.region.empty(),
         "New Game did not use the entered seed or clear the previous run");
     click("#title-game");
-    click("#dialog-confirm");
-    const auto autosaved = store.inspect(Slot::autosave).metadata;
-    require(shell.screen() == Screen::title && autosaved && autosaved->second == 0,
-        "Confirming title did not autosave the new run");
+    const auto started = store.inspect(Slot::second).metadata;
+    require(shell.screen() == Screen::title && started && started->second == 0,
+        "Starting the new run did not save to its selected slot");
     std::puts("Connected shell passed: title, seed entry, save and overwrite, load, Continue and autosave confirmation");
 }
 
@@ -1778,7 +1785,44 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     auto& shell = view.shell_;
     const auto pump = [&](auto done) { waitFor(session, done, present); };
     const auto ready = [&] { pump([&] { return !session.opening() && !session.busy(); }); };
+    const auto blocked = store.path(Slot::autosave);
+    require(std::filesystem::create_directories(blocked), "Could not make the autosave failure fixture");
     ready();
+    shell.show(Screen::title);
+    present("n07f-01-title-no-save");
+    require(!view.document_->QuerySelector("[data-op=continue]"), "Continue appears without a readable save");
+    click("[data-op=start]", true);
+    present("n07f-02-new");
+    const auto safe = view.bounds("safe-content");
+    const auto checkEmptyBook = [&] {
+        auto& book = control("#slot-scroll");
+        auto& back = control("[data-op=back-slots]");
+        const auto backAt = center(back);
+        const auto bookArea = view.bounds(book);
+        const auto first = center(control("[data-op=slot][data-id='1']"));
+        const auto second = center(control("[data-op=slot][data-id='2']"));
+        const auto third = center(control("[data-op=slot][data-id='3']"));
+        require(first.x < second.x && second.x < third.x &&
+            std::abs(first.y - third.y) <= 1.f && SDL_PointInRectFloat(&third, &bookArea) &&
+            !control("#slot-scroll-cue").IsClassSet("overflowing"), "Empty slots do not fit in one visible row");
+        for (const auto* selector : {"[data-op=slot][data-id='1']", "[data-op=slot][data-id='2']", "[data-op=slot][data-id='3']"}) {
+            auto& action = control(selector);
+            const auto status = view.bounds(*action.GetParentNode()->GetChild(0)->GetChild(1));
+            require(status.h > 0 && status.y + status.h <= view.bounds(action).y,
+                "Slot status overlaps its action");
+        }
+        require(SDL_PointInRectFloat(&backAt, &safe) &&
+            back.GetBox().GetSize(Rml::BoxArea::Border).x >= bookArea.w - 1.f,
+            "Back does not fill the slot book width inside the safe area");
+    };
+    checkEmptyBook();
+    click("[data-op=back-slots]", true);
+    click("[data-op=load]");
+    present("n07f-04-load");
+    checkEmptyBook();
+    key(SDLK_ESCAPE);
+    shell.show(Screen::game);
+    present(nullptr);
     require(session.choose(session.liveSnapshot()->choices.front()), "Could not commit the founder for the save test");
     ready();
     const auto digest = session.liveDigest();
@@ -1836,8 +1880,6 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     require(view.helpPage_ == View::HelpPage::closed && view.selection_.region == selected,
         "Closing help changed the selected settlement");
 
-    const auto blocked = store.path(Slot::autosave);
-    require(std::filesystem::create_directories(blocked), "Could not make the autosave failure fixture");
     shell.updateAutosave(std::chrono::steady_clock::now() + std::chrono::seconds(21));
     pump([&] { return !shell.saveFailure().empty(); });
     click("#game-menu");
@@ -1857,6 +1899,51 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
         "Live play has no last-successful-save time");
 
     click("#title-game");
+    present("n07f-05-title-with-save");
+    if (safe.h <= 550) {
+        // A compatible save can carry a verbose timestamp in its display header.
+        // Extend only that string, leaving the replay payload and checksum intact.
+        const auto path = blocked.u8string();
+        auto save = readAsset(reinterpret_cast<const char*>(path.c_str()));
+        const auto timestamp = core::json::stringify(core::json::Value(store.inspect(Slot::autosave).metadata->savedAt));
+        const auto at = save.find(timestamp);
+        require(at < save.find('\n'), "Could not find the save header timestamp");
+        save.replace(at, timestamp.size(),
+            "\"Saved on Monday, 30 November 2026 at 07:25:00 UTC. The chronicle was archived at the end of the autumn season. "
+            "This backup was exported from the previous device after recording several run notes. "
+            "The original local time is available in the portable archive.\"");
+        const auto occupied = store.path(Slot::third);
+        std::ofstream(occupied, std::ios::binary) << save;
+        require(store.inspect(Slot::third).metadata.has_value(), "Tall occupied slot fixture is unreadable");
+        click("[data-op=load]");
+        present("n07f-09-load-overflow");
+        auto& book = control("#slot-scroll");
+        const auto back = center(control("[data-op=back-slots]"));
+        require(control("#slot-scroll-cue").IsClassSet("overflowing") && SDL_PointInRectFloat(&back, &safe),
+            "Occupied compact book hid its overflow cue or Back");
+        key(SDLK_END);
+        require(book.GetScrollTop() > 0, "End did not scroll the slot book");
+        key(SDLK_HOME);
+        const auto point = center(book);
+        SDL_Event wheel{};
+        wheel.type = SDL_EVENT_MOUSE_WHEEL;
+        wheel.wheel.y = -3;
+        SDL_RenderCoordinatesToWindow(view.renderer_, point.x, point.y, &wheel.wheel.mouse_x, &wheel.wheel.mouse_y);
+        pointer(SDL_EVENT_MOUSE_MOTION, point);
+        require(view.input(wheel) && book.GetScrollTop() > 0, "Mouse wheel did not scroll the slot book");
+        key(SDLK_HOME);
+        finger(SDL_EVENT_FINGER_DOWN, 1, point);
+        finger(SDL_EVENT_FINGER_MOTION, 1, {point.x, point.y - 35});
+        finger(SDL_EVENT_FINGER_UP, 1, {point.x, point.y - 35});
+        require(book.GetScrollTop() > 0 && shell.screen() == Screen::load,
+            "Touch drag did not scroll the slot book without selecting a slot");
+        key(SDLK_END);
+        present("n07f-10-load-scrolled");
+        const auto scrolledBack = center(control("[data-op=back-slots]"));
+        require(scrolledBack.x == back.x && scrolledBack.y == back.y, "Back moved when the slot book scrolled");
+        click("[data-op=back-slots]", true);
+        require(std::filesystem::remove(occupied), "Could not clear the tall occupied slot fixture");
+    }
     click("[data-op=load]");
     const auto invalid = blocked.parent_path() / "invalid.json";
     std::ofstream(invalid, std::ios::binary) << "{\"timeline\":{},\"meta\":{\"schemaVersion\":32}}";
@@ -1927,11 +2014,20 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     present(nullptr);
     click("#opening-cancel", true);
     pump([&] { return shell.screen() == Screen::title; });
-    shell.start("42");
+    click("[data-op=start]");
+    click("[data-op=slot][data-id='2']", true);
+    present("n07f-06-loading");
     pump([&] { return view.openingTour_ && session.previewReady(); });
     require(session.displayed()->second < *session.chart().through, "Opening skipped the animated reveal");
     present("n04v-08-opening-tour");
-    pump([&] { return view.openingGuide_ && session.previewReady(); });
+    click("#game-menu", true);
+    const auto elapsed = view.openingElapsed_;
+    SDL_Delay(50);
+    present("n07f-07-opening-pause");
+    require(shell.screen() == Screen::pause && view.openingTour_ && view.openingElapsed_ == elapsed,
+        "Pause advanced the opening reveal");
+    click("[data-op=resume]", true);
+    pump([&] { return view.shownOutcome_ && view.outcomeProjected_ && session.previewReady(); });
     const auto outcome = session.projectedOutcome();
     require(session.liveSnapshot()->second == 0 && !session.actionCount() &&
         session.displayed()->second == *session.chart().through &&
@@ -1942,12 +2038,10 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     require(control("#atlas-settlements").GetInnerRML() == std::to_string(settlements),
         "Atlas headline did not use the viewed holdings at the outcome");
     present("n04v-09-opening-outcome");
-    click("#opening-moon", true);
-    require(view.moonReport_, "Opening Moon pointer did not open the phase reference");
-    key(SDLK_ESCAPE);
-    click("#game-menu");
-    click("#shell-panel [data-op=opening-founder]", true);
-    require(view.lifeOpen_ && !session.previewing(), "Founder pointer did not open the actual introduction");
+    click("#live", true);
+    require(!view.shownOutcome_ && !session.previewing(), "Present did not dismiss the foreseen ending");
+    click("#life-toggle", true);
+    require(view.lifeOpen_, "The dock did not open the founder introduction from Present");
     present("n04v-10-founder");
     settingsClick("#motion");
     std::puts("Shell recovery passed: pause, lifecycle, pinned glossary, autosave retry, portable replay, import and opening");
@@ -2645,7 +2739,7 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
             }
             if (name == "final-tenure") {
                 waitFor(session, [&] { return view.shownOutcome_.has_value(); }, present);
-                require(control("#outcome-title").GetInnerRML() == "Dynasty complete", "Last tenure did not hand off to run outcome");
+                require(control("#outcome-title").GetInnerRML() == "Dynasty Complete", "Last tenure did not hand off to run outcome");
             }
         } catch (const std::exception& failure) {
             throw std::runtime_error(name + ": " + failure.what());
@@ -2749,11 +2843,14 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
         require(!session.followingForecast(), "Keyboard scrub did not detach from forecast follow");
     }
 
+    const auto beforeDetails = session.displayed()->second;
     click("#run-outcome");
     require(view.shownOutcome_ == projected && view.outcomeProjected_ &&
-        control("#outcome-title").GetInnerRML() == "Foreseen extinction", "Projected outcome details were missing");
+        control("#outcome-title").GetInnerRML() == "Foreseen extinction" &&
+        control("#outcome-clock-year").GetInnerRML() == std::to_string(projected->year),
+        "Projected outcome or forecast clock was missing");
     key(SDLK_ESCAPE);
-    readyAt(end);
+    readyAt(beforeDetails);
     click("#live");
     require(!session.previewing() && !session.followingForecast() && session.liveDigest() == baseLive &&
         session.journalDigest() == baseJournal && fileDigest(Slot::first) == baseSave &&
@@ -2769,7 +2866,8 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
             session.liveDigest() == session.replayDigest(session.liveSnapshot()->second),
             "Forecast or replay did not change correctly after the action");
         present("n04n-03-revised");
-        view.shell_.open(Launch{.save = store.path(Slot::first), .nativeSave = true});
+        view.shell_.show(Screen::load);
+        view.shell_.selectSlot(Slot::first);
         waitFor(session, [&] { return !session.opening(); }, present);
         view.shell_.update();
     }
@@ -2791,7 +2889,7 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
         session.replayDigest(end) == endingDigest && session.journalDigest() == baseJournal &&
         view.shell_.hasUnsavedProgress(), "Confirmed outcome differs from the forecast or authoritative replay");
     require(control("#outcome-title").GetInnerRML() ==
-        (projected->reason == RunEndReason::tenuresExhausted ? "Dynasty complete" : "Game over"),
+        (projected->reason == RunEndReason::tenuresExhausted ? "Dynasty Complete" : "Game Over"),
         "Confirmed outcome had the wrong title");
     require(control("#outcome-dialog").IsClassSet("emphasis") != reduced(),
         "Outcome emphasis did not respect Motion");
@@ -2823,10 +2921,24 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
     click("#outcome-new");
     control("#dialog-confirm").Focus(true);
     key(SDLK_RETURN);
+    present("n07f-08-restart-slots");
+    require(view.shell_.screen() == Screen::newGame && session.liveDigest() == endingDigest,
+        "Restart left the ended run before a slot was chosen");
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(view.shownOutcome_ && view.shell_.screen() == Screen::game,
+        "Back did not return to the ended run");
+    click("#outcome-new");
+    click("#dialog-confirm");
+    click("[data-op=slot][data-id='2']", true);
     waitFor(session, [&] { return !session.opening() && session.liveSnapshot() && !session.liveSnapshot()->terminal; }, present);
+    view.shell_.update();
     require(!view.shownOutcome_ && !session.previewing() && session.liveSnapshot()->second == 0 &&
-        session.liveSnapshot()->tenuresRemaining == 10 && !session.actionCount() &&
-        fileDigest(Slot::first) == baseSave, "Confirmed New Game did not create a fresh run");
+        session.liveSnapshot()->tenuresRemaining == 10 && !session.actionCount(),
+        "Confirmed New Game did not create a fresh run");
+    require(sim::state_digest(readNativeSave(store.path(Slot::first)).live) == endingDigest &&
+        sim::state_digest(readNativeSave(store.path(Slot::second)).live) == session.liveDigest(),
+        "Restart did not preserve the ending and the new run in their selected slots");
     std::printf("Run smoke passed: %s, year %llu, second %llu, replay/save/journal checks, confirmed restart.\n",
         terminalText(projected->reason), static_cast<unsigned long long>(projected->year),
         static_cast<unsigned long long>(end));
@@ -3103,6 +3215,8 @@ void saveSmoke(const Launch& launch, const std::filesystem::path& directory)
 
     const auto verifyReopened = [&] {
         waitFor(session, [&] { return session.liveSnapshot() && !session.opening(); }, {});
+        shell.update();
+        require(!shell.hasUnsavedProgress(), "The reopened save was marked unsaved");
         require(session.liveSnapshot()->second == live && session.actionCount() == count &&
             session.displayedDigest() == digest && session.replayDigest(live) == digest, "Loaded state differs from live digest");
         require(session.chart().through && *session.chart().through > live, "Load did not restart the forecast");

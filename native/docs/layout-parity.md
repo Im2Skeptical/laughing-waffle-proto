@@ -125,14 +125,15 @@ inspection, placement and checkout retain distinct controls.
 | Surface | Placement and order | Flow and native delta |
 | --- | --- | --- |
 | Title | Full-viewport Chronicle Gate backdrop under a left text/action stack, approximately first .43 width. Eyebrow, Civilization Survivor, short setup, Continue when a slot exists, New game, Load game and expandable Developer tools. | New game or Load replaces the action stack in the shell. Native uses an inset two-column title with its own right illustration and smaller action row. Make the gate fill its scene and keep the browser's title hierarchy and action stack. |
-| New game and load/save | Shell left stack and scrolling slot book. New shows slots 1–3, Start here/Replace and Back. Load shows Import save file, slots 1–3 with status/Continue and Back. Browser saves to the current slot from Save & menu. Destination slots also appear on New or Import. | Overwrite/import requires explicit choice, Back goes to shell home. In native, explicit Save Game shows a separate slot book with overwrite confirmation. Keep supported native save operations but use the browser's order and back hierarchy. |
+| New game and load/save | Shell left stack and a row of three numbered slot cards, each with status and its action. A full-width Back sits below the cards. New offers Start here/Replace. Load offers Continue and places Import save file at the top right. Browser saves to the current slot from Save & menu. | Overwrite and import require explicit choice, and Back goes to shell home. Native's Save to slot uses the same book and retains overwrite confirmation. Load also exposes any saved Autosave below the numbered slots. |
 | Save & menu / pause | Utility at upper right of play. Save status stays near its entry. Shell menu offers Continue, New game and Load game. Continue returns to the preserved view. | Browser fills the viewport with its illustrated shell and holds the active opening or run while the menu is open. Native uses a smaller centred Paused dialog over visibly dimmed gameplay. Restore the larger browsing surface and title/menu continuity. |
 | Guided opening | Loading progress and Back in shell. First prepared forecast reveals over atlas, with moving viewed time and graph emphasis. World fills the same body as normal Atlas. | New slot starts loading, then introduction. Menu holds the reveal. Returning can continue it. The reveal reaches foreseen extinction, with Return to Present and Choose Vassal sequence. Native opening tour adds a central status strip over its inset atlas and full-width graph. Use the same dock and HUD geometry as ordinary play. |
 | Foreseen extinction | Centred outcome over time and world, above the central graph, base width .545 scaled to available space. Heading, clock, cause, guidance and Minimise · Browse history. Emphasize the graph endpoint and the dock's Present clock. | Minimise keeps the viewed forecast and leaves a details entry in the survival HUD. Returning to Present enables Choose Vassal. Native uses a separate opening guide and chart footer. Connect the dialog, graph and Present placements. |
 | Run end | Centred Game Over or Dynasty Complete, reason, time, Minimise · Browse history and New game. Minimized details stay in the survival HUD during history inspection. | Browse retains the ended run and its archive graph. New game returns to slot selection and requires confirmation where applicable. Native uses a simpler text dialog over its own shell. Move the anchors together with landing, graph and menu. |
 
 The title/saves shell uses real DOM dimensions. At shorter landscape heights
-it keeps its left stack and scrolls the slot book. Portrait touch retains
+it keeps the left text stack beside the three-across book. When slot content
+overflows, it scrolls independently above the fixed Back control. Portrait touch retains
 menu/slots and requests landscape for live play. Native Android already
 locks the gameplay orientation. A narrow desktop window is useful for
 measuring layout failure, with no claim of Android portrait play.
@@ -149,7 +150,7 @@ Paths below are relative to the repository. Pack status refers to
 | Surface | Browser source | Native package and disposition |
 | --- | --- | --- |
 | Atlas and illustrated settlements | `images/dark-fantasy/map-generation-prototype/assets/runtime/` terrain kit, relief, monster ground, settlement buildings, Crown modular, landmarks and bank profiles; cloud banks/cumulus in parent | Listed. Reuse map and crest presentation and relocate the viewport and controls around it. |
-| Gate on title and menus | `images/sprite-sheets/chronicle-gate.png` | Absent from manifest. Package the gate art referenced by the browser menu. |
+| Gate on title and menus | `images/sprite-sheets/chronicle-gate.png` | Listed by N07f. The title, slot book, loading and pause share the Gate backdrop. |
 | Chronicle identity | `images/dark-fantasy/chronicle-hud-frames-v1/` contains `lintel-cap-left.png`, `lintel-mid.png`, `lintel-cap-right.png`, `medallion*.png`, `pendant.png`, `stat-plaque.png`, `exp-groove-*.png` and `tab.png` | Eight multiplier seal/twin images listed. The frame, plaque and experience chrome are absent. Add the assets required by the identity band. |
 | Time and graph | `images/sprite-sheets/resource-language.png` / `.json` hold solar-wheel, moon-wheel, lunar-bezel and time/resource symbols. `images/dark-fantasy/timegraph-chronicle-v1/timegraph-chronicle-assembly.png` is the scroll cabinet/plot surround. | The clock atlas and scroll assembly are listed. The right anchor uses the wheel art and the lever and plot ink are drawn in code. |
 | Round dock, Coming Dark, zoom, scopes | Drawn with Pixi geometry in navigation, world panel and graph code. Case-specific clock/class/crest symbols augment them. | Draw in native with the browser's size, silhouette, anchors and visual ordering. |
@@ -179,10 +180,10 @@ Cam decided these on 30 November 2026.
   (`line-selection.js`, `selected-series-key.js`, `regional-population.js`,
   `regional-stock.js` and `economic-readout.js`) with `git show`. These are
   reading selectors only and add no rules.
-- **Save-slot page: fix.** At compact heights the browser slot book can push
-  the second and third slots and Back below the first view. Keep the browser's
-  order and scrolling, but keep Back visible and show a clear overflow cue for
-  touch, mouse and keyboard.
+- **Save-slot page: fix.** Keep the browser's three-across cards and full-width
+  Back. Let the slot content scroll when it exceeds the available height.
+  Keep Back visible and show the overflow cue only when there is more to scroll
+  by touch, mouse or keyboard.
 
 ## Rebuild plan
 

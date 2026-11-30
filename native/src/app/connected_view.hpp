@@ -48,7 +48,7 @@ public:
     bool liveMapTransitioning() const { return map_.transitioning(); }
     void cancelInput();
     void silenceTimeline() { audio_.stop(); }
-    void releaseTerrain() { map_.invalidateTerrain(); crests_.release(); }
+    void releaseTerrain();
     void recoverDisplay(std::string reason);
     void setRenderer(SDL_Renderer* renderer) { renderer_ = renderer; syncWindow(); }
     void syncWindow();
@@ -72,6 +72,9 @@ private:
     void hoverMap(SDL_FPoint point);
     void refreshMapCursor();
     void refreshShell();
+    void syncShellVisibility();
+    void drawShellGate();
+    void scrollSlotBook(float delta);
     void refreshUtility(const Snapshot* snapshot);
     void refreshOpening();
     void finishOpeningTour();
@@ -83,7 +86,6 @@ private:
     void renderHelpPage();
     void closeHelp();
     std::string cardGlossary(std::string_view term = {}) const;
-    void setOpeningGuide(bool visible);
     void refresh();
     void refreshPanel(const Snapshot* snapshot);
     void refreshSettlementTime();
@@ -172,6 +174,7 @@ private:
     void refreshAudio();
     void resetRun();
     void showRunOutcome(const RunOutcome& outcome, bool projected, bool emphasis);
+    void drawOutcomeClock();
     void hideRunOutcome(bool browse = false);
     bool activateRun(std::string_view operation, std::string_view id);
     void drawGraph();
@@ -318,13 +321,14 @@ private:
     std::uint64_t shellRevision_ = ~std::uint64_t{};
     std::uint64_t runRevision_{};
     std::optional<Screen> shownScreen_;
+    std::optional<Rml::TextureHandle> shellGate_;
     Rml::ObserverPtr<Rml::Element> pauseFocus_, helpOpener_;
     std::string helpTitle_, helpBody_, helpTerm_, menuLabel_, menuSavedAt_;
     bool menuBusy_{};
     enum class HelpPage { closed, topic, glossary, term };
     HelpPage helpPage_{HelpPage::closed};
     bool helpFromGlossary_{};
-    bool openingTour_{}, openingGuide_{}, toured_{};
+    bool openingTour_{}, toured_{};
     double openingElapsed_{};
     std::optional<Second> openingGoal_;
     std::optional<std::pair<std::size_t, double>> atlasTotals_;

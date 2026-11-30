@@ -208,20 +208,26 @@ void View::returnToTitle()
     if (session_.busy()) return;
     if (shell_.hasUnsavedProgress() || selection_.destination) {
         confirm(Confirmation::title, "Return to title?",
-            "Your current run will be written to Autosave.",
+            "Your current run will be saved before returning.",
             selection_.destination ? "The staged Reform will be cleared." : "", "Autosave and return");
     } else shell_.returnToTitle();
 }
 
 void View::returnLive()
 {
+    if (outcomeProjected_) {
+        auto& present = element("live");
+        const bool keyboard = present.IsPseudoClassSet("focus-visible");
+        hideRunOutcome();
+        present.Focus(keyboard);
+    }
     if (const auto* live = session_.liveSnapshot()) focusSecond(live->second);
     hoverSecond_.reset();
     graphPin_.reset();
     if (!session_.previewing()) return;
     selection_.destination.reset();
     session_.live();
-    notify(session_.liveSnapshot()->terminal ? "Returned to the end." : "Returned to Live.");
+    notify(session_.liveSnapshot()->terminal ? "Returned to the end." : "Returned to Present.");
 }
 
 bool View::back()
@@ -234,10 +240,10 @@ bool View::back()
         closeConfirmation();
     } else if (helpPage_ != HelpPage::closed) closeHelp();
     else if (shell_.screen() == Screen::pause) shell_.resume();
-    else if (shell_.screen() == Screen::save || shell_.screen() == Screen::load || shell_.screen() == Screen::import)
+    else if (slotBook(shell_.screen()))
         shell_.backFromSlots();
     else if (shell_.screen() == Screen::game && loadingVisible_) shell_.cancelOpening();
-    else if (openingTour_) finishOpeningTour();
+    else if (openingTour_) shell_.pause();
     else if (backCards()) return true;
     else if (settlementReadingOpen_) closeSettlementReading();
     else if (shownOutcome_) hideRunOutcome(true);
@@ -296,27 +302,46 @@ bool View::key(SDL_Event event)
                 const auto step = event.key.mod & SDL_KMOD_SHIFT ? controls.size() - 1 : 1;
                 controls[(index + step) % controls.size()]->Focus(true);
             }
-        } else if (shownOutcome_) {
-            element(!outcomeProjected_ && focus == &element("outcome-browse") ?
-                "outcome-new" : "outcome-browse").Focus(true);
-        } else if (shell_.screen() == Screen::pause || shell_.screen() == Screen::save || shell_.screen() == Screen::import ||
-                   (shell_.screen() == Screen::game && (loadingVisible_ || openingTour_))) {
+        } else if (shownOutcome_ && shell_.screen() == Screen::game) {
+            element(focus == &element("outcome-browse") ?
+                (outcomeProjected_ ? "live" : "outcome-new") : "outcome-browse").Focus(true);
+        } else if (shell_.screen() != Screen::game || loadingVisible_ || openingTour_) {
             Rml::ElementList controls;
-            element(loadingVisible_ && shell_.screen() == Screen::game ? "opening-dialog" :
-                openingTour_ && shell_.screen() == Screen::game ? "opening-tour" : "shell-panel").QuerySelectorAll(controls, "button");
+            const bool game = shell_.screen() == Screen::game;
+            if (game && openingTour_) {
+                controls = {&element("game-menu"), &element("opening-skip")};
+            } else {
+                element(game ? "opening" : "shell-panel").QuerySelectorAll(controls, "button, input, #slot-scroll");
+            }
             std::erase_if(controls, [&](auto* button) {
                 return button->HasAttribute("disabled") || (button->GetId() == "opening-retry" && !loadingFailed_);
             });
             if (!controls.empty()) {
                 const auto found = std::ranges::find(controls, focus);
-                const auto index = found == controls.end() ? 0 : found - controls.begin();
-                const auto step = event.key.mod & SDL_KMOD_SHIFT ? controls.size() - 1 : 1;
-                controls[(index + step) % controls.size()]->Focus(true);
+                const bool reverse = event.key.mod & SDL_KMOD_SHIFT;
+                const auto index = found == controls.end() ? (reverse ? 0 : controls.size() - 1) :
+                    static_cast<std::size_t>(found - controls.begin());
+                const auto step = reverse ? controls.size() - 1 : 1;
+                auto* next = controls[(index + step) % controls.size()];
+                next->Focus(true);
+                next->ScrollIntoView(Rml::ScrollAlignment::Nearest);
             }
         } else {
             context_.ProcessKeyDown(Rml::Input::KI_TAB, event.key.mod & SDL_KMOD_SHIFT ? Rml::Input::KM_SHIFT : 0);
         }
         return true;
+    }
+    if (down && !dialog_ && helpPage_ == HelpPage::closed && slotBook(shell_.screen())) {
+        const auto height = bounds("slot-scroll").h;
+        switch (key) {
+        case SDLK_DOWN: scrollSlotBook(45 * density_); return true;
+        case SDLK_UP: scrollSlotBook(-45 * density_); return true;
+        case SDLK_PAGEDOWN: scrollSlotBook(height); return true;
+        case SDLK_PAGEUP: scrollSlotBook(-height); return true;
+        case SDLK_HOME: scrollSlotBook(-element("slot-scroll").GetScrollHeight()); return true;
+        case SDLK_END: scrollSlotBook(element("slot-scroll").GetScrollHeight()); return true;
+        default: break;
+        }
     }
     if (focus && (focus->GetId() == "seed" || focus->GetId() == "research-search")) {
         if (down && key == SDLK_RETURN && focus->GetId() == "seed") startFromSeed();
@@ -497,7 +522,8 @@ void View::pointer(const SDL_Event& event)
             if (pointerDown_) moved_ |= std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) > 5;
             if ((drag_ == Drag::panel || drag_ == Drag::shell || drag_ == Drag::lifePanel || drag_ == Drag::lifeOffers) && moved_) {
                 auto* panel = drag_ == Drag::panel ? settlementDragScroll_.get() :
-                    &element(drag_ == Drag::lifePanel ? "life-inspector" : drag_ == Drag::lifeOffers ? "life-chart" : "shell-panel");
+                    &element(drag_ == Drag::lifePanel ? "life-inspector" : drag_ == Drag::lifeOffers ? "life-chart" :
+                        slotBook(shell_.screen()) ? "slot-scroll" : "shell-panel");
                 if (panel) panel->SetScrollTop(panel->GetScrollTop() + last_.y - pointer_.y);
             }
             if (drag_ == Drag::cards && moved_) {
@@ -581,7 +607,7 @@ void View::pointer(const SDL_Event& event)
                     if (game && lifeOpen_ && life_.shop && !lifeRoute_ && contains(bounds("life-chart"), pointer_))
                         drag_ = Drag::lifeOffers;
                     if (helpPage_ == HelpPage::closed && shell_.screen() != Screen::game &&
-                        contains(bounds("shell-panel"), pointer_)) drag_ = Drag::shell;
+                        contains(bounds(slotBook(shell_.screen()) ? "slot-scroll" : "shell-panel"), pointer_)) drag_ = Drag::shell;
                 }
                 if (game && !touch_ && !overGraphInspector(pointer_) && beginShopDrag()) drag_ = Drag::shop;
                 context_.ProcessMouseButtonDown(0, 0);
@@ -626,7 +652,9 @@ void View::pointer(const SDL_Event& event)
     if (event.type == SDL_EVENT_MOUSE_WHEEL && drag_ == Drag::none && !dialog_) {
         const SDL_FPoint at{event.wheel.mouse_x, event.wheel.mouse_y};
         const auto area = bounds("map");
-        if (game && contains(plot(), at) && !session_.opening() && event.wheel.y != 0)
+        if (slotBook(shell_.screen()) && contains(bounds("slot-scroll"), at))
+            scrollSlotBook(-event.wheel.y * 45.f * density_);
+        else if (game && contains(plot(), at) && !session_.opening() && event.wheel.y != 0)
             zoomGraph(std::pow(1.65, -event.wheel.y), graphWindow_.at((at.x - plot().x) / plot().w));
         else if (game && !session_.opening() && overMap(at))
             map_.zoom(event.wheel.y, at, area);
@@ -736,7 +764,7 @@ void View::touch(const SDL_TouchFingerEvent& event)
 void View::startFromSeed()
 {
     auto& seed = static_cast<Rml::ElementFormControl&>(element("seed"));
-    shell_.start(seed.GetValue());
+    shell_.chooseNewGame(seed.GetValue());
 }
 
 void View::ProcessEvent(Rml::Event& event)
@@ -776,20 +804,19 @@ void View::activate(Rml::Element& control)
         else if (op == "opening-retry") shell_.retryOpening();
         return;
     }
-    if (shell_.screen() == Screen::game && openingTour_) {
-        if (op == "opening-skip") finishOpeningTour();
-        return;
-    }
     if (op == "pause" && shell_.screen() == Screen::game) {
         shell_.pause();
+        return;
+    }
+    if (shell_.screen() == Screen::game && openingTour_) {
+        if (op == "opening-skip") finishOpeningTour();
         return;
     }
     if (op == "resume") {
         shell_.resume();
         return;
     }
-    if (op == "opening-founder" || op == "opening-moon" || op == "opening-dismiss") {
-        setOpeningGuide(false);
+    if (op == "opening-founder" || op == "opening-moon") {
         if (op == "opening-founder") {
             shell_.resume();
             returnLive();
@@ -800,7 +827,8 @@ void View::activate(Rml::Element& control)
         }
         return;
     }
-    if (shownOutcome_ && op != "run-browse" && op != "run-new" && op != "back" && op != "confirm") return;
+    if (shownOutcome_ && shell_.screen() == Screen::game && op != "run-browse" && op != "run-new" &&
+        op != "back" && op != "confirm" && !(outcomeProjected_ && op == "live")) return;
     if (op.starts_with("cards-")) {
         activateCards(op, id);
         return;
@@ -820,8 +848,9 @@ void View::activate(Rml::Element& control)
             activateSettlement(op, id, control);
     }
     else if (op == "start" && shell_.screen() == Screen::title) startFromSeed();
+    else if (op == "start" && shell_.screen() == Screen::pause) shell_.chooseNewGame();
     else if (op == "continue" && shell_.screen() == Screen::title) shell_.continueGame();
-    else if (op == "load" && shell_.screen() == Screen::title) shell_.show(Screen::load);
+    else if (op == "load" && (shell_.screen() == Screen::title || shell_.screen() == Screen::pause)) shell_.chooseLoad();
     else if (op == "save" && !session_.busy() && session_.liveSnapshot()) shell_.show(Screen::save);
     else if (op == "title") returnToTitle();
     else if (op == "back-slots") shell_.backFromSlots();
@@ -833,10 +862,13 @@ void View::activate(Rml::Element& control)
         shell_.selectSlot(static_cast<Slot>(std::stoi(id)));
         if (const auto slot = shell_.overwrite()) {
             const auto& row = shell_.list().at(static_cast<std::size_t>(*slot));
-            confirm(Confirmation::overwrite, "Overwrite slot " + std::to_string(static_cast<int>(*slot)) + "?",
+            const bool fresh = shell_.screen() == Screen::newGame;
+            confirm(Confirmation::overwrite, "Replace slot " + std::to_string(static_cast<int>(*slot)) + "?",
+                fresh ? "Starting a new game will replace this save." :
                 shell_.screen() == Screen::import ? "The imported run will replace this save." :
                     "The current run will replace this save.",
-                row.metadata ? "Saved " + row.metadata->savedAt : row.error, "Overwrite save");
+                row.metadata ? "Saved " + row.metadata->savedAt : row.error,
+                fresh ? "Replace and start" : "Replace save");
         }
     } else if (op == "motion") {
         reduced_ = !reduced_;
@@ -869,8 +901,7 @@ void View::activate(Rml::Element& control)
             confirmedAdvance_.reset();
         } else if (confirmation_ == Confirmation::newRun) {
             if (const auto* live = session_.liveSnapshot(); live && live->outcome) {
-                hideRunOutcome();
-                shell_.start("");
+                shell_.chooseNewGame();
             }
         }
         else if (confirmation_ == Confirmation::garrison) confirmGarrison();
