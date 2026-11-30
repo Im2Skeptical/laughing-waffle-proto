@@ -7653,6 +7653,111 @@ and the extracted ZIP's version and launch checks. See
 ADB listed no attached device. The remaining check is Cam's physical Pixel
 download, installation and first launch after integration.
 
+## N07f - Chronicle Gate, save slots and outcomes
+
+N07f rebuilt the title, slot book, pause shell, opening feedback and run
+outcome on `t3/native-layout-shell-outcome`, based on `8badcbb4`. The illustrated
+shell uses the browser's Chronicle Gate and the native safe area. Continue is
+available once a readable save exists. New Game chooses one of three slots and
+confirms replacement before opening. Load and Import retain their own back paths.
+The compact book keeps Back outside the scroll area and shows when slots continue
+below it. The pause shell holds the player's view or the opening reveal.
+
+Loading stays in the shell. During the reveal the ordinary atlas, HUD and dock
+remain in place. The foreseen ending leads back through Present to Choose Vassal.
+Minimising an ending keeps history and the survival HUD details entry available.
+Restart confirms before opening the slot book and can return to the ended run.
+These changes use existing session commands and save serialization. Simulation,
+RNG, action journals and authoritative replay are unchanged.
+
+From the worktree root, dot-source `native/tools/env.ps1` and build with
+`cmake --build --preset optimized` from `native/`. Launch
+`native/build/optimized/waffle_native_game.exe` without arguments to open the
+title. Enter seed 42, choose New game and pick a slot. Open Save & menu during
+the reveal, choose Continue, and let the foreseen ending open. Use Present to
+reach Choose Vassal, or choose Minimise · Browse history to keep the forecast
+visible. The survival HUD reopens its details. Try Load game and Save to slot
+at `--size 640 360` and `--size 915 412`. Wheel, touch drag, arrows, Page Up,
+Page Down, Home and End scroll the book while Back stays in place.
+
+Slot-bound runs write to their active manual slot. Direct launches continue
+to use Autosave until a manual slot is selected. The initial slot write waits
+for the opening forecast. Save recovery, portable export and import retain
+their replay checks. The Development-only launcher entry is reserved for N08a.
+
+The optimized shell and interaction CTests and the save-slot CTest passed
+together. The 915 × 412 software-renderer shell smoke exercised wheel,
+keyboard and SDL touch scrolling, including opening pause and resume. At the
+same size, the run smokes reached Monster Overrun, Dynasty Complete and
+territorial loss. The shell preferences smoke reopened the settings saved by
+the preceding shell run. The restart check verifies both save digests after
+slot selection and the old digest after cancelling. The seeded interaction and
+startup probes now render the slot book before activating a destination.
+
+```powershell
+# From native/ with native/tools/env.ps1 already dot-sourced
+ctest --preset optimized --output-on-failure -R 'connected_(interaction|save_slots|shell)'
+# From the repository root with a fresh capture directory
+native/build/optimized/waffle_native_game.exe --shell-smoke --seed 42 --size 915 412 --capture artifacts/n07f/phone-shell
+```
+
+Seven alternating optimized D3D11 pairs used
+`--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`
+with a control built from `8badcbb4`. Values below are medians of the
+per-run percentiles in milliseconds, followed by paired median deltas and
+median differences between successive controls.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 5.085 / 7.005 / 7.687 | 5.486 / 6.712 / 7.066 | +0.104 / −0.014 / −0.224 | 0.898 / 10.041 / 16.828 |
+| Loaded scrub to present | 5.093 / 7.005 / 7.687 | 5.515 / 6.810 / 7.654 | +0.031 / −0.195 / −0.033 | 1.368 / 11.594 / 16.828 |
+
+Both sets of paired deltas stayed within control spread. Median per-run
+loaded scrub latency was one frame at all three percentiles. The final
+paired measurements are in `artifacts/n07f/bench-acceptance/`. Earlier
+contended trials in `artifacts/n07f/bench/` and `artifacts/n07f/bench-final/`
+recorded wider present-time differences and one timed-out run.
+
+Shared edits for integration:
+
+- `connected_controls.cpp` routes shell Back, focus, wheel and touch scrolling,
+  opening pause, Present and the two restart confirmations.
+- `connected_view.cpp` and `connected_view.hpp` mount the shell, keep terrain
+  uploads available during loading and draw the outcome clock. The Gate uses
+  a cover blit in `sdl_rml_renderer.cpp` and `sdl_rml_renderer.hpp` because the
+  RmlUi decorator omitted the background on some captured surfaces.
+- `connected_smoke.cpp` checks the fixed Back control, slot input and save
+  digests, opening hold and end details. The save probe polls the shell after
+  reopening so it verifies the recorded saved frontier.
+- `browser-art.txt` packages the browser's Gate. The layout parity spec and
+  coverage inventory record the completed shell and outcome surfaces.
+
+The image index is `artifacts/n07f/pairs/index.json`. It includes the 33
+browser/native comparisons for the title states, slot books, pause, loading,
+reveal, endings and history across 1120 × 640, 640 × 360 and 915 × 412. The
+before/after series labels screens without a corresponding baseline capture.
+The browser reference uses captures from v1.1.97 and labelled v1.1.94 N07a
+audit frames where needed. The native runs used Windows software readback
+and SDL input events. Physical phone validation remains open.
+
+Full verification exited 0 with 104 checks passed. MSVC and Clang each passed
+68 CTests and the desktop and compact app matrices, including the last-tenure
+and territorial-loss starts. Per compiler, step parity matched 153 comparisons
+in 30 windows and replay parity matched 252 checkpoints in 34 journals.
+The compilers matched three forecast seeds through second 32,000.
+The startup profile and `npm run verify` also exited 0.
+
+```powershell
+$env:SDL_VIDEODRIVER = 'dummy'
+$env:SDL_RENDER_DRIVER = 'software'
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $reference
+```
+
+The pinned reference directory and individual commands are recorded in
+`artifacts/verify-native/20261130T082056229Z-c797a65b/summary.json`.
+The browser preview and base benchmark copy have been closed and removed
+respectively. N07f is ready for supervisor integration.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
