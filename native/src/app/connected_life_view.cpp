@@ -514,8 +514,9 @@ void View::activateLife(std::string_view op, const std::string& id)
             const auto& destination = op == "life-location" ? snapshot->vassalRegion :
                 previous.empty() ? snapshot->capital : previous;
             focusVassalRegion(destination);
-            setSettlementScreen(true);
-            element("dock-atlas").Focus();
+            const bool settlement = op == "life-settlement";
+            setSettlementScreen(settlement);
+            element(settlement ? "dock-atlas" : "map").Focus();
         }
         return;
     }
