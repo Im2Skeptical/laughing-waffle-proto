@@ -7498,9 +7498,17 @@ Probe results and limits are recorded in the scope, with details under
 
 Started on `t3/native-phone-install` from `eb4274b2` (v1.1.95).
 `native/tools/phone-build.ps1` builds the full-art arm64 debug APK and
-serves it on port 5200. The foreground server serves the install page and
-that build's APK. `-Install` updates and launches an already connected ADB
-device. See [Test on your phone](README.md#test-on-your-phone).
+serves it on port 5200. `-Install` updates and launches an already connected
+ADB device.
+
+From the checkout, run
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone-build.ps1`.
+Keep PowerShell open and open the printed URL on the Pixel on the same local
+network. Tap **Download APK** and open it from **Downloads**. Tap **Update**
+over the existing install to keep saves, or **Install** the first time.
+If Android blocks the source, tap **Settings**, enable **Allow from this
+source**, and return to the installer. If the update still fails, leave the old
+game installed and check the exact error. See [Test on your phone](README.md#test-on-your-phone).
 
 APK version name and version code come from the game version in
 `package.json`. At v1.1.95, the new code is 1001097, up from legacy code 1.
@@ -7518,16 +7526,16 @@ with `adb install -r` and launched as arm64. Both save hashes stayed equal
 and Slot 1 reopened to the Atlas. The title displayed the short commit and
 the diagnostics ZIP contained the full commit. A separate `-Install -Serial`
 invocation reinstalled and launched the game on the AVD. Evidence is in
-`artifacts/n05h/`. The physical Pixel's download, install and first launch
-remain untested. The AVD was deleted after testing.
+`artifacts/n05h/`. The AVD was deleted after testing.
 
-**Paused at Cam's request.** Windows `verify-native.ps1 -Quick -Package` was
-stopped during fixture capture, before the desktop build and package checks.
-The partial run is under `artifacts/n05h/verify-native-interrupted/`. No
-breakage was observed in the completed checks. Resume by running
-`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick -Package`.
-Then run the phone command from the committed checkout so the APK, title
-and install page identify that commit, and try the install on the Pixel.
+Windows `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick -Package`
+passed 20 checks with zero failures or skips. That includes 59 CTests,
+the optimized app smokes, 153 step comparisons, 252 replay checkpoints
+and the extracted ZIP's version and launch checks. See
+`artifacts/n05h/verify-native-final/summary.json`.
+
+ADB listed no attached device. The remaining check is Cam's physical Pixel
+download, installation and first launch after integration.
 
 ## N05 - Iteration and installed profiles (pending N04)
 

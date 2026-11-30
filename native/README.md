@@ -285,12 +285,22 @@ On the Windows PC, run this from the checkout in PowerShell with Node.js on PATH
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone-build.ps1
 ```
 
-Keep that window open. On your Pixel, open the printed URL for the network
-the phone is on. The page shows the build version, commit and time. Tap
-**Download APK**, then open the downloaded file. The page walks you through
-Android's first-install permission. For later builds, tap **Update** over the
-existing install to keep your saves. The title screen shows the installed
-version and commit. Updates use the same project-local signing key.
+1. Keep the PowerShell window open. On the Pixel, connect to the same local
+   network as the PC and open the printed URL. The page shows the version,
+   commit and build time.
+2. Tap **Download APK**, then open the APK from your browser's **Downloads**.
+3. Tap **Install** for a first install or **Update** if the game is already
+   installed. Leave the old install in place to keep your saves. Open the game
+   and check the version and commit on the title screen.
+
+If Android blocks the app that opened the APK, tap **Settings** on the prompt
+and enable **Allow from this source**. Go back to the installer and tap
+**Install** or **Update**. You can also find the permission under
+**Settings → Apps → Special app access → Install unknown apps**. [Pixel Help](https://support.google.com/pixelphone/answer/7391672)
+
+If the installer still refuses the update, leave the existing game installed
+and note the exact error. For a signing conflict, rebuild with the same
+project-local signing key used for the installed APK. [Android app signing](https://developer.android.com/studio/publish/app-signing#considerations)
 
 The server uses port 5200 and stops with **Ctrl+C**. If Windows Firewall
 prompts, allow Node.js on private networks so the phone can reach the page.
