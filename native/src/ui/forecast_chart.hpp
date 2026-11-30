@@ -66,7 +66,7 @@ public:
     static constexpr std::size_t maxColumns = 224;
 
     void begin(const timegraph::Coverage& info);
-    void append(const timegraph::SummaryHeader& header, std::span<const timegraph::SiteSummary> sites);
+    void append(const timegraph::SummaryHeader& header, std::span<const timegraph::RegionChange> changes);
     void columns(Series series, std::size_t scope, Second first, Second last, std::size_t limit,
                  std::vector<Column>& out) const;
     void stockColumns(timegraph::StockType type, std::size_t scope, Second first, Second last,
@@ -105,15 +105,13 @@ private:
         timegraph::StockType type{};
         std::vector<std::vector<Band>> levels;
         Band current;
-        Second next{};
-        void append(Second index, float amount);
+        void set(Second index, float amount);
         void finish(Second block);
     };
     std::vector<std::vector<StockTrack>> stockTracks_;
     CivBands currentCiv_{};
     std::vector<LocalBands> currentSites_;
     void finishBlock();
-    std::vector<timegraph::SiteSummary> previousSites_;
     timegraph::SummaryHeader previous_{};
 };
 

@@ -594,6 +594,30 @@ std::size_t Forecast::readSummaries(GenerationId generation, Second first, std::
     return count;
 }
 
+std::size_t Forecast::readChanges(GenerationId generation, Second first, SummaryChanges& out) const
+{
+    const std::lock_guard lock(impl_->mutex);
+    out.regions.clear();
+    const auto* entry = impl_->find(generation);
+    if (!entry || !entry->info.publishedThrough || first < entry->info.start ||
+        first > *entry->info.publishedThrough) return 0;
+    const auto offset = first - entry->info.start;
+    const auto& page = *entry->pages[offset / stride];
+    const auto slot = static_cast<std::size_t>(offset % stride);
+    const auto count = std::min<std::size_t>(*entry->info.publishedThrough - first + 1, page.headers.size() - slot);
+    const auto regions = entry->info.regions;
+    std::copy_n(page.headers.begin() + slot, count, out.headers.begin());
+    for (std::size_t row = 0; row < count; ++row) {
+        const auto* indices = page.indices.data() + (slot + row) * regions;
+        for (std::size_t i = 0; i < regions; ++i) {
+            if (slot + row && indices[i] == (indices - regions)[i]) continue;
+            out.regions.push_back({i, page.records[indices[i]]});
+        }
+        out.ends[row] = out.regions.size();
+    }
+    return count;
+}
+
 std::future<Restore> Forecast::stateAtSecond(GenerationId generation, Second second)
 {
     return queueRestore(generation, second, false);

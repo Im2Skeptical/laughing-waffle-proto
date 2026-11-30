@@ -59,7 +59,6 @@ void Chart::begin(const timegraph::Coverage& info)
     start = info.start;
     end = info.target;
     currentSites_.resize(info.regions);
-    previousSites_.resize(info.regions);
     stockTracks_.resize(info.regions);
     // These tables have known sizes. Regional records grow in pages so
     // publishing another block never copies all the earlier envelopes.
@@ -112,22 +111,17 @@ void Chart::finishBlock()
     }
 }
 
-void Chart::StockTrack::append(Second index, float amount)
+void Chart::StockTrack::set(Second index, float amount)
 {
-    if (index == 0) current = {amount, amount, amount, amount};
-    else {
-        if (next < index) current.append(0);
-        current.append(amount);
-    }
-    next = index + 1;
+    if (index) current.append(amount);
+    else current = {amount, amount, amount, amount};
 }
 
 void Chart::StockTrack::finish(Second block)
 {
-    if (next < blockSeconds) current.append(0);
-    next = 0;
     if (levels.empty()) levels.emplace_back().resize(block);
-    levels[0].push_back(std::exchange(current, Band{}));
+    levels[0].push_back(current);
+    current = {current.last, current.last, current.last, current.last};
     for (std::size_t i = 1; block % 2 == 1; ++i) {
         block /= 2;
         if (i == levels.size()) levels.emplace_back().resize(block);
@@ -138,7 +132,7 @@ void Chart::StockTrack::finish(Second block)
     }
 }
 
-void Chart::append(const timegraph::SummaryHeader& header, std::span<const timegraph::SiteSummary> sites)
+void Chart::append(const timegraph::SummaryHeader& header, std::span<const timegraph::RegionChange> changes)
 {
     const auto second = static_cast<Second>(header.second);
     const auto offset = second - start;
@@ -151,26 +145,24 @@ void Chart::append(const timegraph::SummaryHeader& header, std::span<const timeg
         }
     };
     put(currentCiv_, civSeries, plotValues(header));
-    for (std::size_t i = 0; i < sites.size(); ++i) {
-        const auto& site = sites[i];
-        auto& tracks = stockTracks_[i];
+    for (const auto& [region, site] : changes) {
+        put(currentSites_[region], localSeries, plotValues(header, &site));
+        auto& tracks = stockTracks_[region];
+        for (auto& track : tracks) track.set(index, timegraph::stockAmount(site.stock, track.type));
         for (const auto& amount : site.stock) {
             if (!amount.type) break;
-            auto at = std::ranges::find(tracks, amount.type, &StockTrack::type);
-            if (at == tracks.end()) {
-                tracks.push_back({.type = amount.type});
-                at = tracks.end() - 1;
-            }
-            at->append(index, amount.amount);
+            if (std::ranges::find(tracks, amount.type, &StockTrack::type) != tracks.end()) continue;
+            tracks.push_back({.type = amount.type});
+            tracks.back().set(index, amount.amount);
         }
-        if (index == blockSeconds - 1)
-            for (auto& track : tracks) track.finish(offset / blockSeconds);
-        auto& previous = previousSites_[i];
-        if (index && std::memcmp(&site, &previous, sizeof(site)) == 0) continue;
-        previous = site;
-        put(currentSites_[i], localSeries, plotValues(header, &site));
     }
-    if (index == blockSeconds - 1) finishBlock();
+    if (index == blockSeconds - 1) {
+        finishBlock();
+        for (auto& bands : currentSites_)
+            for (auto& band : bands) band = {band.last, band.last, band.last, band.last};
+        for (auto& region : stockTracks_)
+            for (auto& track : region) track.finish(offset / blockSeconds);
+    }
 
     const auto& stats = header.chronicle;
     unsigned kinds = (stats.deaths ? deaths : 0u) | (stats.migrations ? migration : 0u) |
@@ -281,7 +273,6 @@ void Chart::stockColumns(timegraph::StockType type, std::size_t scope, Second fi
                 part = track->levels[layer][index];
             else if (!layer && index == (*through - start) / blockSeconds && (*through - start) % blockSeconds != blockSeconds - 1) {
                 part = track->current;
-                if (track->next <= end - row) part.append(0);
             }
             if (band) band->append(part);
             else band = part;
@@ -294,7 +285,6 @@ std::size_t Chart::bytes() const
 {
     std::size_t total = events.capacity() * sizeof(ChronicleEvent) + landmarks.capacity() * sizeof(std::size_t) +
         tenureEnds.capacity() * sizeof(Second) +
-        previousSites_.capacity() * sizeof(timegraph::SiteSummary) +
         sizeof(currentCiv_) + currentSites_.capacity() * sizeof(LocalBands) +
         levels_.capacity() * sizeof(levels_.front());
     for (const auto& level : levels_) {

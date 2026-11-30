@@ -47,7 +47,12 @@ void envelopes()
         header.population = sec == 32063 ? 10000 : 123;
         sites[1].food = sec == 31997 ? 224 : 8;
         sites[1].stock[0] = sec >= 31993 && sec <= 31999 ? StockAmount{1, static_cast<float>(sites[1].food)} : StockAmount{};
-        chart.append(header, sites);
+        const std::array changes{RegionChange{0, sites[0]}, RegionChange{1, sites[1]}};
+        // Region zero stays constant after publication. Region one has an
+        // isolated spike and a Stock holder which appears and disappears.
+        chart.append(header, sec == chart.start ? std::span<const RegionChange>(changes) :
+            std::span<const RegionChange>(changes).subspan(1, sec == 31993 || sec == 31997 ||
+                sec == 31998 || sec == 32000 ? 1 : 0));
         if (sec >= 31997 && sec <= 32000) {
             // Inspect the same spike while its leaf is growing, when it
             // folds into a parent, and after the next leaf opens.
