@@ -2,7 +2,7 @@
 
 ## Handoff
 
-- **Layout rebuild (v1.1.95–v1.1.96, 30 Nov 2026).** Cam flagged that native had
+- **Layout rebuild (v1.1.95–v1.1.97, 30 Nov 2026).** Cam flagged that native had
   drifted into a generic desktop layout. Native layout now follows the
   browser's arrangement (root `AGENTS.md`).
   - N07a audited 33 screens at three sizes. The spec and rebuild plan are in
@@ -31,27 +31,22 @@
     - `probe:test-links` fails its own setup at `assert.ok(ledgerPractice)`;
     - the menu-profile probe's IndexedDB reader misses a store;
     - the Map Lab, Development Lab and Prototypes probes assert outdated counts.
-  - **Paused at Cam's request (30 Nov).** Two branches are unmerged WIP. Resume
-    each from its own WORKPLAN section, then the supervisor reviews and
-    integrates it:
-    - **N07b** `t3/native-layout-atlas-frame` @ `232277ac`:
-      - built: full-width atlas, slim HUD, map-local region reader, shared
-        dock, parchment graph with three exclusive tabs, and the layout
-        contract for the next five items;
-      - MSVC passes all 68 CTests, and an earlier run passed step and replay
-        parity;
-      - seven benchmark pairs stayed within spread, with one-frame scrubs;
-      - pending: the full two-compiler `verify-native` run (stopped during the
-        app smoke matrix) and the ZIP smoke;
-      - the five parallel N07 items start after it is integrated.
-    - **N05h** `t3/native-phone-install` @ `203a6554`:
-      - `native/tools/phone-build.ps1` builds the arm64 APK and serves a LAN
-        install page with version, commit and build time, plus an `-Install`
-        adb path;
-      - verified: a LAN fetch from another process, and an update-install on
-        the API 34 emulator with saves preserved;
-      - pending: `verify-native -Quick -Package` and the physical Pixel 6 Pro
-        test.
+  - **v1.1.97 integrated N07b and N05h** after the pause (30 Nov):
+    - **N07b** (`a5692295`): full-width atlas, slim HUD, map-local region
+      reader, shared dock, parchment graph with three exclusive tabs
+      (interim baskets) and the layout contract. Full `verify-native
+      -Package` passed 118/118 on both compilers. Supervisor re-measured seven
+      alternating pairs on a quiet machine against the v1.1.96 build:
+      frame p50 2.57 vs 2.66 ms, p99 3.74 vs 3.90 ms (spread 1.26), one-frame
+      loaded scrubs. Evidence: `artifacts/int-n07b/bench/`.
+    - **N05h** (`cd30f7d8`): `native/tools/phone-build.ps1` builds the arm64
+      APK and serves a LAN install page; Android version codes now follow
+      the game version. `verify-native -Quick -Package` passed. See
+      [Test on your phone](README.md#test-on-your-phone). Pending: Cam's
+      physical Pixel 6 Pro install and first launch.
+    - Next: the five parallel N07 items (N07c Settlement, N07d Vassal and
+      Life Map, N07e Shop and Library, N07f Shell and outcome with the
+      save-slot fix, N07g graph tabs and regional overlays).
 - **Wave 9 (v1.1.94, 29 Nov 2026)** reduces cutover risk.
   - **Standard pre-integration check:**
     `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
