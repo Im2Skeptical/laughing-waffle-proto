@@ -22,6 +22,7 @@ void line(SDL_Renderer* renderer, SDL_FPoint a, SDL_FPoint b, Colour ink)
 void View::setLifeOpen(bool open)
 {
     if (lifeOpen_ != open) runHudKey_.reset();
+    if (open) closeSettlementReading();
     lifeOpen_ = open;
     lifeDirty_ = markersDirty_ = true;
     lifeNode_.clear();
@@ -51,6 +52,8 @@ void View::setSettlementScreen(bool open)
 {
     if (settlementScreen_ == open) return;
     settlementScreen_ = open;
+    closeSettlementReading();
+    settlementDirty_ = markersDirty_ = true;
     document_->SetClass("settlement-screen", open);
     refreshDock(session_.displayed());
 }
@@ -511,8 +514,9 @@ void View::activateLife(std::string_view op, const std::string& id)
             const auto& destination = op == "life-location" ? snapshot->vassalRegion :
                 previous.empty() ? snapshot->capital : previous;
             focusVassalRegion(destination);
-            setSettlementScreen(true);
-            element("dock-atlas").Focus();
+            const bool settlement = op == "life-settlement";
+            setSettlementScreen(settlement);
+            element(settlement ? "dock-atlas" : "map").Focus();
         }
         return;
     }

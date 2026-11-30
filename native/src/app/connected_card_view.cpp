@@ -296,7 +296,16 @@ bool View::backCards()
 {
     if (inspectedCard_) {
         inspectedCard_.reset();
-        show(element("card-window"), false);
+        auto& window = element("card-window");
+        show(window, false);
+        if (window.IsClassSet("settlement-anchored")) {
+            window.SetClass("settlement-anchored", false);
+            selection_.card.reset();
+            building_.reset();
+            window.RemoveProperty("left");
+            window.RemoveProperty("top");
+            element("cards-layer").SetClass("settlement-anchored", false);
+        }
         element("research-library").SetClass("card-covered", false);
         if (auto* opener = cardOpener_.get()) opener->Focus(true);
         else if (libraryOpen_) element("library-close").Focus(true);

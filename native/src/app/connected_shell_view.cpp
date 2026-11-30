@@ -43,6 +43,8 @@ void View::refreshShell()
         hoveredRegion_.clear();
         hoverSecond_.reset();
         pendingAction_.clear();
+        setSettlementScreen(false);
+        closeSettlementReading();
         settlementTab_ = SettlementTab::overview;
         building_.reset();
         settlementDirty_ = true;
