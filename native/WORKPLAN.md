@@ -8145,6 +8145,50 @@ case and launcher matrix at both sizes. The captures include title and
 pause before and after opening Developer tools, and a seeded run reopened
 from its entry. See `artifacts/n08b/integrated-windows/`.
 
+On the integrated build at `322ad3e1`, both verification commands exited 0
+using the same reference corpus. The Quick Development run passed 21 checks
+and the full MSVC and Clang run passed 106. Both compilers passed 153 step
+comparisons and 252 replay checkpoints. Forecasts matched through second
+32000 for three seeds.
+
+```powershell
+$env:WAFFLE_NATIVE_REFERENCE_DIR = (Resolve-Path artifacts/verify-native/20261130T091510529Z-4444f993/reference).Path
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick -Dev
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1
+```
+
+Summaries are `artifacts/verify-native/20261130T100917940Z-6fb95166/summary.json`
+and `artifacts/verify-native/20261130T101327858Z-63104503/summary.json`.
+The integrated Development probe makes four distinct occupied slots from a
+portable backup so its fixture works with N07f's active-slot autosave routing.
+
+The integrated APKs and matching cases are in
+`artifacts/n08b/integrated-phone/` and `artifacts/n08b/integrated-lan-cases/`.
+`phone-build.ps1 -Dev -Abi x86_64` served both APKs and the case list.
+The emulator reopened all three bundled cases offline and matched the
+Windows state digests. Chrome opened Capital Census directly. The pause
+launcher reopened it from **Opened from a link**. The Android file picker
+then opened a separate Settlement case at second 6. The player and developer
+save hashes still matched. APK inspection and a compiled string check
+confirmed the player build excludes the case entry and network permission.
+The emulator and LAN server were shut down after testing.
+
+Windows launcher captures are in `artifacts/n08b/integrated-windows/launcher-640/`
+and `artifacts/n08b/integrated-windows/launcher-1120/`. The Android LAN page
+before and after is in `artifacts/n08b/android-lan-before.png` and
+`artifacts/n08b/android-integrated-install-page.png`. The linked case list
+and file reopen are in `artifacts/n08b/android-integrated-linked-scrolled.png`
+and `artifacts/n08b/android-integrated-open-file.png`.
+
+Shared native changes cover `CMakeLists.txt` for Development sources,
+`connected_main.cpp` for CLI and lifecycle, `connected_session.cpp/.hpp`
+for admission and export, `connected_save.cpp/.hpp` for atomic file output,
+`connected_shell.cpp/.hpp` for file selection and save isolation,
+`connected_shell_view.cpp` and `connected_controls.cpp` for the N07f
+entry and focus, `connected_view.cpp/.hpp` for case presentation,
+`connected_model.hpp` for the stable site ID, and `connected_dev.cpp`
+and `verify-native.ps1` for verification.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

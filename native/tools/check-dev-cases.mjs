@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const [game, output, player] = process.argv.slice(2).map(path => resolve(path));
@@ -24,6 +24,9 @@ function run(label, args, status = 0, expected, executable = game) {
 
 const fixtureSlots = join(output, 'occupied-slots');
 run('occupied-slots', ['--save-smoke', fixtureSlots], 0, undefined, player);
+const backup = readFileSync(join(fixtureSlots, 'private-n05f-backup.save'), 'utf8');
+const separator = backup.indexOf('\n');
+const backupHeader = JSON.parse(backup.slice(0, separator));
 const slots = ['autosave.save', 'slot-1.save', 'slot-2.save', 'slot-3.save'];
 const slotBytes = directory => readdirSync(directory).sort().map(name => [
   name, createHash('sha256').update(readFileSync(join(directory, name))).digest('hex'),
@@ -35,8 +38,10 @@ function roundTrip(id, second, panel, width, height) {
   const capture = join(output, `${id}-${width}`);
   const saves = join(capture, 'saves');
   mkdirSync(saves, { recursive: true });
-  for (const slot of slots) copyFileSync(
-    join(fixtureSlots, slot === 'autosave.save' ? slot : 'private-n05f-backup.save'), join(saves, slot));
+  for (const [index, slot] of slots.entries()) {
+    const header = { ...backupHeader, savedAtMs: backupHeader.savedAtMs + index };
+    writeFileSync(join(saves, slot), JSON.stringify(header) + backup.slice(separator));
+  }
   const before = slotBytes(saves);
   const log = run(`${id}-${width}`, ['--case', file, '--case-check', '--size', String(width), String(height),
     '--capture', capture], 0, new RegExp(`Case check passed second=${second} panel=${panel} replaySecond=\\d+`));
