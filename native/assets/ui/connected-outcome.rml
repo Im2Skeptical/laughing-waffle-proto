@@ -1,0 +1,13 @@
+<div id="outcome-overlay">
+  <div id="outcome-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="outcome-title">
+    <div id="outcome-year" class="gold"></div>
+    <h2 id="outcome-title"></h2>
+    <h3 id="outcome-cause"></h3>
+    <p id="outcome-copy"></p>
+    <p id="outcome-guidance" class="quiet"></p>
+    <div id="outcome-actions">
+      <button id="outcome-browse" class="button" data-op="run-browse">Browse timeline</button>
+      <button id="outcome-new" class="button primary" data-op="run-new">New Game</button>
+    </div>
+  </div>
+</div>

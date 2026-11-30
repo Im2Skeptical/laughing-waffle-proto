@@ -141,6 +141,7 @@ struct LifeReading {
 };
 
 LifeReading readLifeMap(const sim::RuntimeState& state, bool actionable, bool detail);
+std::string readActiveVassalPortrait(const sim::RuntimeState& state);
 std::optional<std::vector<std::size_t>> plannedLifeRoute(const LifeReading&, std::vector<std::size_t> pins);
 LifeResolution readLifeResolution(const sim::RuntimeState& before, const sim::RuntimeState& accepted,
     std::string_view command, bool resumed = false);

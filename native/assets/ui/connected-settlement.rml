@@ -1,0 +1,10 @@
+<div id="panel" class="panel layout-map-body">
+  <button id="region-return" class="button" data-op="life-atlas" aria-label="Return to atlas"
+    data-help="Close the regional reading and reset the atlas.">×</button>
+  <div id="panel-content">
+    <div id="settlement-head"></div>
+    <button id="settlement-time" data-op="help-pin" data-id="Settlement time"
+      data-help="The settlement shows the viewed second. Only Live permits decisions." aria-label="Settlement time help"></button>
+    <div id="settlement-scroll" role="tabpanel"></div>
+  </div>
+</div>

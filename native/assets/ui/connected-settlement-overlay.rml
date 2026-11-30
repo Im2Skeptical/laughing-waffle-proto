@@ -1,0 +1,8 @@
+<div id="modal-dimmer"></div>
+<div id="reform-dialog" class="dialog" role="dialog" aria-labelledby="dialog-title">
+  <h2 id="dialog-title">Confirm Practice Reform</h2>
+  <p id="dialog-copy"></p>
+  <p id="dialog-cost" class="gold"></p>
+  <button id="dialog-back" class="button decision" data-op="back">Back</button>
+  <button id="dialog-confirm" class="button decision primary" data-op="confirm">Spend time and reform</button>
+</div>

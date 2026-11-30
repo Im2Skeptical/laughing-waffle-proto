@@ -65,7 +65,7 @@ void View::refreshShell()
             pauseFocus_ = context_.GetFocusElement()->GetObserverPtr();
         if (!inRun) {
             if (graphicsOpen_) showGraphics(false);
-            showGraphInspector(false, false);
+            showMoonReference(false);
             showSeriesHelp({});
             if (shownScreen_ == Screen::game || shownScreen_ == Screen::pause || shownScreen_ == Screen::save)
                 Rml::ReleaseTextures(&bridge_);
@@ -232,10 +232,9 @@ void View::refreshUtility(const Snapshot* snapshot)
                 else node.SetInnerRML(value);
             };
             if (!atlasTotals_ || atlasTotals_->first != totals.first)
-                write("atlas-settlements", std::to_string(totals.first) +
-                    (totals.first == 1 ? " Settlement" : " Settlements"));
+                write("atlas-settlements", std::to_string(totals.first));
             if (!atlasTotals_ || atlasTotals_->second != totals.second)
-                write("atlas-souls", number(totals.second) + (totals.second == 1 ? " Soul" : " Souls"));
+                write("atlas-souls", number(totals.second));
             atlasTotals_ = totals;
         }
     }

@@ -42,7 +42,7 @@ zones and central parchment. Use the graph legend as a cabinet with anchored
 detail above the chart. Treat paused time, graph focus, previous forecast,
 scope and view selection as separate UI concerns. Browsing does not commit.
 
-Native currently gives the map almost the full *middle* band unselected.
+At the N07a baseline, native gave the map almost the full *middle* band unselected.
 Selection and Settlement reduce it to the left pane, with a separate detail
 panel at right. The header/navigation becomes two bands of small controls at
 compact widths. The full-width chart is an independent dark strip, its key is
@@ -151,7 +151,7 @@ Paths below are relative to the repository. Pack status refers to
 | Atlas and illustrated settlements | `images/dark-fantasy/map-generation-prototype/assets/runtime/` terrain kit, relief, monster ground, settlement buildings, Crown modular, landmarks and bank profiles; cloud banks/cumulus in parent | Listed. Reuse map and crest presentation and relocate the viewport and controls around it. |
 | Gate on title and menus | `images/sprite-sheets/chronicle-gate.png` | Absent from manifest. Package the gate art referenced by the browser menu. |
 | Chronicle identity | `images/dark-fantasy/chronicle-hud-frames-v1/` contains `lintel-cap-left.png`, `lintel-mid.png`, `lintel-cap-right.png`, `medallion*.png`, `pendant.png`, `stat-plaque.png`, `exp-groove-*.png` and `tab.png` | Eight multiplier seal/twin images listed. The frame, plaque and experience chrome are absent. Add the assets required by the identity band. |
-| Time and graph | `images/sprite-sheets/resource-language.png` / `.json` hold solar-wheel, moon-wheel, lunar-bezel and time/resource symbols. `images/dark-fantasy/timegraph-chronicle-v1/timegraph-chronicle-assembly.png` is the scroll cabinet/plot surround. | The clock atlas is listed. The manifest needs the scroll assembly. Use the existing wheel art in the right anchor, add the parchment and draw the lever and plot ink in code. |
+| Time and graph | `images/sprite-sheets/resource-language.png` / `.json` hold solar-wheel, moon-wheel, lunar-bezel and time/resource symbols. `images/dark-fantasy/timegraph-chronicle-v1/timegraph-chronicle-assembly.png` is the scroll cabinet/plot surround. | The clock atlas and scroll assembly are listed. The right anchor uses the wheel art and the lever and plot ink are drawn in code. |
 | Round dock, Coming Dark, zoom, scopes | Drawn with Pixi geometry in navigation, world panel and graph code. Case-specific clock/class/crest symbols augment them. | Draw in native with the browser's size, silhouette, anchors and visual ordering. |
 | Vassal, choices and heirlooms | `images/dark-fantasy/vassal-portraits-v1/`, `vassal-class-v1/`, `class-picker-frames-v1/` and `heirlooms-v1/`, under the same dark-fantasy directory. | Selected portraits, founder art, mystery and heirloom items listed. Class picker frame artwork absent. Add the used frame assets. |
 | Practice/Structures, offers and Library | `images/sprite-sheets/` contains the three settlement-pieces sheets, `full-map-content-prototype.png`, `full-map-chaos-dictator.png` and `piece-frames.png` | Illustrations listed. Piece-frame sheet absent from the connected manifest. Check shared demo staging before adding a duplicate. |
@@ -201,6 +201,40 @@ and asset-manifest additions once at the end.
 | Graph tabs and regional overlays | Series baskets and key in `native/src/ui/` chart and graph-model code, tab and key markup, regional readouts in the map overlay layer | The Atlas item's parchment frame and tab sockets. The preserved 16 November design. | Each tab and its overlay at Civilization and selected-region scope. Hover, tap and overlap cycling on the key. Scrub and Hold unchanged. Paired summary/live reads and one-frame scrub. |
 
 The Atlas item lands first. The other five then run in parallel.
+
+### Layout contract
+
+`View::syncWindow()` in [connected_view.cpp](../src/app/connected_view.cpp)
+fits the `layout::designWidth` × `layout::designHeight` game frame inside the
+SDL safe area. `#safe-content` is the device safe area and `#layout-frame` is
+the fitted game rectangle. The front door and slot book use the safe area.
+Inside the frame, `.layout-hud` marks the top rail, `.layout-map-body` sets the
+shared body band from 7.2% to 76.5%, and `#layout-dock` anchors navigation,
+timegraph and transport. Use `View::bounds(id)` for rendered hit rectangles in
+SDL output coordinates. Keep rail slots and the body band's top and bottom
+in [connected-frame.rcss](../assets/ui/connected-frame.rcss).
+
+`#layout-overlay` covers the fitted rectangle. Its own surface passes pointer
+input through, and its visible children receive input. Give a modal a full-size
+interactive scrim and keep a floating reader to its own bounds. Hide closed
+surfaces with `display: none`, scope their rules to their root IDs, and restore
+focus to the opener when they close. `View::documentMarkup()` inserts the
+registered fragments and loads their styles from [connected_layout.hpp](../src/app/connected_layout.hpp)
+at startup and on Development reload. Each item has its own registered files.
+Add markup to the supplied fragment and styles to the corresponding stylesheet.
+
+| Item | Markup and style entry points |
+| --- | --- |
+| Settlement | [connected-settlement.rml](../assets/ui/connected-settlement.rml) owns the body and [connected-settlement-overlay.rml](../assets/ui/connected-settlement-overlay.rml) owns its child of the common overlay. Use [connected-settlement.rcss](../assets/ui/connected-settlement.rcss). |
+| Vassal and Life Map | [connected-life.rml](../assets/ui/connected-life.rml) owns the body, and [connected-life-overlay.rml](../assets/ui/connected-life-overlay.rml) supplies the overlay child for decisions. Use [connected-vassal.rcss](../assets/ui/connected-vassal.rcss). |
+| Shop, Library and card inspector | [connected-cards.rml](../assets/ui/connected-cards.rml) owns the Library and inspector in the overlay. The existing Shop uses the Life Map's `#life-chart` mount with `View::refreshLife()`. Use [connected-shop.rcss](../assets/ui/connected-shop.rcss) and [connected-cards.rcss](../assets/ui/connected-cards.rcss). |
+| Shell and outcome | [connected-shell.rml](../assets/ui/connected-shell.rml) owns the safe-area shell. [connected-opening.rml](../assets/ui/connected-opening.rml) mounts opening feedback over play and [connected-outcome.rml](../assets/ui/connected-outcome.rml) mounts outcomes in the common overlay. Use [connected-shell.rcss](../assets/ui/connected-shell.rcss). |
+| Graph tabs and overlays | [connected-graph-tabs.rml](../assets/ui/connected-graph-tabs.rml) mounts in the header row and [connected-graph-key.rml](../assets/ui/connected-graph-key.rml) mounts in the left cabinet. Use [connected-graph.rcss](../assets/ui/connected-graph.rcss). `View::seriesChoices()` and `View::refreshSeries()` in [connected_graph_series.cpp](../src/app/connected_graph_series.cpp) supply the temporary baskets and key. Use `#map` and its camera transform for regional readings. |
+
+For a regional graph overlay, create an owned child with
+`document_->CreateElement("div")` and append it to `element("map")` from the
+graph code. Use a scoped ID in `connected-graph.rcss` and the map camera
+transform to place the readings. The map's `#markers` has its own render lifecycle.
 
 Each item preserves action boundaries and uses view/layout state only. Check
 mouse, keyboard and touch at 1120×640, 640×360 and phone landscape, then run

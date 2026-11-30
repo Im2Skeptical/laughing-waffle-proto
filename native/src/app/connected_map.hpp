@@ -34,7 +34,7 @@ public:
     void beginPan();
     void pan(SDL_FPoint delta, SDL_FRect area);
     void pinch(float factor, SDL_FPoint from, SDL_FPoint to, SDL_FRect area);
-    void focus(Point point, float minimumZoom = 1.03f);
+    void focus(Point point, float minimumZoom = 1.03f, float leftOffset = 0.f);
     SDL_FPoint project(Point point, SDL_FRect area) const;
     std::optional<Hit> hit(SDL_FPoint point, SDL_FRect area, const Snapshot& snapshot,
         const std::vector<RegionShape>& shapes) const;
@@ -99,6 +99,7 @@ private:
     float progress(Uint64 now) const;
 
     Camera camera_, target_;
+    float regionalPanAllowance_{};
     Uint64 lastFrame_{}, revealedAt_{};
     std::vector<std::vector<Point>> borders_;
     std::vector<std::size_t> garrisonTargets_;

@@ -138,6 +138,7 @@ void decisions(Snapshot& view, const RuntimeState& state)
     }
     const auto& vassal = *active;
     view.vassalRegion = state.name(vassal.locationRegionId);
+    if (!view.vassalRegion.empty()) view.vassalPortrait = readActiveVassalPortrait(state);
     const auto& map = vassal.lifeMap;
     if (map.pendingResolution) {
         const auto second = static_cast<Second>(map.pendingResolution->resolveSec);

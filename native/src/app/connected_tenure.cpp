@@ -78,7 +78,7 @@ void View::refreshTenure(bool moving)
         }
     }
     auto& focus = *tenureButtons_[0];
-    const std::string_view label = tenure ? std::string_view(tenure->label) : "Tenure";
+    const std::string_view label = tenure ? std::string_view(tenure->label) : "Focus";
     if (graphTenureLabel_ != label) {
         graphTenureLabel_ = label;
         focus.SetInnerRML(graphTenureLabel_);
@@ -99,7 +99,7 @@ const LifeMarker* View::lifeEventAt(SDL_FPoint point) const
     const auto* tenure = focusedTenure();
     if (!tenure || !session_.chart().through) return nullptr;
     const auto area = plot();
-    if (!SDL_PointInRectFloat(&point, &area) || point.y > area.y + (touch_ ? 22.f : 15.f) * density_) return nullptr;
+    if (!SDL_PointInRectFloat(&point, &area) || point.y > area.y + graphEventHitBand(area)) return nullptr;
     const LifeMarker* found = nullptr;
     auto distance = (touch_ ? 12.f : 8.f) * density_;
     for (const auto& event : tenure->events) {

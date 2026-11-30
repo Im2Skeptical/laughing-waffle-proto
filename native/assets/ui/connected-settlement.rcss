@@ -1,6 +1,4 @@
 /* Settlement inspection */
-.settlement-selected #map { width: 47%; }
-.settlement-selected #panel { left: 50%; }
 #panel { overflow: hidden; }
 #panel-content { position: relative; height: 100%; }
 #settlement-time {
@@ -13,7 +11,7 @@
 .settlement-selected #settlement-time { display: block; }
 #settlement-time:hover, #settlement-time:focus-visible { color: #fff1c9; text-decoration: underline; }
 #settlement-time.preview-time { color: #b7d9e6; }
-#settlement-scroll { position: absolute; top: 30dp; left: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; }
+#settlement-scroll { position: absolute; top: 30dp; left: 0; right: 0; bottom: 8%; overflow-y: auto; overflow-x: hidden; }
 /* Reserve the Overview's rail so RmlUi can format the ledgers in one pass. */
 #settlement-scroll.overview-scroll { overflow-y: scroll; }
 .settlement-selected #settlement-scroll { top: 60dp; tab-index: auto; border: 1dp transparent; }
@@ -168,8 +166,6 @@
 .construction-comparison p { margin: 2dp 0; }
 
 @media (max-width: 820px) {
-  .settlement-selected #map { width: 42%; }
-  .settlement-selected #panel { left: 46%; }
   .settlement-tab { height: 39dp; line-height: 38dp; }
   .settlement-column { width: 49%; }
   .settlement-column:nth-child(2) { margin-right: 0; }
@@ -177,4 +173,24 @@
   .settlement-group, .moon-report { padding: 4dp 5dp; }
   .construction-empty, .building { height: 58dp; }
   .census-age-values { font-size: 10dp; }
+}
+
+#board { display: flex; gap: 5dp; margin: 10dp 0 9dp; }
+#board .card { flex: 1; min-width: 0; height: 102dp; }
+#inspector { border-top: 1dp #706045; padding: 8dp 0 3dp; }
+#inspector h2 { font-size: 19dp; }
+.decision { margin: 4dp 4dp 1dp 0; }
+.reform-controls { margin-bottom: 7dp; }
+.stats { margin-top: 5dp; padding: 4dp 0; border-bottom: 1dp #4d442f; }
+#modal-dimmer { position: absolute; left: 0; top: 0; right: 0; bottom: 26%; background-color: #090c0b91; display: none; }
+#reform-dialog { position: absolute; left: 26%; right: 26%; top: 29%; display: none; }
+#dialog-copy { margin: 8dp 0; }
+#dialog-cost { margin-bottom: 8dp; }
+#reform-dialog .decision { margin-top: 8dp; }
+
+#modal-dimmer, #reform-dialog { z-index: 4; }
+@media (max-width: 820px) {
+  #board { gap: 3dp; margin: 6dp 0; }
+  #board .card { height: 86dp; }
+  #reform-dialog { left: 16%; right: 16%; }
 }

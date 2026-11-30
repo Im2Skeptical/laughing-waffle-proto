@@ -122,6 +122,7 @@ void View::showComingDark(bool open)
 {
     if (chaosOpen_ == open) return;
     chaosOpen_ = open;
+    markerSizesDirty_ = markersDirty_ = true;
     auto& panel = element("chaos-panel");
     panel.SetClass("chaos-open", open);
     auto& button = element("chaos-control");
@@ -264,10 +265,9 @@ void View::refreshRun()
     }
     if (returnChanged) {
         auto& returnButton = element("live");
-        returnButton.SetInnerRML(live->terminal ? (key.preview ? "Back to end" : "End") :
-            key.preview ? "Back to Live" : "Live");
+        element("present-label").SetInnerRML(live->terminal ? "End" : "Present");
         returnButton.SetAttribute("data-help", live->terminal ?
-            "Return to the confirmed end (Home)." : "Return to committed time (Home).");
+            "Return to the confirmed end (Home)." : "Return to Present (Home).");
         element("run-mode").SetClass("read-only", key.preview || live->terminal);
     }
     if (transportChanged) for (const auto& [id, rate] : speeds) {

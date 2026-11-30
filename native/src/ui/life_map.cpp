@@ -756,6 +756,14 @@ std::string actionReason(std::string_view code)
     return match == std::end(messages) ? title(code) + "." : std::string(match->second);
 }
 
+std::string readActiveVassalPortrait(const RuntimeState& state)
+{
+    if (!state.indexes.currentVassal) return {};
+    const auto& actor = state.tables.at(state.indexes.currentVassal).value;
+    const auto age = sim::vassal::mortality_at(state, actor, actor.endSec.value_or(state.hot.tSec)).age;
+    return portraitArt(read(state, actor.portrait), actor.founderClassId ? state.name(*actor.founderClassId) : "", age);
+}
+
 LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
 {
     LifeReading view;

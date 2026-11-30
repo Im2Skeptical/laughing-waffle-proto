@@ -67,6 +67,7 @@ private:
     Rml::Element& element(const char* id) const;
     SDL_FRect bounds(const char* id) const;
     static SDL_FRect bounds(Rml::Element& node);
+    bool overMap(SDL_FPoint point) const;
     std::optional<std::string> hit(SDL_FPoint point) const;
     void hoverMap(SDL_FPoint point);
     void refreshMapCursor();
@@ -174,9 +175,8 @@ private:
     void drawGraph();
     void resetGraph();
     bool activateGraph(std::string_view op, std::string_view id = {});
-    bool activateSeries(std::string_view op, std::string_view id);
+    bool activateSeries(std::string_view op);
     void refreshSeries();
-    void rebuildSeriesMenu();
     void refreshCalendar(bool moving);
     void drawCalendar();
     void stepCalendar(bool moon, int direction);
@@ -184,13 +184,14 @@ private:
     void dragCalendar(SDL_FPoint point);
     void releaseCalendar();
     bool overGraphInspector(SDL_FPoint point) const;
-    void showGraphInspector(bool series, bool moon);
+    void showMoonReference(bool open);
     void showSeriesHelp(std::optional<Series>);
     const Tenure* focusedTenure() const;
     TimeWindow focusedBounds() const;
     bool stepTenure(int direction);
     void refreshTenure(bool moving);
     const LifeMarker* lifeEventAt(SDL_FPoint) const;
+    float graphEventHitBand(SDL_FRect area) const;
     void graphKey(SDL_Keycode key, SDL_Keymod modifiers);
     void zoomGraph(double factor, Second anchor);
     void panGraph(float x);
@@ -199,6 +200,7 @@ private:
     const ChronicleEvent* eventAt(SDL_FPoint point) const;
     void releaseGraph();
     void selectRegion(std::string region);
+    void setSettlementScreen(bool open);
     void navigateMap(SDL_Keycode key);
     void reviewReform();
     enum class Confirmation { reform, overwrite, title, life, shop, advanceRun, newRun, garrison };
@@ -300,7 +302,8 @@ private:
     std::uint64_t settlementReadRevision_{};
     double settlementModelMs_{};
     bool settlementDirty_{true};
-    std::string pressedRegion_;
+    std::string pressedRegion_, lastMapTapRegion_;
+    Uint64 lastMapTapAt_{};
     std::uint64_t revision_ = ~std::uint64_t{};
     std::uint64_t pendingGeneration_{};
     Uint64 now_{}, noticeUntil_{}, pressedAt_{}, hoveredAt_{}, dialogClosedAt_{};
@@ -341,15 +344,15 @@ private:
     std::optional<Second> readoutSecond_;
     static constexpr std::size_t seriesCount = std::tuple_size_v<SeriesValues>;
     using SeriesSet = std::bitset<seriesCount>;
-    std::array<SeriesSet, 2> seriesChoices_{SeriesSet{3}, SeriesSet{3}};
+    enum class GraphTab { chaos, resources, population };
+    GraphTab graphTab_{GraphTab::resources}, previousGraphTab_{GraphTab::resources};
     SeriesSet previousGraphSeries_{};
     std::size_t previousGraphScope_{};
     std::string previousGraphScopeLabel_;
-    const SeriesSet& seriesChoices() const { return graphPreviousContext_ ? previousGraphSeries_ : seriesChoices_[localGraph_]; }
+    SeriesSet seriesChoices() const;
     std::vector<Series> activeSeries_;
     std::size_t graphScope_{}, readoutScope_{}, legendPage_{};
-    bool seriesDirty_{true}, seriesMenu_{}, moonReport_{};
-    std::optional<bool> seriesMenuLocal_;
+    bool seriesDirty_{true}, moonReport_{};
     std::optional<Series> seriesHelp_;
     std::optional<std::string> tenureId_;
     std::string graphTenureLabel_, calendarSeason_;
@@ -359,6 +362,7 @@ private:
     std::array<Rml::ElementText*, 2> calendarLabels_;
     std::array<Rml::Element*, 3> tenureButtons_;
     std::array<SDL_FRect, 2 + moonPhases.size()> calendarSprites_;
+    SDL_FRect calendarBezel_{};
     std::array<double, 2> calendarAngles_{};
     std::size_t activePhase_{}, selectedPhase_{};
     std::uint64_t moonReportedRevision_{};
@@ -387,6 +391,8 @@ private:
     bool reduced_{}, dialog_{}, noticeError_{}, touch_{}, longPress_{}, pointerDown_{};
     SDL_Keycode keyDown_{};
     Rml::ObserverPtr<Rml::Element> keyControl_;
+    bool settlementScreen_{};
+    std::string dockPortrait_;
     bool lifeOpen_{}, lifeDirty_{true}, lifeReadOnly_{}, lifeBusy_{};
     std::uint64_t lifeRevision_ = ~std::uint64_t{};
     LifeReading life_;

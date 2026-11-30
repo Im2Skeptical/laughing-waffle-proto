@@ -1,5 +1,6 @@
 #include "connected_vassal_view.hpp"
 #include "connected_view.hpp"
+#include "connected_layout.hpp"
 #include "connected_markup.hpp"
 
 #include <algorithm>
@@ -361,7 +362,8 @@ void View::focusVassalRegion(const std::string& id)
     const auto region = std::ranges::find(snapshot->regions, id, &Region::id);
     if (region == snapshot->regions.end()) return;
     if (!candidateAtlas_) selectRegion(id);
-    map_.focus(session_.shapes()[region - snapshot->regions.begin()].label, candidateAtlas_ ? 1.75f : 1.03f);
+    map_.focus(session_.shapes()[region - snapshot->regions.begin()].label, candidateAtlas_ ? 1.75f : 1.03f,
+        lifeOpen_ ? 0.f : layout::regionalReadingOffset);
     markersDirty_ = true;
 }
 
