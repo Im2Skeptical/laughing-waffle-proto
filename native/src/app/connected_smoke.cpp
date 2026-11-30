@@ -1842,35 +1842,33 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     require(!view.document_->QuerySelector("[data-op=continue]"), "Continue appears without a readable save");
     click("[data-op=start]", true);
     present("n07f-02-new");
-    auto& book = control("#slot-scroll");
     const auto safe = view.bounds("safe-content");
-    const auto back = center(control("[data-op=back-slots]"));
-    require(SDL_PointInRectFloat(&back, &safe), "Back is outside the safe area");
-    if (safe.h <= 550) {
-        require(control("#slot-scroll-cue").IsClassSet("overflowing"), "Compact slot book has no overflow cue");
-        key(SDLK_END);
-        require(book.GetScrollTop() > 0, "End did not scroll the slot book");
-        key(SDLK_HOME);
-        const auto at = center(book);
-        SDL_Event wheel{};
-        wheel.type = SDL_EVENT_MOUSE_WHEEL;
-        wheel.wheel.y = -3;
-        SDL_RenderCoordinatesToWindow(view.renderer_, at.x, at.y, &wheel.wheel.mouse_x, &wheel.wheel.mouse_y);
-        pointer(SDL_EVENT_MOUSE_MOTION, at);
-        require(view.input(wheel) && book.GetScrollTop() > 0, "Mouse wheel did not scroll the slot book");
-        key(SDLK_HOME);
-        finger(SDL_EVENT_FINGER_DOWN, 1, at);
-        finger(SDL_EVENT_FINGER_MOTION, 1, {at.x, at.y - 35});
-        finger(SDL_EVENT_FINGER_UP, 1, {at.x, at.y - 35});
-        require(book.GetScrollTop() > 0 && shell.screen() == Screen::newGame,
-            "Touch drag did not scroll the slot book without selecting a slot");
-        const auto scrolledBack = center(control("[data-op=back-slots]"));
-        require(scrolledBack.x == back.x && scrolledBack.y == back.y, "Back moved when the slot book scrolled");
-        present("n07f-03-new-scrolled");
-    }
+    const auto checkEmptyBook = [&] {
+        auto& book = control("#slot-scroll");
+        auto& back = control("[data-op=back-slots]");
+        const auto backAt = center(back);
+        const auto bookArea = view.bounds(book);
+        const auto first = center(control("[data-op=slot][data-id='1']"));
+        const auto second = center(control("[data-op=slot][data-id='2']"));
+        const auto third = center(control("[data-op=slot][data-id='3']"));
+        require(first.x < second.x && second.x < third.x &&
+            std::abs(first.y - third.y) <= 1.f && SDL_PointInRectFloat(&third, &bookArea) &&
+            !control("#slot-scroll-cue").IsClassSet("overflowing"), "Empty slots do not fit in one visible row");
+        for (const auto* selector : {"[data-op=slot][data-id='1']", "[data-op=slot][data-id='2']", "[data-op=slot][data-id='3']"}) {
+            auto& action = control(selector);
+            const auto status = view.bounds(*action.GetParentNode()->GetChild(0)->GetChild(1));
+            require(status.h > 0 && status.y + status.h <= view.bounds(action).y,
+                "Slot status overlaps its action");
+        }
+        require(SDL_PointInRectFloat(&backAt, &safe) &&
+            back.GetBox().GetSize(Rml::BoxArea::Border).x >= bookArea.w - 1.f,
+            "Back does not fill the slot book width inside the safe area");
+    };
+    checkEmptyBook();
     click("[data-op=back-slots]", true);
     click("[data-op=load]");
     present("n07f-04-load");
+    checkEmptyBook();
     key(SDLK_ESCAPE);
     shell.show(Screen::game);
     present(nullptr);
@@ -1951,6 +1949,50 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
 
     click("#title-game");
     present("n07f-05-title-with-save");
+    if (safe.h <= 550) {
+        // A compatible save can carry a verbose timestamp in its display header.
+        // Extend only that string, leaving the replay payload and checksum intact.
+        const auto path = blocked.u8string();
+        auto save = readAsset(reinterpret_cast<const char*>(path.c_str()));
+        const auto timestamp = core::json::stringify(core::json::Value(store.inspect(Slot::autosave).metadata->savedAt));
+        const auto at = save.find(timestamp);
+        require(at < save.find('\n'), "Could not find the save header timestamp");
+        save.replace(at, timestamp.size(),
+            "\"Saved on Monday, 30 November 2026 at 07:25:00 UTC. The chronicle was archived at the end of the autumn season. "
+            "This backup was exported from the previous device after recording several run notes. "
+            "The original local time is available in the portable archive.\"");
+        const auto occupied = store.path(Slot::third);
+        std::ofstream(occupied, std::ios::binary) << save;
+        require(store.inspect(Slot::third).metadata.has_value(), "Tall occupied slot fixture is unreadable");
+        click("[data-op=load]");
+        present("n07f-09-load-overflow");
+        auto& book = control("#slot-scroll");
+        const auto back = center(control("[data-op=back-slots]"));
+        require(control("#slot-scroll-cue").IsClassSet("overflowing") && SDL_PointInRectFloat(&back, &safe),
+            "Occupied compact book hid its overflow cue or Back");
+        key(SDLK_END);
+        require(book.GetScrollTop() > 0, "End did not scroll the slot book");
+        key(SDLK_HOME);
+        const auto point = center(book);
+        SDL_Event wheel{};
+        wheel.type = SDL_EVENT_MOUSE_WHEEL;
+        wheel.wheel.y = -3;
+        SDL_RenderCoordinatesToWindow(view.renderer_, point.x, point.y, &wheel.wheel.mouse_x, &wheel.wheel.mouse_y);
+        pointer(SDL_EVENT_MOUSE_MOTION, point);
+        require(view.input(wheel) && book.GetScrollTop() > 0, "Mouse wheel did not scroll the slot book");
+        key(SDLK_HOME);
+        finger(SDL_EVENT_FINGER_DOWN, 1, point);
+        finger(SDL_EVENT_FINGER_MOTION, 1, {point.x, point.y - 35});
+        finger(SDL_EVENT_FINGER_UP, 1, {point.x, point.y - 35});
+        require(book.GetScrollTop() > 0 && shell.screen() == Screen::load,
+            "Touch drag did not scroll the slot book without selecting a slot");
+        key(SDLK_END);
+        present("n07f-10-load-scrolled");
+        const auto scrolledBack = center(control("[data-op=back-slots]"));
+        require(scrolledBack.x == back.x && scrolledBack.y == back.y, "Back moved when the slot book scrolled");
+        click("[data-op=back-slots]", true);
+        require(std::filesystem::remove(occupied), "Could not clear the tall occupied slot fixture");
+    }
     click("[data-op=load]");
     const auto invalid = blocked.parent_path() / "invalid.json";
     std::ofstream(invalid, std::ios::binary) << "{\"timeline\":{},\"meta\":{\"schemaVersion\":32}}";

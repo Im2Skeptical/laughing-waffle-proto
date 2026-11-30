@@ -30,15 +30,30 @@
 #shell .button:active, #shell .button.key-down { background-color: #524832; }
 #shell .button:focus-visible { border-color: #fff0b9; background-color: #4a4936; }
 #shell .button:disabled { background-color: #232a25; border-color: #524d3d; color: #a69f90; }
+#shell .menu-choice, #shell .slot-action {
+  display: block; height: 56dp; padding: 0 6dp; line-height: 54dp;
+  text-align: center; white-space: nowrap;
+}
 #shell .menu-choice {
-  display: block; width: 100%; min-height: 46dp; margin-bottom: 7dp;
-  text-align: center; text-transform: uppercase; font-size: 16dp; letter-spacing: 1dp;
+  width: 100%; margin-bottom: 7dp;
+  text-transform: uppercase; font-size: 16dp; letter-spacing: 1dp;
 }
 #shell .continue-note { margin: -3dp 0 7dp; }
 #shell .title-build { font-size: 11dp; margin-top: 5dp; }
-#shell .seed-row { display: flex; align-items: center; gap: 9dp; margin: 6dp 0; }
+#shell .shell-secondary {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6dp;
+  border-top: 1dp #736447; margin-top: 10dp; padding-top: 8dp; color: #ddd0b5;
+}
+#shell .shell-secondary .button {
+  font-size: 12dp; padding-left: 5dp; padding-right: 5dp; background-color: #171e1ad9; border-color: #6b624d;
+}
+#shell .shell-secondary .button:hover, #shell .shell-secondary .button:focus-visible {
+  background-color: #404637; border-color: #d3b272;
+}
+#shell .shell-secondary .button:active, #shell .shell-secondary .button.key-down { background-color: #524832; }
+#shell .seed-row { display: flex; align-items: center; gap: 6dp; font-size: 13dp; }
 #seed {
-  display: block; width: 96dp; padding: 4dp 7dp;
+  display: block; width: 63dp; padding: 4dp 7dp;
   font-family: Lato; font-size: 14dp; color: #f5e6c6;
   background-color: #191b16; border: 1dp #8f7955;
 }
@@ -52,23 +67,25 @@
 .slot-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5dp; }
 #shell .slot-head { gap: 7dp; }
 #shell .slot-head, #shell .slot-footer { flex: none; }
-#shell .slot-footer .slot-head { justify-content: flex-start; margin: 6dp 0 0; }
-#slot-scroll {
-  flex: 0 1 auto; min-height: 0; overflow-y: auto; border: 1dp #736447; background-color: #141d1bf4;
-}
-#slot-scroll:focus-visible { border-color: #fff0b9; }
+#shell .slot-footer { margin-top: 7dp; }
+#shell .slot-back { width: 100%; }
+#slot-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+#slot-scroll:focus-visible .slot { border-color: #b29868; }
+#slot-scroll .slot-cards { display: flex; gap: 7dp; }
 #slot-scroll .slot {
-  display: flex; align-items: center; justify-content: space-between; gap: 8dp; min-height: 62dp;
-  padding: 6dp 8dp; border-bottom: 1dp #66563d;
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5dp;
+  padding: 7dp; border: 1dp #736447; background-color: #141d1bf4;
 }
-#slot-scroll .slot:last-child { border-bottom: 0; }
-#slot-scroll .latest-slot { background-color: #333022; border-left: 2dp #cfad71; }
-#slot-scroll .slot-info { min-width: 0; }
+#slot-scroll .slot-extra {
+  flex: none; flex-direction: row; align-items: center; gap: 8dp; margin-top: 7dp;
+}
+#slot-scroll .latest-slot { background-color: #333022; border-color: #cfad71; }
+#slot-scroll .slot-info { flex: 1 0 auto; min-width: 0; }
 #slot-scroll .slot-name { color: #f8e4ba; font-size: 15dp; }
-#slot-scroll .slot-info p { font-size: 12dp; }
-#shell .slot-action { flex: none; min-height: 42dp; text-align: center; }
-#slot-scroll-cue { font-size: 14dp; color: #e6c890; visibility: hidden; }
-#slot-scroll-cue.overflowing { visibility: visible; }
+#slot-scroll .slot-info p { font-size: 13dp; word-break: break-word; }
+#shell .slot-action { flex: none; font-size: 14dp; }
+#slot-scroll-cue { display: none; font-size: 14dp; color: #e6c890; margin-bottom: 4dp; }
+#slot-scroll-cue.overflowing { display: block; }
 #opening { display: none; }
 #opening p, #opening .progress { margin-top: 8dp; }
 #opening-retry { display: none; }
@@ -123,7 +140,6 @@
   #shell-intro h1 { font-size: 31dp; padding: 9dp 0; }
   #shell-intro .title-eyebrow { font-size: 10dp; letter-spacing: 1dp; }
   #shell-panel, #opening { max-height: 91%; margin-top: 18dp; }
-  #slot-scroll { max-height: 143dp; }
   #outcome-dialog { padding: 9dp 11dp; }
   #outcome-title { font-size: 22dp; margin-bottom: 3dp; }
   #outcome-clock-face { width: 72dp; height: 72dp; margin-bottom: 3dp; }

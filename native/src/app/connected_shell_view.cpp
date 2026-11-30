@@ -81,6 +81,7 @@ void View::refreshShell()
         const auto* focus = context_.GetFocusElement();
         const bool keyboard = focus && focus != document_ && focus->IsPseudoClassSet("focus-visible");
 
+        constexpr auto statusMarkup = "<p id=\"shell-status\" class=\"toast\" role=\"status\"></p>";
         std::string html;
         if (screen == Screen::title) {
             html = "<div class=\"shell-home\">";
@@ -94,18 +95,18 @@ void View::refreshShell()
             html += button("start", {}, "New game", shell_.latest() ? "menu-choice" : "primary menu-choice") +
                 button("load", {}, "Load game", "menu-choice") +
                 // N08a phase 1b mounts the Development-only Developer tools entry here.
+                "<div class=\"shell-secondary\" role=\"group\" aria-label=\"Setup and diagnostics\">"
                 "<div class=\"seed-row\"><label for=\"seed\">World seed</label>"
                 "<input id=\"seed\" type=\"text\" maxlength=\"10\" placeholder=\"Random\" "
                 "data-help=\"Leave blank to start with a random world seed.\" value=\"" +
                 escape(shell_.seedInput()) + "\" /></div>";
             if (shell_.diagnosticsAvailable()) {
-                html += "<div class=\"shell-actions\">" + button("copy-diagnostics", {}, "Copy diagnostics", "slot-action");
+                html += button("copy-diagnostics", {}, "Copy diagnostics");
 #if defined(_WIN32)
-                html += button("open-diagnostics", {}, "Open diagnostics folder", "slot-action");
+                html += button("open-diagnostics", {}, "Open diagnostics folder");
 #endif
-                html += "</div>";
             }
-            html += std::string("<p class=\"title-build quiet\" title=\"") + buildCommit + "\">v" +
+            html += std::string("</div><p class=\"title-build quiet\" title=\"") + buildCommit + "\">v" +
                 gameVersion + " · " + shortBuildCommit + "</p></div>";
         } else if (screen == Screen::pause) {
             html = "<div class=\"shell-home\">" + button("resume", {}, "Continue", "primary menu-choice") +
@@ -117,7 +118,7 @@ void View::refreshShell()
                 "<button id=\"export-game\" class=\"button\" data-op=\"export\">Export backup</button>"
                 "<button id=\"title-game\" class=\"button\" data-op=\"title\">Title screen</button></div>";
             if (!loadingVisible_ && !openingTour_) {
-                html += "<div class=\"shell-actions\" role=\"group\" aria-label=\"Field guide\">" +
+                html += "<div class=\"shell-secondary\" role=\"group\" aria-label=\"Field guide\">" +
                     button("opening-founder", {}, "Founder introduction") +
                     button("opening-moon", {}, "Moon reference") + button("help-glossary", {}, "Effect glossary") + "</div>";
             }
@@ -128,7 +129,8 @@ void View::refreshShell()
             const auto heading = saving ? "Save game" : loading ? "Load game" : screen == Screen::import ? "Import to a slot" : "New game";
             html = "<div class=\"slot-head\"><h2>" + std::string(heading) + "</h2>" +
                 (loading ? button("import", {}, "Import save file", "slot-action") : "") +
-                "</div><div id=\"slot-scroll\" class=\"slot-list\" tabindex=\"0\" role=\"group\" aria-label=\"Save slots\">";
+                "</div><div id=\"slot-scroll\" tabindex=\"0\" role=\"group\" aria-label=\"Save slots\">"
+                "<div class=\"slot-cards\">";
             const auto appendSlot = [&](const SlotInfo& row) {
                 const auto index = static_cast<int>(row.slot);
                 const auto name = index ? "Slot " + std::to_string(index) : "Autosave";
@@ -136,26 +138,30 @@ void View::refreshShell()
                 const bool recent = loading && shell_.latest() == row.slot;
                 const std::string label = loading ? "Continue" : row.metadata || !row.error.empty() ?
                     "Replace" : saving ? "Save" : screen == Screen::import ? "Import" : "Start here";
-                html += "<div class=\"slot " + std::string(recent ? "latest-slot" : "") +
+                html += "<div class=\"slot" + std::string(index ? "" : " slot-extra") +
+                    (recent ? " latest-slot" : "") +
                     "\"><div class=\"slot-info\"><h3 class=\"slot-name\">" + name +
-                    (recent ? " <span class=\"quiet gold\">· Most recent</span>" : "") + "</h3>";
+                    "</h3>";
                 if (const auto& meta = row.metadata) {
                     html += "<p class=\"quiet\">Year " + number(meta->year) + " · " + std::to_string(meta->second) +
                         " s · " + std::to_string(meta->regions) + " regions</p><p class=\"quiet\">" +
                         escape(meta->savedAt) + " · " + escape(meta->version) + "</p>";
-                } else html += row.error.empty() ? "<p class=\"quiet\">Empty</p>" :
+                    if (recent) html += "<p class=\"gold\">Most recent</p>";
+                } else html += row.error.empty() ? "<p class=\"quiet\">Empty slot</p>" :
                     "<p class=\"error\">" + escape(row.error) + "</p>";
                 html += "</div>" + button("slot", std::to_string(index), label, "slot-action",
                     unavailable ? "" : label + " " + name + ".", unavailable) + "</div>";
             };
             for (const auto& row : shell_.list()) if (row.slot != Slot::autosave) appendSlot(row);
+            html += "</div>";
             if (loading && shell_.list().front().metadata) appendSlot(shell_.list().front());
-            html += "</div><div class=\"slot-footer\">";
             if (saving) html += "<div id=\"shell-recovery\" class=\"shell-recovery\"></div>";
-            html += "<div class=\"slot-head\">" + button("back-slots", {}, "Back", "slot-action") +
-                "<span id=\"slot-scroll-cue\" class=\"quiet\">Scroll for more slots</span></div></div>";
+            html += statusMarkup;
+            html += "</div><div class=\"slot-footer\">"
+                "<div id=\"slot-scroll-cue\" class=\"quiet\">Scroll for more slots</div>" +
+                button("back-slots", {}, "Back", "slot-action slot-back") + "</div>";
         }
-        if (!game) html += "<p id=\"shell-status\" class=\"toast\" role=\"status\"></p>";
+        if (!game && !slotBook(screen)) html += statusMarkup;
         panel.SetInnerRML(html);
         panel.SetScrollTop(0);
         if (game) {

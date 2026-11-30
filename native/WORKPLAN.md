@@ -7758,6 +7758,33 @@ The pinned reference directory and individual commands are recorded in
 The browser preview and base benchmark copy have been closed and removed
 respectively. N07f is ready for supervisor integration.
 
+### Supervisor revision
+
+New, Load, Save and Import keep the three numbered cards in a single row
+with a full-width Back underneath. Load places Import save file at the top
+right and lists a readable Autosave below the numbered cards. The overflow
+cue appears when content exceeds the available height, and Back stays in
+place through wheel, touch and keyboard scrolling. The title and pause
+actions centre their labels, with setup and help grouped below the main
+actions. Save to slot retains the overwrite confirmation.
+
+The shell smoke checks the three visible cards, status placement and Back
+width for empty New and Load pages. A compatible save header with a long
+timestamp exercises genuine overflow and the stationary Back at 640 × 360
+and 915 × 412. The interaction smoke captures Save and its overwrite
+confirmation. The revised sheets for all three sizes are indexed at
+`artifacts/n07f/review/pairs/index.json`.
+
+Quick verification passed all 15 checks, including 59 CTests, 153 step
+comparisons and 252 replay checkpoints. Its summary is
+`artifacts/verify-native/20261130T085611250Z-6ef6963e/summary.json`.
+Shell, save-format, interaction, preferences and run smokes passed at
+1120 × 640 and 640 × 360, including the two prepared run endings.
+Shell and interaction also passed at 915 × 412.
+
+The revision updates `connected_smoke.cpp`, the layout parity spec and the
+coverage inventory in addition to the shell view, stylesheet and this entry.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
