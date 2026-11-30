@@ -7466,6 +7466,25 @@ commands and evidence limitations.
 No runtime code or rules changed. Next is a rebuild of the shared Atlas
 shell and transport with the same comparison scenes.
 
+## N08a - Native developer tools scope (done)
+
+[Developer tools scope](docs/developer-tools-scope.md) inventories the v1.1.95
+browser tools and the native equivalents. Native can open compatible captured
+settings, card data, Lifegraph rules and supported seeded worlds. Browser-side
+Gym and authoring editors can feed native through a launched state's capture.
+Authored topology needs separate admission and Atlas work.
+
+Start with a disposable capture CLI and a small Development launcher for Cam
+and verification. Work on file admission can begin before the N07 rebuild.
+Mount the launcher after N07b/N07f and restore panels as N07c–g land. Follow
+with Vassal candidate staging and ready-to-play node cases if Cam wants them.
+The scope records tool sizes, verification and the open decisions.
+
+Evidence uses `npm start` and the named browser/model probes.
+`npm run check:docs` and `npm run verify` passed, the latter on retry.
+Probe results and limits are recorded in the scope, with details under
+`artifacts/n08a/`. This was a docs-only item.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
