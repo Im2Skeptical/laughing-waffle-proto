@@ -11,7 +11,9 @@ param(
     [switch]$BuildOnly,
     [ValidateSet('arm64-v8a', 'x86_64')]
     [string]$Abi = 'arm64-v8a',
-    [string]$OutputDirectory = ''
+    [string]$OutputDirectory = '',
+    [switch]$Dev,
+    [string]$CasesDirectory = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,6 +22,8 @@ $native = Split-Path -Parent $PSScriptRoot
 $repo = Split-Path -Parent $native
 $output = if ($OutputDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory) }
     else { Join-Path $repo 'artifacts/native-phone' }
+$cases = if ($CasesDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CasesDirectory) }
+    else { Join-Path $repo 'artifacts/native-cases' }
 
 if ($mode -eq 'Serve') {
     $node = (Get-Command node.exe -CommandType Application).Source
@@ -65,15 +69,31 @@ try {
     $apk = Join-Path $package "Laughing-Waffle-$version-$($commit.Substring(0, 12))$suffix-$Abi.apk"
     Move-Item -LiteralPath (Join-Path $build 'app-debug.apk') -Destination $apk
     Write-Host "APK $apk"
+    $devApk = $null
+    if ($Dev) {
+        $devBuild = Join-Path $output "build/$Abi-dev"
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'bootstrap-android.ps1') -Abi $Abi -OutputDirectory $devBuild -Dev
+        if ($LASTEXITCODE -ne 0) { throw "Android developer build failed. See $devBuild/bootstrap.log." }
+        if ((Get-Commit) -ne $commit) { throw 'The checkout commit changed during the build. Run the phone build again.' }
+        $devApk = Join-Path $package "Laughing-Waffle-$version-$($commit.Substring(0, 12))$suffix-$Abi-dev.apk"
+        Move-Item -LiteralPath (Join-Path $devBuild 'app-debug.apk') -Destination $devApk
+        New-Item -ItemType Directory -Force -Path $cases | Out-Null
+        $bundled = Join-Path $native 'android/app/build/generated/dev-case-assets/cases'
+        Copy-Item -Path (Join-Path $bundled '*.waffle-case.json') -Destination $cases -Force
+        Write-Host "Development APK $devApk"
+    }
 } finally {
     $buildLock.Dispose()
 }
 
 if ($mode -eq 'Install') {
     $device = if ($Serial) { @('-s', $Serial) } else { @() }
-    & $adb @device install -r $apk
+    $selectedApk = if ($Dev) { $devApk } else { $apk }
+    $activity = if ($Dev) { 'org.waffle.nativedemo.dev/org.waffle.nativedemo.DevWaffleActivity' }
+        else { 'org.waffle.nativedemo/.WaffleActivity' }
+    & $adb @device install -r $selectedApk
     if ($LASTEXITCODE -ne 0) { throw 'APK update failed. Check adb devices -l and the installer error above.' }
-    $launch = & $adb @device shell am start -W -n 'org.waffle.nativedemo/.WaffleActivity'
+    $launch = & $adb @device shell am start -W -n $activity
     $launch | Write-Host
     if ($LASTEXITCODE -ne 0 -or -not ($launch -match '^Status: ok\s*$')) {
         throw 'APK installed, but the game did not launch.'
@@ -83,6 +103,9 @@ if ($mode -eq 'Install') {
         Where-Object IPv4DefaultGateway |
         ForEach-Object { $_.IPv4Address.IPAddress } |
         Select-Object -First 1
-    & $node (Join-Path $PSScriptRoot 'phone-install-server.mjs') $apk $version $commit ($builtAt.ToString('o')) $Abi $Port $preferredAddress
+    $serverArgs = @($apk, $version, $commit, $builtAt.ToString('o'), $Abi, $Port)
+    $serverArgs += if ($preferredAddress) { $preferredAddress } else { '-' }
+    if ($Dev) { $serverArgs += @($devApk, $cases) }
+    & $node (Join-Path $PSScriptRoot 'phone-install-server.mjs') @serverArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

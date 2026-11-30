@@ -15,12 +15,20 @@
 
 namespace waffle::connected {
 
+#if WAFFLE_DEV_CASES
+struct CaseFile;
+#endif
+
 struct Launch {
     std::uint32_t seed = 42;
     std::filesystem::path save;
     Second horizon = 32000;
     bool nativeSave{};
     bool longBenchmark{};
+#if WAFFLE_DEV_CASES
+    std::shared_ptr<const CaseFile> caseFile;
+    bool fromCaseLink{}, caseSandbox{};
+#endif
 };
 
 class Session {
@@ -105,6 +113,9 @@ public:
     std::size_t actionCount() const { return run_->journal.entries().size(); }
     core::json::Value journalForTest() const { return run_->journal.to_json(); }
     bool suspended() const { return suspended_; }
+#if WAFFLE_DEV_CASES
+    core::json::Value caseSnapshot() const;
+#endif
 #if WAFFLE_DEVELOPMENT
     double restoreMs() const { return restoreMs_; }
 #endif

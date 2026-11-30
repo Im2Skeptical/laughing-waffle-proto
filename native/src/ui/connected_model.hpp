@@ -48,6 +48,9 @@ enum class CrownRank { none, province, capital };
 
 struct Region {
     std::string id, name, settlement;
+#if WAFFLE_DEV_CASES
+    std::string siteId;
+#endif
     Holder holder{Holder::neutral};
     CrownRank crown{CrownRank::none};
     std::uint8_t biome{};

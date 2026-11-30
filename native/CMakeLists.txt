@@ -120,6 +120,11 @@ if(ANDROID)
 	# SDL's Android activity dlsyms SDL_main from libmain.so. The desktop
 	# executables are host programs and are not part of the APK.
 	add_library(waffle_native_game SHARED ${WAFFLE_CONNECTED_SOURCES})
+	if(WAFFLE_ANDROID_DEV)
+		target_sources(waffle_native_game PRIVATE src/app/connected_cases.cpp
+			src/app/connected_case_tools.cpp src/app/connected_android_cases.cpp)
+		target_compile_definitions(waffle_native_game PRIVATE WAFFLE_DEV_CASES=1)
+	endif()
 	set_target_properties(waffle_native_game PROPERTIES
 		OUTPUT_NAME main
 		CXX_VISIBILITY_PRESET default
@@ -175,8 +180,9 @@ else()
 	if(WIN32)
 		add_executable(waffle_native_game ${WAFFLE_CONNECTED_SOURCES} src/app/demo_metrics_windows.cpp)
 		if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-			target_sources(waffle_native_game PRIVATE src/app/connected_dev.cpp)
-			target_compile_definitions(waffle_native_game PRIVATE WAFFLE_DEVELOPMENT=1
+			target_sources(waffle_native_game PRIVATE src/app/connected_dev.cpp
+				src/app/connected_cases.cpp src/app/connected_case_tools.cpp)
+			target_compile_definitions(waffle_native_game PRIVATE WAFFLE_DEVELOPMENT=1 WAFFLE_DEV_CASES=1
 				"WAFFLE_DEV_NATIVE_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}/\""
 				"WAFFLE_DEV_FONT=\"${WAFFLE_LATO_PATH}\""
 				"WAFFLE_DEV_FONT_LICENSE=\"${WAFFLE_FONT_LICENSE}\"")

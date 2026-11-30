@@ -3,6 +3,10 @@
 #include "sim/world/generate.hpp"
 #include "sim/world/topology.hpp"
 
+#if WAFFLE_DEV_CASES
+#include "connected_cases.hpp"
+#endif
+
 #include <SDL3/SDL.h>
 
 #include <charconv>
@@ -66,6 +70,12 @@ void Shell::message(std::string text, bool error)
 
 void Shell::show(Screen screen)
 {
+#if WAFFLE_DEV_CASES
+    if (screen == Screen::save && disposableCase()) {
+        message("Case sessions do not write to save slots.", true);
+        return;
+    }
+#endif
     screen_ = screen;
     overwrite_.reset();
     if (screen == Screen::title || slotBook(screen))
@@ -128,6 +138,13 @@ void Shell::update()
     }
     if (ready(fileChoice_)) {
         const auto choice = fileChoice_.get();
+#if WAFFLE_DEV_CASES
+        if (std::exchange(pickingCase_, false)) {
+            if (!choice.error.empty()) message(choice.error, true);
+            else if (choice.path.empty()) message({});
+            else loadDeveloperCase([path = choice.path] { return readCase(path); });
+        } else
+#endif
         if (!choice.error.empty()) message(choice.error, true);
         else if (!choice.path.empty()) {
             if (exporting_) exportFile(choice.path);
@@ -153,6 +170,9 @@ void Shell::update()
             message("Could not create the diagnostics ZIP.", true);
         }
     }
+#if WAFFLE_DEV_CASES
+    pollCaseTools();
+#endif
     updateAutosave(Clock::now());
 }
 
@@ -316,12 +336,21 @@ void Shell::retryOpening()
 
 bool Shell::hasUnsavedProgress() const
 {
+#if WAFFLE_DEV_CASES
+    if (disposableCase()) return false;
+#endif
     const auto* live = session_.liveSnapshot();
     return live && savedFrontier_ != std::pair{live->second, session_.actionCount()};
 }
 
 bool Shell::save(Slot slot)
 {
+#if WAFFLE_DEV_CASES
+    if (disposableCase()) {
+        message("Case sessions do not write to save slots.", true);
+        return false;
+    }
+#endif
     finishAutosave(true);
     auto task = session_.saveTask(slots_, slot);
     if (!task) return false;
@@ -416,7 +445,16 @@ void Shell::pickFile(SDL_Window* window, bool exporting)
         SDL_ShowOpenFileDialog(callback, response.release(), window, nullptr, 0, nullptr, false);
 #else
         static constexpr SDL_DialogFileFilter supported[]{{"Compatible saves", "save;json"}};
+#if WAFFLE_DEV_CASES
+        static constexpr SDL_DialogFileFilter cases[]{{"Waffle cases", "json"}};
+        if (pickingCase_) SDL_ShowOpenFileDialog(callback, response.release(), window, cases, 1, nullptr, false);
+        else
+#endif
         SDL_ShowOpenFileDialog(callback, response.release(), window, supported, 1, nullptr, false);
+#endif
+#if WAFFLE_DEV_CASES
+        if (pickingCase_) message("Choose a Waffle case file.");
+        else
 #endif
         message("Choose a Native backup or a compatible browser save.");
     }
@@ -467,6 +505,9 @@ void Shell::exportFile(std::string_view path)
 void Shell::savePreferences(const DevicePreferences& prefs)
 {
     preferences_ = prefs;
+#if WAFFLE_DEV_CASES
+    if (disposableCase()) return;
+#endif
     try { prefs.write(slots_.preferencesPath()); }
     catch (const std::exception& error) {
         message("Could not store preferences. " + std::string(error.what()), true);

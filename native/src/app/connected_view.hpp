@@ -19,6 +19,9 @@ namespace waffle::connected {
 #if WAFFLE_DEVELOPMENT
 class DevelopmentUi;
 #endif
+#if WAFFLE_DEV_CASES
+struct CaseIntent;
+#endif
 
 class View final : public Rml::EventListener {
 public:
@@ -64,6 +67,16 @@ public:
     void developmentPresent(Uint64 start);
     void developmentSmoke(const std::filesystem::path& temporary);
 #endif
+#if WAFFLE_DEV_CASES
+    void captureCase(const std::filesystem::path& directory);
+    bool caseRestored() const { return caseRevision_ == shell_.runRevision(); }
+    bool caseVisualReady() const
+    {
+        return caseRestored() && (settlementScreen_ || (lifeOpen_ && !lifeAtlas_) || terrainReady());
+    }
+    CaseIntent caseIntent() const;
+    void caseToolsSmoke(const std::function<void(const char*)>& frame);
+#endif
 
 private:
     friend struct InteractionProbe;
@@ -93,6 +106,14 @@ private:
     void closeHelp();
     std::string cardGlossary(std::string_view term = {}) const;
     void refresh();
+#if WAFFLE_DEV_CASES
+    void restoreCase();
+    std::string caseToolsMarkup() const;
+    void showCaseTools(bool open);
+    bool activateCaseTools(std::string_view op, const std::string& id);
+    std::uint64_t caseRevision_{};
+    bool caseToolsOpen_{}, caseToolsChanged_{};
+#endif
     void refreshPanel(const Snapshot* snapshot);
     void refreshSettlementTime();
     bool backSettlement();

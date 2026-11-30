@@ -9,6 +9,10 @@
 #include "sim/world/topology.hpp"
 #include "timegraph/anchor.hpp"
 
+#if WAFFLE_DEV_CASES
+#include "connected_cases.hpp"
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -253,6 +257,9 @@ Snapshot snapshot(const RuntimeState& state, bool live,
                     (episode.untilSec - episode.startedSec), 0., 1.);
         }
         region.settlement = cold(state, site.name);
+#if WAFFLE_DEV_CASES
+        region.siteId = state.name(site.id);
+#endif
         if (state.hot.civilization.remnant) {
             if (region.id == state.name(state.hot.civilization.remnant->capitalRegionId))
                 region.crown = CrownRank::capital;
@@ -297,6 +304,9 @@ void Session::open(const Launch& launch)
         if (previous) forecast_.cancel(previous->generation);
         auto run = std::make_shared<Run>();
         auto data = [&]() -> SavedRun {
+#if WAFFLE_DEV_CASES
+            if (launch.caseFile) return readBrowserSave(launch.caseFile->snapshot);
+#endif
             if (launch.nativeSave) return readNativeSave(launch.save);
             if (!launch.save.empty()) return readBrowserSave(core::json::parse(
                 readAsset(reinterpret_cast<const char*>(launch.save.u8string().c_str()))));
@@ -324,6 +334,10 @@ void Session::open(const Launch& launch)
         run->geography = geometry(*run->live);
         run->stock = std::make_shared<const timegraph::StockCatalog>(*run->base);
         run->snapshot = snapshot(*run->live, true, run->stock);
+#if WAFFLE_DEV_CASES
+        if (launch.caseFile)
+            validateCaseIntent(launch.caseFile->intent, run->snapshot, readLifeMap(*run->live, true, true));
+#endif
         run->tenures = readTenures(*run->live);
         run->horizon = launch.horizon;
         if (launch.nativeSave) {
@@ -887,6 +901,15 @@ std::uint64_t Session::displayedDigest() const
 {
     return sim::state_digest(previewState_ ? *previewState_ : *run_->live);
 }
+
+#if WAFFLE_DEV_CASES
+core::json::Value Session::caseSnapshot() const
+{
+    if (!run_ || opening_ || busy()) throw std::invalid_argument("Wait for the run to finish opening or applying a decision");
+    if (previewing() && !previewReady()) throw std::invalid_argument("Wait for the displayed forecast second to finish loading");
+    return sim::browser::export_game_state(sim::export_runtime(previewState_ ? *previewState_ : *run_->live));
+}
+#endif
 
 std::uint64_t Session::liveDigest() const { return sim::state_digest(*run_->live); }
 

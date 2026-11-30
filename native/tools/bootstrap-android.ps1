@@ -2,7 +2,8 @@ param(
 	[string]$ToolsRoot = "",
 	[string]$OutputDirectory = "",
 	[ValidateSet('arm64-v8a', 'x86_64')]
-	[string]$Abi = 'arm64-v8a'
+	[string]$Abi = 'arm64-v8a',
+	[switch]$Dev
 )
 
 # Project-local Android debug APK build. Does not change user or machine environment.
@@ -224,6 +225,23 @@ Copy-Item -LiteralPath (Join-Path $fontStage "RmlUi-6.3\Samples\assets\LICENSE.t
 Remove-LocalTree $fontStage
 $assetPaths = @($uiPaths + @('LatoLatin-Regular.ttf', 'FONT-LICENSE.txt') | ForEach-Object { "ui/$_" }) +
 	@('game/opening.json') + $artPaths
+$devAssets = Join-Path $android "app\build\generated\dev-case-assets"
+if ($Dev) {
+	Write-Phase "generate bundled developer cases"
+	Push-Location $native
+	try {
+		& {
+			. (Join-Path $PSScriptRoot "env.ps1")
+			& cmake --preset dev
+			if ($LASTEXITCODE -ne 0) { throw "Windows case generator configure failed: $LASTEXITCODE" }
+			& cmake --build --preset dev --target waffle_native_game
+			if ($LASTEXITCODE -ne 0) { throw "Windows case generator build failed: $LASTEXITCODE" }
+			& (Join-Path $native "build\dev\waffle_native_game.exe") --make-starter-cases (Join-Path $devAssets "cases")
+			if ($LASTEXITCODE -ne 0) { throw "Bundled case generation failed: $LASTEXITCODE" }
+		}
+	} finally { Pop-Location }
+	$assetPaths += @('seeded-opening', 'settlement', 'life-decision' | ForEach-Object { "cases/$_.waffle-case.json" })
+}
 
 function ConvertTo-SdkProperty([string]$Path) {
 	$value = ([IO.Path]::GetFullPath($Path)).Replace("\", "\\")
@@ -243,16 +261,18 @@ if (-not (Test-Path $keystore)) {
 	if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
 }
 
-$apk = Join-Path $android "app\build\outputs\apk\debug\app-debug.apk"
+$flavor = if ($Dev) { "dev" } else { "player" }
+$assemble = if ($Dev) { "assembleDevDebug" } else { "assemblePlayerDebug" }
+$apk = Join-Path $android "app\build\outputs\apk\$flavor\debug\app-$flavor-debug.apk"
 # A fresh container avoids padding left behind when Gradle replaces native libraries.
 if (Test-Path -LiteralPath $apk) { Remove-Item -LiteralPath $apk -Force }
-Write-Phase "gradle assembleDebug ($Abi)"
-$gradleLog = Join-Path $logDir "gradle-assembleDebug.log"
+Write-Phase "gradle $assemble ($Abi)"
+$gradleLog = Join-Path $logDir "gradle-$assemble.log"
 Push-Location $android
 try {
 	$previousPreference = $ErrorActionPreference
 	$ErrorActionPreference = "Continue"
-	& .\gradlew.bat :app:assembleDebug "-Pwaffle.abi=$Abi" --no-daemon --console=plain > $gradleLog 2>&1
+	& .\gradlew.bat ":app:$assemble" "-Pwaffle.abi=$Abi" --no-daemon --console=plain > $gradleLog 2>&1
 	$gradleExit = $LASTEXITCODE
 	$ErrorActionPreference = $previousPreference
 } finally {
@@ -261,9 +281,9 @@ try {
 if ($gradleExit -ne 0) {
 	Write-Phase "FAILED gradle exit $gradleExit"
 	Get-Content -LiteralPath $gradleLog -Tail 60
-	throw "gradle assembleDebug failed: $gradleExit"
+	throw "gradle $assemble failed: $gradleExit"
 }
-Write-Phase "gradle assembleDebug exit 0"
+Write-Phase "gradle $assemble exit 0"
 
 if (-not (Test-Path $apk)) { throw "missing $apk" }
 $apksigner = Join-Path $sdk "build-tools\35.0.0\apksigner.bat"
@@ -311,7 +331,12 @@ $lines.Add("---- libmain SDL_main ----")
 if ($sdlMain) { $lines.Add(($sdlMain | ForEach-Object { $_.Line.Trim() }) -join "`n") } else { $lines.Add("MISSING SDL_main") }
 $manifest = & $aapt2 dump xmltree $apk --file AndroidManifest.xml
 if ($LASTEXITCODE -ne 0) { throw "APK manifest inspection failed: $LASTEXITCODE" }
-if ($manifest -match 'android\.permission\.INTERNET') { throw "Full-game APK requests network access" }
+$network = [bool]($manifest -match 'android\.permission\.INTERNET')
+$caseLink = [bool]($manifest -match '"waffle-dev"')
+$devEntry = [bool](& $nm -D --defined-only $mainSo | Select-String '_DevWaffleActivity_caseReady')
+if ($network -ne [bool]$Dev -or $caseLink -ne [bool]$Dev -or $devEntry -ne [bool]$Dev) {
+	throw "Unexpected network permission or developer case entry in the $flavor APK"
+}
 $lines.Add("---- manifest ----")
 $lines.Add(($manifest -join "`n"))
 $actualAssets = Join-Path $inspectDir "assets"
@@ -321,7 +346,8 @@ $packaged = Get-ChildItem -LiteralPath $actualAssets -Recurse -File | ForEach-Ob
 $difference = Compare-Object $assetPaths $packaged -CaseSensitive
 if ($difference) { throw "APK asset paths differ from the full-game inventory: $($difference | Out-String)" }
 foreach ($path in $assetPaths) {
-	$source = Get-FileHash -LiteralPath (Join-Path $assets $path)
+	$assetRoot = if ($path.StartsWith('cases/')) { $devAssets } else { $assets }
+	$source = Get-FileHash -LiteralPath (Join-Path $assetRoot $path)
 	$dest = Get-FileHash -LiteralPath (Join-Path $actualAssets $path)
 	if ($source.Hash -cne $dest.Hash) { throw "APK asset differs from staged file: $path" }
 }

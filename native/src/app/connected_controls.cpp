@@ -250,6 +250,9 @@ bool View::back()
         if (inspectedCard_) activateHelp("help-back", element("help-pin-close"));
         else closeHelp();
     }
+#if WAFFLE_DEV_CASES
+    else if (caseToolsOpen_) showCaseTools(false);
+#endif
     else if (shell_.screen() == Screen::pause) shell_.resume();
     else if (slotBook(shell_.screen()))
         shell_.backFromSlots();
@@ -832,6 +835,12 @@ void View::touch(const SDL_TouchFingerEvent& event)
 void View::startFromSeed()
 {
     auto& seed = static_cast<Rml::ElementFormControl&>(element("seed"));
+#if WAFFLE_DEV_CASES
+    if (caseToolsOpen_) {
+        shell_.startCaseSeed(seed.GetValue());
+        return;
+    }
+#endif
     shell_.chooseNewGame(seed.GetValue());
 }
 
@@ -867,6 +876,9 @@ void View::activate(Rml::Element& control)
         return;
     }
     if (helpPage_ != HelpPage::closed) return;
+#if WAFFLE_DEV_CASES
+    if (activateCaseTools(op, id)) return;
+#endif
     if (shell_.screen() == Screen::game && loadingVisible_) {
         if (op == "opening-cancel") shell_.cancelOpening();
         else if (op == "opening-retry") shell_.retryOpening();
