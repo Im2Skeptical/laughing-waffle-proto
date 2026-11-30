@@ -116,6 +116,8 @@ private:
     std::string practiceBoard(const Snapshot& snapshot, const Region& site, bool editable) const;
     std::string structureBoard(const StructureReading* structures);
     void refreshLife(const Snapshot& snapshot);
+    void positionLifeReader();
+    void syncLifeRouteCamera();
     std::string decisionCard(std::size_t index, const LifeChoice&, bool selected, bool disabled) const;
     std::string decisionPreview(const LifePreview&) const;
     std::string lifeCostMarkup(const LifePreview&, bool blocked) const;
@@ -396,12 +398,15 @@ private:
     bool lifeOpen_{}, lifeDirty_{true}, lifeReadOnly_{}, lifeBusy_{};
     std::uint64_t lifeRevision_ = ~std::uint64_t{};
     LifeReading life_;
-    std::string lifeChartMarkup_, lifeInspectorMarkup_, lifeHudMarkup_;
+    std::string lifeChartMarkup_, lifeRouteMarkup_, lifeInspectorMarkup_, lifeHudMarkup_, lifeCandidateMarkup_;
+    std::string lifeModal_, lifeTitle_, lifeModalMarkup_, lifeActionsMarkup_;
+    Rml::ObserverPtr<Rml::Element> lifeModalOpener_;
     std::string lifeNode_, lifeFeedback_, shopNode_, shopError_;
     std::string candidateId_, inspectedHeirloom_, lifePinActor_;
     std::vector<std::string> lifePins_;
     std::vector<std::size_t> lifePlan_;
     bool founderDossier_{}, candidateAtlas_{}, prestigeLedger_{};
+    bool heirloomNextPage_{};
     ShopDraft shopDraft_;
     ShopControl shopSource_;
     std::vector<ShopTarget> shopTargets_;
@@ -414,6 +419,8 @@ private:
     Rml::ObserverPtr<Rml::Element> shopHoveredTarget_;
     bool shopDragStarted_{}, shopConstruction_{}, shopInsert_{}, shopFocusBoard_{};
     bool lifeRoute_{};
+    float lifeRouteZoom_{1.f};
+    SDL_FPoint lifeRoutePan_{};
     bool lifeAtlas_{}, lifeChartOverview_{};
     timegraph::GenerationId lifeAdvanceAttempt_{}, lifePendingSeen_{}, dismissedLifeRecap_{};
     ShopDraft lifeDraft_;
@@ -423,6 +430,11 @@ private:
     std::vector<std::size_t> heirloomPicks_;
     std::optional<LifeCommand> lifeConfirm_;
     RegionalMap map_;
+    struct AtlasView {
+        RegionalMap::Camera camera, target;
+        float panAllowance{};
+    };
+    std::optional<AtlasView> lifeAtlasReturn_;
     CrestLayer crests_;
     std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> mapHand_{nullptr, SDL_DestroyCursor};
     std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> mapPan_{nullptr, SDL_DestroyCursor};
@@ -430,7 +442,7 @@ private:
     double mapDrawMs_{};
     bool measureMapDraw_{};
     SDL_FPoint pointer_{}, last_{}, pressed_{};
-    enum class Drag { none, map, graph, wheel, overview, card, panel, shell, help, lifePanel, lifeOffers, shop, cards, chaos, pinch };
+    enum class Drag { none, map, graph, wheel, overview, card, panel, shell, help, lifePanel, lifeRoute, lifeTableau, lifeOffers, shop, cards, chaos, pinch };
     float density_ = 1;
     Drag drag_ = Drag::none;
     std::size_t draggedCard_{};

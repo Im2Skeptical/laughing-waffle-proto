@@ -1998,6 +1998,7 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     click("#shell-panel [data-op=opening-founder]", true);
     require(view.lifeOpen_ && !session.previewing(), "Founder pointer did not open the actual introduction");
     present("n04v-10-founder");
+    click("#life-tableau-close");
     settingsClick("#motion");
     std::puts("Shell recovery passed: pause, lifecycle, pinned glossary, autosave retry, portable replay, import and opening");
 }
@@ -2124,8 +2125,10 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     click("#life-toggle");
     require(view.life_.candidates.size() >= 2, "Opening candidates not displayed");
     present("02-vassal-candidates");
-    apply("[data-op=life-reroll]", true);
-    require(view.life_.rerolls == 1, "Reroll count did not update");
+    if (!view.life_.choosingFounder) {
+        apply("[data-op=life-reroll]", true);
+        require(view.life_.rerolls == 1, "Reroll count did not update");
+    }
     click("[data-op=life-candidate][data-id='0']");
     apply("[data-op=life-appoint]", true);
     require(!view.life_.actor.empty(), "Vassal appointment did not show its graph");
@@ -2134,8 +2137,11 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     require(!view.lifeOpen_ && !vassalRegion.empty() && view.selection_.region == vassalRegion,
         "Locate shortcut did not show the viewed Vassal");
     click("#life-toggle");
+    const auto firstNode = std::ranges::find(view.life_.nodes, NodeStatus::available, &LifeNode::status);
+    require(firstNode != view.life_.nodes.end(), "Opening route has no available node");
+    click(("[data-op=life-node][data-id='" + firstNode->id + "']").c_str());
     present("03-life-route");
-    apply("[data-op=life-enter]", true);
+    apply("#life-dock-action", true);
     present("04-specialty");
     const auto beforeSpecialty = session.actionCount();
     const auto beforeShopDigest = session.displayedDigest();
@@ -2210,7 +2216,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     });
     require(crossroads != view.life_.nodes.end(), "Seed 42 has no reachable Crossroads");
     click(("[data-op=life-node][data-id='" + crossroads->id + "']").c_str());
-    apply("[data-op=life-enter]", true);
+    apply("#life-dock-action", true);
     present("06a-crossroads");
     const auto optionCount = session.actionCount();
     click(actionKind("vassalSelectLifeOption").c_str(), true);
@@ -2535,9 +2541,9 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                         "Opening did not show the founder introduction and locked slots");
                     present("founder-introduction");
                     click("[data-op=life-candidate][data-id='1']");
-                    require(control("#life-inspector").GetInnerRML().find("Prowess") != std::string::npos, "Warlord trait was missing");
+                    require(control("#life-tableau-body").GetInnerRML().find("Prowess") != std::string::npos, "Warlord trait was missing");
                     click("[data-op=life-candidate][data-id='0']");
-                    require(view.founderDossier_ && control("#life-inspector").GetInnerRML().find("Ingenuity") != std::string::npos,
+                    require(view.founderDossier_ && control("#life-tableau-body").GetInnerRML().find("Ingenuity") != std::string::npos,
                         "Founder class comparison did not show Ingenuity");
                     present("founder-dossier");
                     require(session.actionCount() == count && session.displayedDigest() == digest, "Founder dossier changed the journal or state");
@@ -2571,10 +2577,10 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                     present("life-route-pin");
                     click("[data-op=life-clear-pins]");
                     click("[data-op=life-prestige]");
-                    require(control("#life-inspector").GetInnerRML().find("Vassal base") != std::string::npos,
+                    require(control("#life-tableau-body").GetInnerRML().find("Vassal base") != std::string::npos,
                         "Prestige ledger missed the base source");
                     present("prestige-ledger");
-                    click("[data-op=life-close-inspection]");
+                    click("#life-tableau-close");
                     click("[data-op=life-location]");
                     require(!view.lifeOpen_ && view.selection_.region == session.displayed()->vassalRegion,
                         "Portrait did not open the viewed Vassal's region");
@@ -2584,9 +2590,31 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                 } else if (kind == "vassalEnterLifeNode") {
                     const auto id = payload.find("nodeId")->as_string();
                     click(("[data-op=life-node][data-id='" + id + "']").c_str());
-                    click("[data-op=life-enter]");
+                    if (name == "training") {
+                        present("life-route-armed");
+                        const auto revision = session.liveDigest();
+                        click("[data-op=life-zoom][data-id='in']");
+                        require(view.lifeRouteZoom_ > 1.f, "Life Map zoom did not respond");
+                        const auto route = view.bounds("life-route");
+                        const SDL_FPoint start{route.x + route.w * .36f, route.y + route.h * .18f};
+                        finger(SDL_EVENT_FINGER_DOWN, 1, start);
+                        finger(SDL_EVENT_FINGER_MOTION, 1, {start.x + 18.f, start.y + 10.f});
+                        finger(SDL_EVENT_FINGER_UP, 1, {start.x + 18.f, start.y + 10.f});
+                        require(view.lifeRoutePan_.x > 0.f, "Life Map did not pan on touch");
+                        click("[data-op=life-zoom][data-id='reset']");
+                        control("#life-dock-action").Focus(true);
+                        key(SDLK_RETURN);
+                        require(view.dialog_, "Keyboard Enter did not open node entry");
+                        key(SDLK_ESCAPE);
+                        require(!view.dialog_ && session.liveDigest() == revision,
+                            "Canceling node entry changed the active Life Map");
+                    }
+                    click("#life-dock-action");
+                    require(view.dialog_, "Armed Life Map node did not open its entry confirmation");
+                    if (name == "training") present("node-entry");
                     click("#dialog-confirm");
                     idle();
+                    if (name == "training") present("training-decision");
                 } else if (kind == "vassalSelectLifeOption") {
                     const auto index = choiceIndex(kind, payload);
                     const auto choice = view.life_.choices[index];
@@ -2612,6 +2640,13 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                     } else pick(index);
                     require(session.actionCount() == count && session.liveDigest() == digest,
                         "Reversible staging changed the Live journal or state");
+                    if (name == "campaign-attack" || name == "crossroads-travel") {
+                        click("#life-tableau-close");
+                        require(!view.lifeAtlas_ && view.lifeModal_.empty(), "Minimize did not reveal the Life Map");
+                        click("#life-dock-action", true);
+                        require(view.lifeAtlas_ && view.lifeModal_ == "world" &&
+                            view.life_.choices[choiceIndex(kind, payload)].selected, "Reopen lost the staged world choice");
+                    }
                     auto* preview = view.document_->QuerySelector(".vassal-preview");
                     require(preview && preview->GetInnerRML().find("Age") != std::string::npos, "Choice preview omitted its effect");
                     if (name == "campaign-attack")
@@ -2624,16 +2659,21 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                 } else if (kind == "vassalConfirmHeirloomLoadout" || kind == "vassalResolveVaultOverflow") {
                     const auto ids = payload.as_object().front().value.as_array();
                     for (const auto& id : ids) pick(choiceIndex(kind, Value(Value::Object{{"instanceId", id}})));
+                    if (kind == "vassalResolveVaultOverflow") present("heirloom-overflow");
                     click("[data-op=life-inheritance]");
                     click("#dialog-confirm");
                     idle();
-                } else if (kind == "vassalChooseCommission" || kind == "vassalChooseDevelopmentStat") {
+                } else if (kind == "vassalChooseCommission") {
+                    present("commission");
+                    pick(choiceIndex(kind, payload));
+                    idle();
+                } else if (kind == "vassalChooseDevelopmentStat") {
                     const auto count = session.actionCount();
                     pick(choiceIndex(kind, payload));
                     require(session.actionCount() == count, "Gate selection committed before confirmation");
-                    if (kind == "vassalChooseDevelopmentStat")
-                        require(view.life_.decisionDetail.find("unlock the next node") != std::string::npos &&
-                            view.document_->QuerySelector(".vassal-effect"), "Level-up gate lacked its explanation or stat preview");
+                    require(view.life_.decisionDetail.find("unlock the next node") != std::string::npos &&
+                        view.document_->QuerySelector(".vassal-effect"), "Level-up gate lacked its explanation or stat preview");
+                    present("level-up");
                     click("[data-op=life-finish-choice]");
                     idle();
                 } else if (kind == "vassalConfirmLifeNode" || kind == "vassalRerollShop") {
@@ -2644,11 +2684,11 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                         require(preview && preview->incoming && preview->displaced && preview->incoming->rarity == "Gold" &&
                             preview->displaced->rarity == "Bronze", "Relic replacement lost either rarity or effect reading");
                         click("[data-op=life-heirlooms][data-id='Carry']");
-                        require(control("#life-inspector").GetInnerRML().find("Carry 1") != std::string::npos, "Heirloom bag did not open");
+                        require(control("#life-tableau-body").GetInnerRML().find("Carry 1") != std::string::npos, "Heirloom bag did not open");
                         click("[data-op=life-heirlooms][data-id='Equipped']", true);
-                        require(control("#life-inspector").GetInnerRML().find("Fox Mask") != std::string::npos, "Socket contents did not appear");
+                        require(control("#life-tableau-body").GetInnerRML().find("Fox Mask") != std::string::npos, "Socket contents did not appear");
                         present("heirloom-sockets");
-                        click("[data-op=life-close-inspection]");
+                        click("#life-tableau-close");
                         require(session.actionCount() == count, "Heirloom inspection changed the journal");
                     }
                     pick(index);
@@ -2669,17 +2709,18 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                 require(!recap->delve || control(".vassal-recap").GetInnerRML().find("Delve time") != std::string::npos,
                     "Delve recap mixed Shop refresh with node completion");
                 if (recap->atlas && !recap->ended)
-                    require(view.lifeAtlas_, "Campaign or Crossroads recap lost the atlas");
+                    require(view.lifeModal_ == "recap", "World decision did not open its centred recap");
                 present((name + "-recap").c_str());
                 click("[data-op=life-continue]");
             }
             if (const auto* successor = scenario.find("successor")) {
                 const auto count = session.actionCount();
                 const auto before = session.displayedDigest();
+                present((name + "-successor-rail").c_str());
                 click("[data-op=life-candidate][data-id='0']");
                 require(view.candidateAtlas_ && view.lifeAtlas_ && view.map_.target_.zoom >= 1.75f && view.vassalMarker_ &&
                     view.life_.candidates.front().art.find("legacy-") != std::string::npos &&
-                    control("#life-inspector").GetInnerRML().find("Signature") != std::string::npos,
+                    control("#life-candidate-rail").GetInnerRML().find("candidate-signature") != std::string::npos,
                     "Successor preview lacked the atlas, individual portrait, or Signature");
                 require(session.actionCount() == count && session.displayedDigest() == before, "Successor preview changed the journal or state");
                 present((name + "-successor-preview").c_str());

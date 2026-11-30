@@ -188,6 +188,7 @@ void View::confirm(Confirmation action, std::string_view title, std::string_view
     dialogOpener_ = focus ? focus->GetObserverPtr() : Rml::ObserverPtr<Rml::Element>{};
     const bool keyboard = focus && focus->IsPseudoClassSet("focus-visible");
     auto& dialog = element("reform-dialog");
+    dialog.SetClass("life-confirmation", action == Confirmation::life);
     dialog.SetClass("leave", false);
     dialog.SetClass("enter", true);
     show(element("modal-dimmer"), true);
@@ -262,7 +263,8 @@ bool View::back()
         if (recap && recap->ready && dismissedLifeRecap_ != session_.generation() && !session_.previewing())
             continueLife();
         else if (prestigeLedger_ || !inspectedHeirloom_.empty()) activateLife("life-close-inspection", {});
-        else if (candidateAtlas_ || founderDossier_) activateLife("life-candidate-back", {});
+        else if (founderDossier_) activateLife("life-candidate-back", {});
+        else if (!lifeModal_.empty()) activateLife("life-tableau-close", {});
         else setLifeOpen(false);
     }
     else if (selection_.destination && pendingAction_ != "reform") selection_.destination.reset();
@@ -295,10 +297,15 @@ bool View::key(SDL_Event event)
         if (dialog_) {
             auto& other = element(focus == &element("dialog-back") ? "dialog-confirm" : "dialog-back");
             other.Focus(true);
-        } else if (helpPage_ != HelpPage::closed || cardOverlayOpen()) {
+        } else if (helpPage_ != HelpPage::closed || cardOverlayOpen() ||
+            (shell_.screen() == Screen::game && !lifeModal_.empty())) {
             Rml::ElementList controls;
             element(helpPage_ != HelpPage::closed ? "help-pin-panel" :
-                inspectedCard_ ? "card-window" : "research-library").QuerySelectorAll(controls, "button, input, select");
+                inspectedCard_ ? "card-window" : cardOverlayOpen() ? "research-library" :
+                "life-tableau").QuerySelectorAll(controls, "button, input, select");
+            std::erase_if(controls, [](auto* control) { return control->HasAttribute("disabled"); });
+            if (lifeModal_ == "world" && helpPage_ == HelpPage::closed && !cardOverlayOpen())
+                controls.push_back(&element("map"));
             if (!controls.empty()) {
                 const auto found = std::ranges::find(controls, focus);
                 const auto index = found == controls.end() ? controls.size() - 1 :
@@ -387,10 +394,20 @@ bool View::key(SDL_Event event)
     }
     if (keySettlement(key, focus)) return true;
     if (focus == &element("map")) {
-        if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN) navigateMap(key);
+        const bool backward = key == SDLK_LEFT || key == SDLK_UP;
+        const bool forward = key == SDLK_RIGHT || key == SDLK_DOWN;
+        if (lifeModal_ == "world" && !lifeTargets_.empty() && (backward || forward || key == SDLK_RETURN)) {
+            const auto& regions = session_.displayed()->regions;
+            const auto target = std::ranges::find_if(lifeTargets_, [&](std::size_t index) {
+                return regions[index].id == lifeTarget_;
+            });
+            const auto count = lifeTargets_.size();
+            const auto index = target == lifeTargets_.end() ? 0 : static_cast<std::size_t>(target - lifeTargets_.begin());
+            const auto next = target == lifeTargets_.end() ? 0 : (index + (backward ? count - 1 : forward ? 1 : 0)) % count;
+            chooseLifeRegion(regions[lifeTargets_[next]].id);
+        } else if (!lifeOpen_ && (backward || forward)) navigateMap(key);
         if (!event.key.repeat && (key == SDLK_RETURN || key == SDLK_SPACE)) {
-            if (lifeAtlas_) chooseLifeRegion(selection_.region);
-            else if (!lifeOpen_ && selection_.selected(session_.displayed())) setSettlementScreen(true);
+            if (!lifeOpen_ && selection_.selected(session_.displayed())) setSettlementScreen(true);
         }
         if (key == SDLK_PLUS || key == SDLK_EQUALS || key == SDLK_MINUS) {
             const auto area = bounds("map");
@@ -507,6 +524,16 @@ void View::pointer(const SDL_Event& event)
                 auto& panel = element("help-pin-scroll");
                 panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
             }
+            if (drag_ == Drag::lifeTableau && moved_) {
+                auto& panel = element("life-tableau-body");
+                panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
+            }
+            if (drag_ == Drag::lifeRoute && moved_) {
+                const auto route = bounds("life-route");
+                lifeRoutePan_.x += (pointer_.x - last_.x) * 100.f / std::max(1.f, route.w);
+                lifeRoutePan_.y += (pointer_.y - last_.y) * 100.f / std::max(1.f, route.h);
+                syncLifeRouteCamera();
+            }
             if (drag_ == Drag::chaos && moved_) {
                 auto& panel = element("chaos-panel");
                 panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
@@ -530,7 +557,10 @@ void View::pointer(const SDL_Event& event)
             pressedRegion_.clear();
             graphPin_.reset();
             context_.ProcessMouseMove(static_cast<int>(pointer_.x), static_cast<int>(pointer_.y), 0);
-            if (game && (!dialog_ || confirmation_ == Confirmation::reform) &&
+            const bool lifeControl = (element("life-dock-action").IsClassSet("shown") &&
+                contains(bounds("life-dock-action"), pointer_)) ||
+                (!lifeModal_.empty() && lifeModal_ != "world" && contains(bounds("life-tableau"), pointer_));
+            if (game && !lifeControl && (!dialog_ || confirmation_ == Confirmation::reform) &&
                 contains(plot(), pointer_) && !session_.opening() && !session_.busy() && session_.browseThrough()) {
                 if (dialog_) closeConfirmation();
                 session_.setPlayback(0);
@@ -545,11 +575,12 @@ void View::pointer(const SDL_Event& event)
                     std::abs(xAt(live->second) - pointer_.x) <= 5.f &&
                     pointer_.y >= area.y + area.h - std::min(13.f * density_, area.h * .25f)) graphPin_ = live->second;
                 if (!graphPin_) scrubAt(pointer_.x);
-            } else if (game && !dialog_ && !overGraphInspector(pointer_) &&
+            } else if (game && !lifeControl && !document_->IsClassSet("life-dock-covered") &&
+                       !dialog_ && !overGraphInspector(pointer_) &&
                        !contains(bounds("graph-moon-reference"), pointer_) && beginCalendar(pointer_)) {
                 drag_ = Drag::wheel;
                 session_.noteScrubInput();
-            } else if (game && !dialog_ && !session_.opening() && contains(bounds("graph-overview"), pointer_)) {
+            } else if (game && !lifeControl && !dialog_ && !session_.opening() && contains(bounds("graph-overview"), pointer_)) {
                 drag_ = Drag::overview;
                 element("graph-overview").Focus();
                 panGraph(pointer_.x);
@@ -570,12 +601,18 @@ void View::pointer(const SDL_Event& event)
                     !(graphicsOpen_ && contains(bounds("map-graphics"), pointer_))) {
                     if (game && !lifeOpen_ && contains(bounds("settlement-scroll"), pointer_)) drag_ = Drag::panel;
                     if (game && lifeOpen_ && contains(bounds("life-inspector"), pointer_)) drag_ = Drag::lifePanel;
+                    if (game && !lifeModal_.empty() && contains(bounds("life-tableau-body"), pointer_))
+                        drag_ = Drag::lifeTableau;
                     if (game && lifeOpen_ && life_.shop && !lifeRoute_ && contains(bounds("life-chart"), pointer_))
                         drag_ = Drag::lifeOffers;
                     if (helpPage_ == HelpPage::closed && shell_.screen() != Screen::game &&
                         contains(bounds("shell-panel"), pointer_)) drag_ = Drag::shell;
                 }
                 if (game && !touch_ && !overGraphInspector(pointer_) && beginShopDrag()) drag_ = Drag::shop;
+                if (game && !dialog_ && lifeModal_.empty() && lifeRouteZoom_ > 1.f && drag_ == Drag::none &&
+                    contains(bounds("life-route"), pointer_) && !contains(bounds("life-route-tools"), pointer_) &&
+                    !(element("life-inspector").IsClassSet("shown") &&
+                        contains(bounds("life-inspector"), pointer_))) drag_ = Drag::lifeRoute;
                 if (const auto slot = game && !lifeOpen_ ? cardAt(pointer_) : std::nullopt;
                     !dialog_ && slot && snapshot && !selection_.destination && canStage(*snapshot, site) &&
                     !overGraphInspector(pointer_) && !(graphicsOpen_ && contains(bounds("map-graphics"), pointer_))) {

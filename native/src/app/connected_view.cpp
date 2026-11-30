@@ -205,10 +205,12 @@ void View::syncWindow()
 bool View::overMap(SDL_FPoint point) const
 {
     if (!contains(bounds("map"), point) || (lifeOpen_ && !lifeAtlas_)) return false;
+    if (lifeModal_ == "world") return !overGraphInspector(point);
+    if (!lifeModal_.empty()) return false;
     return !contains(bounds("coming-dark"), point) && !contains(bounds("map-tools"), point) &&
         !contains(bounds("legend"), point) &&
         !(document_->IsClassSet("settlement-selected") && !lifeOpen_ && contains(bounds("panel"), point)) &&
-        !(lifeAtlas_ && contains(bounds("life-inspector"), point)) &&
+        !(lifeAtlas_ && document_->IsClassSet("life-choosing") && contains(bounds("life-candidate-rail"), point)) &&
         !(graphicsOpen_ && contains(bounds("map-graphics"), point)) &&
         !(openingGuide_ && contains(bounds("opening-guide"), point)) && !overGraphInspector(point);
 }
@@ -593,7 +595,8 @@ void View::drawFrame()
             !session_.previewing() && drag_ != Drag::graph && screen == Screen::game && !shownOutcome_,
             graphics_, lifeAtlas_ ? lifeTargets_ : garrisonHighlights_};
         const bool pressed = drag_ == Drag::map && !moved_ && pressedRegion_ == hoveredRegion_;
-        map_.draw(renderer_, bounds("map"), *snapshot, session_.shapes(), selection_.region, hoveredRegion_, pressed, display);
+        const auto& selected = lifeModal_ == "world" ? lifeTarget_ : selection_.region;
+        map_.draw(renderer_, bounds("map"), *snapshot, session_.shapes(), selected, hoveredRegion_, pressed, display);
         if (lifeAtlas_) drawLifeRoute(*snapshot);
         crests_.draw(renderer_, map_, *snapshot, session_.shapes(), hoveredRegion_, pressed,
             element("map").IsPseudoClassSet("focus-visible"), display, session_.recoveredTransfers());
@@ -612,7 +615,7 @@ void View::drawFrame()
         SDL_RenderFillRect(renderer_, &dock);
         bridge_.DrawTimegraphScroll(bounds("timegraph"));
         drawGraph();
-        drawCalendar();
+        if (!document_->IsClassSet("life-dock-covered")) drawCalendar();
     }
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
     context_.Render();
@@ -620,7 +623,7 @@ void View::drawFrame()
     SDL_SetRenderClipRect(renderer_, nullptr);
     if (screen == Screen::game && !shownOutcome_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
         drawGraph();
-        if (!loadingVisible_) drawCalendar();
+        if (!loadingVisible_ && !document_->IsClassSet("life-dock-covered")) drawCalendar();
     }
 #if WAFFLE_DEVELOPMENT
     development_->endRender();

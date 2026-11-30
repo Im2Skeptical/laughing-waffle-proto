@@ -902,6 +902,7 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
             LifePreview preview{offer.locationLabel ? read(state, *offer.locationLabel) : view.location};
             preview.effects.push_back({"Commission", "Open offer", "Active"});
             preview.consequences.push_back(read(state, offer.description));
+            preview.consequences.push_back(std::string(state.name(offer.difficulty)));
             preview.consequences.push_back("Reward on completion · " + decimal(offer.prestige) + " Prestige");
             view.choices.push_back({read(state, offer.label), {}, {}, {}, {"vassalChooseCommission",
                 {{"offerId", Value(std::string(state.name(offer.offerId)))}}, "Commission accepted"},
