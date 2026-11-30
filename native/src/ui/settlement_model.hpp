@@ -10,7 +10,7 @@ namespace waffle::sim::runtime { struct Site; struct StructureCell; }
 
 namespace waffle::connected {
 
-enum class SettlementTab { overview, moon, structures, practices, census };
+enum class SettlementTab { overview, census, moon, structures, practices, board };
 
 struct Reading {
     std::string key, label, value, detail;
@@ -44,6 +44,8 @@ struct CensusFaction {
 
 struct Demographics {
     AgeBreakdown ages;
+    std::array<double, 2> residency{};
+    std::optional<MealReading> meal;
     std::vector<CensusFaction> factions;
     std::vector<Reading> rates, labour, lastMoon;
     std::optional<Second> lastMoonStart;

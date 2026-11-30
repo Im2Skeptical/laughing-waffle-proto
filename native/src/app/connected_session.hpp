@@ -15,12 +15,20 @@
 
 namespace waffle::connected {
 
+#if WAFFLE_DEV_CASES
+struct CaseFile;
+#endif
+
 struct Launch {
     std::uint32_t seed = 42;
     std::filesystem::path save;
     Second horizon = 32000;
     bool nativeSave{};
     bool longBenchmark{};
+#if WAFFLE_DEV_CASES
+    std::shared_ptr<const CaseFile> caseFile;
+    bool fromCaseLink{}, caseSandbox{};
+#endif
 };
 
 class Session {
@@ -80,7 +88,7 @@ public:
     void clearComparison();
     bool previousPreview() const { return requested_ && requestedGeneration_ != generation(); }
     std::size_t readPlot(timegraph::GenerationId generation, std::size_t scope, Second first,
-                         std::span<SeriesValues> values);
+                         std::span<PlotSample> values);
     std::array<Second, 4> calendarSteps() const;
     PhaseTotals moonPhase(std::size_t phase) const;
     const std::vector<Tenure>& tenures() const { return run_->tenures; }
@@ -105,6 +113,9 @@ public:
     std::size_t actionCount() const { return run_->journal.entries().size(); }
     core::json::Value journalForTest() const { return run_->journal.to_json(); }
     bool suspended() const { return suspended_; }
+#if WAFFLE_DEV_CASES
+    core::json::Value caseSnapshot() const;
+#endif
 #if WAFFLE_DEVELOPMENT
     double restoreMs() const { return restoreMs_; }
 #endif
@@ -113,6 +124,7 @@ private:
     friend struct InteractionProbe;
     struct Run {
         std::shared_ptr<const sim::RuntimeState> base, live;
+        std::shared_ptr<const timegraph::StockCatalog> stock;
         std::shared_ptr<const MapGeography> geography;
         sim::ActionJournal journal;
         timegraph::GenerationId generation{};

@@ -1,0 +1,13 @@
+<div id="life-screen" class="layout-map-body" role="group" aria-label="Vassal Life Map">
+  <div id="life-hud" role="group" aria-label="Vassal status"></div>
+  <div id="life-candidate-rail" role="group" aria-label="Choose a Vassal"></div>
+  <div id="life-route" role="group" aria-label="Life Map route">
+    <div id="life-route-plane"></div>
+    <div id="life-route-tools" role="group" aria-label="Life Map zoom">
+      <button class="button" data-op="life-zoom" data-id="out" aria-label="Zoom out">−</button>
+      <button class="button" data-op="life-zoom" data-id="in" aria-label="Zoom in">+</button>
+      <button class="button" data-op="life-zoom" data-id="reset">Fit</button>
+    </div>
+  </div>
+  <div id="life-inspector" class="panel"></div>
+</div>

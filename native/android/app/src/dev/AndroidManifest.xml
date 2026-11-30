@@ -1,16 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dev flavor only: desktop updates (native/tools/dev-update-server.mjs). -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<!-- Dev flavor: developer case links (DevWaffleActivity) and desktop updates
+     (DevUpdateActivity, native/tools/dev-update-server.mjs). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Installs its own updates and Laughing Waffle (the player app). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Reads the installed player APK so an update downloads only what changed. -->
+    <queries>
+        <package android:name="org.waffle.nativedemo" />
+    </queries>
+
     <!-- The desktop serves plain HTTP inside the tailnet or LAN, behind a shared key. -->
-    <application android:usesCleartextTraffic="true">
-        <activity android:name=".WaffleActivity">
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/dev_shortcuts" />
+    <application
+        android:label="@string/dev_app_name"
+        android:icon="@drawable/dev_icon"
+        android:usesCleartextTraffic="true"
+        tools:replace="android:icon,android:label">
+        <activity android:name=".WaffleActivity" tools:node="remove" />
+        <activity
+            android:name=".DevWaffleActivity"
+            android:label="@string/dev_app_name"
+            android:alwaysRetainTaskState="true"
+            android:launchMode="singleInstance"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:preferMinimalPostProcessing="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="waffle-dev" android:host="case" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/dev_shortcuts" />
         </activity>
         <!-- Exported so the launcher shortcut and adb can open it. -->
         <activity

@@ -3,21 +3,25 @@
 Deploys the native game to an Android phone over adb, choosing the fastest lane.
 
 .DESCRIPTION
-Two apps install side by side:
-  org.waffle.nativedemo      "Laughing Waffle", full: every asset packed in the APK.
-  org.waffle.nativedemo.dev  "Waffle Dev": reads UI and art from an overlay
-                             folder that this script keeps in sync.
+Two apps install side by side. Both pack every asset:
+  org.waffle.nativedemo      "Laughing Waffle", the player app.
+  org.waffle.nativedemo.dev  "Laughing Waffle Dev": developer cases, and reads
+                             UI and art from an overlay folder first, which
+                             this script and the in-app updater keep in sync.
 
 Lanes for the dev app (auto picks whichever are stale on the phone):
   code  C++/Java/Gradle inputs changed: incremental Gradle build, adb install.
   ui    RML/RCSS/font/opening config changed: push only the changed files.
   art   Shared artwork changed: push only the changed files.
 Other actions:
-  full    Build and install the full app (archived under artifacts/phone/apks).
-  publish Build the dev app and publish code, UI and art to the desktop store
-          (%LOCALAPPDATA%\WaffleDev) as slot -Slot (default: the branch). The
-          Waffle Dev app pulls it from dev-update-server.mjs over Tailscale or
-          the LAN. Needs no phone.
+  player  Build and install the player app (archived under artifacts/phone/apks).
+          "full" is an alias.
+  publish Build both apps and publish them, with UI and art, to the desktop
+          store (%LOCALAPPDATA%\WaffleDev) as slot -Slot (default: the
+          branch). The dev app pulls it from dev-update-server.mjs over
+          Tailscale or the LAN, and can install the player app from it. APKs
+          are published as pieces, so the phone downloads only changed
+          entries. -SkipPlayer publishes the dev app only. Needs no phone.
   launch  Restart the dev app and capture its log.
   logs    Capture the current log without restarting.
   status  Compare local inputs with the phone's deploy record. Changes nothing.
@@ -33,7 +37,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Conn
 #>
 [CmdletBinding()]
 param(
-	[ValidateSet('auto', 'code', 'ui', 'art', 'full', 'launch', 'logs', 'status', 'publish')]
+	[ValidateSet('auto', 'code', 'ui', 'art', 'player', 'full', 'launch', 'logs', 'status', 'publish')]
 	[string]$Lane = 'auto',
 	[string]$Serial = $env:ANDROID_SERIAL,
 	# Wireless debugging: host:port shown under Developer options > Wireless debugging.
@@ -46,6 +50,8 @@ param(
 	[switch]$NoLaunch,
 	# Publish slot name; defaults to the branch. Letters, digits, '.', '_' and '-'.
 	[string]$Slot,
+	# Publish the dev app only (skips the player build).
+	[switch]$SkipPlayer,
 	# adb executable; defaults to the project SDK's platform-tools.
 	[string]$Adb
 )
@@ -57,8 +63,12 @@ $tools = Join-Path $native '.tools'
 $android = Join-Path $native 'android'
 $sdk = Join-Path $tools 'android-sdk'
 $adb = if ($Adb) { $Adb } else { Join-Path $sdk 'platform-tools\adb.exe' }
-$packages = @{ dev = 'org.waffle.nativedemo.dev'; full = 'org.waffle.nativedemo' }
-$activity = 'org.waffle.nativedemo.WaffleActivity'
+if ($Lane -eq 'full') { $Lane = 'player' }
+$packages = @{ dev = 'org.waffle.nativedemo.dev'; player = 'org.waffle.nativedemo' }
+$activities = @{
+	'org.waffle.nativedemo.dev' = 'org.waffle.nativedemo.DevWaffleActivity'
+	'org.waffle.nativedemo'     = 'org.waffle.nativedemo.WaffleActivity'
+}
 $overlay = "/sdcard/Android/data/$($packages.dev)/files/overlay"
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $outDir = Join-Path $repo "artifacts\phone\$stamp"
@@ -280,31 +290,67 @@ function Test-Installed([string]$Package) {
 
 # ---- Build and deploy ------------------------------------------------------
 
-function Invoke-Gradle([string]$Task) {
-	$log = Join-Path $outDir "gradle-$($Task.Replace(':', '')).log"
-	Write-Step "gradle $Task (log: $log)"
+function Invoke-Gradle([string[]]$Task) {
+	$log = Join-Path $outDir "gradle-$(($Task -join '-').Replace(':', '')).log"
+	Write-Step "gradle $($Task -join ' ') (log: $log)"
+	# AGP reuses an existing APK and leaves padding where entries changed (a
+	# 75 MB APK grew to 104 MB). A fresh container costs a few seconds.
+	foreach ($name in $Task) {
+		if ($name -match '^:app:assemble(\w+)Debug$') {
+			$flavor = $Matches[1].ToLowerInvariant()
+			Remove-Item -LiteralPath (Join-Path $android "app\build\outputs\apk\$flavor\debug\app-$flavor-debug.apk") -ErrorAction SilentlyContinue
+		}
+	}
 	# The daemon keeps later incremental builds fast; gradle.properties disables
-	# it for the one-off bootstrap build. Redirecting to files through
-	# Start-Process keeps the long-lived daemon from inheriting this script's
-	# output pipe, which would otherwise hang any caller that captures output.
-	# Wait on the gradlew process handle only: Start-Process -Wait also waits for
-	# descendants, which includes a daemon this build starts.
-	$process = Start-Process -FilePath (Join-Path $android 'gradlew.bat') -WorkingDirectory $android `
-		-ArgumentList @($Task, '--daemon', '--console=plain') -NoNewWindow -PassThru `
-		-RedirectStandardOutput $log -RedirectStandardError "$log.err"
+	# it for the one-off bootstrap build. A daemon that this build starts must
+	# not inherit this script's handles: a caller capturing the output would wait
+	# for it to exit. Start-Process without redirection uses ShellExecute, which
+	# passes the environment but no handles; cmd writes the logs.
+	# Wait on the cmd process handle only: Start-Process -Wait also waits for
+	# descendants, which includes the daemon.
+	$command = "gradlew.bat $($Task -join ' ') --daemon --console=plain > `"$log`" 2> `"$log.err`""
+	$process = Start-Process -FilePath cmd.exe -WorkingDirectory $android -ArgumentList @('/d', '/c', "`"$command`"") `
+		-WindowStyle Hidden -PassThru
 	$null = $process.Handle
 	$process.WaitForExit()
 	if ($process.ExitCode -ne 0) {
 		Get-Content -LiteralPath $log -Tail 30 | Write-Host
 		Get-Content -LiteralPath "$log.err" -Tail 20 | Write-Host
-		throw "gradle $Task failed ($($process.ExitCode)); see $log"
+		throw "gradle $($Task -join ' ') failed ($($process.ExitCode)); see $log"
 	}
+}
+
+# The dev APK bundles starter cases (waffle-dev://starter/...) made by the
+# Windows game, as bootstrap-android.ps1 -Dev does. Builds it once if missing.
+function Update-DevCases {
+	$exe = Join-Path $native 'build\dev\waffle_native_game.exe'
+	$cases = Join-Path $android 'app\build\generated\dev-case-assets\cases'
+	if (-not (Test-Path -LiteralPath $exe)) {
+		Write-Step 'building the Windows game to generate starter cases (once)'
+		Push-Location $native
+		try {
+			& {
+				. (Join-Path $PSScriptRoot 'env.ps1')
+				& cmake --preset dev | Out-Null
+				if ($LASTEXITCODE -ne 0) { throw "cmake --preset dev failed: $LASTEXITCODE" }
+				& cmake --build --preset dev --target waffle_native_game | Out-Null
+				if ($LASTEXITCODE -ne 0) { throw "Windows game build failed: $LASTEXITCODE" }
+			}
+		} finally { Pop-Location }
+	}
+	& $exe --make-starter-cases $cases | Out-Null
+	if ($LASTEXITCODE -ne 0) { throw "Starter case generation failed: $LASTEXITCODE" }
+}
+
+function Build-DevApk([string[]]$Also = @()) {
+	Update-DevCases
+	Invoke-Gradle (@(':app:assembleDevDebug') + $Also)
 }
 
 function Install-Apk([string]$Apk) {
 	$mb = [math]::Round((Get-Item -LiteralPath $Apk).Length / 1MB, 1)
 	Write-Step "adb install $([IO.Path]::GetFileName($Apk)) ($mb MB)"
-	# -d: the dev app has a fixed versionCode, and older installs used the release one.
+	# -d: older phone installs used versionCode 1 or a newer branch's version.
 	$result = Invoke-AdbRaw install -r -d $Apk
 	if ($result.Code -ne 0 -or $result.Text -notmatch 'Success') {
 		if ($result.Text -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') {
@@ -370,7 +416,7 @@ function Start-App([string]$Package) {
 	Write-Step "starting $Package"
 	# A dozing screen pauses the activity straight after launch.
 	Invoke-Adb shell input keyevent KEYCODE_WAKEUP | Out-Null
-	Invoke-Adb shell am start -W -n "$Package/$activity" | Out-Null
+	Invoke-Adb shell am start -W -n "$Package/$($activities[$Package])" | Out-Null
 	Save-Log $Package $LogSeconds
 }
 
@@ -429,8 +475,7 @@ Write-Step ('local code {0} - ui {1} - art {2}' -f $local.code.hash.Substring(0,
 if ($Lane -eq 'publish') {
 	$slotName = Get-SlotName
 	Write-DevConfig $local.code.hash
-	Invoke-Gradle ':app:assembleDevDebug'
-	$apk = Join-Path $android 'app\build\outputs\apk\dev\debug\app-dev-debug.apk'
+	if ($SkipPlayer) { Build-DevApk } else { Build-DevApk @(':app:assemblePlayerDebug') }
 	$objects = Join-Path $store 'objects'
 	$slots = Join-Path $store 'slots'
 	New-Item -ItemType Directory -Force -Path $objects, $slots | Out-Null
@@ -452,8 +497,31 @@ if ($Lane -eq 'publish') {
 			& $addObject (Join-Path $tree.Root $relative.Replace('/', '\')) $local[$tree.Name].files[$relative]
 		}
 	}
-	$apkHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $apk).Hash.ToLowerInvariant()
-	& $addObject $apk $apkHash
+	$node = (Get-Command node -ErrorAction Stop).Source
+	$aapt2 = Join-Path $sdk 'build-tools\35.0.0\aapt2.exe'
+	# Each APK is split into pieces the phone can reuse (apk-recipe.mjs).
+	$publishApk = {
+		param([string]$Path)
+		$text = & $node (Join-Path $PSScriptRoot 'apk-recipe.mjs') $Path $objects
+		if ($LASTEXITCODE -ne 0) { throw "apk-recipe.mjs failed for $Path" }
+		$pieces = $text | ConvertFrom-Json
+		foreach ($property in $pieces.objects.PSObject.Properties) {
+			if (-not $sizes.Contains($property.Name)) { $script:added++ }
+			$sizes[$property.Name] = [long]$property.Value
+		}
+		$badging = (& $aapt2 dump badging $Path | Select-Object -First 1)
+		if ("$badging" -notmatch "versionCode='(\d+)'") { throw "Could not read the versionCode of $Path" }
+		$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant()
+		return [ordered]@{ sha = $hash; size = (Get-Item -LiteralPath $Path).Length; recipe = $pieces.recipe; versionCode = [long]$Matches[1] }
+	}
+	$devApk = Join-Path $android 'app\build\outputs\apk\dev\debug\app-dev-debug.apk'
+	$apkInfo = & $publishApk $devApk
+	# The whole dev APK too: dev apps from before v1.1.99 download it instead of a recipe.
+	& $addObject $devApk $apkInfo.sha
+	$playerInfo = $null
+	if (-not $SkipPlayer) {
+		$playerInfo = & $publishApk (Join-Path $android 'app\build\outputs\apk\player\debug\app-player-debug.apk')
+	}
 	$dirty = (& git -C $repo status --porcelain 2>$null | Select-Object -First 1)
 	$manifest = [ordered]@{
 		format      = 'waffle-dev-slot'
@@ -463,7 +531,7 @@ if ($Lane -eq 'publish') {
 		revision    = (Get-GitText @('rev-parse', '--short', 'HEAD')) + $(if ($dirty) { '+dirty' } else { '' })
 		appVersion  = (Get-Content -LiteralPath (Join-Path $repo 'package.json') -Raw | ConvertFrom-Json).version
 		publishedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-		apk         = [ordered]@{ sha = $apkHash; size = $sizes[$apkHash] }
+		apk         = $apkInfo
 		lanes       = [ordered]@{
 			code = [ordered]@{ hash = $local.code.hash }
 			ui   = [ordered]@{ hash = $local.ui.hash; files = $local.ui.files }
@@ -471,33 +539,50 @@ if ($Lane -eq 'publish') {
 		}
 		sizes       = $sizes
 	}
+	if ($playerInfo) { $manifest.player = $playerInfo }
 	$slotPath = Join-Path $slots "$slotName.json"
 	[IO.File]::WriteAllText("$slotPath.tmp", ($manifest | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding $false))
 	Move-Item -LiteralPath "$slotPath.tmp" -Destination $slotPath -Force
-	Write-Step "published slot '$slotName' ($added new objects, APK $([math]::Round($sizes[$apkHash] / 1MB, 1)) MB) to $store"
+	$player = if ($playerInfo) { ", player APK $([math]::Round($playerInfo.size / 1MB, 1)) MB" } else { '' }
+	Write-Step "published slot '$slotName' ($added new objects, dev APK $([math]::Round($apkInfo.size / 1MB, 1)) MB$player) to $store"
+
+	# Drop objects no slot lists any more. The hour of grace covers a publish
+	# running in another checkout.
+	$keep = @{}
+	foreach ($file in Get-ChildItem -LiteralPath $slots -Filter '*.json') {
+		try { (Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json).sizes.PSObject.Properties | ForEach-Object { $keep[$_.Name] = $true } } catch { }
+	}
+	$cutoff = (Get-Date).AddHours(-1)
+	$freed = 0
+	foreach ($file in Get-ChildItem -LiteralPath $objects -File) {
+		$hash = $file.Name -replace '\..*$', ''
+		if ($keep.ContainsKey($hash) -or $file.LastWriteTime -gt $cutoff) { continue }
+		$freed += $file.Length
+		Remove-Item -LiteralPath $file.FullName -Force
+	}
+	if ($freed) { Write-Step "removed $([math]::Round($freed / 1MB, 1)) MB of unused objects" }
 	try {
 		$null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "http://127.0.0.1:$updatePort/health"
-		Write-Step 'update server is running; Waffle Dev offers this build when it next comes to the front'
+		Write-Step 'update server is running; the dev app offers this build when it next comes to the front'
 	} catch {
 		Write-Host "The update server is not running. Start it with:`n  powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Install" -ForegroundColor Yellow
 	}
 	exit 0
 }
 
-if ($Lane -eq 'full') {
-	Invoke-Gradle ':app:assembleFullDebug'
-	$apk = Join-Path $android 'app\build\outputs\apk\full\debug\app-full-debug.apk'
+if ($Lane -eq 'player') {
+	Invoke-Gradle ':app:assemblePlayerDebug'
+	$apk = Join-Path $android 'app\build\outputs\apk\player\debug\app-player-debug.apk'
 	$version = (Get-Content -LiteralPath (Join-Path $repo 'package.json') -Raw | ConvertFrom-Json).version
-	$archive = Join-Path $repo "artifacts\phone\apks\v$version-$($local.code.hash.Substring(0, 7))-$($local.art.hash.Substring(0, 7))-full.apk"
+	$archive = Join-Path $repo "artifacts\phone\apks\v$version-$($local.code.hash.Substring(0, 7))-$($local.art.hash.Substring(0, 7))-player.apk"
 	New-Item -ItemType Directory -Force -Path (Split-Path -Parent $archive) | Out-Null
 	Copy-Item -LiteralPath $apk -Destination $archive -Force
 	Write-Step "archived $archive"
 	Install-Apk $apk
-	if (-not $NoLaunch) { Start-App $packages.full }
+	if (-not $NoLaunch) { Start-App $packages.player }
 	Write-Step 'done'
 	exit $exitCode
 }
-
 $installed = Test-Installed $packages.dev
 $record = if ($installed) { Get-DeviceRecord } else { $null }
 $remote = @{}
@@ -534,7 +619,7 @@ if (-not @($selected).Count) {
 	$now = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 	if ('code' -in $selected) {
 		Write-DevConfig $local.code.hash
-		Invoke-Gradle ':app:assembleDevDebug'
+		Build-DevApk
 		Install-Apk (Join-Path $android 'app\build\outputs\apk\dev\debug\app-dev-debug.apk')
 		$lanes.code = [ordered]@{ hash = $local.code.hash; at = $now }
 	}

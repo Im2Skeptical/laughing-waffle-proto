@@ -110,19 +110,20 @@ foreach ($i in 1..8) {
 ## Pixel
 
 The phone procedure uses the same fixture with the arm64 debug APK and
-Chrome on the LAN preview. Keep the screen unlocked, in landscape, and the
-current benchmark foreground. Use a stable refresh setting and record it,
+Chrome on the LAN preview. Install the APK using [Test on your phone](../README.md#test-on-your-phone),
+then connect ADB for the measurements. The same phone build command accepts
+`-Install -Serial <serial>` if ADB is already connected.
+Keep the screen unlocked, in landscape, and the current benchmark foreground.
+Use a stable refresh setting and record it,
 the OS and Chrome versions, power mode, thermal state and attached charger.
 Select the matching device serial from `adb devices -l`. Open Chrome once
 and leave it running for DevTools. Close unrelated Chrome tabs before
 taking a package-wide memory sample.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/bootstrap-android.ps1
 $adb = 'native/.tools/android-sdk/platform-tools/adb.exe'
-$serial = '<Pixel USB serial>'
+$serial = '<Pixel serial from adb devices -l>'
 $preview = 'http://<checkout LAN address>:5337/'
-& $adb -s $serial install -r artifacts/native-android/arm64-v8a/app-debug.apk
 & $adb -s $serial forward tcp:9222 localabstract:chrome_devtools_remote
 $env:N06B_OUTPUT = 'artifacts/n06b/pixel'
 $env:N06B_ADB = $adb

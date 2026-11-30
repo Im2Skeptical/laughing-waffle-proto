@@ -164,6 +164,13 @@ SaveSlots SaveSlots::forUser()
     return SaveSlots(std::filesystem::u8path(directory.get()) / "saves");
 }
 
+#if WAFFLE_DEV_CASES
+void writeCaseBytes(const std::filesystem::path& path, std::string_view data)
+{
+    atomicWrite(path, data);
+}
+#endif
+
 std::filesystem::path SaveSlots::path(Slot slot) const
 {
     constexpr std::array names{"autosave.save", "slot-1.save", "slot-2.save", "slot-3.save"};

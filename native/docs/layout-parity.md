@@ -42,7 +42,7 @@ zones and central parchment. Use the graph legend as a cabinet with anchored
 detail above the chart. Treat paused time, graph focus, previous forecast,
 scope and view selection as separate UI concerns. Browsing does not commit.
 
-Native currently gives the map almost the full *middle* band unselected.
+At the N07a baseline, native gave the map almost the full *middle* band unselected.
 Selection and Settlement reduce it to the left pane, with a separate detail
 panel at right. The header/navigation becomes two bands of small controls at
 compact widths. The full-width chart is an independent dark strip, its key is
@@ -82,7 +82,7 @@ interaction affordances where they support the browser flow.
 
 | Surface | Regions and controls in order | Transition and native delta |
 | --- | --- | --- |
-| Choose Vassal | Portrait rail across the upper atlas body after the HUD. Candidate art and class or mystery frame with name and stats, selection reading, reroll when legal, close and confirmation according to the candidate flow. | Open from left dock over Atlas. Select or inspect within the rail. Close returns to the Atlas with camera and graph still present. Native shows boxed candidate choices and a separate right brief. Move the chooser into the Atlas layer and route confirmation from its visible candidate. |
+| Choose Vassal | Centred drawer across the lower atlas body, directly above the dock. Candidate art and class or mystery frame with name and stats, selection reading, reroll when legal, close and confirmation according to the candidate flow. | Open from left dock over Atlas. Select or inspect within the rail. Close returns to the Atlas with camera and graph still present. Native shows boxed candidate choices and a separate right brief. Keep the drawer in the Atlas layer with three wide portrait cards, left-aligned artwork and candidate detail. The selected footer identifies the active candidate. |
 | Founder introduction and dossier | Modal `(.018,.124,.964,.656)` with four illustrated leadership cards, class unlocks and playstyle, including locked silhouettes. Selecting a class opens its dossier with banner portrait, attributes and abilities, candidate tabs, Back and a separate confirm control. | The introduction is the first step of Choose Vassal for a founder. Back returns from dossier to the introduction, and dismissing the chooser returns to the Atlas. Confirmation commits the Vassal. The Founding node comes later. Native exposes the introduction and dossier in the shared split view. Give the choices the full overlay width. |
 | Life Map | Narrow Chronicle identity band at top with portrait, class/name, age, Prestige, stats, experience and Heirlooms access. Graph across the body between header and dock, with illustrated nodes, directed connections, pan/zoom controls and state-aware highlights. Shared destinations below. | Enter from Vassal dock. Back or Atlas returns to map and Settlement goes to the Vassal's site. Node selection previews the candidate and arms Enter in the lower-right dock. Planning pins and read-only inspection do not enter. Native leaves a separate right detail pane alongside its graph. Give the route drawing the browser's width and use anchored inspection. |
 | Node entry | Compact centred confirmation over Life Map, node name/commitment copy, cancel and Enter/confirm. Scales independently for touch while keeping the graph behind. | Cancel returns to armed preview. Enter prepares choices, then opens the decision. Show preparation recovery here if required. Native sends a shared confirmation from the split Life Map. Use the node's dock trigger and keep its location clear. |
@@ -125,14 +125,15 @@ inspection, placement and checkout retain distinct controls.
 | Surface | Placement and order | Flow and native delta |
 | --- | --- | --- |
 | Title | Full-viewport Chronicle Gate backdrop under a left text/action stack, approximately first .43 width. Eyebrow, Civilization Survivor, short setup, Continue when a slot exists, New game, Load game and expandable Developer tools. | New game or Load replaces the action stack in the shell. Native uses an inset two-column title with its own right illustration and smaller action row. Make the gate fill its scene and keep the browser's title hierarchy and action stack. |
-| New game and load/save | Shell left stack and scrolling slot book. New shows slots 1–3, Start here/Replace and Back. Load shows Import save file, slots 1–3 with status/Continue and Back. Browser saves to the current slot from Save & menu. Destination slots also appear on New or Import. | Overwrite/import requires explicit choice, Back goes to shell home. In native, explicit Save Game shows a separate slot book with overwrite confirmation. Keep supported native save operations but use the browser's order and back hierarchy. |
+| New game and load/save | Shell left stack and a row of three numbered slot cards, each with status and its action. A full-width Back sits below the cards. New offers Start here/Replace. Load offers Continue and places Import save file at the top right. Browser saves to the current slot from Save & menu. | Overwrite and import require explicit choice, and Back goes to shell home. Native's Save to slot uses the same book and retains overwrite confirmation. Load also exposes any saved Autosave below the numbered slots. |
 | Save & menu / pause | Utility at upper right of play. Save status stays near its entry. Shell menu offers Continue, New game and Load game. Continue returns to the preserved view. | Browser fills the viewport with its illustrated shell and holds the active opening or run while the menu is open. Native uses a smaller centred Paused dialog over visibly dimmed gameplay. Restore the larger browsing surface and title/menu continuity. |
 | Guided opening | Loading progress and Back in shell. First prepared forecast reveals over atlas, with moving viewed time and graph emphasis. World fills the same body as normal Atlas. | New slot starts loading, then introduction. Menu holds the reveal. Returning can continue it. The reveal reaches foreseen extinction, with Return to Present and Choose Vassal sequence. Native opening tour adds a central status strip over its inset atlas and full-width graph. Use the same dock and HUD geometry as ordinary play. |
 | Foreseen extinction | Centred outcome over time and world, above the central graph, base width .545 scaled to available space. Heading, clock, cause, guidance and Minimise · Browse history. Emphasize the graph endpoint and the dock's Present clock. | Minimise keeps the viewed forecast and leaves a details entry in the survival HUD. Returning to Present enables Choose Vassal. Native uses a separate opening guide and chart footer. Connect the dialog, graph and Present placements. |
 | Run end | Centred Game Over or Dynasty Complete, reason, time, Minimise · Browse history and New game. Minimized details stay in the survival HUD during history inspection. | Browse retains the ended run and its archive graph. New game returns to slot selection and requires confirmation where applicable. Native uses a simpler text dialog over its own shell. Move the anchors together with landing, graph and menu. |
 
 The title/saves shell uses real DOM dimensions. At shorter landscape heights
-it keeps its left stack and scrolls the slot book. Portrait touch retains
+it keeps the left text stack beside the three-across book. When slot content
+overflows, it scrolls independently above the fixed Back control. Portrait touch retains
 menu/slots and requests landscape for live play. Native Android already
 locks the gameplay orientation. A narrow desktop window is useful for
 measuring layout failure, with no claim of Android portrait play.
@@ -149,9 +150,9 @@ Paths below are relative to the repository. Pack status refers to
 | Surface | Browser source | Native package and disposition |
 | --- | --- | --- |
 | Atlas and illustrated settlements | `images/dark-fantasy/map-generation-prototype/assets/runtime/` terrain kit, relief, monster ground, settlement buildings, Crown modular, landmarks and bank profiles; cloud banks/cumulus in parent | Listed. Reuse map and crest presentation and relocate the viewport and controls around it. |
-| Gate on title and menus | `images/sprite-sheets/chronicle-gate.png` | Absent from manifest. Package the gate art referenced by the browser menu. |
+| Gate on title and menus | `images/sprite-sheets/chronicle-gate.png` | Listed by N07f. The title, slot book, loading and pause share the Gate backdrop. |
 | Chronicle identity | `images/dark-fantasy/chronicle-hud-frames-v1/` contains `lintel-cap-left.png`, `lintel-mid.png`, `lintel-cap-right.png`, `medallion*.png`, `pendant.png`, `stat-plaque.png`, `exp-groove-*.png` and `tab.png` | Eight multiplier seal/twin images listed. The frame, plaque and experience chrome are absent. Add the assets required by the identity band. |
-| Time and graph | `images/sprite-sheets/resource-language.png` / `.json` hold solar-wheel, moon-wheel, lunar-bezel and time/resource symbols. `images/dark-fantasy/timegraph-chronicle-v1/timegraph-chronicle-assembly.png` is the scroll cabinet/plot surround. | The clock atlas is listed. The manifest needs the scroll assembly. Use the existing wheel art in the right anchor, add the parchment and draw the lever and plot ink in code. |
+| Time and graph | `images/sprite-sheets/resource-language.png` / `.json` hold solar-wheel, moon-wheel, lunar-bezel and time/resource symbols. `images/dark-fantasy/timegraph-chronicle-v1/timegraph-chronicle-assembly.png` is the scroll cabinet/plot surround. | The clock atlas and scroll assembly are listed. The right anchor uses the wheel art and the lever and plot ink are drawn in code. |
 | Round dock, Coming Dark, zoom, scopes | Drawn with Pixi geometry in navigation, world panel and graph code. Case-specific clock/class/crest symbols augment them. | Draw in native with the browser's size, silhouette, anchors and visual ordering. |
 | Vassal, choices and heirlooms | `images/dark-fantasy/vassal-portraits-v1/`, `vassal-class-v1/`, `class-picker-frames-v1/` and `heirlooms-v1/`, under the same dark-fantasy directory. | Selected portraits, founder art, mystery and heirloom items listed. Class picker frame artwork absent. Add the used frame assets. |
 | Practice/Structures, offers and Library | `images/sprite-sheets/` contains the three settlement-pieces sheets, `full-map-content-prototype.png`, `full-map-chaos-dictator.png` and `piece-frames.png` | Illustrations listed. Piece-frame sheet absent from the connected manifest. Check shared demo staging before adding a duplicate. |
@@ -179,10 +180,10 @@ Cam decided these on 30 November 2026.
   (`line-selection.js`, `selected-series-key.js`, `regional-population.js`,
   `regional-stock.js` and `economic-readout.js`) with `git show`. These are
   reading selectors only and add no rules.
-- **Save-slot page: fix.** At compact heights the browser slot book can push
-  the second and third slots and Back below the first view. Keep the browser's
-  order and scrolling, but keep Back visible and show a clear overflow cue for
-  touch, mouse and keyboard.
+- **Save-slot page: fix.** Keep the browser's three-across cards and full-width
+  Back. Let the slot content scroll when it exceeds the available height.
+  Keep Back visible and show the overflow cue only when there is more to scroll
+  by touch, mouse or keyboard.
 
 ## Rebuild plan
 
@@ -201,6 +202,52 @@ and asset-manifest additions once at the end.
 | Graph tabs and regional overlays | Series baskets and key in `native/src/ui/` chart and graph-model code, tab and key markup, regional readouts in the map overlay layer | The Atlas item's parchment frame and tab sockets. The preserved 16 November design. | Each tab and its overlay at Civilization and selected-region scope. Hover, tap and overlap cycling on the key. Scrub and Hold unchanged. Paired summary/live reads and one-frame scrub. |
 
 The Atlas item lands first. The other five then run in parallel.
+
+### Layout contract
+
+`View::syncWindow()` in [connected_view.cpp](../src/app/connected_view.cpp)
+fits the `layout::designWidth` × `layout::designHeight` game frame inside the
+SDL safe area. `#safe-content` is the device safe area and `#layout-frame` is
+the fitted game rectangle. The front door and slot book use the safe area.
+Inside the frame, `.layout-hud` marks the top rail, `.layout-map-body` sets the
+shared body band from 7.2% to 76.5%, and `#layout-dock` anchors navigation,
+timegraph and transport. Use `View::bounds(id)` for rendered hit rectangles in
+SDL output coordinates. Keep rail slots and the body band's top and bottom
+in [connected-frame.rcss](../assets/ui/connected-frame.rcss).
+
+`#layout-overlay` covers the fitted rectangle. Its own surface passes pointer
+input through, and its visible children receive input. Give a modal a full-size
+interactive scrim and keep a floating reader to its own bounds. Hide closed
+surfaces with `display: none`, scope their rules to their root IDs, and restore
+focus to the opener when they close. `View::documentMarkup()` inserts the
+registered fragments and loads their styles from [connected_layout.hpp](../src/app/connected_layout.hpp)
+at startup and on Development reload. Each item has its own registered files.
+Add markup to the supplied fragment and styles to the corresponding stylesheet.
+
+Use the shared `#dock-action` for the primary action that replaces a dock
+control group. `View::setDockAction(slot, label, icon, op, enabled)` places it
+at `DockActionSlot::lowerLeft` over the navigation pads or
+`DockActionSlot::lowerRight` over the lever and compass. Pass a
+`DockActionIcon::check`, `enter` or `person` and the normal `activate()` op.
+The owning flow calls `clearDockAction()` when it releases the slot and
+restores its own focus. Shop and Public Works use the right slot.
+Life Map Enter and decision Confirm use the right slot. The successor drawer's
+Confirm and the tenure recap's Choose Vassal use the left slot. A selected
+successor card also confirms on a double-tap. Other recaps keep Continue inside
+the panel, above the dock.
+
+| Item | Markup and style entry points |
+| --- | --- |
+| Settlement | [connected-settlement.rml](../assets/ui/connected-settlement.rml) owns the body and [connected-settlement-overlay.rml](../assets/ui/connected-settlement-overlay.rml) owns its child of the common overlay. Use [connected-settlement.rcss](../assets/ui/connected-settlement.rcss). |
+| Vassal and Life Map | [connected-life.rml](../assets/ui/connected-life.rml) owns the body, and [connected-life-overlay.rml](../assets/ui/connected-life-overlay.rml) supplies the overlay child for decisions. Use [connected-vassal.rcss](../assets/ui/connected-vassal.rcss). |
+| Shop, Library and card inspector | [connected-cards.rml](../assets/ui/connected-cards.rml) owns the Shop decision, Library and inspector in the overlay. `View::refreshLife()` shows `#shop-layer` over the Life Map route. Use [connected-shop.rcss](../assets/ui/connected-shop.rcss) and [connected-cards.rcss](../assets/ui/connected-cards.rcss). |
+| Shell and outcome | [connected-shell.rml](../assets/ui/connected-shell.rml) owns the safe-area shell. [connected-opening.rml](../assets/ui/connected-opening.rml) mounts opening feedback over play and [connected-outcome.rml](../assets/ui/connected-outcome.rml) mounts outcomes in the common overlay. Use [connected-shell.rcss](../assets/ui/connected-shell.rcss). |
+| Graph tabs and overlays | [connected-graph-tabs.rml](../assets/ui/connected-graph-tabs.rml) mounts in the header row and [connected-graph-key.rml](../assets/ui/connected-graph-key.rml) mounts in the left cabinet. Use [connected-graph.rcss](../assets/ui/connected-graph.rcss). `View::seriesChoices()` and `View::refreshSeries()` in [connected_graph_series.cpp](../src/app/connected_graph_series.cpp) supply the temporary baskets and key. Use `#map` and its camera transform for regional readings. |
+
+For a regional graph overlay, create an owned child with
+`document_->CreateElement("div")` and append it to `element("map")` from the
+graph code. Use a scoped ID in `connected-graph.rcss` and the map camera
+transform to place the readings. The map's `#markers` has its own render lifecycle.
 
 Each item preserves action boundaries and uses view/layout state only. Check
 mouse, keyboard and touch at 1120×640, 640×360 and phone landscape, then run

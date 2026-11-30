@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Serves builds published by `phone.ps1 -Lane publish` to the Waffle Dev app.
+// Serves builds published by `phone.ps1 -Lane publish` to the Laughing Waffle Dev app.
 // Node built-ins only, so a copy can run from the store without a checkout.
 //
 //   node dev-update-server.mjs [--store <dir>] [--port 5190] [--log <file>]
@@ -9,7 +9,7 @@
 // Store layout (default %LOCALAPPDATA%\WaffleDev):
 //   key.txt           shared key; dev APKs send it as X-Waffle-Key
 //   slots/<slot>.json one published build per branch
-//   objects/<sha256>  content-addressed files and APKs, shared by every slot
+//   objects/<sha256>  content-addressed files, APK pieces and recipes, shared by every slot
 //   objects/<sha256>.gz  gzip copies made on first request
 //
 // Routes (all except /health need the key):
@@ -76,6 +76,7 @@ async function listSlots() {
         slot: slot.slot, branch: slot.branch, revision: slot.revision, appVersion: slot.appVersion,
         publishedAt: slot.publishedAt,
         lanes: Object.fromEntries(Object.entries(slot.lanes).map(([lane, value]) => [lane, { hash: value.hash }])),
+        ...(slot.player ? { player: { sha: slot.player.sha, versionCode: slot.player.versionCode } } : {}),
       });
     } catch (error) { log(`skipping slot ${file}: ${error.message}`); }
   }
@@ -152,4 +153,4 @@ const server = createServer(async (request, response) => {
   }
 });
 
-server.listen(port, "0.0.0.0", () => log(`Waffle Dev updates on port ${port}, store ${store}`));
+server.listen(port, "0.0.0.0", () => log(`Laughing Waffle Dev updates on port ${port}, store ${store}`));

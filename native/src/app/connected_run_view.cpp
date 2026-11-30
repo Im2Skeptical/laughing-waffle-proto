@@ -1,5 +1,6 @@
 #include "connected_view.hpp"
 #include "connected_markup.hpp"
+#include "sdl_rml_renderer.hpp"
 
 #include <RmlUi/Core/ElementText.h>
 
@@ -53,6 +54,11 @@ void pressed(Rml::Element& element, bool value)
     if (element.IsClassSet("on") == value && element.HasAttribute("aria-pressed")) return;
     element.SetClass("on", value);
     element.SetAttribute("aria-pressed", value ? "true" : "false");
+}
+
+Second elapsedMoonTime(Second second)
+{
+    return second ? second - 1 : 0;
 }
 
 }
@@ -122,6 +128,7 @@ void View::showComingDark(bool open)
 {
     if (chaosOpen_ == open) return;
     chaosOpen_ = open;
+    markerSizesDirty_ = markersDirty_ = true;
     auto& panel = element("chaos-panel");
     panel.SetClass("chaos-open", open);
     auto& button = element("chaos-control");
@@ -200,6 +207,11 @@ void View::refreshRun()
     }
 
     const auto end = live->outcome ? live->outcome : session_.projectedOutcome();
+    if (shell_.screen() == Screen::game && toured_ && openingGoal_ && session_.previewReady() &&
+        viewed->second == *openingGoal_) {
+        openingGoal_.reset();
+        if (end && end->second == viewed->second && !live->terminal) showRunOutcome(*end, true, true);
+    }
     const auto through = session_.browseThrough();
     const auto advance = session_.advanceTarget();
     const bool active = shell_.screen() == Screen::game && !session_.busy() && through.has_value();
@@ -264,10 +276,9 @@ void View::refreshRun()
     }
     if (returnChanged) {
         auto& returnButton = element("live");
-        returnButton.SetInnerRML(live->terminal ? (key.preview ? "Back to end" : "End") :
-            key.preview ? "Back to Live" : "Live");
+        element("present-label").SetInnerRML(live->terminal ? "End" : "Present");
         returnButton.SetAttribute("data-help", live->terminal ?
-            "Return to the confirmed end (Home)." : "Return to committed time (Home).");
+            "Return to the confirmed end (Home)." : "Return to Present (Home).");
         element("run-mode").SetClass("read-only", key.preview || live->terminal);
     }
     if (transportChanged) for (const auto& [id, rate] : speeds) {
@@ -289,18 +300,45 @@ void View::showRunOutcome(const RunOutcome& outcome, bool projected, bool emphas
     const auto copy = ending(outcome.reason);
     auto& overlay = element("outcome-overlay");
     overlay.SetClass("projected", projected);
+    element("live").SetClass("outcome-present", projected);
     element("outcome-dialog").SetClass("emphasis", emphasis && !reduced_);
     element("outcome-title").SetInnerRML(projected ? "Foreseen extinction" :
-        outcome.reason == RunEndReason::tenuresExhausted ? "Dynasty complete" : "Game over");
+        outcome.reason == RunEndReason::tenuresExhausted ? "Dynasty Complete" : "Game Over");
     element("outcome-year").SetInnerRML("Year " + std::to_string(outcome.year) + " · s " + std::to_string(outcome.second));
+    if (projected) {
+        const auto steps = session_.calendarSteps();
+        const auto elapsed = elapsedMoonTime(outcome.second);
+        element("outcome-clock-year").SetInnerRML(std::to_string(outcome.year));
+        element("outcome-clock-moon").SetInnerRML(std::to_string(elapsed % steps[3] / steps[1]));
+        element("outcome-clock-phase").SetInnerRML(std::to_string(elapsed % steps[1] / (steps[1] / moonPhases.size())));
+    }
     element("outcome-cause").SetInnerRML(copy.cause);
     element("outcome-copy").SetInnerRML(copy.explanation);
     element("outcome-guidance").SetInnerRML(projected ?
-        "Return to Live to make decisions that can change this forecast." :
+        "Return to Present to choose a Vassal and change this forecast." :
         "This run has ended. You can still browse the timeline to inspect what happened.");
     visible(element("outcome-new"), !projected);
+    visible(element("outcome-copy"), !projected);
+    visible(element("outcome-year"), !projected);
+    visible(element("outcome-clock"), projected);
     visible(overlay, true);
     element("outcome-browse").Focus(true);
+}
+
+void View::drawOutcomeClock()
+{
+    const auto face = bounds("outcome-clock-face");
+    const auto steps = session_.calendarSteps();
+    const auto elapsed = elapsedMoonTime(shownOutcome_->second);
+    const auto moon = elapsed % steps[1];
+    const auto inset = [&](float scale) {
+        const auto pad = (1.f - scale) * .5f;
+        return SDL_FRect{face.x + face.w * pad, face.y + face.h * pad, face.w * scale, face.h * scale};
+    };
+    bridge_.DrawCalendarRegion(calendarSprites_[0], face, 360. * (elapsed % steps[3]) / steps[3]);
+    bridge_.DrawCalendarRegion(calendarSprites_[1], inset(.73f), 360. * moon / steps[1]);
+    bridge_.DrawCalendarRegion(calendarBezel_, inset(.36f));
+    bridge_.DrawCalendarRegion(calendarSprites_[moon / (steps[1] / moonPhases.size()) + 2], inset(.17f));
 }
 
 void View::hideRunOutcome(bool browse)
@@ -309,10 +347,12 @@ void View::hideRunOutcome(bool browse)
     const auto outcome = std::exchange(shownOutcome_, {});
     const bool projected = std::exchange(outcomeProjected_, false);
     visible(element("outcome-overlay"), false);
+    element("live").SetClass("outcome-present", false);
     element("outcome-dialog").SetClass("emphasis", false);
     if (browse) {
-        session_.scrub(outcome->second);
-        focusSecond(outcome->second);
+        if (!projected) session_.scrub(outcome->second);
+        if (const auto* viewed = session_.displayed())
+            focusSecond(session_.requested().value_or(viewed->second));
         element("plot").Focus(true);
     } else if (projected) element("run-outcome").Focus(true);
 }
@@ -345,7 +385,7 @@ bool View::activateRun(std::string_view op, std::string_view id)
         hideRunOutcome(true);
     } else if (op == "run-new" && shownOutcome_ && !outcomeProjected_) {
         confirm(Confirmation::newRun, "Begin a new game?",
-            "Leave this timeline and start a new civilization.", "", "Begin New Game");
+            "Leave this timeline and start a new civilization.", "", "Choose a slot");
     } else return false;
     return true;
 }

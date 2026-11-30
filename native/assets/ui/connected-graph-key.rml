@@ -1,0 +1,3 @@
+  <div id="graph-labels" aria-label="Selected graph series">
+    <button id="graph-label-one" class="legend-key" data-op="graph-help-one"></button>
+  </div>

@@ -1,15 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Long-press the Waffle Dev icon: "Builds" opens the desktop build picker. -->
+<!-- Long-press the Laughing Waffle Dev icon. "Builds" opens the desktop build picker. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <shortcut
-        android:shortcutId="builds"
-        android:enabled="true"
-        android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="@string/dev_builds_short"
-        android:shortcutLongLabel="@string/dev_builds_long">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:targetPackage="org.waffle.nativedemo.dev"
-            android:targetClass="org.waffle.nativedemo.DevUpdateActivity" />
+    <shortcut android:shortcutId="builds" android:icon="@drawable/dev_icon"
+        android:shortcutShortLabel="@string/dev_builds_short" android:shortcutLongLabel="@string/dev_builds_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="org.waffle.nativedemo.dev" android:targetClass="org.waffle.nativedemo.DevUpdateActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="seeded-opening" android:icon="@drawable/dev_icon"
+        android:shortcutShortLabel="@string/seeded_opening">
+        <intent android:action="android.intent.action.VIEW" android:data="waffle-dev://starter/seeded-opening"
+            android:targetPackage="org.waffle.nativedemo.dev" android:targetClass="org.waffle.nativedemo.DevWaffleActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="settlement" android:icon="@drawable/dev_icon"
+        android:shortcutShortLabel="@string/capital_census">
+        <intent android:action="android.intent.action.VIEW" android:data="waffle-dev://starter/settlement"
+            android:targetPackage="org.waffle.nativedemo.dev" android:targetClass="org.waffle.nativedemo.DevWaffleActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="life-decision" android:icon="@drawable/dev_icon"
+        android:shortcutShortLabel="@string/life_decision">
+        <intent android:action="android.intent.action.VIEW" android:data="waffle-dev://starter/life-decision"
+            android:targetPackage="org.waffle.nativedemo.dev" android:targetClass="org.waffle.nativedemo.DevWaffleActivity" />
     </shortcut>
 </shortcuts>

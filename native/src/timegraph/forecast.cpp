@@ -84,7 +84,7 @@ struct Page {
         for (std::size_t i = 0; i < row.size(); ++i) {
             if (slot) {
                 const auto prior = indices[(slot - 1) * row.size() + i];
-                // SiteSummary contains exactly 16 doubles and no padding.
+                // SiteSummary has a deterministic, padding-free representation.
                 if (std::memcmp(&records[prior], &row[i], sizeof(SiteSummary)) == 0) {
                     dest[i] = prior;
                     continue;
@@ -113,6 +113,7 @@ struct Generation {
     sim::ActionJournal actions;
     std::size_t actionBytes{};
     std::size_t summaryBytes{};
+    std::shared_ptr<const StockCatalog> stock;
     std::vector<std::unique_ptr<Page>> pages;
     std::vector<std::shared_ptr<const detail::Anchor>> anchors;
     std::vector<std::shared_ptr<sim::runtime::HistoryArena>> arenas;
@@ -364,7 +365,7 @@ struct Forecast::Impl {
                 fail(job, replay_error(replay));
                 return;
             }
-            const auto header = summarize(job.state, job.row);
+            const auto header = summarize(job.state, job.row, job.generation->stock.get());
             const std::lock_guard lock(mutex);
             if (stopping || current != job.generation) return;
             publish(job, header);
@@ -481,7 +482,8 @@ Forecast::Forecast(std::size_t storageBytes)
 Forecast::~Forecast() = default;
 
 GenerationId Forecast::start(sim::RuntimeState initial, sim::ActionJournal actions, Second target,
-                             BoundaryActions boundary, std::optional<Second> retainThrough)
+                             BoundaryActions boundary, std::optional<Second> retainThrough,
+                             std::shared_ptr<const StockCatalog> stock)
 {
     const auto base = initial.hot.tSec;
     if (!(base >= 0 && base <= static_cast<double>(maxSecond)) || std::floor(base) != base ||
@@ -496,10 +498,12 @@ GenerationId Forecast::start(sim::RuntimeState initial, sim::ActionJournal actio
     next->info.start = static_cast<Second>(base);
     next->info.target = target;
     next->info.regions = regions;
+    next->stock = std::move(stock);
     next->actionBytes = journal_bytes(actions);
     next->actions = std::move(actions);
     auto job = std::make_unique<Job>(next, std::move(initial), boundary);
-    next->rowBytes = sizeof(Job) - sizeof(sim::RuntimeState) + job->row.capacity() * sizeof(SiteSummary);
+    next->rowBytes = sizeof(Job) - sizeof(sim::RuntimeState) + job->row.capacity() * sizeof(SiteSummary) +
+        (next->stock ? next->stock->bytes() : 0);
     next->measure(job->state);
     const std::lock_guard lock(impl_->mutex);
     next->info.generation = ++impl_->revision;

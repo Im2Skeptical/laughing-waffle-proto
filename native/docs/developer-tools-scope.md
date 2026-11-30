@@ -40,7 +40,7 @@ Sizes are relative to the existing Windows CLI and connected UI. **S** is a boun
 | Order | Work and size | Dependencies | Verification |
 | --- | --- | --- | --- |
 | **1a · Reopen a native case** | **M**. A Development/verification CLI loads a compatible snapshot into a disposable session, with source and target build, schema, seed, authoritative second, content digest and stable panel intent. Reuse `--load` admission. Start with Atlas/Settlement and one Vassal decision case. Export and reopen a case on the same build. | Start parser/admission before N07. Panel restore uses N07b and each owning screen (N07c/d for first cases, then N07e/f/g as supported). | Load fresh processes with occupied player slots and autosave. Compare second, RNG and digest, reopen requested region/panel, confirm the fixture stays paused, advance and replay, reject wrong revision/config/panel, confirm slot bytes stay identical. Use connected smokes, parity and `verify-native.ps1 -Quick -Dev`. |
-| **1b · Open it from the game** | **S–M** on Windows. Development-only **Developer tools** on title/pause, with curated cases, Open case, seeded run, and Copy capture/build details. Reuse the title diagnostics entry and F8. **M** more for an Android developer package and file picker if needed. | N07b mount and N07f title/pause. Other cases depend on their screen owners. | Open the seeded launch and fixture at desktop/compact sizes. Check focus, Back, close and paused run state. Check player profiles for absence of Dev affordances and opt-in overrides. If Android is included, exercise landscape, file open and save isolation on the emulator and target phone. |
+| **1b · Open it from the game** | **S–M** on Windows. Development-only **Developer tools** on title/pause, with curated cases, Open case, seeded run, and Copy capture/build details. Reuse the title diagnostics entry and F8. **M** for the side-by-side Android developer package, bundled cases and direct LAN links. | N07b mount and N07f title/pause. Android packaging and device links can land before the in-game entry. | Open the seeded launch and fixture at desktop/compact sizes. Check focus, Back, close and paused run state. Check player profiles for absence of Dev affordances and opt-in overrides. Exercise landscape, bundled cases, LAN links and save isolation on the emulator and target phone. |
 | **2 · Fast Vassal and node setup** | **M**. Stage a candidate override from a small native chooser overlay with named Development presets if Cam wants them. Add curated, resettable node cases for Shop and world decisions. Carry capture/source IDs into the report. | Phase 1, N07b common overlay, N07d chooser/decision shell and N07e for Shop. | Check rejected and valid candidates, selection hash, RNG, reset and continuation parity. Test compact/touch staging and cancellation. Native preview uses the real decisions and action path. |
 | **3 · Fill proven authoring gaps** | **S–M** for a browser-to-native capture exporter or config/provenance report driven by real review cases. **L** separately if Cam needs authored world topology, geometry and art. | Start export/report logic independently after the case format. N07b atlas renderer for authored geometry, and N07c/e for full-board or edited-card inspection. | Exercise card lock, variable recipe, game setting and Lifegraph override captures. Verify same supported seeds and digest across compilers. Reject unsupported content clearly. For authored topology, add geometry, adjacency, picks and replay fixtures for compact desktop and landscape devices. |
 
@@ -52,12 +52,16 @@ Sizes are relative to the existing Windows CLI and connected UI. **S** is a boun
 - Use the N07 shared overlay mount, safe-area and letterboxed frame. Keep the ordinary Atlas, dock, Hold lever and Sun/Moon compass in their assigned positions. A Development overlay should capture focus, close back to the originating screen and avoid touching a staged player decision. Keep F8 separate as a read-only performance display. [Layout spec](layout-parity.md), [N05b Development iteration](../README.md#development-iteration-on-windows)
 - Treat native case verification as the proposed counterpart to the browser reporting rule. Report the case, target build, expected second/panel and a screenshot from a fresh reopen. A case needing unsupported content should identify the gap. Keep the browser reporting rule for browser work. [Browser reporting requirement](../../docs/agent-test-links-prototype.md#reporting-requirement)
 
-## Questions for Cam
+## Cam's decisions
 
-1. Should phase 1 include the Android Development picker, or start with Windows and the CLI? For sharing, is a file plus a command enough, or should a later phase support a device-level open action?
-2. Which three cases should ship in the Development picker first? Proposed starters are a seeded opening, an inspectable settlement and a staged Life Map decision.
-3. Which live Vassal inputs save you time in native, and will fixture captures cover settlement setups and territorial Force checks?
-4. Can we keep browser-side authoring as the working arrangement, and defer authored-map support until a specific Map Lab scenario needs it?
+On 30 November 2026, Cam chose Windows and Android for phase 1. The phone
+uses a separate developer app and opens a case directly from the LAN install
+page. The three starter cases cover a seeded opening, an inspectable settlement
+and a staged Life Map decision.
+
+Authoring stays in the browser. Authored map support can wait for a specific
+scenario. The useful live Vassal inputs and need for additional settlement and
+territorial Force cases are open phase 2 questions.
 
 ## Evidence from the browser checkout
 

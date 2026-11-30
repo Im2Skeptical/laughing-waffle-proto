@@ -3,6 +3,7 @@ param(
 	[string]$OutputDirectory = "",
 	[ValidateSet('arm64-v8a', 'x86_64')]
 	[string]$Abi = 'arm64-v8a',
+	[switch]$Dev,
 	# Prepare tools, keystore and local.properties only (phone.ps1 uses this).
 	[switch]$SetupOnly
 )
@@ -152,7 +153,8 @@ if (-not (Test-Path (Join-Path $jdkHome "bin\java.exe"))) {
 $env:JAVA_HOME = $jdkHome
 $env:ANDROID_HOME = $sdk
 $env:ANDROID_SDK_ROOT = $sdk
-$env:GRADLE_USER_HOME = Join-Path $tools "gradle-user"
+$env:GRADLE_USER_HOME = if ($env:WAFFLE_ANDROID_GRADLE_HOME) { [IO.Path]::GetFullPath($env:WAFFLE_ANDROID_GRADLE_HOME) }
+	else { Join-Path $tools "gradle-user" }
 $env:PATH = "$(Join-Path $jdkHome 'bin');$(Join-Path $tools 'cmake\bin');$(Join-Path $tools 'ninja');$env:PATH"
 $previousPreference = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
@@ -199,15 +201,42 @@ Get-ChildItem -LiteralPath (Join-Path $sdlRoot "android-project\app\src\main\res
 }
 
 # Package inputs are staged under ignored native/build/android-assets from the
-# same inventories as Windows. The full APK packs base and art; the dev APK packs
-# base and reads art from the overlay. src/main/assets is no longer used.
+# same inventories as Windows (android-stage.ps1). Both APKs pack base and art.
+# src/main/assets is no longer used.
 if (Test-Path -LiteralPath $assets) { Remove-LocalTree $assets }
 $staged = & (Join-Path $PSScriptRoot "android-stage.ps1") -ToolsRoot $tools
 $assetSources = [ordered]@{}
 foreach ($path in $staged.BaseFiles) { $assetSources[$path] = Join-Path $staged.Base $path }
 foreach ($path in $staged.ArtFiles) { $assetSources[$path] = Join-Path $staged.Art $path }
-$assetPaths = @($assetSources.Keys)
 Write-Phase "staged $($staged.BaseFiles.Count) base and $($staged.ArtFiles.Count) art files"
+$devAssets = Join-Path $android "app\build\generated\dev-case-assets"
+if ($Dev -and -not $SetupOnly) {
+	Write-Phase "generate bundled developer cases"
+	Push-Location $native
+	try {
+		& {
+			. (Join-Path $PSScriptRoot "env.ps1")
+			& cmake --preset dev
+			if ($LASTEXITCODE -ne 0) { throw "Windows case generator configure failed: $LASTEXITCODE" }
+			& cmake --build --preset dev --target waffle_native_game
+			if ($LASTEXITCODE -ne 0) { throw "Windows case generator build failed: $LASTEXITCODE" }
+			& (Join-Path $native "build\dev\waffle_native_game.exe") --make-starter-cases (Join-Path $devAssets "cases")
+			if ($LASTEXITCODE -ne 0) { throw "Bundled case generation failed: $LASTEXITCODE" }
+		}
+	} finally { Pop-Location }
+	foreach ($case in 'seeded-opening', 'settlement', 'life-decision') {
+		$assetSources["cases/$case.waffle-case.json"] = Join-Path $devAssets "cases\$case.waffle-case.json"
+	}
+	# phone.ps1 writes dev/update.json (desktop update addresses) before its dev builds.
+	$devConfig = Join-Path $native "build\android-assets\devconfig"
+	if (Test-Path -LiteralPath $devConfig) {
+		$prefix = [IO.Path]::GetFullPath($devConfig).TrimEnd('\') + '\'
+		Get-ChildItem -LiteralPath $devConfig -Recurse -File | ForEach-Object {
+			$assetSources[$_.FullName.Substring($prefix.Length).Replace('\', '/')] = $_.FullName
+		}
+	}
+}
+$assetPaths = @($assetSources.Keys)
 
 function ConvertTo-SdkProperty([string]$Path) {
 	$value = ([IO.Path]::GetFullPath($Path)).Replace("\", "\\")
@@ -232,16 +261,18 @@ if ($SetupOnly) {
 	return
 }
 
-$apk = Join-Path $android "app\build\outputs\apk\full\debug\app-full-debug.apk"
+$flavor = if ($Dev) { "dev" } else { "player" }
+$assemble = if ($Dev) { "assembleDevDebug" } else { "assemblePlayerDebug" }
+$apk = Join-Path $android "app\build\outputs\apk\$flavor\debug\app-$flavor-debug.apk"
 # A fresh container avoids padding left behind when Gradle replaces native libraries.
 if (Test-Path -LiteralPath $apk) { Remove-Item -LiteralPath $apk -Force }
-Write-Phase "gradle assembleFullDebug ($Abi)"
-$gradleLog = Join-Path $logDir "gradle-assembleFullDebug.log"
+Write-Phase "gradle $assemble ($Abi)"
+$gradleLog = Join-Path $logDir "gradle-$assemble.log"
 Push-Location $android
 try {
 	$previousPreference = $ErrorActionPreference
 	$ErrorActionPreference = "Continue"
-	& .\gradlew.bat :app:assembleFullDebug "-Pwaffle.abi=$Abi" --no-daemon --console=plain > $gradleLog 2>&1
+	& .\gradlew.bat ":app:$assemble" "-Pwaffle.abi=$Abi" --no-daemon --console=plain > $gradleLog 2>&1
 	$gradleExit = $LASTEXITCODE
 	$ErrorActionPreference = $previousPreference
 } finally {
@@ -250,9 +281,9 @@ try {
 if ($gradleExit -ne 0) {
 	Write-Phase "FAILED gradle exit $gradleExit"
 	Get-Content -LiteralPath $gradleLog -Tail 60
-	throw "gradle assembleFullDebug failed: $gradleExit"
+	throw "gradle $assemble failed: $gradleExit"
 }
-Write-Phase "gradle assembleFullDebug exit 0"
+Write-Phase "gradle $assemble exit 0"
 
 if (-not (Test-Path $apk)) { throw "missing $apk" }
 $apksigner = Join-Path $sdk "build-tools\35.0.0\apksigner.bat"
@@ -300,7 +331,12 @@ $lines.Add("---- libmain SDL_main ----")
 if ($sdlMain) { $lines.Add(($sdlMain | ForEach-Object { $_.Line.Trim() }) -join "`n") } else { $lines.Add("MISSING SDL_main") }
 $manifest = & $aapt2 dump xmltree $apk --file AndroidManifest.xml
 if ($LASTEXITCODE -ne 0) { throw "APK manifest inspection failed: $LASTEXITCODE" }
-if ($manifest -match 'android\.permission\.INTERNET') { throw "Full-game APK requests network access" }
+$network = [bool]($manifest -match 'android\.permission\.INTERNET')
+$caseLink = [bool]($manifest -match '"waffle-dev"')
+$devEntry = [bool](& $nm -D --defined-only $mainSo | Select-String '_DevWaffleActivity_caseReady')
+if ($network -ne [bool]$Dev -or $caseLink -ne [bool]$Dev -or $devEntry -ne [bool]$Dev) {
+	throw "Unexpected network permission or developer case entry in the $flavor APK"
+}
 $lines.Add("---- manifest ----")
 $lines.Add(($manifest -join "`n"))
 $actualAssets = Join-Path $inspectDir "assets"

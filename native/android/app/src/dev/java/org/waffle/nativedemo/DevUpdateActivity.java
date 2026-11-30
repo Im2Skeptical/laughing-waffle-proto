@@ -3,6 +3,7 @@ package org.waffle.nativedemo;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -32,11 +33,13 @@ import org.json.JSONObject;
  * can restart the game after replacing UI or art files.
  *
  * Opened by the game when the current slot has changed (EXTRA_PROMPT), or from
- * the launcher shortcut "Builds" to switch to another branch's build.
+ * the launcher shortcut "Builds" to switch to another branch's build or to
+ * install that build's player app (Laughing Waffle).
  */
 public class DevUpdateActivity extends Activity {
     static final String EXTRA_PROMPT = "org.waffle.nativedemo.PROMPT";
     static final String ACTION_INSTALL_STATUS = "org.waffle.nativedemo.INSTALL_STATUS";
+    static final String EXTRA_PACKAGE = "org.waffle.nativedemo.PACKAGE";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private DevUpdates updates;
@@ -48,6 +51,8 @@ public class DevUpdateActivity extends Activity {
     private ScrollView list;
     private LinearLayout listItems;
     private File pendingApk;
+    private String pendingPackage;
+    private String playerSha = "";
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -81,16 +86,17 @@ public class DevUpdateActivity extends Activity {
         if (pendingApk != null && getPackageManager().canRequestPackageInstalls()) {
             File apk = pendingApk;
             pendingApk = null;
-            install(apk);
+            install(apk, pendingPackage);
         }
     }
 
     // ---- Screens -------------------------------------------------------------
 
     private void load(boolean prompt) {
-        showBusy("Waffle Dev builds", "Contacting the desktop...");
+        showBusy("Desktop builds", "Contacting the desktop...");
         background(() -> {
             List<JSONObject> slots = updates.slots();
+            playerSha = updates.playerSha();
             String current = updates.currentSlot();
             JSONObject mine = null;
             for (JSONObject slot : slots) if (slot.optString("slot").equals(current)) mine = slot;
@@ -109,7 +115,7 @@ public class DevUpdateActivity extends Activity {
     private void showOffer(JSONObject slot, List<JSONObject> slots) {
         List<String> stale = updates.staleLanes(slot);
         reset("Update from the desktop", describe(slot) + "\nChanged: " + String.join(", ", stale)
-            + (stale.contains("code") ? "\nCode changes reinstall Waffle Dev; it restarts when that finishes." : ""));
+            + (stale.contains("code") ? "\nCode changes reinstall Laughing Waffle Dev. It restarts when that finishes." : ""));
         addAction("Update", true, () -> confirmAndApply(slot.optString("slot")));
         addAction("Not now", false, () -> {
             updates.dismiss(new DevUpdates.Offer(slot, stale));
@@ -120,24 +126,45 @@ public class DevUpdateActivity extends Activity {
 
     private void showPicker(List<JSONObject> slots) {
         String current = updates.currentSlot();
-        reset("Waffle Dev builds", slots.isEmpty()
+        reset("Desktop builds", slots.isEmpty()
             ? "The desktop has no published builds. Run phone.ps1 -Lane publish there."
-            : "On this phone: " + (current.isEmpty() ? "unknown" : current) + ". Pick a build to load.");
+            : "Dev app: " + (current.isEmpty() ? "unknown" : current) + ". Laughing Waffle: "
+                + playerVersion() + ".");
         list.setVisibility(View.VISIBLE);
         for (JSONObject slot : slots) {
             List<String> stale = updates.staleLanes(slot);
             boolean here = slot.optString("slot").equals(current);
-            String state = stale.isEmpty() ? "loaded" : "changes: " + String.join(", ", stale);
-            Button item = new Button(this);
-            item.setAllCaps(false);
-            item.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            item.setText((here ? "• " : "") + describe(slot) + "\n" + state);
-            item.setEnabled(!stale.isEmpty());
-            item.setOnClickListener(v -> confirmAndApply(slot.optString("slot")));
-            listItems.addView(item, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+            TextView label = new TextView(this);
+            label.setTextSize(15);
+            label.setPadding(0, dp(10), 0, dp(2));
+            label.setText((here ? "\u2022 " : "") + describe(slot));
+            listItems.addView(label);
+            LinearLayout row = new LinearLayout(this);
+            Button dev = new Button(this);
+            dev.setAllCaps(false);
+            dev.setText(stale.isEmpty() ? "Dev: loaded" : "Load in Dev (" + String.join(", ", stale) + ")");
+            dev.setEnabled(!stale.isEmpty());
+            dev.setOnClickListener(v -> confirmAndApply(slot.optString("slot")));
+            row.addView(dev);
+            String state = updates.playerState(slot, playerSha);
+            Button player = new Button(this);
+            player.setAllCaps(false);
+            player.setText(state == null ? "No Laughing Waffle APK"
+                : state.equals("installed") ? "Laughing Waffle: installed"
+                : state.equals("older") ? "Laughing Waffle: older than installed"
+                : state.equals("install") ? "Install Laughing Waffle" : "Update Laughing Waffle");
+            player.setEnabled("install".equals(state) || "update".equals(state));
+            player.setOnClickListener(v -> installPlayer(slot.optString("slot")));
+            row.addView(player);
+            listItems.addView(row);
         }
+        if (updates.playerInfo() != null) addAction("Open Laughing Waffle", false, this::openPlayer);
         addAction("Close", false, this::finish);
+    }
+
+    private String playerVersion() {
+        PackageInfo info = updates.playerInfo();
+        return info == null ? "not installed" : "v" + info.versionName;
     }
 
     private void confirmAndApply(String slotName) {
@@ -151,23 +178,46 @@ public class DevUpdateActivity extends Activity {
             }));
             main.post(() -> {
                 if (apk == null) restartGame();
-                else install(apk);
+                else install(apk, getPackageName());
             });
         });
     }
 
-    private void install(File apk) {
+    /** Rebuilds the slot's player APK from local pieces plus downloads, then installs it. */
+    private void installPlayer(String slotName) {
+        showBusy("Laughing Waffle", "Reading " + slotName + "...");
+        background(() -> {
+            JSONObject manifest = updates.manifest(slotName);
+            File apk = updates.buildPlayer(manifest, (text, done, total) -> main.post(() -> {
+                if (text != null) body.setText(text);
+                progress.setIndeterminate(total <= 0);
+                if (total > 0) progress.setProgress((int) (1000 * done / total));
+            }));
+            main.post(() -> install(apk, DevUpdates.PLAYER));
+        });
+    }
+
+    private void openPlayer() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage(DevUpdates.PLAYER);
+        if (launch != null) startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        finish();
+    }
+
+    private void install(File apk, String packageName) {
         if (!getPackageManager().canRequestPackageInstalls()) {
             pendingApk = apk;
-            reset("Allow app updates", "Android needs permission once for Waffle Dev to install its own updates. "
+            pendingPackage = packageName;
+            reset("Allow app updates", "Android needs permission once for Laughing Waffle Dev to install builds. "
                 + "Turn on \"Allow from this source\", then come back.");
             addAction("Open settings", true, () -> startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:" + getPackageName()))));
             addAction("Cancel", false, this::finish);
             return;
         }
-        showBusy("Installing", "Waffle Dev restarts when the install finishes.");
-        background(() -> updates.install(apk, DevUpdateActivity.class));
+        boolean self = packageName.equals(getPackageName());
+        showBusy("Installing", self ? "Laughing Waffle Dev restarts when the install finishes."
+            : "Confirm the install when Android asks.");
+        background(() -> updates.install(apk, packageName, DevUpdateActivity.class));
     }
 
     @SuppressWarnings("deprecation") // The typed getParcelableExtra needs API 33; this app runs on 31+.
@@ -179,7 +229,13 @@ public class DevUpdateActivity extends Activity {
             return;
         }
         if (status == PackageInstaller.STATUS_SUCCESS) {
-            restartGame();
+            if (DevUpdates.PLAYER.equals(intent.getStringExtra(EXTRA_PACKAGE))) {
+                reset("Laughing Waffle installed", "Laughing Waffle is now " + playerVersion() + ".");
+                addAction("Open Laughing Waffle", true, this::openPlayer);
+                addAction("Close", false, this::finish);
+            } else {
+                restartGame();
+            }
             return;
         }
         showError("Install failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE), null);
@@ -197,7 +253,7 @@ public class DevUpdateActivity extends Activity {
             long deadline = SystemClock.elapsedRealtime() + 3000;
             while (SystemClock.elapsedRealtime() < deadline && gameRunning(manager, game)) SystemClock.sleep(50);
             main.post(() -> {
-                startActivity(new Intent(this, WaffleActivity.class)
+                startActivity(new Intent(this, DevWaffleActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
                 finish();
             });

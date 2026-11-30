@@ -2,14 +2,17 @@
 
 ## Handoff
 
-- **30 Nov 2026, v1.1.97:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-device-verified)
+- **30 Nov 2026, v1.1.99:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-device-verified)
   and [N02d desktop updates](#n02d---in-app-dev-updater-over-tailscale-device-verified)
   are on `t3/mobile-build-iteration` (PR #110), with the landscape-phone screen
-  fit from N02b. All three ran on Cam's Pixel 6 Pro. The branch now includes
-  main v1.1.96. Overlap to settle with Cam: paused N05h
-  (`t3/native-phone-install`, a LAN install page for the full APK) covers part
-  of the same ground as N02c and N02d.
-- **Layout rebuild (v1.1.95–v1.1.96, 30 Nov 2026).** Cam flagged that native had
+  fit from N02b. The branch includes main v1.1.98 (layout rebuild and N08b
+  developer cases). N08b's dev flavor and N02c/N02d's dev flavor are now one
+  app, "Laughing Waffle Dev": case links, starter shortcuts, overlay, updater
+  and the Builds shortcut. Both APKs pack all art. Laughing Waffle (player)
+  updates from the dev app's Builds screen, downloading only changed APK
+  entries. Still to settle with Cam: N05h's LAN install page
+  (`phone-build.ps1`) and the desktop update server overlap.
+- **Layout rebuild (v1.1.95–v1.1.98, 30 Nov 2026).** Cam flagged that native had
   drifted into a generic desktop layout. Native layout now follows the
   browser's arrangement (root `AGENTS.md`).
   - N07a audited 33 screens at three sizes. The spec and rebuild plan are in
@@ -29,8 +32,9 @@
   - N08a scoped native developer tools in
     [developer-tools-scope.md](docs/developer-tools-scope.md). Phase 1 is
     native case files (the test-link counterpart) and a Development-only
-    launcher after N07b and N07f. Cam's answers to its four questions are
-    pending.
+    launcher after N07b and N07f. Cam answered on 30 Nov: Windows and Android,
+    cases open directly on the phone, the three proposed starters, and
+    browser-side authoring stays with authored maps deferred.
   - **The browser game is frozen (Cam, 30 Nov).** No browser work from now on;
     native phone testing is next. N08a's browser checks found these known
     browser issues. They are recorded here and left unfixed:
@@ -38,27 +42,56 @@
     - `probe:test-links` fails its own setup at `assert.ok(ledgerPractice)`;
     - the menu-profile probe's IndexedDB reader misses a store;
     - the Map Lab, Development Lab and Prototypes probes assert outdated counts.
-  - **Paused at Cam's request (30 Nov).** Two branches are unmerged WIP. Resume
-    each from its own WORKPLAN section, then the supervisor reviews and
-    integrates it:
-    - **N07b** `t3/native-layout-atlas-frame` @ `232277ac`:
-      - built: full-width atlas, slim HUD, map-local region reader, shared
-        dock, parchment graph with three exclusive tabs, and the layout
-        contract for the next five items;
-      - MSVC passes all 68 CTests, and an earlier run passed step and replay
-        parity;
-      - seven benchmark pairs stayed within spread, with one-frame scrubs;
-      - pending: the full two-compiler `verify-native` run (stopped during the
-        app smoke matrix) and the ZIP smoke;
-      - the five parallel N07 items start after it is integrated.
-    - **N05h** `t3/native-phone-install` @ `203a6554`:
-      - `native/tools/phone-build.ps1` builds the arm64 APK and serves a LAN
-        install page with version, commit and build time, plus an `-Install`
-        adb path;
-      - verified: a LAN fetch from another process, and an update-install on
-        the API 34 emulator with saves preserved;
-      - pending: `verify-native -Quick -Package` and the physical Pixel 6 Pro
-        test.
+  - **v1.1.97 integrated N07b and N05h** after the pause (30 Nov):
+    - **N07b** (`a5692295`): full-width atlas, slim HUD, map-local region
+      reader, shared dock, parchment graph with three exclusive tabs
+      (interim baskets) and the layout contract. Full `verify-native
+      -Package` passed 118/118 on both compilers. Supervisor re-measured seven
+      alternating pairs on a quiet machine against the v1.1.96 build:
+      frame p50 2.57 vs 2.66 ms, p99 3.74 vs 3.90 ms (spread 1.26), one-frame
+      loaded scrubs. Evidence: `artifacts/int-n07b/bench/`.
+    - **N05h** (`cd30f7d8`): `native/tools/phone-build.ps1` builds the arm64
+      APK and serves a LAN install page; Android version codes now follow
+      the game version. `verify-native -Quick -Package` passed. See
+      [Test on your phone](README.md#test-on-your-phone). Pending: Cam's
+      physical Pixel 6 Pro install and first launch.
+    - Next: the five parallel N07 items (N07c Settlement, N07d Vassal and
+      Life Map, N07e Shop and Library, N07f Shell and outcome with the
+      save-slot fix, N07g graph tabs and regional overlays).
+  - **v1.1.98 integrated the five parallel N07 items and N08b** (30 Nov). Each
+    was reviewed against its browser/native sheets; N07d, N07e and N07f took a
+    supervisor revision pass for arrangement parity.
+    - **N07g** (`9adfa16b`): fixed Chaos/Resources/Population baskets, single
+      line key with overlap cycling, regional atlas overlays. Region summaries
+      grew to 176 bytes (five Stock types per region; more types in a custom
+      market are not shown).
+    - **N07c** (`8e2d2aac`): full-width Settlement Overview and Demographics;
+      native's extra readings moved into card, tile and Moon contexts.
+    - **N07f** (`5e28fb68`): Chronicle Gate title, pause and loading; slot book
+      three across with full-width Back and an overflow cue only on genuine
+      overflow; outcomes over the graph.
+    - **N07e** (`714e6881`): Shop/Public Works in the browser's arrangement,
+      Research Library sheet, anchored inspector and nested glossary, and the
+      shared round dock action (`View::setDockAction`).
+    - **N07d** (`414397e5`): Choose Vassal drawer, founder flow, full-width Life
+      Map, illustrated decisions, centred recap, Commission/Level-up/Heirlooms;
+      Enter, Confirm and Choose Vassal use the dock action.
+    - **N08b** (`f6a80545`): versioned native case files; F6 capture and
+      Developer tools on title/pause in Windows Development; a side-by-side
+      Android dev app (`org.waffle.nativedemo.dev`, `phone-build.ps1 -Dev`)
+      that opens cases from LAN page links, three bundled starters and the
+      file picker. Player builds compile none of it. See
+      [Native cases](README.md#native-cases).
+    - Supervisor resolved merge conflicts in `connected_controls.cpp`,
+      `connected_view.cpp` and `connected_card_view.cpp` (see the merge
+      commits). Full `verify-native -Dev -Package` passed 126/126.
+    - **Performance regression, recorded and being fixed.** Seven quiet pairs
+      against the v1.1.97 build: frame p50 2.31 vs 2.26 ms, p95 2.80 vs 2.62,
+      p99 3.16 vs 2.79 (control spread .05/.03/.12). Loaded scrubs still
+      present in one frame. Summary transfer p95 rose from 0.14 to 0.44 ms and
+      chart bytes from 8.05 to 9.86 MB, both from N07g's region summaries.
+      Evidence: `artifacts/int-v198/bench/`. N07h recovers this next.
+    - Pending for Cam: physical Pixel install of the player and dev APKs.
 - **Wave 9 (v1.1.94, 29 Nov 2026)** reduces cutover risk.
   - **Standard pre-integration check:**
     `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
@@ -708,7 +741,7 @@ pause/resume and surface/resource recreation. Record frame tails, memory,
 startup and thermal behavior, and set provisional frame-tail, scrub-latency and
 memory budgets for N04. An emulator result does not satisfy this item. A
 scripted adb install/run/log-capture helper may be prepared beforehand.
-N02c provides it: run `native/tools/phone.ps1 -Lane full` for this item's
+N02c provides it: run `native/tools/phone.ps1 -Lane player` for this item's
 measurements, and the default dev lanes while fixing what the device finds.
 
 Screen fit, done 30 Nov 2026 on the Pixel 6 Pro (3120x1440, 3.5 px/dp, about
@@ -725,6 +758,11 @@ Screen fit, done 30 Nov 2026 on the Pixel 6 Pro (3120x1440, 3.5 px/dp, about
   - shortens the Life Map candidate portraits so the stat lines show.
 - Checked on the device: title (no scroll), Regional Map, settlement panel and
   Life Map candidates.
+- v1.1.99: the `@media (max-height: 480dp)` block was dropped when main's
+  layout rebuild (v1.1.98) was merged. The rebuild replaced the title markup it
+  targeted and has its own short-screen rules, and native layout now follows
+  the browser. `WaffleSurface` stays. Recheck the fit on the phone with the
+  rebuilt layout.
 
 Desktop is unchanged except windows under about 375px tall. Dev CTest
 connected and headless: 15/15 pass on the final run. However,
@@ -923,8 +961,36 @@ Over Tailscale, 30 Nov 2026, after merging main v1.1.96 into the branch
   title read `v1.1.97 · 755bdedf1041 · dev` and `t3/mobile-build-iteration ·
   code 190eb8e · ui 02c8fa8 · art ca1fdd7` (Cam's screenshot). The commit is
   the pre-merge HEAD, because the build ran before the merge was committed.
-- The full app (Laughing Waffle) is not covered by the updater. It stayed at
-  the v1.1.87 build that adb installed. Update it with `phone.ps1 -Lane full`.
+- The full app (Laughing Waffle) was not covered by the updater then. It stayed
+  at the v1.1.87 build that adb installed. v1.1.99 adds it (below).
+
+v1.1.99, 30 Nov 2026: merged main v1.1.98, which brought N08b's own dev flavor
+in the same package. They are now one dev app:
+
+- Flavors are main's `player` and `dev`. The dev app is "Laughing Waffle Dev"
+  (`DevWaffleActivity`, case links, three starter shortcuts) plus the overlay,
+  updater and a fourth shortcut, **Builds**. Both APKs pack every asset, so
+  the dev APK installed from N08b's LAN page works without an overlay. The
+  player versionCode follows the version (main); the dev versionCode is fixed
+  at 2000000000, so switching to an older branch is never a downgrade.
+- `phone.ps1` regenerates the starter cases before dev builds, launches
+  `DevWaffleActivity`, and renames `-Lane full` to `-Lane player` (`full`
+  still works). `bootstrap-android.ps1` keeps main's `-Dev` and this branch's
+  staging and `-SetupOnly`.
+- Publish builds both APKs and stores each as a recipe (`apk-recipe.mjs`):
+  entries of 32 KB or more as separate objects, the rest as one glue object.
+  The phone (`DevApks`) rebuilds an APK from entries in either installed app
+  and the overlay, downloads the rest, and checks each piece and the whole
+  file. A code change is about 13 MB (`libmain.so`) instead of 75 MB. The whole
+  dev APK is also stored, for dev apps from before v1.1.99. Publish removes
+  objects that no slot lists after an hour.
+- The Builds screen lists each slot with "Load in Dev" and "Install/Update
+  Laughing Waffle" (or "installed", or "older than installed": Android cannot
+  downgrade the player in place). The dev app installs the player through
+  PackageInstaller (`REQUEST_INSTALL_PACKAGES`, `<queries>` for the player
+  package). The player app has no updater or network permission.
+- Split-and-rebuild check on the v1.1.87 full APK (75.3 MB): 34 pieces plus a
+  225 KB glue object rebuilt it byte for byte.
 
 Not verified: long-pressing the launcher icon for the Builds shortcut (adb
 opened the same screen) and two real branches.
@@ -7727,6 +7793,106 @@ commands and evidence limitations.
 No runtime code or rules changed. Next is a rebuild of the shared Atlas
 shell and transport with the same comparison scenes.
 
+## N07b - Atlas, HUD, dock and transport
+
+The Windows connected game fits the 2424 × 1080 playfield inside the SDL safe
+area. The shared frame carries the full-width atlas, slim HUD, left Coming Dark
+reader, right regional reader, round navigation pads and Present clock. The
+bottom centre uses the browser's parchment assembly and the right anchor holds
+the signed transport lever, concentric Sun/Moon compass and atlas camera tools.
+Selection picks regional graph scope, and the regional return restores
+Civilization. The current bases for Chaos, Resources and Population use native
+forecast series. N07g owns the final baskets, icon key, line selection and map
+overlays.
+
+The [layout contract](docs/layout-parity.md#layout-contract) records the fitted
+frame, body, rail, dock, overlay and independently registered fragments for the
+five following items. The existing Settlement, Life Map, Shop, Library, title,
+save and outcome flows use the shared frame. The work changes the application
+and UI readings. GameState, actions, RNG and authoritative replay are unchanged.
+
+From the repository root, dot-source `native/tools/env.ps1`, then build with
+`cmake --build --preset optimized` from `native/`. Open
+`native/build/optimized/waffle_native_game.exe --seed 42` from the repository
+root. Tap a crest and return with the region reader's close button. Tab through
+the graph controls, drag the rings and the graph, then use Present to return to
+committed time. The hourglass opens forecast follow, Motion and map graphics.
+
+The interaction smoke reaches Motion and forecast follow through the hourglass,
+uses the plot's keyboard zoom and checks the fixed graph presets. The time
+inspection smoke covers both concentric ring targets, all three compact tab
+targets, the key, focus, and Present after an in-flight restore. Crest verifies
+the map bounds and close-to-Civilization route. Stock recovery samples the open
+atlas, and territory cycling starts in the selected region's graph scope.
+
+### Pause handoff
+
+- The MSVC optimized build passed all 68 tests in the latest run. The targeted
+  Crest, interaction and territory retries passed at 1120 × 640 and 640 × 360.
+  The 915 × 412 dummy-renderer captures passed the standard, crest, Coming Dark
+  and time inspection flows. The Clang optimized build completed before the last
+  crest smoke adjustment, which waits for the camera to settle before sampling
+  hover coordinates.
+- An earlier MSVC full verification attempt passed 30 step windows / 153
+  comparisons and 34 journals / 252 checkpoints. That attempt caught a compact
+  Shop receipt overlapping the compass and smoke expectations tied to the old
+  layout. The interim Shop reader now scrolls above the compass, the territory
+  smoke starts in regional scope, and the Motion smoke compares exposed
+  atlas pixels. The verification attempt before the pause cleared CTest and
+  was stopped in the app matrix. Its log is
+  `artifacts/n07b/verify-acceptance.log`.
+- Android staging uses the same manifests. Staging copied all 21 UI files and
+  matched the browser scroll's SHA-256
+  `26BB13DA7DCCA16AB60B3382E90E0B2D7D04619DB1A197C5D3D0AB812EAA7DED`.
+  APK installation and physical Android validation remain separate checks.
+- Three-size comparison sheets and pane sources are in
+  `artifacts/n07b/sheets/` and `artifacts/n07b/sheet-index.json`. The primary
+  browser atlas uses seed 42 in full graphics. The pressed pad uses a prepared
+  seed-123 browser capture and the tenure uses its own prepared fixture. The
+  earlier native layout has no round-pad press frame.
+
+### Frame benchmark
+
+Seven alternating MSVC optimized D3D11 pairs at 1120 × 640 on the RTX 3080
+used `--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+The control was compiled from `97cc39a5`. Values are per-run percentile
+medians in milliseconds. The deltas are medians across matched pairs, and
+spread is the median absolute difference between successive control runs.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Loaded frame | 2.901 / 3.689 / 4.237 | 2.789 / 3.600 / 4.285 | +0.217 / +0.022 / +0.423 | 0.799 / 1.450 / 1.420 |
+| Loaded scrub to present | 2.901 / 3.689 / 4.237 | 2.810 / 3.600 / 4.369 | +0.239 / +0.022 / +0.611 | 0.802 / 1.450 / 1.420 |
+
+Both metrics stayed within the measured control spread. Loaded scrub p50, p95
+and p99 each presented in one frame in both builds. Raw runs and the aggregate
+are in `artifacts/n07b/bench/`. The compact plot's event hit bands now scale with
+its height so the central scrub lane stays available to touch. Keep that
+distinction in compact browser graph work that changes marker targets.
+
+### Completed verification
+
+The full verifier ran from the repository root at `232277ac` and exited 0
+with 118 checks passed, zero failures and zero skips. The reference corpus was
+baked on this branch while the browser simulation sources matched `97cc39a5`.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Package -ReferenceDirectory artifacts/verify-native/20261129T235838762Z-39dc2786/reference
+```
+
+- MSVC and Clang optimized builds each passed 68 CTests and the full app
+  smoke matrix at 1120 × 640 and 640 × 360.
+- Each compiler matched 30 step windows and 153 comparisons, plus 34 replay
+  journals covering 18 action kinds and 252 checkpoints. Cross-compiler
+  forecast parity matched three seeds through second 32,000.
+- Both portable Windows ZIPs built and extracted successfully. Version,
+  connected and Settlement smokes passed from the extracted installs, with
+  both smoke sizes covered.
+
+The report is `artifacts/verify-native/20261130T061948975Z-bac10e64/summary.json`.
+The resumed run required no source fixes. Benchmark follow-up stays with the
+supervisor.
+
 ## N08a - Native developer tools scope (done)
 
 [Developer tools scope](docs/developer-tools-scope.md) inventories the v1.1.95
@@ -7745,6 +7911,779 @@ Evidence uses `npm start` and the named browser/model probes.
 `npm run check:docs` and `npm run verify` passed, the latter on retry.
 Probe results and limits are recorded in the scope, with details under
 `artifacts/n08a/`. This was a docs-only item.
+
+## N05h - One-step phone install
+
+Started on `t3/native-phone-install` from `eb4274b2` (v1.1.95).
+`native/tools/phone-build.ps1` builds the full-art arm64 debug APK and
+serves it on port 5200. `-Install` updates and launches an already connected
+ADB device.
+
+From the checkout, run
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone-build.ps1`.
+Keep PowerShell open and open the printed URL on the Pixel on the same local
+network. Tap **Download APK** and open it from **Downloads**. Tap **Update**
+over the existing install to keep saves, or **Install** the first time.
+If Android blocks the source, tap **Settings**, enable **Allow from this
+source**, and return to the installer. If the update still fails, leave the old
+game installed and check the exact error. See [Test on your phone](README.md#test-on-your-phone).
+
+APK version name and version code come from the game version in
+`package.json`. At v1.1.95, the new code is 1001097, up from legacy code 1.
+The existing title and diagnostics already expose the build identity.
+This work does not change simulation, RNG, save formats, replay or UI layout.
+
+The signed arm64 APK downloaded over the Windows host's Ethernet address
+matched the original by SHA-256. The server returned 404 for checkout and
+build-log paths, rejected POST, and stopped with Ctrl+C.
+
+An API 34 x86_64 Pixel 6 Pro AVD, made from the installed SDK image,
+reported ARM64 translation support. Its legacy x86_64 APK from `eb4274b2`
+created a manual Slot 1 and an autosave. The downloaded arm64 APK installed
+with `adb install -r` and launched as arm64. Both save hashes stayed equal
+and Slot 1 reopened to the Atlas. The title displayed the short commit and
+the diagnostics ZIP contained the full commit. A separate `-Install -Serial`
+invocation reinstalled and launched the game on the AVD. Evidence is in
+`artifacts/n05h/`. The AVD was deleted after testing.
+
+Windows `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick -Package`
+passed 20 checks with zero failures or skips. That includes 59 CTests,
+the optimized app smokes, 153 step comparisons, 252 replay checkpoints
+and the extracted ZIP's version and launch checks. See
+`artifacts/n05h/verify-native-final/summary.json`.
+
+ADB listed no attached device. The remaining check is Cam's physical Pixel
+download, installation and first launch after integration.
+
+## N07g - Graph tabs and regional overlays
+
+The atlas defaults to Population. Its three traces count all residents, Crown
+regions and player regions on one scale. The same readings apply to a selected
+region. The Chaos tab uses the browser design's global Monsters, Chaos Resistance
+and Chaos Income at both scopes, with regional retention risk and active Unrest
+on the atlas. Population keeps its normal crests and adopts the Unrest countdown.
+Resources shows player-held Food and Currency at Civilization scope and installed
+Stock types at regional scope. It groups identical sets of traits, keeps empty
+holders at zero, and shows local amounts and supply warnings on the atlas.
+
+The single key reads drawn ink. Hover leaves viewed time in place, a plot tap
+still scrubs, and repeated taps cycle coincident traces. Left and Right work
+on a focused tab or key. The graph retains the original tab and basket when
+browsing a held previous forecast.
+
+The read model adds region control, census totals and compact Stock amounts to
+the existing summaries. Regional badges use the same displayed snapshot as
+the atlas and the same camera transform as its crests. Simulation, save data,
+RNG, action dispatch and authoritative replay use the same paths as N07b.
+
+The Windows time-inspection fixture passed at 1120×640, 640×360 and 915×412.
+The capture directories are `artifacts/n07g/before/` and
+`artifacts/n07g/final/`. The smoke checks mouse hover, touch selection and
+overlap cycling, keyboard selection, exact regional Stock reads and the map
+overlay revision in the frame that presents the restored second. Crest and
+Chaos smokes passed at 1120×640 and 640×360. The chart envelope and chronicle
+tests passed. Start the atlas with
+`native/build/optimized/waffle_native_game.exe --seed 42 --size 640 360`.
+The frozen browser build supplied all six tab/scope captures at each of the
+three sizes. `artifacts/n07g/pairs/index.json` records the source frames and
+labels gaps where the control had no corresponding interaction or capture.
+
+The MSVC CTest sweep passed 67 of 68 tests. The desktop interaction smoke
+lost a timed comparison during that run and passed when re-run by
+`ctest --preset optimized --rerun-failed --output-on-failure`. The native
+step windows matched 153 comparisons with zero masks. Replay windows matched
+34 journals, 252 checkpoints and 55 rejections.
+
+The first comparable RTX 3080 Direct3D 11 runs of `--bench 2400 <json>
+--long-benchmark` at 1120×640 covered the same second 32192. The control and
+candidate had 115 and 129 loaded scrub samples. Frame p50/p95/p99 were
+4.605/6.294/7.393 ms and 4.225/5.436/7.247 ms. Loaded scrub p50/p95/p99 were
+4.617/6.294/7.393 ms and 4.243/5.436/7.247 ms. The maximum was one frame in
+both runs. Chart bytes grew from 8,054,128 to 9,861,024. Summary transfer
+p50/p95 were 0.229/0.361 ms and 0.378/0.725 ms. Twenty-region transfer
+payloads grow from 2,752 to 3,728 bytes per second. The following control
+run collected only four loaded samples, and the next control timed out at a
+session checkpoint. Use `artifacts/n07g/control-*.json` and
+`artifacts/n07g/candidate-*.json` for the individual runs.
+Two further complete pairs reached second 32192. Across pairs 1, 4 and 5,
+frame p50/p95/p99 ranged 4.605–5.381/5.851–30.395/6.237–31.877 ms for the
+control and 4.225–4.827/5.436–5.775/6.054–7.247 ms for the candidate.
+Loaded scrubs in every retained candidate run presented in one frame.
+The control's fourth and fifth runs recorded 111 and 55 loaded samples.
+The candidate's recorded 117 and 115.
+
+The first full verifier attempt recorded a Vassal fixture timeout, an MSVC
+link blocked by a running capture and a clang configure timeout. The result
+is `artifacts/verify-native/20261130T075137819Z-5e9cfde2/summary.json`.
+The clean rerun passed all 104 checks in 931.41 seconds with zero failures
+or skips. That includes 68 CTests per preset, the complete desktop and compact
+smoke matrix, step and replay windows on both compilers, and identical MSVC
+and clang forecasts for three seeds through second 32000. It used
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory <N05h corpus>`.
+The result is `artifacts/verify-native/20261130T082434206Z-a2d21d77/summary.json`.
+
+The regional Stock summary has five type slots, covering the five Practice
+sockets and the authored storefronts with at most four goods. A custom save
+with more than five distinct market types can exceed that presentation limit.
+
+The native chart retains zoomed envelopes for the fixed baskets and the
+existing forecast overview. It reads close zoom and hovered values from
+published exact summaries. The browser's reveal limit and sampled-line
+selection contract apply to the native reader. A browser cache can use the
+same fixed-basket approach with its own wire and storage budget.
+
+## N07c - Settlement destination and contextual inspection
+
+The [Settlement layout](docs/layout-parity.md#settlement-card-inspection-and-reform)
+uses the shared safe-area frame. The site and cycle controls, survival,
+Overview and Demographics, and utilities occupy the top rail. Regional Stock,
+five Practice slots and the construction strip, and population sit in the
+body above the existing dock. A neutral settlement opens its storefront.
+Atlas selection retains the regional reading. Garrison assignment temporarily
+uses the Atlas and highlights its eligible targets. The portrait locates the
+viewed Vassal on the Atlas.
+
+- Practices move from their own tab to the Overview board. A card's quick
+  rule opens on mouse hover or touch hold. Pinning opens the shared inspector
+  with staffing, inputs and providers, Stock, Charge, activity, multiplier
+  sources and glossary links.
+- Structures move to the construction strip. A pinned tile keeps the progress
+  versus built comparison, per-cycle costs, base modifiers, housing and upkeep.
+- Census becomes Demographics. Age, residency, allegiance, class, housing
+  and meals are directly inspectable. Growth rates live with residents,
+  retained population events live under Last Moon, and staffing and Elder
+  Order are available from the construction strip and Elder cohort.
+- Local Moon opens the current or latest six-phase report beside Population.
+  The compass's shared phase reference remains available below the body.
+- Regional Stock stays on the board behind its pinned reading, with named
+  sources, capacity, local meal priority and itemized priced offers.
+- Practice Reform goes through the Life Map node's detached Shop tableau.
+  The ordinary Settlement board is an inspection surface. The forecast
+  smoke still uses its prepared reorder action to exercise the same replay
+  and forecast replacement fixture.
+
+Mouse, keyboard and SDL finger tests use the same native controls. All reads
+derive from the displayed snapshot. No simulation, RNG, save or journal
+changes are needed.
+
+Shared changes are in `connected_view.cpp/.hpp` and `connected_controls.cpp`
+for overlay drawing, input priority, focus and navigation. `connected_life_view.cpp`
+handles the two destinations, `connected_shell_view.cpp` resets them on a new run,
+and `connected_card_view.cpp` resets the Settlement anchor when the shared
+inspector closes. The shared inspector keeps the same entry point. The
+capture cue in `connected_main.cpp` follows the forecast-edit scene.
+
+`connected_smoke.cpp` exercises Overview and Demographics through their actual
+controls, checks that closing readings retains the origin, and checks garrison
+highlights when the Atlas is visible. The Life Map smoke returns to the Atlas
+before checking map labels and still checks detached Reform checkout against
+authoritative replay. The Research smoke uses the installed Practice control
+to reach the same inspector.
+
+### Captures and benchmark
+
+The Windows smokes cover mouse hover and pinning, SDL finger holds and taps,
+keyboard tab selection and focus return, both site chevrons, the neutral
+storefront, garrison assignment and recall, and the Life Map Reform checkout.
+The 915×412 Settlement, Territory and Life Map smokes exited 0.
+The browser layout captures use v1.1.97, fingerprint `b084a5a039ba`, from the
+local preview at port 18197. The 915×412 captures use a landscape viewport
+on desktop. The 24 comparison sheets under `artifacts/n07c/sheets/` include
+browser and updated native frames for every case. The baseline smokes missed
+the quick card read and both site-cycle frames. The comparison index at
+`artifacts/n07c/sheet-index.json` marks those baseline panes.
+
+An initial comparison found extra Atlas scrub work from the illustrated board.
+The Atlas regional reading now updates compact ledgers and board summaries.
+It opens the same pinned Practice rules on demand. The full illustrated board
+is built for the Settlement destination.
+
+The MSVC optimized builds at 1120×640 used the same workload:
+`--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+The control was compiled from `8badcbb4`. Four alternating pairs completed.
+A fifth control run missed the overlap between scrubbing and forecast
+replacement during parallel work.
+Times are per-run percentile medians in milliseconds, paired deltas are
+the median candidate minus control across pairs, and spread is the median
+absolute difference between consecutive completed controls.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Loaded frame | 4.213 / 4.856 / 5.330 | 4.101 / 4.826 / 5.650 | −0.114 / +0.064 / +0.098 | 0.079 / 0.545 / 1.788 |
+| Loaded scrub to present | 4.215 / 4.856 / 5.330 | 4.106 / 4.920 / 5.958 | −0.111 / +0.064 / +0.406 | 0.077 / 0.545 / 1.788 |
+
+The positive paired deltas were within control spread. Loaded scrub p99 was
+one frame in every completed run. One candidate run recorded a two-frame
+maximum. Raw results are in `artifacts/n07c/bench-final/`.
+
+### Verification
+
+From the repository root, the full verifier exited 0 with 104 checks passed,
+zero failures and zero skips. It used the N07b browser corpus from
+`20261129T235838762Z-39dc2786`. The browser and reference sources match the
+corpus revision. Both optimized profiles passed all 68 CTests and the desktop
+application matrix. Forecast compiler parity matched three seeds through
+second 32,000. The run report is
+`artifacts/verify-native/20261130T083432155Z-bb56ed78/summary.json`.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $reference
+```
+
+Here `$reference` is the N07b run's `reference` directory with `traces` and
+`windows`. The 915×412 capture run used these commands from the repository
+root with `SDL_VIDEODRIVER=dummy` and a fresh output directory per command.
+
+```powershell
+$game = 'native/build/optimized/waffle_native_game.exe'
+& $game --settlement-smoke --seed 42 --size 915 412 --capture $settlementCapture
+& $game --territory-smoke artifacts/n07c/fixtures/territory.json --seed 42 --size 915 412 --capture $territoryCapture
+& $game --life-smoke artifacts/n07c/fixtures/life --seed 42 --size 915 412 --capture $lifeCapture
+```
+
+From `native/`, `ctest --preset optimized --output-on-failure --parallel 1`
+exited 0 with 68 tests passed. The MSVC step replay covered 30 windows and
+153 comparisons. The action replay matched 34 journals and 252 checkpoints.
+Separate Vassal smokes at 1120×640 and 640×360 passed all 15 browser exhibits
+after restoring the portrait shortcut to the Atlas.
+
+`npm run check:docs` and `git diff --check` passed. The capture server was
+stopped and the detached control build was removed. Physical phone testing
+remains in the integration pass.
+
+## N07f - Chronicle Gate, save slots and outcomes
+
+N07f rebuilt the title, slot book, pause shell, opening feedback and run
+outcome on `t3/native-layout-shell-outcome`, based on `8badcbb4`. The illustrated
+shell uses the browser's Chronicle Gate and the native safe area. Continue is
+available once a readable save exists. New Game chooses one of three slots and
+confirms replacement before opening. Load and Import retain their own back paths.
+The compact book keeps Back outside the scroll area and shows when slots continue
+below it. The pause shell holds the player's view or the opening reveal.
+
+Loading stays in the shell. During the reveal the ordinary atlas, HUD and dock
+remain in place. The foreseen ending leads back through Present to Choose Vassal.
+Minimising an ending keeps history and the survival HUD details entry available.
+Restart confirms before opening the slot book and can return to the ended run.
+These changes use existing session commands and save serialization. Simulation,
+RNG, action journals and authoritative replay are unchanged.
+
+From the worktree root, dot-source `native/tools/env.ps1` and build with
+`cmake --build --preset optimized` from `native/`. Launch
+`native/build/optimized/waffle_native_game.exe` without arguments to open the
+title. Enter seed 42, choose New game and pick a slot. Open Save & menu during
+the reveal, choose Continue, and let the foreseen ending open. Use Present to
+reach Choose Vassal, or choose Minimise · Browse history to keep the forecast
+visible. The survival HUD reopens its details. Try Load game and Save to slot
+at `--size 640 360` and `--size 915 412`. Wheel, touch drag, arrows, Page Up,
+Page Down, Home and End scroll the book while Back stays in place.
+
+Slot-bound runs write to their active manual slot. Direct launches continue
+to use Autosave until a manual slot is selected. The initial slot write waits
+for the opening forecast. Save recovery, portable export and import retain
+their replay checks. The Development-only launcher entry is reserved for N08a.
+
+The optimized shell and interaction CTests and the save-slot CTest passed
+together. The 915 × 412 software-renderer shell smoke exercised wheel,
+keyboard and SDL touch scrolling, including opening pause and resume. At the
+same size, the run smokes reached Monster Overrun, Dynasty Complete and
+territorial loss. The shell preferences smoke reopened the settings saved by
+the preceding shell run. The restart check verifies both save digests after
+slot selection and the old digest after cancelling. The seeded interaction and
+startup probes now render the slot book before activating a destination.
+
+```powershell
+# From native/ with native/tools/env.ps1 already dot-sourced
+ctest --preset optimized --output-on-failure -R 'connected_(interaction|save_slots|shell)'
+# From the repository root with a fresh capture directory
+native/build/optimized/waffle_native_game.exe --shell-smoke --seed 42 --size 915 412 --capture artifacts/n07f/phone-shell
+```
+
+Seven alternating optimized D3D11 pairs used
+`--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`
+with a control built from `8badcbb4`. Values below are medians of the
+per-run percentiles in milliseconds, followed by paired median deltas and
+median differences between successive controls.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 5.085 / 7.005 / 7.687 | 5.486 / 6.712 / 7.066 | +0.104 / −0.014 / −0.224 | 0.898 / 10.041 / 16.828 |
+| Loaded scrub to present | 5.093 / 7.005 / 7.687 | 5.515 / 6.810 / 7.654 | +0.031 / −0.195 / −0.033 | 1.368 / 11.594 / 16.828 |
+
+Both sets of paired deltas stayed within control spread. Median per-run
+loaded scrub latency was one frame at all three percentiles. The final
+paired measurements are in `artifacts/n07f/bench-acceptance/`. Earlier
+contended trials in `artifacts/n07f/bench/` and `artifacts/n07f/bench-final/`
+recorded wider present-time differences and one timed-out run.
+
+Shared edits for integration:
+
+- `connected_controls.cpp` routes shell Back, focus, wheel and touch scrolling,
+  opening pause, Present and the two restart confirmations.
+- `connected_view.cpp` and `connected_view.hpp` mount the shell, keep terrain
+  uploads available during loading and draw the outcome clock. The Gate uses
+  a cover blit in `sdl_rml_renderer.cpp` and `sdl_rml_renderer.hpp` because the
+  RmlUi decorator omitted the background on some captured surfaces.
+- `connected_smoke.cpp` checks the fixed Back control, slot input and save
+  digests, opening hold and end details. The save probe polls the shell after
+  reopening so it verifies the recorded saved frontier.
+- `browser-art.txt` packages the browser's Gate. The layout parity spec and
+  coverage inventory record the completed shell and outcome surfaces.
+
+The image index is `artifacts/n07f/pairs/index.json`. It includes the 33
+browser/native comparisons for the title states, slot books, pause, loading,
+reveal, endings and history across 1120 × 640, 640 × 360 and 915 × 412. The
+before/after series labels screens without a corresponding baseline capture.
+The browser reference uses captures from v1.1.97 and labelled v1.1.94 N07a
+audit frames where needed. The native runs used Windows software readback
+and SDL input events. Physical phone validation remains open.
+
+Full verification exited 0 with 104 checks passed. MSVC and Clang each passed
+68 CTests and the desktop and compact app matrices, including the last-tenure
+and territorial-loss starts. Per compiler, step parity matched 153 comparisons
+in 30 windows and replay parity matched 252 checkpoints in 34 journals.
+The compilers matched three forecast seeds through second 32,000.
+The startup profile and `npm run verify` also exited 0.
+
+```powershell
+$env:SDL_VIDEODRIVER = 'dummy'
+$env:SDL_RENDER_DRIVER = 'software'
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $reference
+```
+
+The pinned reference directory and individual commands are recorded in
+`artifacts/verify-native/20261130T082056229Z-c797a65b/summary.json`.
+The browser preview and base benchmark copy have been closed and removed
+respectively. N07f is ready for supervisor integration.
+
+### Supervisor revision
+
+New, Load, Save and Import keep the three numbered cards in a single row
+with a full-width Back underneath. Load places Import save file at the top
+right and lists a readable Autosave below the numbered cards. The overflow
+cue appears when content exceeds the available height, and Back stays in
+place through wheel, touch and keyboard scrolling. The title and pause
+actions centre their labels, with setup and help grouped below the main
+actions. Save to slot retains the overwrite confirmation.
+
+The shell smoke checks the three visible cards, status placement and Back
+width for empty New and Load pages. A compatible save header with a long
+timestamp exercises genuine overflow and the stationary Back at 640 × 360
+and 915 × 412. The interaction smoke captures Save and its overwrite
+confirmation. The revised sheets for all three sizes are indexed at
+`artifacts/n07f/review/pairs/index.json`.
+
+Quick verification passed all 15 checks, including 59 CTests, 153 step
+comparisons and 252 replay checkpoints. Its summary is
+`artifacts/verify-native/20261130T085611250Z-6ef6963e/summary.json`.
+Shell, save-format, interaction, preferences and run smokes passed at
+1120 × 640 and 640 × 360, including the two prepared run endings.
+Shell and interaction also passed at 915 × 412.
+
+The revision updates `connected_smoke.cpp`, the layout parity spec and the
+coverage inventory in addition to the shell view, stylesheet and this entry.
+
+## N07e - Shop, Research Library and card inspector
+
+The Shop and Public Works use the shared decision overlay over the Life Map.
+The composer puts tall illustrated offers on the left and the Practice row,
+construction strip and recovery well on the right. Each page shows up to
+three offers, with a quote under each card and Undo under a staged offer.
+The title, region and Prestige quote sit at the upper left. Undo last edit
+sits below the offers, and Clear draft is in the heading. Placement,
+replacement, Delve, recovery and per-order revision use the existing
+detached draft. Minimize keeps the draft in the active node. The shared
+Confirm pad replaces the lever and compass and opens the existing
+confirmation. Checkout dispatches one validated batch.
+
+The Research HUD opens the Library sheet with fixed filters and a scrollable
+illustrated catalogue grouped by unlock tier. Clear restores the lineage
+default. Hover, keyboard focus and touch hold give a quick card reading.
+Opening the inspector anchors the expanded reading beside the origin. A linked
+effect has its own scrolling reader. Closing each layer restores its opener
+and the reading beneath it. The pause menu retains the Effect glossary.
+
+The work is presentation and input within `native/`. The Shop draft,
+authoritative actions, simulation state, RNG, schema and replay are
+unchanged. `View::openCard(CardReading, std::string)` and
+`View::openSettlementCard()` still serve the Settlement item. `refreshLife`
+controls `#shop-layer` through `life_.shop` and `lifeRoute_`, with the Life Map
+route still mounted behind it.
+
+Use the existing `--life-smoke` and `--research-smoke` entry points with
+`--seed 42 --size W H --capture DIR`. The Life smoke covers both pointer
+and keyboard staging, touch placement, draft minimize and return, undo,
+checkout rejection, browser-journal parity and replay. The Research smoke
+covers touch scrolling, filter reset, nested definitions and preservation of
+focus and scroll on return.
+
+### Captures and Windows checks
+
+The MSVC `optimized` Life and Research smokes passed at 1120 × 640, 640 × 360
+and 915 × 412 on the final layout. Their input probes use mouse, keyboard and
+SDL finger events. The Life smoke confirms the staged Shop opens and closes
+over the route, and compares checkout to four browser journals. Research
+checks the Library's filter, scroll and focus on return and the independent
+definition reader. Run the app with `--seed 42`, open a Shop from Life Map,
+or use Research in the top HUD to exercise the layout directly.
+
+The 18 browser/native comparisons and native before/after sheets are in
+`artifacts/n07e/sheets/`. The index is `artifacts/n07e/sheet-index.json`.
+The browser panes use the pinned v1.1.94 audit build at `ba97ca82`. The base
+native `8badcbb4` smoke captured the Shop, checkout, filtered Library and
+inspector. The sheets mark the missing base panes for the scrolled Library
+and nested definition. These are Windows and Chromium landscape captures.
+
+The full verifier ran against `83cb933c` with the existing N07b browser
+reference corpus and exited 0. Report
+`artifacts/verify-native/20261130T082403952Z-1b4fb600/summary.json` records
+104 passed, 0 failed and 0 skipped. Each compiler passed all 68 CTests, the
+entire app matrix at 1120 × 640 and 640 × 360, 30 step windows with 153
+comparisons and zero masks, and 34 journals with 252 replay checkpoints.
+The two compilers matched three forecast seeds through second 32,000.
+
+```powershell
+$referenceCorpus = Join-Path (Split-Path (Get-Location) -Parent) `
+    't3-31dfe884-5f6b6ff0453a1016/artifacts/verify-native/20261129T235838762Z-39dc2786/reference'
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $referenceCorpus
+```
+
+The Shop review refreshed `shop-staged-undo.png` and
+`public-works-checkout.png` in the browser/native and native before/after
+sheets at 1120 × 640, 640 × 360 and 915 × 412. The review index at
+`artifacts/n07e-review/sheet-index.json` also points to the comparison with
+the prior Shop layout. MSVC Life smokes on `437184ba` passed at all three
+sizes, including the dock action's keyboard path and the left slot's
+disabled and enabled activation. Quick passed with 15 checks. Its summary
+is `artifacts/verify-native/20261130T091016328Z-3a80deba/summary.json`.
+Full verification of the shared dock action passed 104 checks, including
+both 68-test CTest runs, the two-size app matrix, 252 replay checkpoints per
+compiler and three forecast seeds. The MSVC full matrix used `5a960388`.
+The Clang matrix, final MSVC Quick run and three standalone MSVC Life
+smokes used `437184ba`, which includes the compact placement-label tweak.
+The full summary is
+`artifacts/verify-native/20261130T090233952Z-607791fb/summary.json`.
+
+### Frame benchmark
+
+Seven alternating MSVC `optimized` D3D11 pairs compared `83cb933c` with
+`8badcbb4` using `--seed 42 --size 1120 640 --bench 2400 REPORT.json
+--long-benchmark`. Values are milliseconds at p50 / p95 / p99. Spread is the
+median absolute difference between successive control runs.
+
+| Metric | Control | Candidate | Paired median delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 5.088 / 5.998 / 6.790 | 4.881 / 6.096 / 6.692 | −0.421 / +0.386 / +0.482 | 0.520 / 0.631 / 0.612 |
+| Loaded scrub to present | 5.092 / 5.998 / 6.848 | 4.904 / 6.130 / 6.877 | −0.434 / +0.421 / +0.092 | 0.518 / 0.674 / 0.594 |
+
+The final paired deltas stayed within the control spread. Loaded scrub
+presented in one frame at all three percentiles in every pair. The raw runs
+and aggregate are in `artifacts/n07e/bench-final/`.
+## N08b - Native developer cases
+
+The implementation branch is `t3/native-dev-cases`, based on `8badcbb4`.
+Windows Development can capture the displayed state with F6, export from a
+seed or existing browser save, and reopen cases paused through the ordinary
+snapshot loader. Case v1 carries an exact build identity, GameState schema,
+seed, second, RNG, two digests and a stable Atlas, Settlement or Life Map
+intent. The case starts a fresh replay base and disables save-slot writes.
+Simulation rules, the order of RNG draws and the GameState and save schemas
+are unchanged.
+
+The Android developer APK has a separate application ID. Its launcher
+shortcuts open the same three generated cases offline. The LAN install
+server lists both APKs and supplies direct phone links over the page's
+private IPv4 address. After integrating N07f at `482f1436`, the title and
+pause shell expose a Development-only launcher for the starter cases, file
+open, a disposable seeded run and case/build details. Android keeps up to
+five distinct linked cases in the launcher for the current session.
+See [Native cases](README.md#native-cases) for the run commands and reporting
+recipe.
+Physical Pixel validation is Cam's after integration.
+
+Windows round trips at 1120 × 640 and 640 × 360 verified paused opening,
+Capital Census and staged Practice Reform at second 0. The separate CLI
+forecast export reopened in Settlement at second 6 and replayed through
+second 7. Each reopen matched the snapshot digest, content digest and RNG.
+The starter cases advanced to seconds 1, 1 and 148 with the same authoritative
+replay digest. All four occupied save files kept their original hashes.
+Wrong build, schema, content digest, RNG, panel, region and oversized input
+were rejected. Evidence is in `artifacts/n08b/windows-staged/`. The F6
+input also captured Live and forecast views. The latter reopened at second
+5634 in `artifacts/n08b/f6/forecast-reopen/`.
+
+The API 34 x86_64 emulator installed both application IDs, opened all
+three bundled cases via launcher shortcuts with networking disabled, and
+opened Capital Census from the LAN page in Chrome. Both applications kept
+their save hashes. The player APK did not resolve the case intent, and the
+developer app rejected a public case URL. The LAN endpoint at
+`http://192.168.1.103:5268/` served both APKs and the case list during the
+test. Captures and package inspection logs are in `artifacts/n08b/`.
+
+The Development reload smoke now edits the N07b frame stylesheet and
+finds the HUD's stable ID in the new markup. The previous stylesheet probe
+was overridden by the frame.
+
+Eight alternating optimized D3D11 runs per build used seed 42 at 1120 × 640
+with `--bench 2400 REPORT.json --long-benchmark`. Values are p50/p95/p99 in
+milliseconds. Spread is the median absolute gap between adjacent control runs.
+
+| Metric | Control | Candidate | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 3.589 / 4.508 / 4.847 | 3.523 / 4.380 / 4.546 | +0.015 / +0.019 / −0.344 | 0.183 / 0.085 / 0.651 |
+| Loaded scrub to present | 3.599 / 4.508 / 4.847 | 3.537 / 4.380 / 4.546 | +0.025 / +0.019 / −0.344 | 0.183 / 0.267 / 0.651 |
+
+Both paired deltas stayed within the control spread. Loaded scrubs presented
+in one frame at all three percentiles for both builds. Raw reports and the
+aggregate are in `artifacts/n08b/bench/`.
+
+Before the layout merge, `verify-native.ps1 -Quick -Dev` passed 21 checks
+and `verify-native.ps1` passed 106, both with exit 0. Summaries are
+`artifacts/verify-native/20261130T093247626Z-a758aa47/summary.json` and
+`artifacts/verify-native/20261130T093752492Z-687b2534/summary.json`.
+Both used the reference corpus generated by the first verification
+attempt. After the merge, `native/tools/check-dev-cases.mjs` passed the
+case and launcher matrix at both sizes. The captures include title and
+pause before and after opening Developer tools, and a seeded run reopened
+from its entry. See `artifacts/n08b/integrated-windows/`.
+
+On the integrated build at `322ad3e1`, both verification commands exited 0
+using the same reference corpus. The Quick Development run passed 21 checks
+and the full MSVC and Clang run passed 106. Both compilers passed 153 step
+comparisons and 252 replay checkpoints. Forecasts matched through second
+32000 for three seeds.
+
+```powershell
+$env:WAFFLE_NATIVE_REFERENCE_DIR = (Resolve-Path artifacts/verify-native/20261130T091510529Z-4444f993/reference).Path
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick -Dev
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1
+```
+
+Summaries are `artifacts/verify-native/20261130T100917940Z-6fb95166/summary.json`
+and `artifacts/verify-native/20261130T101327858Z-63104503/summary.json`.
+The integrated Development probe makes four distinct occupied slots from a
+portable backup so its fixture works with N07f's active-slot autosave routing.
+
+The integrated APKs and matching cases are in
+`artifacts/n08b/integrated-phone/` and `artifacts/n08b/integrated-lan-cases/`.
+`phone-build.ps1 -Dev -Abi x86_64` served both APKs and the case list.
+The emulator reopened all three bundled cases offline and matched the
+Windows state digests. Chrome opened Capital Census directly. The pause
+launcher reopened it from **Opened from a link**. The Android file picker
+then opened a separate Settlement case at second 6. The player and developer
+save hashes still matched. APK inspection and a compiled string check
+confirmed the player build excludes the case entry and network permission.
+The emulator and LAN server were shut down after testing.
+
+Windows launcher captures are in `artifacts/n08b/integrated-windows/launcher-640/`
+and `artifacts/n08b/integrated-windows/launcher-1120/`. The Android LAN page
+before and after is in `artifacts/n08b/android-lan-before.png` and
+`artifacts/n08b/android-integrated-install-page.png`. The linked case list
+and file reopen are in `artifacts/n08b/android-integrated-linked-scrolled.png`
+and `artifacts/n08b/android-integrated-open-file.png`.
+
+Shared native changes cover `CMakeLists.txt` for Development sources,
+`connected_main.cpp` for CLI and lifecycle, `connected_session.cpp/.hpp`
+for admission and export, `connected_save.cpp/.hpp` for atomic file output,
+`connected_shell.cpp/.hpp` for file selection and save isolation,
+`connected_shell_view.cpp` and `connected_controls.cpp` for the N07f
+entry and focus, `connected_view.cpp/.hpp` for case presentation,
+`connected_model.hpp` for the stable site ID, and `connected_dev.cpp`
+and `verify-native.ps1` for verification.
+
+## N07d - Vassal and Life Map layout
+
+Branch `t3/native-layout-vassal-life` starts at v1.1.97 (`8badcbb4`).
+Choose Vassal shows the successor rail on the Atlas and opens the four-slot
+founder introduction and dossier in the common overlay. Closing the chooser
+restores the Atlas camera and graph context. The full-width route sits under
+the Chronicle band. Select a node, read its anchored inspection, and use the
+lower-right Enter control. The route also supports zoom and drag panning.
+
+General decisions share a framed tableau with a separate confirmation.
+Campaign and Crossroads use the Atlas inside the tableau. Minimize exposes the
+route and preserves the staged choice for reopening. Accepted Crossroads
+minimizes during time passage. Recaps, level-up, Commissions and Heirlooms use
+their own anchors in the same overlay.
+
+The Vassal smoke checks the drawer and overlay controls, route zoom and touch
+panning, keyboard entry and cancel, staged world-decision reopening, and the
+browser journal, live digest and authoritative replay. The Life smoke
+exercises the Shop hand-off from the dock through checkout.
+
+The successor drawer follows the frozen browser captures across the
+lower Atlas above the dock. See the
+[Vassal layout specification](docs/layout-parity.md#vassal-life-map-and-consequential-choices).
+
+### Reproduction
+
+Build and start the game from the repository root.
+
+```powershell
+. native/tools/env.ps1
+Push-Location native
+cmake --preset optimized
+cmake --build --preset optimized
+Pop-Location
+native/build/optimized/waffle_native_game.exe --seed 42
+```
+
+From the Atlas, open Choose Vassal and compare a founder's dossier before
+appointment. Open Life Map, select a reachable node and use Enter in the dock.
+In a Campaign or Crossroads decision, stage a legal target, minimize the
+tableau and reopen it from the active node. Inspect the Chronicle band's
+Heirlooms control and Prestige reading. On the route, use the zoom controls
+and drag the enlarged graph.
+
+Shared edits are limited to `connected_view.cpp/.hpp` for overlay state and
+map bounds, `connected_controls.cpp` for focus and gesture routing,
+`connected_map.hpp` for the Atlas camera hand-off, `connected_smoke.cpp` for
+the new anchors and test paths, `browser-art.txt` for approved artwork and the
+matching coverage inventory rows. The shell smoke dismisses the founder
+modal before returning to its Motion settings check.
+
+### Captures and frame timing
+
+The paired captures cover 12 scenes at 1120 × 640, 640 × 360 and 915 × 412.
+The two views for each scene compare the frozen browser to N07d and the
+native base to N07d. The source and graphics mode are recorded in
+`artifacts/n07d/sheet-index.json`. The ordinary browser source and artwork
+match the N07a archive. Fresh browser captures cover the successor rail
+after dismissing inheritance and the Life Map with an armed node. The
+native base capture executable adds named smoke frames. The benchmark
+uses the separate executable from the unmodified base.
+
+Seven alternating optimized MSVC D3D11 pairs on the RTX 3080 used
+`--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+The table reports medians of the per-run percentiles in milliseconds.
+Control spread is the median absolute difference between successive
+control runs.
+
+| Metric | Control p50 / p95 / p99 | N07d p50 / p95 / p99 | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Loaded frame | 3.583 / 4.512 / 5.252 | 3.457 / 4.472 / 5.021 | +0.053 / +0.223 / +0.294 | 0.634 / 0.969 / 1.233 |
+| Loaded scrub to present | 3.583 / 4.512 / 5.252 | 3.457 / 4.472 / 5.021 | +0.054 / +0.223 / +0.294 | 0.629 / 0.969 / 1.233 |
+
+Loaded scrubs presented in one frame at all three percentiles. An earlier
+five-pair batch during compilation had a +0.299 ms paired p50 frame delta
+against 0.078 ms control spread. All paired deltas in the quieter retest
+were within control spread. Raw runs and aggregates are in
+`artifacts/n07d/bench-final/` and `artifacts/n07d/bench-quiet/`.
+
+The benchmark exercises the shared native Atlas and timegraph path. The
+Life and Vassal smokes separately exercise the rebuilt overlays and the
+existing Shop hand-off. The frozen browser remains the placement reference.
+
+### Verification
+
+The 915 × 412 optimized Windows Life and Vassal smokes passed with mouse,
+keyboard and SDL touch input. The Vassal smoke matched 16 browser exhibits,
+action journals and authoritative replay. Physical Android checks remain
+part of the integration milestone.
+
+```powershell
+$reference = '../t3-31dfe884-5f6b6ff0453a1016/artifacts/verify-native/20261129T235838762Z-39dc2786/reference'
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $reference
+node native/src/tests/life_ui_fixture.mjs artifacts/n07d/fixtures/life
+node native/src/tests/vassal_ui_fixture.mjs artifacts/n07d/fixtures/vassal-next
+$env:SDL_VIDEODRIVER = 'dummy'
+native/build/optimized/waffle_native_game.exe --seed 42 --size 915 412 --life-smoke artifacts/n07d/fixtures/life
+native/build/optimized/waffle_native_game.exe --seed 42 --size 915 412 --vassal-smoke artifacts/n07d/fixtures/vassal-next
+npm run check:docs
+```
+
+The full verifier reuses the N07b browser reference corpus. The browser
+model, definitions and reference tool sources match from its baseline to
+this branch's base.
+
+The full verifier exited 0 at `f22f1166` with 104 checks passed, zero
+failures and zero skips. Both optimized presets passed 68 CTests and the
+full 1120 × 640 and 640 × 360 app matrix. Each matched 30 step windows and
+153 comparisons, and 34 replay journals with 252 browser checkpoints.
+The cross-compiler forecast comparison matched three seeds through
+second 32,000. The report is
+`artifacts/verify-native/20261130T082930332Z-c6c87b1d/summary.json`.
+
+### N07d review revisions
+
+The frozen browser captures govern the revised positions. The successor
+drawer sits at the bottom of the Atlas body. Three wide cards show the
+portrait at left, candidate particulars, stats, Signature and preview
+footer. The selected footer confirms the visible candidate.
+
+General choices use tall illustrated cards with Inspect and a separate
+cost tile beneath each card. A reading opens alongside the options and
+closes independently, including from Escape. Entering a node clears the
+entry toast. The resolution recap sits within the body band. Its solar
+and moon wheels precede Year, Moon and Phase tiles, then Age, Prestige
+and EXP changes and the lower-right continuation.
+
+Commission cards use an upper-left heading and aligned Accept controls.
+Level-up centres the heading and selected-stat action around three large
+stat tablets. Heirlooms keeps its tabs across the top of the illustrated
+board. Campaign and Crossroads put their choice cards left of the bounded
+map and the selected target's quote below it. Crossroads has Move, Build
+and Tour controls over the existing legal choices. The Campaign force
+reading is available in the target quote. The shared timeline occupies
+the dock in these decisions.
+
+The review handed off node Enter, decision Confirm, successor Confirm and
+recap Choose Vassal to the N07e dock integration below.
+
+The review touches `connected_controls.cpp` for reading focus and touch
+scroll, `connected_view.cpp/.hpp` for scoped feedback, world clipping
+and view state, and `connected_smoke.cpp` for the revised successor,
+inspection and world inputs. `browser-art.txt` stages the existing
+calendar wheel and tile art. The layout specification and coverage
+inventory record the drawer position.
+
+Verification used `native/tools/verify-native.ps1 -Quick -ReferenceDirectory
+$reference` with the frozen reference above. It passed 15 stages, including
+all 59 CTest cases. See `artifacts/verify-native/20261130T090359546Z-873f2d07/summary.json`.
+The seed 42 Life and Vassal smokes passed at 1120×640, 640×360 and 915×412
+using `artifacts/n07d/native-captures.ps1 -Build candidate -CaptureRoot review-verified`.
+The 72 refreshed comparison sheets and inputs are indexed in
+`artifacts/n07d/sheet-index.json`.
+
+### N07d dock integration
+
+Merged `t3/native-rebuild-planning` at `482f1436` with N07c, N07e, N07f and
+N07g. The shared right dock button enters armed nodes, reopens a minimized
+decision and confirms general, Campaign and Crossroads choices. Shop and
+Public Works own the right slot while their composer is visible. The left
+dock button confirms successors and offers Choose Vassal on a tenure recap.
+The selected successor footer remains a secondary action. Double-tapping
+the same candidate also confirms. Relic choices with distinct acquire or
+replace payloads keep their individual actions.
+
+The successor drawer is centred on the Atlas body. The recap keeps the
+larger calendar wheel and change tiles in the body with Continue inset
+above the lower frame edge.
+The Life tableau keeps the compass hidden while it covers its upper edge.
+This preserves pointer access to the founder dossier's appointment button
+at 1120×640. Recaps leave room for the compass in the dock.
+
+Merge conflicts were in `WORKPLAN.md`, `connected_controls.cpp`,
+`connected_life_view.cpp`, `connected_view.cpp` and `connected_view.hpp`.
+This workplan retains every N07 section. Shared controls combine Life
+navigation, route and reader input with Settlement scrolling, modal
+tab order and dock hit testing. Life keeps its route and decision overlay
+while mounting the incoming Shop composer. Shared view drawing and state
+retain bounded Life Atlas overlays, regional readings, shell and outcome
+composition and the common dock. `connected.rml`, `connected-frame.rcss`
+and the incoming asset lists merged automatically. The shared smoke and
+layout and coverage records also merged automatically before the dock
+updates in this pass.
+
+Run the integrated suite with the frozen reference above.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $reference
+```
+
+Use the optimized Windows build with `--seed 42 --size 1120 640 --bench 2400
+REPORT.json --long-benchmark` and alternate control and candidate across
+seven pairs. The control is `482f1436`.
 
 ## N05 - Iteration and installed profiles (pending N04)
 

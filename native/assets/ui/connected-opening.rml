@@ -1,0 +1,4 @@
+<div id="opening-tour">
+  <span id="opening-tour-status" role="status">Foreseeing your civilization</span>
+  <button class="button" id="opening-skip" data-op="opening-skip">Skip to outcome</button>
+</div>

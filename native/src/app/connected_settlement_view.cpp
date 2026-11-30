@@ -13,14 +13,14 @@ namespace {
 using namespace markup;
 using Values = std::map<std::string, std::string, std::less<>>;
 
-constexpr std::array tabNames{"Overview", "Moon", "Structures", "Practices", "Census"};
+constexpr std::array tabNames{"Overview", "Demographics"};
 constexpr std::array holderNames{"Your holding", "Crown holding", "Unheld", "Creep"};
 constexpr std::array classNames{"Villagers", "Strangers"};
 constexpr std::array overviewLedgers{"overview-population", "overview-faith", "overview-provisions", "overview-stock", "overview-control"};
 
-constexpr auto overviewLayout =
-    "<div id=\"overview-boards\"></div><p class=\"overview-economy\" id=\"overview-quick-economy\">0</p>"
-    "<div id=\"garrison-entry\"></div>"
+constexpr auto regionalOverviewLayout =
+    "<div class=\"regional-overview\"><div id=\"overview-boards\"></div>"
+    "<p class=\"overview-economy\" id=\"overview-quick-economy\">0</p><div id=\"garrison-entry\"></div>"
     "<div class=\"settlement-columns\"><div class=\"settlement-column\">"
     "<div class=\"settlement-group\"><h3>Population</h3><p class=\"resident-total\">"
     "<span id=\"overview-total\" class=\"resident-number\">0</span> <span>residents</span></p>"
@@ -29,10 +29,29 @@ constexpr auto overviewLayout =
     "<p id=\"overview-empty-faith\" class=\"quiet\">No residents</p><div id=\"overview-faith\"></div></div>"
     "</div><div class=\"settlement-column\">"
     "<div class=\"settlement-group\"><h3>Provisions</h3><div id=\"overview-provisions\"></div></div>"
-    "<div class=\"settlement-group\"><h3>Stock by trait</h3>"
+    "<div class=\"settlement-group\"><h3>Regional Stock</h3>"
     "<p id=\"overview-empty-stock\" class=\"quiet\">No hosted Stock</p><div id=\"overview-stock\"></div></div>"
     "</div><div class=\"settlement-column settlement-control\">"
-    "<div class=\"settlement-group\"><h3>Control</h3><div id=\"overview-control\"></div></div></div></div>";
+    "<div class=\"settlement-group\"><h3>Control</h3><div id=\"overview-control\"></div></div></div></div></div>";
+
+constexpr auto overviewLayout =
+    "<div class=\"settlement-overview\">"
+    "<section class=\"settlement-stock-panel settlement-scroll-lane settlement-group\"><h3>Regional Stock</h3>"
+    "<p id=\"overview-empty-stock\" class=\"quiet\">No hosted Stock</p><div id=\"overview-stock\"></div></section>"
+    "<div class=\"settlement-boards\"><section class=\"settlement-practice-panel settlement-group\">"
+    "<h3>Practices</h3><div id=\"settlement-practices\"></div></section>"
+    "<section class=\"settlement-construction-panel settlement-group\">"
+    "<div id=\"settlement-construction\"></div>"
+    "<button class=\"button settlement-measure\" id=\"settlement-labour\" data-op=\"settlement-labour\""
+    " data-help=\"Inspect Elder Order, Resistance and assigned labour.\">Elder Order &amp; labour</button></section></div>"
+    "<section class=\"settlement-population-panel settlement-scroll-lane settlement-group\"><h3>Population</h3>"
+    "<p class=\"resident-total\"><span id=\"overview-total\" class=\"resident-number\">0</span> residents</p>"
+    "<div id=\"overview-population\"></div><div id=\"overview-provisions\"></div><div id=\"overview-control\"></div>"
+    "<p id=\"overview-empty-faith\" class=\"quiet\">No residents</p><div id=\"overview-faith\"></div>"
+    "<p class=\"overview-economy\" id=\"overview-quick-economy\">0</p>"
+    "<div id=\"garrison-entry\"></div><div id=\"overview-boards\"></div>"
+    "<button class=\"button settlement-measure\" data-op=\"settlement-moon\""
+    " data-help=\"Inspect this settlement’s phase outcomes for the current or latest Moon.\">Local Moon</button></section></div>";
 
 std::string qty(double value)
 {
@@ -81,46 +100,98 @@ std::string ageBar(const AgeBreakdown& ages, double maximum)
     return html + "</div>";
 }
 
-std::string ageCounts(const AgeBreakdown& ages)
+std::string cohortCounts(const AgeBreakdown& ages)
 {
-    return qty(ages.counts[0]) + " / " + qty(ages.counts[1]) + " / " + qty(ages.counts[2]);
+    return qty(ages.counts[0]) + " children · " + qty(ages.counts[1]) + " adults · " +
+        qty(ages.counts[2]) + " Elders";
+}
+
+std::string censusMeasure(std::string_view title, std::string body, std::string_view help, std::string_view term = {})
+{
+    return "<button class=\"button census-measure\" data-op=\"settlement-measure\" data-id=\"" + escape(title) +
+        "\" data-help=\"" + escape(help) + "\" data-term=\"" + escape(term) + "\" aria-label=\"" +
+        escape(title) + "\">" + std::move(body) + "</button>";
 }
 
 std::string censusPanel(const Region& region, const Demographics& reading, const auto& cardIcon)
 {
-    Values values;
-    std::string ages = "<p class=\"census-age-key\"><span>Children " + qty(reading.ages.counts[0]) +
-        "</span><span>Adults " + qty(reading.ages.counts[1]) + "</span><span>Elders " + qty(reading.ages.counts[2]) + "</span></p>";
-    ages += ageBar(reading.ages, reading.ages.total());
-    std::string grid =
-        "<div class=\"census-grid census-head\"><span>Allegiance</span><span>Ordinary</span><span>Warriors</span><span>Scholars</span></div>";
-    std::array<double, 3> roleTotals{};
+    constexpr std::array ageNames{"Children", "Adults", "Elders"};
+    constexpr std::array ageTerms{"Population", "Workers", "Elder Order"};
+    constexpr std::array ageCopy{
+        "Children need meals and housing. Warriors start providing Force as adults.",
+        "Adults can provide labour. Loyal adult Warriors also provide baseline Force.",
+        "Elders can provide labour and contribute Prestige and Resistance to the Elder Order."
+    };
+    constexpr std::array roleNames{"Ordinary", "Warriors", "Scholars"};
+    constexpr std::array roleIcons{"population", "warrior", "research"};
+    constexpr std::array roleCopy{
+        "Villager or Stranger residency and faction allegiance are independent of specialist class.",
+        "Loyal adult and Elder Warriors provide the holder’s baseline Force while working.",
+        "Adult and Elder Scholars can fill specialist Practice sockets."
+    };
+    std::array<AgeBreakdown, 3> roleTotals{};
     for (const auto& row : reading.factions)
-        for (std::size_t i = 0; i < row.specialty.size(); ++i) roleTotals[i] += row.specialty[i].total();
+        for (std::size_t i = 0; i < row.specialty.size(); ++i)
+            for (std::size_t j = 0; j < row.specialty[i].counts.size(); ++j)
+                roleTotals[i].counts[j] += row.specialty[i].counts[j];
+
+    const bool neutral = region.holder == Holder::neutral;
+    const auto residents = qty(region.population) + " residents";
+    const auto residency = qty(reading.residency[0]) + " Villagers · " + qty(reading.residency[1]) + " Strangers";
+    const auto pressure = region.population - region.housing;
+    const auto housing = qty(region.population) + " / " + qty(region.housing);
+    const auto housingDetail = pressure > 0 ? qty(pressure) + " above capacity" : qty(-pressure) + " places free";
+    const auto meal = reading.meal ? qty(reading.meal->consumed) + " / " + qty(reading.meal->demand) : "—";
+    const auto mealDetail = reading.meal ? "Edible Stock supplied at s " + std::to_string(reading.meal->second) :
+        neutral ? "No active meal demand" : "First meal has yet to resolve";
+    std::string population = "<h3>Population</h3>" +
+        censusMeasure("Residents and growth", cardIcon("population") + "<strong class=\"census-number\">" +
+            escape(residents) + "</strong><p>" + escape(residency) + "</p>",
+            neutral ? "This town’s population stays stable until a faction takes control." : "View local growth and Faith.",
+            "Population") +
+        "<div class=\"census-age-key\">";
+    for (std::size_t i = 0; i < reading.ages.counts.size(); ++i) {
+        const auto title = qty(reading.ages.counts[i]) + " " + ageNames[i];
+        population += censusMeasure(title, "<strong>" + qty(reading.ages.counts[i]) + "</strong><span>" +
+            ageNames[i] + "</span>", ageCopy[i], ageTerms[i]);
+    }
+    population += "</div>" + ageBar(reading.ages, reading.ages.total()) +
+        censusMeasure("Housing capacity", cardIcon("housing") + "<strong>Housing · " + housing +
+            "</strong><p>" + housingDetail + "</p>" + (region.housing > 0 ? meter(region.population / region.housing,
+                pressure > 0 ? "ledger-warning" : "") : ""), residents + " · " + housingDetail +
+                ". Housing pressure affects happiness and migration.", "Housing") +
+        censusMeasure("Last resolved meal", cardIcon("stock-edible") + "<strong>Meals · " + meal +
+            "</strong><p>" + mealDetail + "</p>" + (reading.meal ? meter(reading.meal->ratio) : ""),
+                mealDetail + ". Meals draw from local, allied and market supply.", "Stock");
+
+    std::string grid = "<h3>Allegiance &amp; class</h3><div class=\"census-grid census-head\"><span>Allegiance</span>";
+    for (std::size_t i = 0; i < roleTotals.size(); ++i) {
+        const auto total = qty(roleTotals[i].total());
+        grid += censusMeasure(roleNames[i], cardIcon(roleIcons[i]) + "<strong>" + roleNames[i] +
+            "</strong><p>" + total + "</p>", cohortCounts(roleTotals[i]) + ". " + roleCopy[i], roleNames[i]);
+    }
+    grid += "</div>";
     for (const auto& row : reading.factions) {
-        double total = 0;
-        for (const auto& role : row.specialty) total += role.total();
-        grid += "<div class=\"census-grid census-faction " + row.colour + "\"><div>" + cardIcon(row.icon) +
-            "<strong>" + escape(row.name) + "</strong><br/>" + qty(total) + "</div>";
+        AgeBreakdown ages;
+        for (const auto& role : row.specialty)
+            for (std::size_t i = 0; i < ages.counts.size(); ++i) ages.counts[i] += role.counts[i];
+        grid += "<div class=\"census-grid census-faction " + row.colour + "\">" +
+            censusMeasure(row.name + " allegiance", cardIcon(row.icon) + "<strong>" + escape(row.name) +
+                "</strong><p>" + qty(ages.total()) + "</p>", cohortCounts(ages) +
+                ". Allegiance records whom residents support.", "Allegiance");
         for (std::size_t i = 0; i < row.specialty.size(); ++i) {
             const auto& role = row.specialty[i];
-            grid += "<div><strong>" + qty(role.total()) + "</strong><div class=\"quiet census-age-values\">" +
-                ageCounts(role) + "</div>" + ageBar(role, roleTotals[i]) + "</div>";
+            grid += censusMeasure(row.name + " · " + roleNames[i], "<strong>" + qty(role.total()) + "</strong>" +
+                ageBar(role, roleTotals[i].total()), cohortCounts(role) +
+                ". The bar shows this allegiance’s share of the class, split by age.", "Allegiance");
         }
         grid += "</div>";
     }
-    const auto pressure = region.population - region.housing;
-    const auto housing = "<p class=\"census-housing\">" + cardIcon("housing") + "Housing " +
-        qty(region.population) + " / " + qty(region.housing) +
-        (pressure > 0 ? " · " + qty(pressure) + " over capacity" : " · " + qty(-pressure) + " places free") + "</p>";
-    if (region.housing > 0) ages += housing + meter(region.population / region.housing, pressure > 0 ? "ledger-warning" : "");
-    else ages += housing;
-    return group("Residents", ages + grid) +
-        group("Growth", rows(reading.rates, values, "census-growth-")) +
-        group("Elder Order &amp; labour", rows(reading.labour, values, "census-labour-")) +
-        group("Last complete Moon", reading.lastMoon.empty() ? "<p class=\"quiet\">No complete local Moon yet.</p>" :
-            (reading.lastMoonStart ? "<p class=\"quiet\">Began at s " + std::to_string(*reading.lastMoonStart) + "</p>" : "") +
-            rows(reading.lastMoon, values, "census-moon-"));
+    const auto lastMoon = reading.lastMoon.empty() ? "No complete local Moon yet" : "Births, aging, deaths and migration";
+    grid += "<button class=\"button settlement-measure\" data-op=\"settlement-census-moon\" data-help=\"" +
+        std::string(lastMoon) + "\">Last Moon · " + lastMoon + "</button>";
+    return "<div class=\"census-panel\"><section class=\"settlement-group census-population settlement-scroll-lane\">" + population +
+        "</section><section class=\"settlement-group census-allegiance settlement-scroll-lane\">" + grid + "</section></div>";
 }
 
 std::string ruinLanding(const Snapshot& snapshot, const Region& site, Values& values)
@@ -152,14 +223,18 @@ std::string storefrontLanding(const StorefrontReading& market, const Region& reg
         " residents · " + qty(market.defense) + " Defense</p>";
     readout += rows(market.offers, values, "storefront-");
     readout += "<p class=\"quiet\">Adjacent road-connected towns buy supplies through meals and recipes using local Currency.</p>";
-    return "<div class=\"territory-landing market-landing\">" + group("Neutral storefront", std::move(readout)) + "</div>";
+    return "<div class=\"territory-landing market-landing settlement-scroll-lane\">" + group("Neutral storefront", std::move(readout)) + "</div>";
 }
 
 std::string stockSources(const Reading& stock)
 {
-    return "<div id=\"stock-drilldown\" class=\"territory-landing\">" +
-        group(escape(stock.label), "<p>" + escape(stock.value + " Stock · " + stock.detail) +
-            "</p><p class=\"stock-source-list\">" + escape(stock.sources) + "</p>") + "</div>";
+    const auto accounting = stock.key == "market-stock" ?
+        "Markets sell through meals and recipes using local Currency." :
+        "Current inventory is stored with each producer. Allied towns use their own Stock first at meals.";
+    return "<div id=\"stock-drilldown\" class=\"territory-landing\"><p>" +
+        escape(stock.value + " Stock · " + stock.detail) + "</p><p class=\"stock-source-list\">" +
+        escape(stock.sources) + "</p><p class=\"quiet\">" + accounting + "</p>" +
+        button("help-term", "Stock & Trait", "Stock & Trait", "term") + "</div>";
 }
 
 std::string garrisonPicker(const GarrisonReading& garrison)
@@ -230,11 +305,8 @@ std::string practiceDetails(const PracticeReading* practice, Values& values)
     const auto activity = p.activity.empty() ? "<p class=\"quiet\">No recent activation recorded.</p>" :
         rows(p.activity, values, "practice-");
     std::string help = "<div class=\"settlement-help\">";
-    if (p.chargeMode)
-        help += button("settlement-help", "charge", "Charge", "term", "Charge builds on the listed trigger. It is private to this Practice.") +
-            button("settlement-help", "discharge", "Discharge", "term", "At its threshold the Practice can automatically run its recipe when its inputs and conditions are met.");
-    help += button("settlement-help", "stock", "Stock", "term", "Stock lives on its producing Practice. Recipes match Stock traits.") +
-        button("settlement-help", "edible", "Edible", "term", "Edible Stock feeds residents during the Food phase.") + "</div>";
+    if (p.chargeMode) help += button("help-term", "Charge & Discharge", "Charge & Discharge", "term");
+    help += button("help-term", "Stock & Trait", "Stock & Trait", "term") + "</div>";
     return help + group("Operation", rows(mechanics, values, "practice-")) +
         group("Stock inputs &amp; providers", stockDetail) + group("Activity", activity);
 }
@@ -261,8 +333,7 @@ void replace(Rml::Context& context, Rml::Element& root, std::string& oldMarkup, 
             candidate = control;
             break;
         }
-        if (!candidate || operation == "review" || (op == "review" && operation == "stage"))
-            candidate = control;
+        if (!candidate) candidate = control;
     }
     if (candidate) candidate->Focus(true);
 }
@@ -399,35 +470,24 @@ void View::syncOverview(const Region& region, const SettlementOverview& reading,
     update(4, reading.control);
 }
 
-std::string View::practiceBoard(const Snapshot& snapshot, const Region& site, bool editable) const
+std::string View::practiceBoard(const Snapshot& snapshot, const Region& site) const
 {
-    const bool showStage = selection_.destination && (editable || pendingAction_ == "reform");
     const bool consecutive = session_.playbackRate() > 0 && snapshot.second > 0 &&
         settlementFaceSecond_ == snapshot.second - 1 && selectedRegion_ == site.id &&
-        renderedSettlementTab_ == SettlementTab::practices;
-    const bool showEffects = (consecutive || !session_.previewing()) && !showStage;
+        renderedSettlementTab_ == SettlementTab::overview;
+    const bool showEffects = consecutive || !session_.previewing();
     std::string html = "<div id=\"board\">";
     for (std::size_t i = 0; i < site.cards.size(); ++i) {
-        auto shown = i;
-        if (showStage && selection_.card) {
-            const auto from = *selection_.card, to = *selection_.destination;
-            if (i == to) shown = from;
-            else if (from < to && i >= from && i < to) shown = i + 1;
-            else if (from > to && i > to && i <= from) shown = i - 1;
-        }
-        const auto& card = site.cards[shown];
-        const auto& face = settlementReading_.faces[shown];
+        const auto& card = site.cards[i];
+        const auto& face = settlementReading_.faces[i];
         const bool placed = !card.id.empty();
         html += "<button class=\"card";
         if (!placed) html += " empty disabled";
-        if (selection_.card == shown) html += " chosen";
-        if (showStage && selection_.destination == i) html += " staged";
-        const auto help = placed ? card.name + " · " + card.mode +
+        const auto help = placed ? card.name + " · " + card.rule +
             (face.activation.empty() ? "" : " · " + face.activation) +
             (face.allegiance.empty() ? "" : face.allegiance == "crown" ? " · Crown allegiance" : " · Free realm allegiance") :
             card.locked ? "This slot is locked." : "No Practice is installed in this slot.";
-        html += "\" data-op=\"card\" data-locked=\"" + std::string(card.locked ? "true" : "false") +
-            "\" data-id=\"" + std::to_string(shown) + "\" data-help=\"" + escape(help) +
+        html += "\" data-op=\"settlement-practice\" data-id=\"" + std::to_string(i) + "\" data-help=\"" + escape(help) +
             (placed ? "\"" : "\" disabled=\"disabled\"") + ">";
         if (const auto art = sprites_.find(card.id); art != sprites_.end())
             html += "<div class=\"card-art\" style=\"decorator:image(" + art->second + " fill);\"></div>";
@@ -455,38 +515,10 @@ std::string View::practiceBoard(const Snapshot& snapshot, const Region& site, bo
                 html += ">" + cardProgress(face.charge, face.threshold) + "</div>";
             }
         }
-        if (showStage && selection_.destination == i) html += "<div class=\"staged-mark\">Staged</div>";
         html += "<div class=\"card-name\">" + escape(placed ? card.name : card.locked ? "Locked" : "Empty") +
             "</div></button>";
     }
-    html += "</div>";
-    if (!selection_.card || site.cards[*selection_.card].id.empty()) {
-        return html + (editable ? "<p class=\"quiet\">Select a Practice to inspect or reorder it.</p>" :
-            "<p class=\"quiet\">Select a Practice to inspect staffing, Stock and activity.</p>");
-    }
-    if (showStage) {
-        html += "<div class=\"reform-controls\"><p class=\"pending\">Staged move to slot " +
-            std::to_string(*selection_.destination + 1);
-        if (snapshot.shopSeconds) html += " · " + cardIcon("hourglass") + escape(session_.calendarCost(*snapshot.shopSeconds));
-        html += "</p>";
-        const bool applying = pendingAction_ == "reform";
-        html += button("review", {}, applying ? "Applying reform" : "Review reform",
-            applying ? "decision primary busy" : "decision primary", "Review the time cost before committing.", applying);
-        html += button("undo", {}, "Undo", "decision", "Restore the committed order.", applying);
-        html += "</div>";
-    } else if (editable) {
-        html += "<div class=\"reform-controls\">";
-        for (const int step : {-1, 1}) {
-            const auto next = static_cast<int>(*selection_.card) + step;
-            const bool outside = next < 0 || next >= static_cast<int>(site.cards.size());
-            const bool locked = !outside && site.cards[static_cast<std::size_t>(next)].locked;
-            html += button("stage", std::to_string(next), step < 0 ? "Move left" : "Move right", "decision",
-                outside ? "This Practice is at the edge of the board." : locked ? "The destination slot is locked." :
-                "Stage this move.", outside || locked);
-        }
-        html += "</div>";
-    }
-    return html;
+    return html + "</div>";
 }
 
 std::string View::structureBoard(const StructureReading* board)
@@ -505,12 +537,10 @@ std::string View::structureBoard(const StructureReading* board)
         const auto& b = *it;
         const auto art = sprites_.find(b.id);
         html += "<button class=\"button building";
-        if (building_ == cell) html += " chosen";
         if (b.warning) html += " building-warning";
         if (b.completedCycles) html += " building-underway";
         html += "\" style=\"flex-grow:" + std::to_string(b.width) + ";\" data-op=\"settlement-building\" data-id=\"" +
-            std::to_string(cell) + "\" aria-pressed=\"" + (building_ == cell ? "true" : "false") +
-            "\" data-help=\"" + escape(b.name + " · " + b.status) + "\">";
+            std::to_string(cell) + "\" data-help=\"" + escape(b.name + " · " + b.rule + " · " + b.status) + "\">";
         if (art != sprites_.end())
             html += "<div class=\"building-art\" style=\"decorator:image(" + art->second + " cover);\"></div>";
         else html += "<div class=\"building-silhouette\"></div>";
@@ -536,28 +566,28 @@ void View::refreshPanel(const Snapshot* snapshot)
     const bool sameRegion = selectedRegion_ == selection_.region;
     if (!site && sameRegion && !settlementDirty_ && !settlementReadSecond_) return;
     const auto before = settlementReadSecond_;
-    const bool sameReading = sameRegion && !settlementDirty_ && (settlementTab_ != SettlementTab::practices ||
-        selectedCard_ == selection_.card) && settlementReadGeneration_ == session_.generation();
+    const bool sameReading = sameRegion && !settlementDirty_ && settlementReadGeneration_ == session_.generation();
     // A restore from either forecast can replace the displayed state at the same second.
     const bool readingChanged = !sameReading || settlementReadRevision_ != session_.viewRevision();
     auto& head = element("settlement-head");
     auto& body = element("settlement-scroll");
     if (!sameRegion) {
         building_.reset();
-        stockDisclosure_.clear();
+        closeSettlementReading();
         markersDirty_ = true;
     }
     const bool canManage = canManageGarrison(session_, snapshot);
     const auto* section = body.GetChild(0);
     const bool wasChoosing = section && section->GetId() == "garrison-picker";
-    const bool wasStock = section && section->GetId() == "stock-drilldown";
     if (!canManage || !sameRegion || settlementTab_ != SettlementTab::overview) garrisonChoosing_ = false;
     if (document_->IsClassSet("settlement-selected") != (site != nullptr))
         markerSizesDirty_ = true;
     document_->SetClass("settlement-selected", site != nullptr);
     if (site && snapshot && readingChanged) {
         const auto start = std::chrono::steady_clock::now();
-        settlementReading_ = session_.settlement(*site, settlementTab_, selection_.card, stockDisclosure_);
+        const auto request = settlementScreen_ && settlementTab_ == SettlementTab::overview ?
+            SettlementTab::board : settlementTab_;
+        settlementReading_ = session_.settlement(*site, request, {});
         settlementModelMs_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
         settlementReadSecond_ = snapshot->second;
         settlementReadGeneration_ = session_.generation();
@@ -567,7 +597,7 @@ void View::refreshPanel(const Snapshot* snapshot)
         settlementReading_ = {};
     }
     const bool actionStateChanged = busy_ != session_.busy() || previewing_ != session_.previewing();
-    if (site && !readingChanged && settlementTab_ != SettlementTab::practices &&
+    if (site && !readingChanged &&
         !(actionStateChanged && settlementReading_.overview && settlementReading_.overview->garrison))
         return;
 
@@ -577,13 +607,6 @@ void View::refreshPanel(const Snapshot* snapshot)
     garrisonHighlights_.clear();
     const GarrisonReading* garrison = settlementReading_.overview && settlementReading_.overview->garrison ?
         &*settlementReading_.overview->garrison : nullptr;
-    const Reading* sources = nullptr;
-    if (!stockDisclosure_.empty() && settlementReading_.overview) {
-        const auto& economy = settlementReading_.overview->economy;
-        const auto found = std::ranges::find(economy, stockDisclosure_, &Reading::key);
-        if (found != economy.end()) sources = &*found;
-    }
-    if (!sources) stockDisclosure_.clear();
     if (!garrison) garrisonChoosing_ = false;
     if (!site) {
         header = "<h2>Settlements</h2>";
@@ -591,21 +614,17 @@ void View::refreshPanel(const Snapshot* snapshot)
     } else {
         const auto holder = holderNames[static_cast<std::size_t>(site->holder)];
         const auto name = site->hasSite && !site->ruin ? site->settlement : site->name;
-        header = "<h2 class=\"settlement-name\">" + escape(name) + "</h2><div class=\"settlement-location\">"
-            "<span class=\"quiet\">" + (name != site->name ? escape(site->name) + " · " : "") + holder + "</span>";
-        const auto homes = std::ranges::count_if(snapshot->regions, [](const Region& region) {
-            return region.detailed && region.holder == Holder::player;
+        const bool cycles = std::ranges::any_of(snapshot->regions, [&](const auto& candidate) {
+            return candidate.id != site->id && candidate.detailed && candidate.holder == Holder::player;
         });
-        if (garrisonChoosing_ || sources) {
-            header += button(sources ? "settlement-stock-back" : "settlement-garrison-cancel",
-                {}, "‹ Overview", "settlement-back");
-        } else if (homes > 1 || (homes == 1 && (!site->detailed || site->holder != Holder::player))) {
-            header += "<div class=\"settlement-cycle\">" +
-                button("settlement-cycle", "previous", "‹", "settlement-step", "Previous home settlement [") +
-                button("settlement-cycle", "next", "›", "settlement-step", "Next home settlement ]") + "</div>";
-        }
-        header += "</div>";
-        if (site->detailed && !garrisonChoosing_ && !sources) {
+        header = "<div class=\"settlement-identity\">" +
+            button("settlement-cycle", "previous", "‹", "settlement-step", "Previous home settlement [", !cycles) +
+            "<div class=\"settlement-identity-copy\"><h2 class=\"settlement-name\">" + escape(name) +
+            "</h2><p class=\"settlement-location quiet\">" + escape(site->name + " · " + holder) + "</p></div>" +
+            button("settlement-cycle", "next", "›", "settlement-step", "Next home settlement ]", !cycles) + "</div>";
+        if (garrisonChoosing_) {
+            header += button("settlement-garrison-cancel", {}, "‹ Overview", "settlement-back");
+        } else if (site->detailed && !site->ruin) {
             header += "<div id=\"settlement-tabs\" class=\"settlement-tabs\" role=\"tablist\" aria-label=\"Settlement sections\">";
             for (std::size_t i = 0; i < tabNames.size(); ++i) {
                 const auto index = std::to_string(i);
@@ -619,71 +638,25 @@ void View::refreshPanel(const Snapshot* snapshot)
         if (site->ruin) html = ruinLanding(*snapshot, *site, values);
         else if (read.storefront) html = storefrontLanding(*read.storefront, *site, values);
         else if (!site->detailed) html = "<p class=\"empty-reading\">No active settlement here.</p>";
-        else if (sources) html = stockSources(*sources);
         else if (garrisonChoosing_) {
             html = garrisonPicker(*garrison);
             for (const auto& choice : garrison->choices)
                 if (!choice.id.empty() && choice.reason.empty()) garrisonHighlights_.push_back(choice.region);
-        }
-        else switch (settlementTab_) {
-        case SettlementTab::overview:
-            if (read.overview) html = overviewLayout;
-            break;
-        case SettlementTab::moon:
-            html = moonReport(read.moon ? &*read.moon : nullptr, values);
-            break;
-        case SettlementTab::structures:
-            html = structureBoard(read.structures ? &*read.structures : nullptr);
-            if (read.structures && !read.structures->buildings.empty()) {
-                const auto found = building_ ? std::ranges::find(read.structures->buildings, *building_, &Building::origin) :
-                    read.structures->buildings.end();
-                if (found != read.structures->buildings.end()) {
-                    const auto& building = *found;
-                    html += "<div class=\"piece-inspection\" id=\"structure-inspector\"><h3>" + escape(building.name) +
-                        "</h3>" + button("cards-settlement", {}, "Inspect card", "decision") +
-                        "<p class=\"quiet\">" + escape(building.status) + "</p>";
-                    if (const auto card = session_.card(building.id, building.tier)) {
-                        if (building.completedCycles) {
-                            html += "<div class=\"construction-comparison\"><div class=\"construction-current\"><strong>Site now</strong><p>" +
-                                qty(*building.completedCycles) + " / " + qty(building.cycles) +
-                                " cycles</p>" + cardProgress(*building.completedCycles, building.cycles) +
-                                "</div><div><strong>When built</strong><p>" + escape(building.rule) + "</p></div></div>";
-                        }
-                        html += cardInspector(*card);
-                    }
-                    html += rows(building.details, values, "building-") + "</div>";
-                } else html += "<p class=\"quiet\">Select a building to inspect its effects.</p>";
-            }
-            break;
-        case SettlementTab::practices:
-            html = practiceBoard(*snapshot, *site, canStage(*snapshot, site));
-            settlementFaceSecond_ = snapshot->second;
-            if (selection_.card && read.practice) {
-                const auto& card = site->cards[*selection_.card];
-                html += "<div id=\"inspector\" class=\"piece-inspection\"><h3>" + escape(card.name) +
-                    "</h3>" + button("cards-settlement", {}, "Inspect card", "decision");
-                if (const auto reading = session_.card(card.id, card.quality)) html += cardInspector(*reading);
-                const auto& practice = *read.practice;
-                if (practice.stock) html += multiplierFittings(practice.outputMultiplier, practice.capacityMultiplier) +
-                    multiplierLedger(practice.multiplierSources);
-                if (practice.chargeMode) html += cardProgress(practice.charge, practice.threshold);
-                html += practiceDetails(&practice, values) + "</div>";
-            }
-            break;
-        case SettlementTab::census:
-            if (read.demographics) html = censusPanel(*site, *read.demographics,
-                [this](std::string_view icon) { return cardIcon(icon); });
-            break;
-        }
+        } else if (read.demographics) {
+            html = censusPanel(*site, *read.demographics, [this](std::string_view icon) { return cardIcon(icon); });
+        } else if (read.overview) html = settlementScreen_ ? overviewLayout : regionalOverviewLayout;
     }
+    document_->SetClass("settlement-garrison-picking", garrisonChoosing_);
     const auto scroll = body.GetScrollTop();
     const bool tabChanged = renderedSettlementTab_ != settlementTab_;
     const bool headerChanged = settlementHeader_ != header;
     const bool remount = panelMarkup_ != html;
-    const bool showOverview = settlementReading_.overview && !garrisonChoosing_ && !sources;
+    const bool showOverview = settlementReading_.overview && !garrisonChoosing_;
     const auto* focus = context_.GetFocusElement();
     const bool keyboard = focus && focus->IsPseudoClassSet("focus-visible");
     if (remount) {
+        settlementPracticeMarkup_.clear();
+        settlementConstructionMarkup_.clear();
         body.SetClass("overview-scroll", showOverview);
         for (auto& ledger : overviewRows_) ledger.clear();
         garrisonEntry_.clear();
@@ -714,19 +687,29 @@ void View::refreshPanel(const Snapshot* snapshot)
             session_.previewing() ? "Return to Live to assign support." : snapshot->terminal ? "This run has ended." :
             "A decision is being applied.", !canManage);
         replace(context_, entry, garrisonEntry_, markup, !dialog_);
-        const auto& read = settlementReading_;
-        std::string practices;
-        for (const auto& card : site->cards) {
-            if (card.id.empty()) continue;
-            if (!practices.empty()) practices += " · ";
-            practices += card.name;
+        std::string boards;
+        if (settlementScreen_) {
+            const auto& census = settlementReading_.overview->census;
+            setText(*static_cast<Rml::ElementText*>(element("settlement-labour").GetChild(0)),
+                "Elders " + qty(census[0].elders + census[1].elders) +
+                    (site->id == snapshot->vassalRegion ? " · Vassal here" : "") + " · Elder Order & labour");
+            replace(context_, element("settlement-practices"), settlementPracticeMarkup_, practiceBoard(*snapshot, *site), !dialog_);
+            replace(context_, element("settlement-construction"), settlementConstructionMarkup_,
+                structureBoard(settlementReading_.structures ? &*settlementReading_.structures : nullptr), !dialog_);
+            settlementFaceSecond_ = snapshot->second;
+        } else {
+            boards = "<div class=\"overview-boards\"><div><strong>Practices</strong><p>";
+            for (std::size_t i = 0; i < site->cards.size(); ++i) {
+                const auto& card = site->cards[i];
+                if (card.id.empty()) continue;
+                boards += button("settlement-practice", std::to_string(i), card.name, "regional-practice", card.rule);
+            }
+            boards += "</p></div><div><strong>Structures</strong><p>" +
+                escape(settlementReading_.constructionSummary) + "</p></div></div>";
         }
-        const auto boards = std::string("<div class=\"overview-boards\"><div><strong>Practices</strong>") +
-            "<p>" + escape(practices.empty() ? "No installed Practices" : practices) + "</p></div><div>" +
-            "<strong>Structures</strong>" +
-            "<p>" + escape(read.constructionSummary) + "</p></div></div>" +
-            (read.roadSummary.empty() ? "" : "<p class=\"quiet overview-roads\">Roads · " + escape(read.roadSummary) + "</p>");
-        replace(context_, element("overview-boards"), overviewBoards_, boards, !dialog_);
+        const auto& roads = settlementReading_.roadSummary;
+        if (!roads.empty()) boards += "<p class=\"quiet overview-roads\">Roads · " + escape(roads) + "</p>";
+        replace(context_, element("overview-boards"), overviewBoards_, std::move(boards), !dialog_);
     }
     if (wasChoosing != garrisonChoosing_ && keyboard && !dialog_) {
         Rml::Element* next = nullptr;
@@ -739,14 +722,7 @@ void View::refreshPanel(const Snapshot* snapshot)
         } else next = body.QuerySelector("[data-op=settlement-garrison]");
         if (next && !next->HasAttribute("disabled")) next->Focus(true);
     }
-    if (wasStock != (sources != nullptr) && keyboard && !dialog_) {
-        auto* back = head.QuerySelector("[data-op=settlement-stock-back]");
-        if (back) back->Focus(true);
-        else body.Focus(true);
-    }
     if (!sameRegion || tabChanged || wasChoosing != garrisonChoosing_) body.SetScrollTop(0);
-    else if (wasStock && !sources) body.SetScrollTop(stockScroll_);
-    else if (!wasStock && sources) body.SetScrollTop(0);
     else if (remount) body.SetScrollTop(scroll);
     if (comparable && !showOverview) {
         Rml::ElementList entries;
@@ -765,32 +741,87 @@ void View::refreshPanel(const Snapshot* snapshot)
     settlementDirty_ = false;
 }
 
-void View::openSettlementCard()
+void View::placeSettlementReading(Rml::Element& reader, Rml::Element* opener) const
 {
-    if (settlementTab_ == SettlementTab::structures && building_ && settlementReading_.structures) {
+    const auto frame = bounds("layout-frame");
+    const auto anchor = opener ? bounds(*opener) : frame;
+    const auto width = frame.w * .42f;
+    const auto height = frame.h * .65f;
+    const auto right = anchor.x + anchor.w - frame.x + 6 * density_;
+    const auto left = anchor.x - frame.x - width - 6 * density_;
+    const auto x = right + width <= frame.w ? right : std::max(0.f, left);
+    const auto y = std::clamp(anchor.y - frame.y, frame.h * .072f, frame.h * .765f - height);
+    reader.SetProperty("left", number(x) + "px");
+    reader.SetProperty("top", number(y) + "px");
+}
+
+void View::showSettlementReading(std::string title, std::string body, Rml::Element* opener)
+{
+    auto& reader = element("settlement-reading");
+    settlementReadingOpener_ = opener ? opener->GetObserverPtr() : Rml::ObserverPtr<Rml::Element>{};
+    settlementReadingOpen_ = true;
+    reader.SetClass("reading-open", true);
+    element("settlement-reading-title").SetInnerRML(escape(title));
+    auto& scroll = element("settlement-reading-scroll");
+    scroll.SetInnerRML(std::move(body));
+    scroll.SetScrollTop(0);
+    placeSettlementReading(reader, opener);
+    element("settlement-reading-close").Focus(true);
+}
+
+void View::closeSettlementReading()
+{
+    if (!settlementReadingOpen_) return;
+    settlementReadingOpen_ = false;
+    element("settlement-reading").SetClass("reading-open", false);
+    if (auto* opener = settlementReadingOpener_.get()) opener->Focus(true);
+    settlementReadingOpener_.reset();
+}
+
+void View::openSettlementCard(Rml::Element* opener)
+{
+    if (settlementTab_ != SettlementTab::overview) return;
+    const auto* region = selection_.selected(session_.displayed());
+    if (!region) return;
+    std::optional<CardReading> card;
+    Values values;
+    std::string detail;
+    if (building_ && settlementReading_.structures) {
         const auto& buildings = settlementReading_.structures->buildings;
         const auto it = std::ranges::find(buildings, *building_, &Building::origin);
         if (it == buildings.end()) return;
-        if (auto card = session_.card(it->id, it->tier)) {
-            Values values;
-            auto detail = "<p class=\"gold\">" + escape(it->status) + "</p>";
-            if (it->completedCycles) detail += cardProgress(*it->completedCycles, card->cycles);
-            openCard(std::move(*card), detail + rows(it->details, values, "card-building-"));
+        card = session_.card(it->id, it->tier);
+        if (!card) return;
+        detail = "<p class=\"gold\">" + escape(it->status) + "</p>";
+        if (it->completedCycles) {
+            detail += "<div class=\"construction-comparison\"><div class=\"construction-current\"><strong>Site now</strong><p>" +
+                qty(*it->completedCycles) + " / " + qty(it->cycles) + " cycles</p>" +
+                cardProgress(*it->completedCycles, it->cycles) + "</div><div><strong>When built</strong><p>" +
+                escape(it->rule) + "</p></div></div>";
         }
-    } else if (settlementTab_ == SettlementTab::practices && selection_.card && settlementReading_.practice) {
-        const auto* region = selection_.selected(session_.displayed());
-        if (!region || *selection_.card >= region->cards.size()) return;
+        detail += rows(it->details, values, "card-building-");
+    } else if (selection_.card && *selection_.card < region->cards.size()) {
         const auto& slot = region->cards[*selection_.card];
-        if (auto card = session_.card(slot.id, slot.quality)) {
-            const auto& practice = *settlementReading_.practice;
-            Values values;
-            std::string detail;
-            if (practice.stock) detail = multiplierFittings(practice.outputMultiplier, practice.capacityMultiplier) +
-                multiplierLedger(practice.multiplierSources);
-            if (practice.chargeMode) detail += cardProgress(practice.charge, practice.threshold);
-            openCard(std::move(*card), detail + practiceDetails(&practice, values));
-        }
+        card = session_.card(slot.id, slot.quality);
+        if (!card) return;
+        auto read = session_.settlement(*region, SettlementTab::practices, selection_.card);
+        if (!read.practice) return;
+        const auto& practice = *read.practice;
+        if (practice.stock) detail = multiplierFittings(practice.outputMultiplier, practice.capacityMultiplier) +
+            button("help-term", "Output & Capacity", "Output & Capacity", "term") +
+            multiplierLedger(practice.multiplierSources);
+        if (practice.chargeMode) detail += cardProgress(practice.charge, practice.threshold);
+        detail += practiceDetails(&practice, values);
     }
+    if (!card) return;
+    for (const auto& tag : card->tags)
+        if (!cardGlossary(tag).empty()) detail += button("help-term", tag, tag, "term");
+    openCard(std::move(*card), std::move(detail));
+    if (opener) cardOpener_ = opener->GetObserverPtr();
+    auto& window = element("card-window");
+    window.SetClass("settlement-anchored", true);
+    element("cards-layer").SetClass("settlement-anchored", true);
+    placeSettlementReading(window, opener);
 }
 
 void View::refreshSettlementTime()
@@ -808,10 +839,11 @@ void View::refreshSettlementTime()
         if (auto* child = time.GetChild(0)) static_cast<Rml::ElementText*>(child)->SetText(settlementTime_);
         else if (!settlementTime_.empty()) time.SetInnerRML(settlementTime_);
     }
-    time.SetClass("preview-time", session_.previewing());
+    if (time.IsClassSet("preview-time") != session_.previewing())
+        time.SetClass("preview-time", session_.previewing());
 }
 
-void View::activateSettlement(std::string_view op, const std::string& id)
+void View::activateSettlement(std::string_view op, const std::string& id, Rml::Element& control)
 {
     if (op == "settlement-tab") {
         const auto next = static_cast<SettlementTab>(std::stoul(id));
@@ -820,17 +852,55 @@ void View::activateSettlement(std::string_view op, const std::string& id)
             settlementDirty_ = true;
         }
     } else if (op == "settlement-building") {
+        selection_.card.reset();
         building_ = std::stoul(id);
-        settlementDirty_ = true;
+        openSettlementCard(&control);
+    } else if (op == "settlement-practice") {
+        building_.reset();
+        if (selection_.inspect(session_.displayed(), std::stoul(id))) openSettlementCard(&control);
     } else if (op == "settlement-cycle") {
         cycleSettlement(id == "next");
-    } else if (op == "settlement-stock") {
-        stockScroll_ = element("settlement-scroll").GetScrollTop();
-        stockDisclosure_ = id;
-        settlementDirty_ = true;
-    } else if (op == "settlement-stock-back") {
-        stockDisclosure_.clear();
-        settlementDirty_ = true;
+    } else if (op == "settlement-stock" || op == "settlement-moon" || op == "settlement-labour") {
+        const auto* region = selection_.selected(session_.displayed());
+        if (!region) return;
+        Values values;
+        if (op == "settlement-stock") {
+            const auto model = session_.settlement(*region, SettlementTab::overview, {}, id);
+            if (!model.overview) return;
+            const auto& economy = model.overview->economy;
+            const auto it = std::ranges::find(economy, id, &Reading::key);
+            if (it != economy.end()) showSettlementReading(it->label, stockSources(*it), &control);
+        } else if (op == "settlement-moon") {
+            const auto model = session_.settlement(*region, SettlementTab::moon, {});
+            showSettlementReading("Local Moon", moonReport(model.moon ? &*model.moon : nullptr, values), &control);
+        } else {
+            const auto model = session_.settlement(*region, SettlementTab::census, {});
+            if (model.demographics)
+                showSettlementReading("Elder Order & labour", rows(model.demographics->labour, values, "labour-"), &control);
+        }
+    } else if (op == "settlement-census-moon" && settlementReading_.demographics) {
+        const auto& census = *settlementReading_.demographics;
+        Values values;
+        showSettlementReading("Last complete Moon",
+            census.lastMoon.empty() ? "<p class=\"quiet\">No complete local Moon yet.</p>" :
+                (census.lastMoonStart ? "<p>Began at s " + std::to_string(*census.lastMoonStart) + "</p>" : "") +
+                    rows(census.lastMoon, values, "census-moon-"), &control);
+    } else if (op == "settlement-measure") {
+        const auto reading = control.GetAttribute<Rml::String>("data-help", "");
+        const auto term = control.GetAttribute<Rml::String>("data-term", "");
+        auto body = "<p>" + escape(reading) + "</p>";
+        if (settlementReading_.demographics) {
+            const auto& census = *settlementReading_.demographics;
+            Values values;
+            if (id == "Residents and growth") body += rows(census.rates, values, "census-growth-");
+            if (term == "Elder Order") body += rows(census.labour, values, "census-labour-");
+        }
+        if (!term.empty() && !cardGlossary(term).empty())
+            body += button("help-term", term, term, "term");
+        else if (!term.empty()) body += button("help-pin", term, term, "term", reading);
+        showSettlementReading(id, std::move(body), &control);
+    } else if (op == "settlement-reading-close") {
+        closeSettlementReading();
     } else if (op == "settlement-garrison" && selectedRegion_ == selection_.region &&
                canManageGarrison(session_, session_.displayed())) {
         notify("");
@@ -842,12 +912,7 @@ void View::activateSettlement(std::string_view op, const std::string& id)
     } else if (op == "settlement-garrison-cancel") {
         garrisonChoosing_ = false;
         settlementDirty_ = true;
-    } else if (op == "settlement-help") {
-        const auto text = id == "charge" ? "Charge builds on the listed trigger. It is private to this Practice." :
-            id == "discharge" ? "Discharge runs the recipe automatically at threshold when its conditions are met." :
-            id == "edible" ? "Edible Stock feeds residents during the Food phase." :
-            "Stock lives on its producing Practice. Recipes match Stock traits.";
-        notify(text);
+
     }
 }
 
@@ -911,14 +976,21 @@ void View::confirmGarrison()
 
 bool View::backSettlement()
 {
-    if (!stockDisclosure_.empty()) stockDisclosure_.clear();
-    else if (garrisonChoosing_) garrisonChoosing_ = false;
-    else if (settlementTab_ == SettlementTab::practices && selection_.card) selection_.card.reset();
-    else if (settlementTab_ == SettlementTab::structures && building_) building_.reset();
+    if (garrisonChoosing_) garrisonChoosing_ = false;
     else if (settlementTab_ != SettlementTab::overview) settlementTab_ = SettlementTab::overview;
     else return false;
     settlementDirty_ = true;
     return true;
+}
+
+Rml::Element& View::settlementScrollTarget(Rml::Element* target) const
+{
+    auto& body = element("settlement-scroll");
+    if (settlementScreen_) {
+        for (auto* node = target; node && node != &body; node = node->GetParentNode())
+            if (node->IsClassSet("settlement-scroll-lane")) return *node;
+    }
+    return body;
 }
 
 bool View::keySettlement(SDL_Keycode key, Rml::Element* focus)
@@ -945,15 +1017,16 @@ bool View::keySettlement(SDL_Keycode key, Rml::Element* focus)
         }
         return true;
     }
-    const auto y = body.GetScrollTop();
-    const auto page = body.GetClientHeight() * .85f;
+    auto& scroll = settlementScrollTarget(focus);
+    const auto y = scroll.GetScrollTop();
+    const auto page = scroll.GetClientHeight() * .85f;
     switch (key) {
-        case SDLK_UP: body.SetScrollTop(y - 32 * density_); return true;
-        case SDLK_DOWN: body.SetScrollTop(y + 32 * density_); return true;
-        case SDLK_PAGEUP: body.SetScrollTop(y - page); return true;
-        case SDLK_PAGEDOWN: body.SetScrollTop(y + page); return true;
-        case SDLK_HOME: body.SetScrollTop(0); return true;
-        case SDLK_END: body.SetScrollTop(body.GetScrollHeight()); return true;
+        case SDLK_UP: scroll.SetScrollTop(y - 32 * density_); return true;
+        case SDLK_DOWN: scroll.SetScrollTop(y + 32 * density_); return true;
+        case SDLK_PAGEUP: scroll.SetScrollTop(y - page); return true;
+        case SDLK_PAGEDOWN: scroll.SetScrollTop(y + page); return true;
+        case SDLK_HOME: scroll.SetScrollTop(0); return true;
+        case SDLK_END: scroll.SetScrollTop(scroll.GetScrollHeight()); return true;
         default: return false;
     }
 }

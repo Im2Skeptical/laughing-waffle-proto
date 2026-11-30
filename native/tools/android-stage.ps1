@@ -1,9 +1,11 @@
 param([string]$ToolsRoot = "")
 
 # Stages the Android package inputs under ignored native/build/android-assets:
-#   base/  UI layout, styles, font and opening config. Packed into every APK.
-#   art/   Shared read-only artwork. Packed only into the full APK; the dev APK
-#          reads it from the device overlay that phone.ps1 keeps in sync.
+#   base/  UI layout, styles, font and opening config.
+#   art/   Shared read-only artwork.
+# Both go into the player and dev APKs. The dev app also reads them from a
+# device overlay, so phone.ps1 and the in-app updater can replace them without
+# a new APK.
 # Unchanged files keep their timestamps so Gradle and phone.ps1 skip them.
 $ErrorActionPreference = "Stop"
 $native = Split-Path -Parent $PSScriptRoot

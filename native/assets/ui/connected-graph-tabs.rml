@@ -1,0 +1,5 @@
+<div id="graph-series" role="group" aria-label="Graph categories">
+  <button id="graph-chaos" class="tab" data-op="graph-chaos" aria-pressed="false">Chaos</button>
+  <button id="graph-stock" class="tab" data-op="graph-stock" aria-pressed="false">Resources</button>
+  <button id="graph-people" class="tab on" data-op="graph-people" aria-pressed="true">Population</button>
+</div>

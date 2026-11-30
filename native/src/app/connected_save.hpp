@@ -51,6 +51,9 @@ SavedRun readBrowserSave(const core::json::Value& data);
 SavedRun readPortableSave(std::string_view location);
 SaveMetadata writePortableSave(std::string_view location, const sim::RuntimeState& base,
     const sim::ActionJournal& journal, const sim::RuntimeState& live);
+#if WAFFLE_DEV_CASES
+void writeCaseBytes(const std::filesystem::path& path, std::string_view data);
+#endif
 
 struct DevicePreferences {
     bool reducedMotion{};

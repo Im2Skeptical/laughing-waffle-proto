@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { serializeGameState } from "../../../src/model/state.js";
+import { nodeIdForFamily } from "../../../src/model/tests/vassal-life-map/helpers.js";
 import { advance, applyActions, createStart, loadScenario } from "../../reference/trace.mjs";
 
 const directory = process.argv[2];
@@ -47,6 +48,14 @@ for (const name of ["founding", "campaign", "campaign-attack", "crossroads-trave
 const founder = createStart({ start: { kind: "newGame", seed: 42 } }, 0);
 exhibit("founder-appointment", founder, [
   { kind: "settlementSelectVassal", payload: { candidateIndex: 0 } },
+]);
+
+const training = createStart({ start: { kind: "newGame", seed: 42 } }, 0);
+applyActions(training, [{ tSec: 0, kind: "settlementSelectVassal", payload: { candidateIndex: 0 } }], 0, "training appointment");
+const trainingNode = nodeIdForFamily(training, "training");
+current(training).lifeMap.availableNodeIds = [trainingNode];
+exhibit("training", training, [
+  { kind: "vassalEnterLifeNode", payload: { nodeId: trainingNode } },
 ]);
 
 const relic = stateFor("action-relic");

@@ -17,6 +17,8 @@ public:
 	void SetPreparedTitle(Rml::Vector2i size, std::vector<Rml::byte> pixels);
 	void SetPreparedCalendar(Rml::Vector2i size, std::vector<Rml::byte> pixels);
 	void DrawCalendarRegion(const SDL_FRect& sprite, const SDL_FRect& area, double angle = 0);
+	void DrawTimegraphScroll(const SDL_FRect& area);
+	void DrawTextureCover(Rml::TextureHandle texture, const SDL_FRect& area);
 
 	Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int> indices) override;
 	void RenderGeometry(Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation, Rml::TextureHandle texture) override;
@@ -49,6 +51,7 @@ private:
 	std::string error_;
 	Rml::Vector2i atlas_size_{};
 	SDL_Texture* calendar_texture_{};
+	SDL_Texture* scroll_texture_{};
 	std::vector<Rml::byte> atlas_pixels_;
 	Rml::Vector2i title_size_{};
 	std::vector<Rml::byte> title_pixels_;

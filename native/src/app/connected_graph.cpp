@@ -95,11 +95,16 @@ void View::resetGraph()
     graphChangedAt_ = 0;
     previousGraphScope_ = civilizationScope;
     previousGraphScopeLabel_.clear();
-    previousGraphSeries_.reset();
-    graphScope_ = legendPage_ = 0;
+    previousGraphSeries_.clear();
+    graphTab_ = previousGraphTab_ = GraphTab::population;
+    graphScope_ = 0;
     localGraph_ = graphZoomed_ = false;
     seriesDirty_ = true;
-    showGraphInspector(false, false);
+    keyInitialised_ = false;
+    readingLine_.reset();
+    graphTraceCount_ = 0;
+    overlayDirty_ = true;
+    showMoonReference(false);
     showSeriesHelp({});
     tenureId_.reset();
     calendarShown_.reset();
@@ -123,13 +128,11 @@ void View::refreshGraph(bool loading)
     if (live && (graphGeneration_ != session_.generation() || graphLive_ != live->second)) {
         if (old.generation && old.generation == graphGeneration_) {
             previousGraphScope_ = graphScope_;
+            previousGraphTab_ = graphTab_;
             previousGraphScopeLabel_ = graphScopeLabel_;
-            previousGraphSeries_.reset();
+            previousGraphSeries_ = activeSeries_;
             std::string help = "Before edit · " + previousGraphScopeLabel_;
-            for (auto series : activeSeries_) {
-                previousGraphSeries_.set(index(series));
-                help += " · " + std::string(legends[index(series)].name);
-            }
+            for (auto line : previousGraphSeries_) help += " · " + graphName(line, live->stockCatalog.get());
             help += ". Browse this forecast beyond the current coverage. Overlaid traces use the same scope and series.";
             element("graph-comparison").SetAttribute("data-help", help);
             element("graph-comparison").SetAttribute("aria-label", help);
@@ -180,17 +183,15 @@ void View::refreshGraph(bool loading)
     if (previousContext != graphPreviousContext_) {
         graphPreviousContext_ = previousContext;
         seriesDirty_ = true;
-        legendPage_ = 0;
-        if (previousContext && seriesMenu_) showGraphInspector(false, false);
-        for (const auto id : {"graph-scope", "graph-choose-series"}) {
-            if (previousContext) element(id).SetAttribute("disabled", "");
-            else element(id).RemoveAttribute("disabled");
-        }
+        auto& button = element("graph-scope");
+        if (previousContext) button.SetAttribute("disabled", "");
+        else button.RemoveAttribute("disabled");
     }
     if (previousContext) {
         scope = previousGraphScope_;
         scopeLabel = previousGraphScopeLabel_;
     }
+    if (graphScope_ != scope) seriesDirty_ = true;
     graphScope_ = scope;
     if (scopeLabel != graphScopeLabel_) {
         graphScopeLabel_ = scopeLabel;
@@ -268,7 +269,7 @@ void View::refreshReadout()
     const auto* event = point && !life ? eventAt(*point) : nullptr;
     const auto second = life ? std::optional(life->second) : event ? std::optional(event->second) :
         drag_ == Drag::graph ? session_.requested() : hoverSecond_;
-    if (loadingVisible_ || dialog_ || seriesMenu_ || moonReport_ || seriesHelp_ || shell_.screen() != Screen::game || !second) {
+    if (loadingVisible_ || dialog_ || moonReport_ || seriesHelp_ || shell_.screen() != Screen::game || !second) {
         if (!currentReadout_.empty()) {
             node.SetProperty("display", "none");
             currentReadout_.clear();
@@ -292,18 +293,14 @@ void View::refreshReadout()
             readoutSecond_ = second;
             readoutScope_ = scope;
         }
-        const auto first = std::min(2 * legendPage_, activeSeries_.size());
         if (readingPrevious) text += " · " + previousGraphScopeLabel_;
-        if (readoutExact_ && readingPrevious) {
-            int shown = 0;
-            for (std::size_t i = 0; i < seriesCount && shown < 2; ++i) {
-                if (!previousGraphSeries_.test(i)) continue;
-                text += " · " + std::string(legends[i].name) + " " + markup::number(readoutValues_[i]) + legends[i].unit;
-                ++shown;
-            }
-        } else if (readoutExact_) for (auto series : std::span(activeSeries_).subspan(first).first(std::min<std::size_t>(2, activeSeries_.size() - first))) {
-            const auto i = index(series);
-            text += " · " + std::string(legends[i].name) + " " + markup::number(readoutValues_[i]) + legends[i].unit;
+        const auto& series = readingPrevious ? previousGraphSeries_ : activeSeries_;
+        if (readoutExact_ && !series.empty()) {
+            const auto line = readingLine_ && std::ranges::find(series, *readingLine_) != series.end() ?
+                *readingLine_ : series.front();
+            const auto* snapshot = session_.displayed();
+            text += " · " + graphName(line, snapshot ? snapshot->stockCatalog.get() : nullptr) +
+                " " + markup::number(readoutValues_.value(line), line.series == Series::resistance || line.series == Series::pressure ? 2 : 0);
         }
         if (gen == old.generation && old.generation) text += " · Previous";
     }
@@ -325,11 +322,13 @@ void View::refreshReadout()
 void View::drawGraph()
 {
     graphSampleMs_ = 0;
+    graphTraceCount_ = 0;
     const auto& chart = session_.chart();
     const auto& old = session_.previousChart();
     if (loadingVisible_ || !session_.browseThrough()) return;
     const auto area = plot();
     if (area.w < 2 || area.h < 18) return;
+    graphTraceArea_ = area;
     const auto stop = openingTour_ ? session_.displayed()->second : chart.through.value_or(chart.start);
     const auto at = [&](Second second) {
         return area.x + area.w * static_cast<float>(graphWindow_.fraction(second));
@@ -347,38 +346,38 @@ void View::drawGraph()
     };
     const SDL_Rect clip{static_cast<int>(area.x), static_cast<int>(area.y), static_cast<int>(area.w), static_cast<int>(area.h)};
     SDL_SetRenderClipRect(renderer_, &clip);
-    const auto rail = 12.f * density_;
+    const auto rail = std::clamp(area.h * .16f, 5.f, 10.f);
     const auto body = area.y + rail;
     const auto bottom = area.y + area.h - 1.f;
     const auto lane = (bottom - body) / 2;
-    const auto bg = previewing_ ? Ink{24, 35, 40} : Ink{29, 32, 25};
-    fill(area, {17, 22, 20});
-    if (chart.through && stop >= graphWindow_.first)
-        fill({area.x, area.y, std::max(1.f, edge(stop) - area.x), area.h}, bg);
+    const auto bg = previewing_ ? Ink{226, 218, 188} : Ink{239, 219, 173};
     if (graphWindow_.first < graphLive_) {
         const auto past = std::min(graphLive_, stop);
         if (past >= graphWindow_.first)
-            fill({area.x, body, edge(past) - area.x, bottom - body}, {41, 38, 28});
+            fill({area.x, body, edge(past) - area.x, bottom - body}, {218, 195, 149});
     }
     if (!openingTour_ && chart.terminal && stop < graphWindow_.last) {
         const auto x = edge(stop);
-        fill({x, area.y, area.x + area.w - x, area.h}, {42, 26, 24});
+        fill({x, area.y, area.x + area.w - x, area.h}, {208, 169, 133});
         for (float hatch = x - area.h; hatch < area.x + area.w; hatch += 26.f) {
             const auto start = std::max(x, hatch);
-            line(start, bottom - (start - hatch), hatch + area.h, area.y, {57, 35, 30});
+            line(start, bottom - (start - hatch), hatch + area.h, area.y, {190, 145, 112});
         }
     }
-    fill({area.x, area.y, area.w, rail}, {39, 35, 27});
+    fill({area.x, area.y, area.w, rail}, {199, 174, 126});
     for (int i = 0; i <= 2; ++i)
-        line(area.x, body + i * lane, area.x + area.w, body + i * lane, {77, 70, 52});
+        line(area.x, body + i * lane, area.x + area.w, body + i * lane, {182, 150, 101});
     for (int i = 1; i < 8; ++i) {
         const auto x = area.x + area.w * i / 8.f;
-        line(x, body, x, bottom, {52, 52, 40});
+        line(x, body, x, bottom, {211, 184, 132});
     }
 
     const auto started = SDL_GetPerformanceCounter();
     const auto fork = session_.divergence().value_or(chart.start);
     const bool compare = comparisonVisible_ && old.through && previousGraphScope_ == graphScope_;
+    const auto inPrevious = [&](GraphLine line) {
+        return std::ranges::find(previousGraphSeries_, line) != previousGraphSeries_.end();
+    };
     const auto columns = std::clamp(static_cast<std::size_t>(area.w / 3.f), std::size_t{32}, Chart::maxColumns);
     const auto exact = [&](const Chart& source, ExactPlot& cache, Second first, Second last) {
         if (last < first) {
@@ -403,18 +402,24 @@ void View::drawGraph()
         for (std::size_t i = 0; i < activeSeries_.size(); ++i) {
             auto& output = graphColumns_[slot + i];
             const auto series = activeSeries_[i];
-            if (slot && !previousGraphSeries_.test(index(series))) continue;
+            if (slot && !inPrevious(series)) continue;
             if (close) {
                 output.clear();
                 for (std::size_t n = 0; n < std::min(cache.count, static_cast<std::size_t>(last - first + 1)); ++n) {
-                    const auto value = cache.rows[n][index(series)];
+                    const auto value = cache.rows[n].value(series);
                     output.push_back({first + n, first + n, {value, value, value, value}});
                 }
-            } else source.columns(series, graphScope_, first, openingTour_ ? last : graphWindow_.last, columns, output);
+            } else if (series.stock) {
+                source.stockColumns(series.stock, graphScope_, first, openingTour_ ? last : graphWindow_.last, columns, output);
+            } else {
+                const auto scope = series.series == Series::monsters || series.series == Series::resistance ||
+                    series.series == Series::pressure ? civilizationScope : graphScope_;
+                source.columns(series.series, scope, first, openingTour_ ? last : graphWindow_.last, columns, output);
+            }
         }
     };
     collect(chart, exactCurrent_, 0, chart.start);
-    if (compare) collect(old, exactPrevious_, seriesCount, fork);
+    if (compare) collect(old, exactPrevious_, graphLineLimit, fork);
     chart.columns(Series::population, civilizationScope, graphBounds_.first,
         openingTour_ ? stop : graphBounds_.last, 88, overviewColumns_);
     graphSampleMs_ = 1000. * (SDL_GetPerformanceCounter() - started) / SDL_GetPerformanceFrequency();
@@ -430,16 +435,36 @@ void View::drawGraph()
     const auto oldStrength = reduced_ || session_.previousPreview() ? 1. :
         std::clamp(static_cast<double>(comparisonMs - std::min(comparisonMs, age)) / comparisonFadeMs, .2, 1.);
     std::array<SDL_FPoint, (Chart::exactSeconds + 2) * 2> points;
-    for (std::size_t i = 0; i < activeSeries_.size(); ++i) {
-        const auto& legend = legends[index(activeSeries_[i])];
-        float peak = legend.minimumScale;
+    const auto* snapshot = session_.displayed();
+    const auto* catalog = snapshot ? snapshot->stockCatalog.get() : nullptr;
+    const auto tab = graphPreviousContext_ ? previousGraphTab_ : graphTab_;
+    const bool sharedScale = tab == GraphTab::population ||
+        (tab == GraphTab::resources && graphScope_ != civilizationScope);
+    const auto peakOf = [&](std::size_t i) {
+        const auto line = activeSeries_[i];
+        float peak = line.stock ? 1.f : legends[index(line.series)].minimumScale;
+        if (line.series == Series::monsters) return peak;
         for (const auto& column : graphColumns_[i]) peak = std::max(peak, column.band.high);
-        const bool prior = compare && previousGraphSeries_.test(index(activeSeries_[i]));
-        if (prior) for (const auto& column : graphColumns_[seriesCount + i]) peak = std::max(peak, column.band.high);
+        if (compare && inPrevious(line))
+            for (const auto& column : graphColumns_[graphLineLimit + i]) peak = std::max(peak, column.band.high);
+        return peak;
+    };
+    float sharedPeak = 1;
+    if (sharedScale)
+        for (std::size_t i = 0; i < activeSeries_.size(); ++i) sharedPeak = std::max(sharedPeak, peakOf(i));
+    graphTraceCount_ = activeSeries_.size();
+    for (std::size_t i = 0; i < activeSeries_.size(); ++i) {
+        auto& geometry = graphTraces_[i];
+        geometry.line = activeSeries_[i];
+        geometry.current.clear();
+        geometry.previous.clear();
+        const auto peak = sharedScale ? sharedPeak : peakOf(i);
+        const bool prior = compare && inPrevious(geometry.line);
         const auto y = [&](float value) {
-            return body + (i % 2 + 1) * lane - 2.f - std::max(1.f, lane - 4.f) * value / peak;
+            return bottom - 2.f - std::max(1.f, bottom - body - 4.f) * std::clamp(value / peak, 0.f, 1.f);
         };
-        const auto trace = [&](const auto& columns, Second floor, Ink ink, double fillStrength, bool reveal) {
+        const auto trace = [&](const auto& columns, Second floor, Ink ink, double fillStrength, bool reveal,
+                               std::vector<SDL_FPoint>& hitPath) {
             if (columns.empty()) return;
             std::size_t count = 0, lit = 0;
             const auto rangeInk = mix(bg, ink, fillStrength);
@@ -456,9 +481,11 @@ void View::drawGraph()
             if (lit) batch.path(std::span(points).first(lit), ink);
             if (lit < count) batch.path(std::span(points).subspan(lit ? lit - 1 : 0, count - (lit ? lit - 1 : 0)),
                 mix(bg, ink, .55));
+            hitPath.assign(points.begin(), points.begin() + count);
         };
-        if (prior) trace(graphColumns_[seriesCount + i], fork, mix(bg, legend.ink, oldStrength * .43), .75, false);
-        trace(graphColumns_[i], chart.start, legend.ink, .66, sweeping);
+        const auto ink = mix({42, 29, 28}, graphInk(geometry.line, catalog), .66);
+        if (prior) trace(graphColumns_[graphLineLimit + i], fork, mix(bg, ink, oldStrength * .43), .75, false, geometry.previous);
+        trace(graphColumns_[i], chart.start, ink, .66, sweeping, geometry.current);
     }
 
     eventPins_.clear();
@@ -537,6 +564,7 @@ void View::drawGraph()
     const auto grip = [&](Second second, Ink ink, bool active) {
         if (!onScreen(second)) return;
         const auto x = edge(second);
+        fill({x - 1.f, body, 3.f, bottom - body}, {48, 38, 31});
         line(x, body, x, bottom, ink);
         const float size = active && drag_ == Drag::graph ? 15.f : 11.f;
         const auto left = std::clamp(x - size / 2, area.x, area.x + area.w - size);
@@ -578,10 +606,15 @@ void View::drawGraph()
     batch.submit();
 }
 
+float View::graphEventHitBand(SDL_FRect area) const
+{
+    return std::min((touch_ ? 22.f : 15.f) * density_, area.h * .35f);
+}
+
 const ChronicleEvent* View::eventAt(SDL_FPoint point) const
 {
     const auto area = plot();
-    if (!contains(area, point) || point.y > area.y + (touch_ ? 22.f : 15.f) * density_) return nullptr;
+    if (!contains(area, point) || point.y > area.y + graphEventHitBand(area)) return nullptr;
     const ChronicleEvent* found = nullptr;
     auto distance = (touch_ ? 15.f : 10.f) * density_;
     const auto& events = session_.chart().events;
@@ -605,6 +638,7 @@ bool View::scrubAt(float x)
 
 void View::releaseGraph()
 {
+    if (!moved_ && !graphPin_ && !longPress_) pickSeries(pointer_, true);
     if (!moved_ && graphPin_) {
         if (!longPress_) {
             if (lifeEventAt(pressed_) || eventAt(pressed_)) {
@@ -694,8 +728,8 @@ void View::jumpEvent(bool next)
 bool View::activateGraph(std::string_view op, std::string_view id)
 {
     if (session_.opening() || !session_.liveSnapshot()) return false;
-    if (activateSeries(op, id)) return true;
-    if (op == "graph-moon-reference") showGraphInspector(false, !moonReport_);
+    if (activateSeries(op)) return true;
+    if (op == "graph-moon-reference") showMoonReference(!moonReport_);
     else if (op == "graph-moon-phase") {
         const auto at = std::ranges::find(moonPhases, id, &PhaseReference::id);
         if (at != moonPhases.end()) selectedPhase_ = static_cast<std::size_t>(at - moonPhases.begin());
@@ -703,6 +737,9 @@ bool View::activateGraph(std::string_view op, std::string_view id)
     else if (op == "graph-tenure-prev" || op == "graph-tenure-next") stepTenure(op == "graph-tenure-next" ? 1 : -1);
     else if (op == "graph-tenure") {
         if (!tenureId_) return stepTenure(0);
+        tenureId_.reset();
+        graphZoomed_ = false;
+    } else if (op == "graph-max") {
         tenureId_.reset();
         graphZoomed_ = false;
     } else if (op == "graph-prev" || op == "graph-next") jumpEvent(op == "graph-next");

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "crest_model.hpp"
+#include "timegraph/summary.hpp"
 
 #include <array>
 #include <cstdint>
@@ -47,11 +48,17 @@ enum class CrownRank { none, province, capital };
 
 struct Region {
     std::string id, name, settlement;
+#if WAFFLE_DEV_CASES
+    std::string siteId;
+#endif
     Holder holder{Holder::neutral};
     CrownRank crown{CrownRank::none};
     std::uint8_t biome{};
     double population{}, food{}, currency{}, housing{};
     double loyalSharePercent{}, holdingForce{}, requiredForce{};
+    timegraph::StockAmounts stock;
+    double mealDemand{}, unrestFraction{};
+    bool lastMealShort{};
     std::array<Card, 5> cards;
     bool hasSite{}, detailed{}, ruin{}, occupied{};
 };
@@ -93,12 +100,13 @@ struct Snapshot {
     int tenuresRemaining{};
     double seasonWheelTurns{};
     std::string season;
-    std::string capital, vassalRegion, shop;
+    std::string capital, vassalRegion, vassalPortrait, shop;
     std::optional<Second> shopSeconds;
     std::vector<Choice> choices;
     std::vector<Region> regions;
     std::vector<std::pair<std::size_t, std::size_t>> roads;
     CrestAtlas crests;
+    std::shared_ptr<const timegraph::StockCatalog> stockCatalog;
     double crestModelMs{};
 };
 

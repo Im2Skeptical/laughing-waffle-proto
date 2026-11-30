@@ -1,0 +1,39 @@
+#graph-series { display: flex; width: 48%; flex-shrink: 0; gap: 2dp; }
+#graph-control-row #graph-series button { flex: 1; min-width: 0; min-height: 34dp; margin-top: -5dp;
+  padding: 2dp 1dp 0; font-size: 11dp; line-height: 23dp; }
+#graph-control-row #graph-series button.on { background-color: #594627; border-color: #d4b373; }
+#graph-control-row #graph-series button:focus-visible { border-color: #ffefbe; }
+#graph-labels { position: absolute; top: 24%; bottom: 9%; left: 2%; width: 10%; }
+#timegraph .legend-key { display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 100%; height: 100%; min-height: 0; box-sizing: border-box; padding: 2dp;
+  color: #f4dfac; background-color: #24261e; border: 1dp #8c7249; white-space: normal;
+  text-align: center; overflow: hidden; cursor: pointer; }
+#timegraph .legend-key:hover, #timegraph .legend-key.on { background-color: #453823; border-color: #d6b677; }
+#timegraph .legend-key:focus-visible { border-color: #ffefbe; }
+#timegraph .legend-key:active, #timegraph .legend-key.key-down { background-color: #654d28; }
+#timegraph .legend-key:disabled { color: #bfaf92; cursor: default; }
+#timegraph .legend-key .card-icon, #timegraph .legend-key .allegiance-symbol {
+  display: block; margin: 0 auto 2dp; width: 72%; height: 42%; min-height: 12dp; }
+#timegraph .legend-key .allegiance-symbol span { top: 72%; }
+#timegraph .legend-key .crown-symbol span:nth-child(2) { top: 20%; }
+#timegraph .legend-key .free-symbol span { width: 70%; height: 55%; left: 15%; top: 16%; }
+.graph-key-name { display: block; font-size: 10dp; line-height: 10dp; width: 100%; }
+.graph-key-ink { display: block; width: 70%; height: 2dp; margin-top: 2dp; }
+
+#graph-regional-overlay { display: none; position: absolute; top: 0; left: 0; width: 100%;
+  height: 100%; overflow: hidden; pointer-events: none; }
+#graph-regional-overlay .graph-badge { position: absolute; display: none; box-sizing: border-box;
+  background-color: #18241ff2; border: 1dp #9f8757; border-radius: 4dp; color: #f4e2b9;
+  text-align: center; font-size: 11dp; line-height: 13dp; padding: 1dp 3dp; white-space: nowrap; }
+#graph-regional-overlay .graph-badge.player { border-color: #bba663; }
+#graph-regional-overlay .graph-badge.crown { border-color: #b98461; }
+#graph-regional-overlay .graph-badge.unrest { border-color: #d09571; color: #ffcbb2; }
+#graph-regional-overlay .graph-badge .card-icon { width: 11dp; height: 11dp; margin: 0 2dp 0 0; }
+#graph-regional-overlay .graph-badge span + .card-icon { margin-left: 5dp; }
+#graph-regional-overlay .graph-badge .warning { color: #f5c477; }
+#graph-regional-overlay .graph-badge .shortage { color: #ffa68d; }
+#graph-regional-overlay .graph-badge-stock { display: block; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+#graph-regional-overlay .unrest-segments { display: flex; gap: 1dp; margin: 1dp 0 2dp; }
+#graph-regional-overlay .unrest-tick { display: block; flex: 1; min-width: 3dp; height: 3dp;
+  background-color: #483c31; }
+#graph-regional-overlay .unrest-fill { display: block; height: 100%; background-color: #d09571; }

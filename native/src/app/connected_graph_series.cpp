@@ -3,178 +3,447 @@
 #include "connected_markup.hpp"
 
 #include <algorithm>
-#include <charconv>
+#include <cctype>
+#include <cmath>
 
 namespace waffle::connected {
 namespace {
 
-using GroupSet = std::bitset<std::tuple_size_v<SeriesValues>>;
+constexpr std::array tabIds{"graph-chaos", "graph-stock", "graph-people"};
+constexpr std::array chaos{GraphLine{Series::monsters}, GraphLine{Series::resistance}, GraphLine{Series::pressure}};
+constexpr std::array resources{GraphLine{Series::food}, GraphLine{Series::currency}};
+constexpr std::array population{GraphLine{Series::totalResidents}, GraphLine{Series::crownResidents},
+    GraphLine{Series::playerResidents}};
 
-constexpr std::uint64_t mask(std::initializer_list<Series> series)
+std::string_view traitLabel(std::string_view trait)
 {
-    std::uint64_t value = 0;
-    for (const auto item : series) value |= std::uint64_t{1} << index(item);
-    return value;
+    return trait == "Edible" ? "Food" : trait;
 }
 
-constexpr std::array groupIds{"graph-people", "graph-belief", "graph-stock", "graph-realm", "graph-chaos"};
-constexpr std::array groupMasks{
-    mask({Series::population, Series::housing, Series::villagers, Series::strangers,
-          Series::villagerWorkers, Series::strangerWorkers}),
-    mask({Series::faith, Series::happiness}),
-    mask({Series::food, Series::currency, Series::housing, Series::population}),
-    mask({Series::prestige, Series::regions, Series::loyalShare, Series::force, Series::requiredForce, Series::unrest}),
-    mask({Series::chaos, Series::monsters, Series::pressure, Series::resistance}),
-};
-
-bool available(std::size_t column, bool local)
+std::string stockIcon(std::string_view trait)
 {
-    if (local) return column < localSeriesCount;
-    return column < index(Series::loyalShare) || column >= localSeriesCount;
+    std::string icon = "stock-";
+    for (const auto ch : trait) icon += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return icon;
 }
 
-GroupSet groupSelection(std::size_t group, bool local)
+bool specific(std::string_view trait) { return trait != "Edible" && trait != "Construction"; }
+
+std::string graphIcon(GraphLine line, const timegraph::StockCatalog* catalog)
 {
-    GroupSet allowed;
-    for (std::size_t i = 0; i < allowed.size(); ++i) allowed.set(i, available(i, local));
-    return GroupSet(groupMasks[group]) & allowed;
-}
-
-constexpr std::array legendIds{"graph-label-one", "graph-label-two"};
-constexpr std::size_t pageSize = legendIds.size();
-
-}
-
-void View::rebuildSeriesMenu()
-{
-    if (seriesMenuLocal_ == localGraph_) return;
-    seriesMenuLocal_ = localGraph_;
-    std::string rml;
-    for (std::size_t i = 0; i < seriesCount; ++i) {
-        if (!available(i, localGraph_)) continue;
-        const auto id = std::to_string(i);
-        const auto& legend = legends[i];
-        rml += "<button class=\"tab\" id=\"series-" + id + "\" data-op=\"graph-series-toggle\" data-id=\"" +
-            id + "\" data-help=\"" + markup::escape(legend.help) + "\">" + legend.name + "</button>";
+    if (line.stock && catalog) {
+        const auto& traits = catalog->traits(line.stock);
+        const auto first = std::ranges::find_if(traits, specific);
+        return stockIcon(first == traits.end() ? traits.front() : *first);
     }
-    element("graph-individual").SetInnerRML(rml);
+    switch (line.series) {
+        case Series::food: return "stock-edible";
+        case Series::currency: return "stock-currency";
+        case Series::crownResidents: return "crown";
+        case Series::playerResidents: return "freeAllegiance";
+        case Series::totalResidents: return "birth";
+        case Series::monsters: return "death";
+        case Series::resistance: return "faith";
+        case Series::pressure: return "phase";
+        default: return "stock";
+    }
+}
+
+std::string graphHelp(GraphLine line, const timegraph::StockCatalog* catalog)
+{
+    if (line.stock && catalog) {
+        std::string text = "Stock held across installed holders of this type. Each unit counts once. Traits";
+        for (const auto& trait : catalog->traits(line.stock)) text += " · " + std::string(traitLabel(trait));
+        return text;
+    }
+    return legends[index(line.series)].help;
+}
+
+std::string colour(Ink ink)
+{
+    return "rgb(" + std::to_string(ink[0]) + "," + std::to_string(ink[1]) + "," + std::to_string(ink[2]) + ")";
+}
+
+std::optional<float> traceDistance(const std::vector<SDL_FPoint>& points, SDL_FPoint point)
+{
+    if (points.empty() || point.x < points.front().x || point.x > points.back().x + 1.f) return {};
+    const auto right = std::ranges::lower_bound(points, point.x, {}, &SDL_FPoint::x);
+    if (right == points.begin() || right == points.end())
+        return std::abs(point.y - (right == points.end() ? points.back().y : right->y));
+    const auto left = right - 1;
+    const auto ratio = (point.x - left->x) / (right->x - left->x);
+    return std::abs(point.y - std::lerp(left->y, right->y, ratio));
+}
+
+}
+
+Ink graphInk(GraphLine line, const timegraph::StockCatalog* catalog)
+{
+    if (!line.stock || !catalog) return legends[index(line.series)].ink;
+    constexpr std::array stockInks{Ink{115, 182, 138}, Ink{216, 173, 82}, Ink{119, 159, 205},
+        Ink{197, 136, 110}, Ink{177, 153, 203}, Ink{146, 181, 176}, Ink{194, 185, 128}, Ink{177, 132, 154}};
+    std::uint32_t hash = 0;
+    for (const auto& trait : catalog->traits(line.stock)) {
+        for (const auto ch : trait) hash = 31 * hash + static_cast<unsigned char>(ch);
+        hash = 31 * hash + '+';
+    }
+    return stockInks[hash % stockInks.size()];
+}
+
+std::string graphName(GraphLine line, const timegraph::StockCatalog* catalog)
+{
+    if (!line.stock || !catalog) return legends[index(line.series)].name;
+    const auto& traits = catalog->traits(line.stock);
+    const bool hasSpecific = std::ranges::any_of(traits, specific);
+    std::string name;
+    for (const auto& trait : traits) {
+        if (hasSpecific && !specific(trait)) continue;
+        if (!name.empty()) name += " / ";
+        name += traitLabel(trait);
+    }
+    return name + " Stock";
 }
 
 void View::refreshSeries()
 {
-    if (!seriesDirty_) return;
-    seriesDirty_ = false;
-    activeSeries_.clear();
-    const auto& choices = seriesChoices();
-    for (std::size_t i = 0; i < seriesCount; ++i)
-        if (choices[i]) activeSeries_.push_back(static_cast<Series>(i));
-    const auto pages = std::max<std::size_t>(1, (activeSeries_.size() + pageSize - 1) / pageSize);
-    legendPage_ = std::min(legendPage_, pages - 1);
-    for (std::size_t i = 0; i < legendIds.size(); ++i) {
-        auto& key = element(legendIds[i]);
-        const auto entry = pageSize * legendPage_ + i;
-        const bool present = entry < activeSeries_.size();
-        key.SetProperty("visibility", present || (entry == 0) ? "visible" : "hidden");
-        if (!present) {
-            key.SetInnerRML(entry == 0 ? "No series selected" : "");
-            key.RemoveAttribute("data-help");
-            key.SetProperty("color", "#b3a88c");
-            key.SetAttribute("disabled", "");
-            continue;
+    const auto tab = graphPreviousContext_ ? previousGraphTab_ : graphTab_;
+    const auto* snapshot = session_.displayed();
+    std::array<GraphLine, graphLineLimit> stocks{};
+    std::span<const GraphLine> choices;
+    if (graphPreviousContext_) choices = previousGraphSeries_;
+    else if (tab == GraphTab::chaos) choices = chaos;
+    else if (tab == GraphTab::population) choices = population;
+    else if (graphScope_ == civilizationScope) choices = resources;
+    else if (snapshot && graphScope_ <= snapshot->regions.size() && snapshot->stockCatalog) {
+        auto at = stocks.begin();
+        for (const auto& held : snapshot->regions[graphScope_ - 1].stock) {
+            if (!held.type) break;
+            *at++ = {Series::food, held.type};
         }
-        const auto series = activeSeries_[entry];
-        const auto& label = legends[index(series)];
-        key.RemoveAttribute("disabled");
-        key.SetInnerRML(label.name);
-        key.SetProperty("color", label.colour);
-        key.SetClass("on", seriesHelp_ == series);
-        key.SetAttribute("data-help", label.help);
+        choices = std::span<const GraphLine>(stocks.begin(), at);
+        std::ranges::sort(std::span(stocks.begin(), at), [&](GraphLine a, GraphLine b) {
+            return snapshot->stockCatalog->traits(a.stock) < snapshot->stockCatalog->traits(b.stock);
+        });
     }
-    for (const auto& [id, enabled] : {std::pair{"graph-key-prev", legendPage_ > 0},
-            {"graph-key-next", legendPage_ + 1 < pages}}) {
-        auto& button = element(id);
-        if (enabled) button.RemoveAttribute("disabled");
-        else button.SetAttribute("disabled", "");
+    if (!seriesDirty_ && std::ranges::equal(activeSeries_, choices)) {
+        refreshSeriesKey();
+        return;
     }
-    element("graph-key-page").SetProperty("display", pages > 1 ? "flex" : "none");
-    element("graph-key-count").SetInnerRML(std::to_string(legendPage_ + 1) + " / " + std::to_string(pages));
+    seriesDirty_ = false;
+    activeSeries_.assign(choices.begin(), choices.end());
+    graphTraceCount_ = 0;
+    if (!readingLine_ || std::ranges::find(activeSeries_, *readingLine_) == activeSeries_.end())
+        readingLine_ = activeSeries_.empty() ? std::nullopt : std::optional(activeSeries_.front());
+    if (seriesHelp_ && std::ranges::find(activeSeries_, *seriesHelp_) == activeSeries_.end()) showSeriesHelp({});
+    refreshSeriesKey();
 
-    if (!seriesMenu_) return;
-    rebuildSeriesMenu();
-    element("graph-choices-title").SetInnerRML("Graph series · " + markup::escape(graphScopeLabel_));
-    const auto press = [](Rml::Element& button, bool on) {
-        button.SetClass("on", on);
-        button.SetAttribute("aria-pressed", on ? "true" : "false");
-    };
-    for (std::size_t i = 0; i < groupIds.size(); ++i) {
-        const auto group = groupSelection(i, localGraph_);
-        auto& button = element(groupIds[i]);
-        button.SetProperty("display", group.any() ? "inline-block" : "none");
-        press(button, group.any() && (group & choices) == group);
-    }
-    for (int i = 0; i < element("graph-individual").GetNumChildren(); ++i) {
-        auto& button = *element("graph-individual").GetChild(i);
-        press(button, choices[button.GetAttribute<int>("data-id", 0)]);
+    for (std::size_t i = 0; i < tabIds.size(); ++i) {
+        auto& button = element(tabIds[i]);
+        const bool on = i == static_cast<std::size_t>(tab);
+        if (button.IsClassSet("on") != on) {
+            button.SetClass("on", on);
+            button.SetAttribute("aria-pressed", on ? "true" : "false");
+        }
+        if (graphPreviousContext_ && !button.HasAttribute("disabled")) button.SetAttribute("disabled", "");
+        else if (!graphPreviousContext_ && button.HasAttribute("disabled")) button.RemoveAttribute("disabled");
     }
 }
 
-void View::showSeriesHelp(std::optional<Series> series)
+void View::refreshSeriesKey()
+{
+    if (!seriesDirty_ && shownLine_ == readingLine_ && keyInitialised_) return;
+    keyInitialised_ = true;
+    shownLine_ = readingLine_;
+    auto& key = element("graph-label-one");
+    if (!readingLine_) {
+        key.SetInnerRML("<span class='graph-key-name'>No held Stock</span>");
+        key.SetAttribute("disabled", "");
+        key.RemoveAttribute("aria-label");
+        return;
+    }
+    const auto* snapshot = session_.displayed();
+    const auto* catalog = snapshot ? snapshot->stockCatalog.get() : nullptr;
+    const auto label = graphName(*readingLine_, catalog);
+    const auto ink = colour(graphInk(*readingLine_, catalog));
+    const auto shortLabel = readingLine_->series == Series::totalResidents ? "Total population" :
+        readingLine_->series == Series::crownResidents ? "Crown regions" :
+        readingLine_->series == Series::playerResidents ? "Player regions" : label;
+    key.RemoveAttribute("disabled");
+    key.SetAttribute("aria-label", label + " · Inspect series");
+    key.SetInnerRML(cardIcon(graphIcon(*readingLine_, catalog)) + "<span class='graph-key-name'>" +
+        markup::escape(shortLabel) + "</span><span class='graph-key-ink' style='background-color:" + ink + "'></span>");
+}
+
+void View::showSeriesHelp(std::optional<GraphLine> series)
 {
     if (seriesHelp_ == series) return;
     seriesHelp_ = series;
-    seriesDirty_ = true;
     auto& help = element("graph-series-help");
     help.SetProperty("display", series ? "block" : "none");
+    element("graph-label-one").SetClass("on", series.has_value());
     if (!series) return;
-    const auto& label = legends[index(*series)];
-    help.SetInnerRML("<strong>" + std::string(label.name) + "</strong><p>" +
-        label.help + " Each trace uses its own scale.</p>");
+    const auto* snapshot = session_.displayed();
+    const auto* catalog = snapshot ? snapshot->stockCatalog.get() : nullptr;
+    help.SetInnerRML("<strong>" + markup::escape(graphName(*series, catalog)) + "</strong><p>" +
+        markup::escape(graphHelp(*series, catalog)) + "</p>");
 }
 
-bool View::activateSeries(std::string_view op, std::string_view id)
+void View::pickSeries(SDL_FPoint point, bool cycle)
+{
+    if (!graphTraceCount_ || !SDL_PointInRectFloat(&point, &graphTraceArea_)) return;
+    std::array<std::pair<float, std::size_t>, graphLineLimit> hits;
+    auto end = hits.begin();
+    const auto tolerance = (touch_ ? 16.f : 7.f) * density_;
+    for (std::size_t i = 0; i < graphTraceCount_; ++i) {
+        const auto& trace = graphTraces_[i];
+        const auto current = traceDistance(trace.current, point).value_or(tolerance + 1);
+        const auto previous = traceDistance(trace.previous, point).value_or(tolerance + 1);
+        const auto distance = std::min(current, previous);
+        if (distance <= tolerance) *end++ = {distance, i};
+    }
+    if (end == hits.begin()) return;
+    std::sort(hits.begin(), end);
+    const auto tied = std::find_if(hits.begin(), end, [&](const auto& hit) {
+        return hit.first > hits.front().first + 2.f * density_;
+    });
+    const auto chosen = std::find_if(hits.begin(), tied, [&](const auto& hit) {
+        return graphTraces_[hit.second].line == readingLine_;
+    });
+    const auto next = chosen == tied ? hits.begin() : cycle ? chosen + 1 : chosen;
+    readingLine_ = graphTraces_[(next == tied ? hits.begin() : next)->second].line;
+}
+
+bool View::activateSeries(std::string_view op)
 {
     if (op == "graph-scope") {
+        if (graphPreviousContext_) return true;
         localGraph_ = !localGraph_;
-        legendPage_ = 0;
-    } else if (op == "graph-choose-series") {
-        showGraphInspector(!seriesMenu_, false);
-    } else if (op == "graph-series-toggle") {
-        std::size_t column{};
-        const auto end = id.data() + id.size();
-        const auto [at, error] = std::from_chars(id.data(), end, column);
-        if (error == std::errc{} && at == end && column < seriesCount && available(column, localGraph_))
-            seriesChoices_[localGraph_].flip(column);
-    } else if (const auto it = std::ranges::find(groupIds, op); it != groupIds.end()) {
-        const auto group = groupSelection(static_cast<std::size_t>(it - groupIds.begin()), localGraph_);
-        auto& choices = seriesChoices_[localGraph_];
-        if ((group & choices) != group) choices |= group;
-        else {
-            GroupSet retained;
-            for (std::size_t i = 0; i < groupIds.size(); ++i) {
-                if (i == static_cast<std::size_t>(it - groupIds.begin())) continue;
-                const auto other = groupSelection(i, localGraph_);
-                if ((other & choices) == other) retained |= other;
-            }
-            choices &= ~(group & ~retained);
-        }
-    } else if (op == "graph-key-prev" || op == "graph-key-next") {
-        if (op == "graph-key-next") ++legendPage_;
-        else if (legendPage_) --legendPage_;
-    } else if (op == "graph-help-one" || op == "graph-help-two") {
-        const auto entry = pageSize * legendPage_ + (op == "graph-help-two");
-        if (entry < activeSeries_.size()) {
-            const auto series = activeSeries_[entry];
-            if (seriesHelp_ == series) showSeriesHelp({});
-            else {
-                showGraphInspector(false, false);
-                showSeriesHelp(series);
-            }
+    } else if (const auto it = std::ranges::find(tabIds, op); it != tabIds.end()) {
+        if (graphPreviousContext_) return true;
+        const auto tab = static_cast<GraphTab>(it - tabIds.begin());
+        if (graphTab_ == tab) return true;
+        graphTab_ = tab;
+    } else if (op == "graph-help-one") {
+        if (seriesHelp_) showSeriesHelp({});
+        else if (readingLine_) {
+            showMoonReference(false);
+            showSeriesHelp(readingLine_);
         }
         return true;
     } else return false;
-    if (op != "graph-choose-series") showSeriesHelp({});
+    showSeriesHelp({});
     seriesDirty_ = true;
     return true;
+}
+
+bool View::keySeries(SDL_Keycode key, Rml::Element* focus)
+{
+    if (!focus || (key != SDLK_LEFT && key != SDLK_RIGHT)) return false;
+    const int direction = key == SDLK_LEFT ? -1 : 1;
+    if (focus->GetId() == "graph-label-one" && readingLine_ && !activeSeries_.empty()) {
+        const auto at = std::ranges::find(activeSeries_, *readingLine_);
+        const auto count = static_cast<int>(activeSeries_.size());
+        const auto next = (static_cast<int>(at - activeSeries_.begin()) + direction + count) % count;
+        readingLine_ = activeSeries_[next];
+        if (seriesHelp_) showSeriesHelp(readingLine_);
+        return true;
+    }
+    const auto current = std::ranges::find_if(tabIds, [&](const char* id) { return focus->GetId() == id; });
+    if (current == tabIds.end() || graphPreviousContext_) return false;
+    const auto next = (static_cast<int>(current - tabIds.begin()) + direction + 3) % 3;
+    element(tabIds[next]).Focus(true);
+    activateSeries(tabIds[next]);
+    return true;
+}
+
+void View::mountRegionalOverlay()
+{
+    auto node = document_->CreateElement("div");
+    node->SetId("graph-regional-overlay");
+    regionalOverlay_ = element("map").AppendChild(std::move(node));
+    graphBadges_.clear();
+    overlayVisible_ = false;
+    overlayDirty_ = true;
+}
+
+void View::GraphBadge::refreshContent()
+{
+    if ((!expanded && content == compact) || (expanded && content.size() == compact.size() + detail.size() &&
+        content.starts_with(compact) && content.ends_with(detail))) return;
+    content = compact;
+    if (expanded) content += detail;
+    element->SetInnerRML(content);
+}
+
+void View::refreshRegionalOverlay(const Snapshot* snapshot, bool visible)
+{
+    visible = visible && snapshot && !settlementScreen_;
+    if (overlayVisible_ != visible) {
+        overlayVisible_ = visible;
+        regionalOverlay_->SetProperty("display", visible ? "block" : "none");
+        overlayDirty_ = true;
+        markersDirty_ = true;
+    }
+    if (!visible) return;
+    const auto tab = session_.previousPreview() ? previousGraphTab_ : graphTab_;
+    const auto revision = session_.viewRevision();
+    if (!overlayDirty_ && overlayTab_ == tab && overlayRevision_ == revision && overlayRegion_ == selection_.region) return;
+    overlayDirty_ = false;
+    if (overlayTab_ != tab) markersDirty_ = true;
+    overlayTab_ = tab;
+    overlayRevision_ = revision;
+    overlayRegion_ = selection_.region;
+    if (graphBadges_.size() != snapshot->regions.size()) {
+        regionalOverlay_->SetInnerRML("");
+        graphBadges_.clear();
+        for (std::size_t i = 0; i < snapshot->regions.size(); ++i) {
+            auto node = document_->CreateElement("div");
+            node->SetClass("graph-badge", true);
+            graphBadges_.push_back({.element = regionalOverlay_->AppendChild(std::move(node))});
+        }
+        markersDirty_ = true;
+    }
+    const auto soulsIcon = cardIcon("birth");
+    const auto foodIcon = cardIcon("stock-edible");
+    const auto currencyIcon = cardIcon("stock-currency");
+    const auto value = [](const std::string& icon, double amount, std::string_view cls = "") {
+        return icon + "<span class='" + std::string(cls) + "'>" +
+            markup::number(std::floor(amount)) + "</span>";
+    };
+    for (std::size_t i = 0; i < graphBadges_.size(); ++i) {
+        auto& badge = graphBadges_[i];
+        auto& node = *badge.element;
+        const auto& region = snapshot->regions[i];
+        const auto& crest = snapshot->crests.regions[i];
+        std::string content, details;
+        float width = 44, height = 17, detailHeight = 0;
+        const bool unrest = crest.unrestYears.has_value();
+        if (tab == GraphTab::chaos) {
+            if (unrest) {
+                width = 66;
+                height = 24;
+                content = "Unrest " + markup::number(std::ceil(*crest.unrestYears)) + "y<div class='unrest-segments'>";
+                for (int part = 0; part < 10; ++part) {
+                    const auto percent = std::clamp(region.unrestFraction * 10 - part, 0., 1.) * 100;
+                    content += "<span class='unrest-tick'><span class='unrest-fill' style='width:" +
+                        markup::number(percent, 1) + "%'></span></span>";
+                }
+                content += "</div>";
+            } else if (crest.held && region.population > 0 &&
+                region.loyalSharePercent <= (crest.minimumShare + .10) * 100) {
+                width = 55;
+                content = "<span class='warning'>At risk</span>";
+            }
+        } else if (region.hasSite && !region.ruin && !crest.monster) {
+            if (tab == GraphTab::population) {
+                if (!unrest) content = value(soulsIcon, region.population);
+            } else {
+                width = 63;
+                const auto warning = region.lastMealShort ? "shortage" : region.food < region.mealDemand ? "warning" : "";
+                content = value(foodIcon, region.food, warning) + value(currencyIcon, region.currency);
+                if (snapshot->stockCatalog) {
+                    for (const auto& stock : region.stock) {
+                        if (!stock.type) break;
+                        const auto& traits = snapshot->stockCatalog->traits(stock.type);
+                        if (traits.size() == 1 && (traits.front() == "Edible" || traits.front() == "Currency")) continue;
+                        const GraphLine line{Series::food, stock.type};
+                        details += "<span class='graph-badge-stock'>" +
+                            value(cardIcon(graphIcon(line, snapshot->stockCatalog.get())), stock.amount) + " " +
+                            markup::escape(graphName(line, snapshot->stockCatalog.get())) + "</span>";
+                        detailHeight += 13;
+                    }
+                    for (const auto& issue : crest.stock) {
+                        if (issue.issue != StockException::missing) continue;
+                        details += "<span class='graph-badge-stock shortage'>" + cardIcon(stockIcon(issue.trait)) +
+                            "! " + markup::escape(issue.trait) + "</span>";
+                        detailHeight += 13;
+                    }
+                }
+            }
+        }
+        if (badge.compact.empty() != content.empty() || (width != badge.width || height != badge.height ||
+            detailHeight != badge.detailHeight)) {
+            badge.height = height;
+            badge.width = width;
+            badge.detailHeight = detailHeight;
+            markersDirty_ = true;
+        }
+        badge.compact = std::move(content);
+        badge.detail = std::move(details);
+        badge.refreshContent();
+        if (badge.compact.empty()) continue;
+        const auto set = [&](const char* cls, bool on) {
+            if (node.IsClassSet(cls) != on) node.SetClass(cls, on);
+        };
+        set("player", region.holder == Holder::player);
+        set("crown", region.holder == Holder::crown);
+        set("unrest", unrest);
+    }
+}
+
+void View::positionRegionalOverlay()
+{
+    if (!overlayVisible_) return;
+    const auto* snapshot = session_.displayed();
+    const auto area = bounds("map");
+    const auto& shapes = session_.shapes();
+    auto& occupied = mapObstacles_;
+    for (const bool selected : {true, false}) {
+        for (std::size_t i = 0; i < graphBadges_.size() && i < shapes.size(); ++i) {
+            if ((snapshot->regions[i].id == selection_.region) != selected) continue;
+            auto& badge = graphBadges_[i];
+            auto anchor = map_.project(shapes[i].label, area);
+            bool visible = false;
+            if (!badge.compact.empty() && SDL_PointInRectFloat(&anchor, &area)) {
+                const auto emblem = crests_.bounds(i);
+                if (emblem) anchor = {emblem->x + emblem->w * .5f, emblem->y + emblem->h + 3.f};
+                else anchor.y += std::max(9.f, area.h * .028f);
+                constexpr float expandedWidth = 124.f;
+                const auto fullWidth = expandedWidth * density_;
+                const auto fullHeight = (badge.height + badge.detailHeight) * density_;
+                const bool canExpand = badge.detailHeight > 0 && (selected ||
+                    fitsRegion(map_, shapes[i], area, {anchor.x - fullWidth * .5f, anchor.y, fullWidth, fullHeight}));
+                const auto place = [&](bool expanded) {
+                    const auto shownWidth = expanded ? expandedWidth : badge.width;
+                    const auto width = shownWidth * density_, height = expanded ? fullHeight : badge.height * density_;
+                    if (width + 4 >= area.w || height + 4 >= area.h) return false;
+                    for (const auto& offset : std::array<SDL_FPoint, 5>{{{0, 0}, {-.25f, 0}, {.25f, 0},
+                            {0, -32}, {0, 18}}}) {
+                        const int x = static_cast<int>(std::clamp(anchor.x - area.x + (offset.x - .5f) * width,
+                            2.f, area.w - width - 2.f));
+                        const int y = static_cast<int>(std::clamp(anchor.y - area.y + offset.y * density_,
+                            2.f, area.h - height - 2.f));
+                        const SDL_FRect box{area.x + x, area.y + y, width, height};
+                        if (std::ranges::any_of(occupied, [&](const auto& item) {
+                            return SDL_HasRectIntersectionFloat(&box, &item);
+                        })) continue;
+                        if (expanded && !selected && !fitsRegion(map_, shapes[i], area, box)) continue;
+                        if (badge.expanded != expanded) {
+                            badge.expanded = expanded;
+                            badge.refreshContent();
+                        }
+                        if (badge.shownWidth != shownWidth) {
+                            badge.shownWidth = shownWidth;
+                            badge.element->SetProperty("width", markup::number(shownWidth) + "dp");
+                        }
+                        if (badge.x != x) badge.element->SetProperty(Rml::PropertyId::Left, Rml::Property(float(x), Rml::Unit::PX));
+                        if (badge.y != y) badge.element->SetProperty(Rml::PropertyId::Top, Rml::Property(float(y), Rml::Unit::PX));
+                        badge.x = x;
+                        badge.y = y;
+                        badge.box = box;
+                        occupied.push_back(box);
+                        return true;
+                    }
+                    return false;
+                };
+                visible = (canExpand && place(true)) || place(false);
+            }
+            if (badge.visible != visible) {
+                badge.visible = visible;
+                badge.element->SetProperty("display", visible ? "block" : "none");
+            }
+        }
+    }
 }
 
 }

@@ -756,6 +756,14 @@ std::string actionReason(std::string_view code)
     return match == std::end(messages) ? title(code) + "." : std::string(match->second);
 }
 
+std::string readActiveVassalPortrait(const RuntimeState& state)
+{
+    if (!state.indexes.currentVassal) return {};
+    const auto& actor = state.tables.at(state.indexes.currentVassal).value;
+    const auto age = sim::vassal::mortality_at(state, actor, actor.endSec.value_or(state.hot.tSec)).age;
+    return portraitArt(read(state, actor.portrait), actor.founderClassId ? state.name(*actor.founderClassId) : "", age);
+}
+
 LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
 {
     LifeReading view;
@@ -894,6 +902,7 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
             LifePreview preview{offer.locationLabel ? read(state, *offer.locationLabel) : view.location};
             preview.effects.push_back({"Commission", "Open offer", "Active"});
             preview.consequences.push_back(read(state, offer.description));
+            preview.consequences.push_back(std::string(state.name(offer.difficulty)));
             preview.consequences.push_back("Reward on completion · " + decimal(offer.prestige) + " Prestige");
             view.choices.push_back({read(state, offer.label), {}, {}, {}, {"vassalChooseCommission",
                 {{"offerId", Value(std::string(state.name(offer.offerId)))}}, "Commission accepted"},

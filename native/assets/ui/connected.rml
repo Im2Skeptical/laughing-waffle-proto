@@ -6,134 +6,101 @@
 </head>
 <body data-model="connected">
 <div id="safe-content">
+<div id="layout-frame">
 <div id="play">
-<div id="header">
-  <h1 id="screen-title">Regional Map</h1>
+<div style="position:absolute;width:1px;height:1px;pointer-events:none;decorator:image(/connected-calendar fill);"></div>
+<div id="header" class="layout-hud">
+  <button id="atlas-totals" class="tab" data-op="help-pin" data-id="Holdings"
+    data-help="Settlements counts your holdings. Souls counts everyone residing in those holdings at the viewed second.">
+    <span class="atlas-reading"><span id="atlas-settlements"></span><span class="quiet">Settlements</span></span>
+    <span class="atlas-reading"><span id="atlas-souls"></span><span class="quiet">Souls</span></span>
+  </button>
   <div id="header-controls">
-    <div id="screen-dock" role="group" aria-label="Screen shortcuts">
-      <button id="dock-atlas" class="tab" data-op="life-atlas" data-help="Return to the atlas overview." disabled="">Atlas</button>
-      <button id="life-toggle" class="tab" data-op="life-toggle" data-help="Open the Vassal Life Map." disabled="">Life Map</button>
-      <button id="dock-settlement" class="tab" data-op="life-settlement" data-help="Open the selected settlement or capital." disabled="">Settlement</button>
-      <button id="dock-vassal" class="tab" data-op="life-location" data-help="Show the viewed Vassal’s location on the atlas." disabled="">Locate</button>
-    </div>
     <button id="research-hud" class="button" data-op="cards-library" aria-haspopup="dialog"
       data-help="Open the Research Library.">Research</button>
-    <div id="clock">{{clock}}<div id="prestige-accent"></div></div>
-    <button id="run-advance" class="button primary" data-op="run-advance"
-      data-help="Commit time from Live before appointing a Vassal.">Advance Live</button>
-    <button id="motion" class="toggle" data-op="motion" data-help="Reduce camera and interface motion.">Motion On</button>
-    <button id="graphics" class="toggle" data-op="graphics" aria-expanded="false">Graphics</button>
-    <button id="graph-audio" class="tab" data-op="graph-audio" aria-pressed="false"
-      data-help="Play the timeline score while time runs.">Sound Off</button>
-    <button id="game-menu" class="button" data-op="pause" aria-haspopup="dialog"
-      data-help="Pause here, manage saves and change device preferences.">Save &amp; menu</button>
-  </div>
-</div>
 <div id="run-strip" role="group" aria-label="Civilization survival and viewed time">
   <div class="run-reading" id="run-calendar"><div id="run-year"></div><div id="run-season" class="quiet"></div></div>
-  <div class="run-reading" id="run-tenures"><div id="run-tenure-count"></div><div id="run-best" class="quiet"></div></div>
   <button class="run-reading" id="run-outcome" data-op="run-outcome" aria-haspopup="dialog">
     <span id="run-cause"></span><span id="run-loss-year" class="quiet"></span>
   </button>
+  <button class="run-reading" id="run-tenures" data-op="graph-tenure" data-help="Focus the viewed Vassal tenure.">
+    <div id="run-tenure-count"></div><div id="run-best" class="quiet"></div>
+  </button>
+</div>
+    <button id="run-advance" class="button primary" data-op="run-advance"
+      data-help="Commit time from Live before appointing a Vassal.">Advance Live</button>
+    <div id="utility-rail">
+      <button id="game-menu" class="button" data-op="pause" aria-haspopup="dialog"
+        data-help="Pause here, manage saves and change device preferences.">Save &amp; menu</button>
+      <button id="graphics" class="toggle" data-op="graphics" aria-expanded="false"
+        aria-label="Time and display settings" data-help="Time and display settings."></button>
+      <button id="graph-audio" class="tab" data-op="graph-audio" aria-pressed="false"
+        aria-label="Sound Off" data-help="Play the timeline score while time runs.">
+        <span id="sound-symbol"><span></span><span class="sound-flag"></span></span></button>
+    </div>
+  </div>
+</div>
+<div id="map" class="layout-map-body" role="group" aria-label="Regional map" data-help="Select a region. Drag to pan, or use the arrow keys to select a settlement.">
+  <div id="markers"></div>
+  <div id="coming-dark">
+    <button id="chaos-control" class="button" data-op="coming-dark" aria-expanded="false" aria-controls="chaos-panel"
+      data-help="Open the Coming Dark. A full Creep meter triggers a Monster Spawn.">
+      <span id="chaos-title">The Coming Dark</span><span id="chaos-badge">Creep</span>
+      <div id="chaos-meter"><div id="chaos-fill"></div></div>
+    </button>
+    <div id="chaos-panel" class="panel" role="region" aria-label="The Coming Dark" tab-index="auto">
+      <div id="chaos-details"></div>
+    </div>
+  </div>
+  <div id="committed-feedback" role="status"></div>
+  <div id="legend" class="quiet"><span class="player-key">Your holdings</span> &nbsp; <span class="crown-key">Crown</span> &nbsp; Unheld &nbsp; <span class="creep-key">Creep</span></div>
+</div>
+<!-- mount:settlement -->
+<!-- mount:life -->
+<div id="map-graphics" class="panel" role="group" aria-label="Time and display settings">
   <button class="run-reading" id="run-mode" data-op="help-pin" data-id="Viewed time"
     data-help="Viewed time follows the timeline cursor. Live marks the saved run's committed frontier. History and Forecast are read-only.">
     <span id="run-viewed"></span><span id="run-live-time" class="quiet"></span>
   </button>
   <div class="run-reading" id="run-range"><div id="run-bounds"></div><div id="run-transport-state" class="quiet"></div></div>
-  <div id="run-controls" role="group" aria-label="Read-only time playback">
-    <button id="run-rewind-fast" class="toggle" data-op="run-speed" data-id="-256" aria-label="Rewind at 256 times speed" data-help="Fast rewind through the timeline.">−256×</button>
-    <button id="run-rewind" class="toggle" data-op="run-speed" data-id="-1" aria-label="Rewind at normal speed" data-help="Rewind one game second per second.">−1×</button>
-    <button id="run-hold" class="toggle" data-op="run-speed" data-id="0" data-help="Hold the viewed second.">Hold</button>
-    <button id="run-forward" class="toggle" data-op="run-speed" data-id="1" aria-label="Play at normal speed" data-help="Play one game second per second.">+1×</button>
-    <button id="run-forward-fast" class="toggle" data-op="run-speed" data-id="256" aria-label="Play at 256 times speed" data-help="Fast forward through the timeline.">+256×</button>
+    <div id="clock">{{clock}}<div id="prestige-accent"></div></div>
+
     <button id="run-follow" class="toggle" data-op="run-follow" data-help="Follow the latest available forecast second.">Follow</button>
-  </div>
+    <button id="motion" class="toggle" data-op="motion" data-help="Reduce camera and interface motion.">Motion On</button>
+    <button id="graphics-fog" class="toggle on" data-op="graphics-fog" aria-pressed="true">Fog On</button>
+    <button id="graphics-clouds" class="toggle on" data-op="graphics-clouds" aria-pressed="true">Clouds On</button>
+    <button id="graphics-shadows" class="toggle on" data-op="graphics-shadows" aria-pressed="true">Cloud shadows On</button>
+    <button id="graphics-wisps" class="toggle on" data-op="graphics-wisps" aria-pressed="true">Wisps On</button>
+    <button id="graphics-water" class="toggle on" data-op="graphics-water" aria-pressed="true">Water animation On</button>
 </div>
-<div id="map" role="group" aria-label="Regional map" data-help="Select a region. Drag to pan, or use the arrow keys to select a settlement.">
-  <div id="markers"></div>
-  <button id="atlas-totals" class="tab" data-op="help-pin" data-id="Holdings"
-    data-help="Settlements counts your holdings. Souls counts everyone residing in those holdings at the viewed second.">
-    <span id="atlas-settlements"></span><span class="atlas-separator"> · </span><span id="atlas-souls"></span>
+<div id="layout-dock">
+<div id="screen-dock" role="group" aria-label="Screen shortcuts">
+  <button id="dock-vassal" class="tab auxiliary" data-op="life-location" data-help="Show the viewed Vassal’s settlement."
+    disabled="" aria-label="Locate Vassal"></button>
+  <button id="live" class="tab auxiliary on" data-op="live" data-help="Return to Present (Home).">
+    <span class="present-dial"><span class="present-hand"></span></span><span id="present-label">Present</span>
   </button>
-  <div id="map-tools">
-    <button id="chaos-control" class="button" data-op="coming-dark" aria-expanded="false" aria-controls="chaos-panel"
-      data-help="Open the Coming Dark. A full Creep meter triggers a Monster Spawn.">
-      <span id="chaos-badge">Creep</span><div id="chaos-meter"><div id="chaos-fill"></div></div>
-    </button>
-    <button class="button" data-op="zoom-out" data-help="Zoom out." aria-label="Zoom out">−</button>
-    <button class="button" data-op="zoom-in" data-help="Zoom in." aria-label="Zoom in">+</button>
-  </div>
-  <div id="chaos-panel" class="panel" role="region" aria-label="The Coming Dark" tab-index="auto">
-    <h2>The Coming Dark</h2><div id="chaos-details"></div>
-  </div>
-  <div id="committed-feedback" role="status"></div>
-  <div id="legend" class="quiet"><span class="player-key">Your holdings</span> &nbsp; <span class="crown-key">Crown</span> &nbsp; Unheld &nbsp; <span class="creep-key">Creep</span></div>
+  <button id="life-toggle" class="tab dock-pad pad-left" data-op="life-toggle" data-help="Open the Vassal Life Map." disabled="">
+    <span id="life-pad-symbol" class="dock-symbol person-symbol"><span class="symbol-head"></span><span class="symbol-body"></span><span class="symbol-link"></span></span>
+    <span id="life-pad-label" class="pad-caption">Choose Vassal</span>
+  </button>
+  <button id="dock-atlas" class="tab dock-pad pad-left" data-op="life-atlas" data-help="Return to the atlas overview." disabled="">
+    <span class="dock-symbol atlas-symbol"><span class="symbol-fold"></span><span class="symbol-fold right"></span></span><span class="pad-caption">Atlas</span>
+  </button>
+  <button id="dock-settlement" class="tab dock-pad pad-right" data-op="life-settlement" data-help="Open the selected settlement or capital." disabled="">
+    <span class="dock-symbol house-symbol"><span class="symbol-roof"></span><span class="symbol-walls"></span></span><span class="pad-caption">Settlement</span>
+  </button>
 </div>
-<div id="panel" class="panel"><div id="panel-content"></div></div>
-<div id="life-screen" role="group" aria-label="Vassal Life Map">
-  <div id="life-chart"></div>
-  <div id="life-inspector" class="panel"></div>
-</div>
-<div id="timegraph" class="panel">
-  <div id="graph-series">
-    <button id="graph-scope" class="tab" data-op="graph-scope" data-help="Switch between all your holdings and the selected settlement.">Civilization</button>
-    <button id="graph-choose-series" class="tab" data-op="graph-choose-series" aria-expanded="false">Series</button>
-    <button id="graph-moon-reference" class="tab" data-op="graph-moon-reference" aria-expanded="false"
-      data-help="Read rules and Civilization totals for all six Moon phases.">Moon</button>
-  </div>
-  <div id="graph-navigation">
+<div id="timegraph">
+  <div id="graph-control-row">
+    <!-- mount:graph-tabs -->
+    <button id="graph-scope" class="tab" data-op="graph-scope" data-help="Switch between Civilization and the selected region.">Civilization</button>
     <button id="graph-tenure-prev" class="button" data-op="graph-tenure-prev" aria-label="Previous tenure" data-help="Focus the previous Vassal tenure.">‹</button>
-    <button id="graph-tenure" class="tab" data-op="graph-tenure" data-help="Focus the Vassal tenure at the viewed second. Press again for the full timeline.">Tenure</button>
     <button id="graph-tenure-next" class="button" data-op="graph-tenure-next" aria-label="Next tenure" data-help="Focus the next Vassal tenure.">›</button>
-    <button id="graph-prev" class="button" data-op="graph-prev" aria-label="Previous event" data-help="Previous event (Page Up).">‹ Event</button>
-    <button id="graph-next" class="button" data-op="graph-next" aria-label="Next event" data-help="Next event (Page Down).">Event ›</button>
-    <button id="graph-out" class="button" data-op="graph-out" aria-label="Zoom time out" data-help="Zoom time out. Drag the overview to pan.">−</button>
-    <button id="graph-in" class="button" data-op="graph-in" aria-label="Zoom time in" data-help="Zoom time in. Scroll over the chart to zoom around the pointer.">+</button>
-    <button id="live" class="tab on" data-op="live" data-help="Return to committed time (Home).">Live</button>
+    <button id="graph-tenure" class="tab" data-op="graph-tenure" data-help="Focus the Vassal tenure at the viewed second. Press again for the full timeline.">Focus</button>
+    <button id="graph-max" class="button" data-op="graph-max" data-help="Reset the graph to its full time span.">Max</button>
   </div>
-  <div id="graph-calendar">
-    <div class="calendar-face">
-      <button id="graph-sun" class="calendar-wheel" data-op="graph-sun-step" aria-label="Scrub the Sun wheel"
-        data-help="Turn to scrub one year per revolution. Tap a side or use arrow keys to step one season.">
-        <div class="wheel-needle"></div>
-      </button>
-      <div id="graph-season" class="quiet">Sun</div>
-    </div>
-    <div class="calendar-face">
-      <button id="graph-moon" class="calendar-wheel" data-op="graph-moon-reference" aria-label="Scrub the Moon wheel"
-        data-help="Turn to scrub one Moon per revolution. Tap a side or use arrow keys to step one phase.">
-        <div class="wheel-needle"></div>
-      </button>
-      <div id="graph-phase" class="quiet">Moon</div>
-    </div>
-  </div>
-  <div id="graph-labels" aria-label="Series legend">
-    <button id="graph-label-one" class="legend-key" data-op="graph-help-one"></button>
-    <button id="graph-label-two" class="legend-key" data-op="graph-help-two"></button>
-    <div id="graph-key-page">
-      <button id="graph-key-prev" class="button" data-op="graph-key-prev" aria-label="Previous legend page">‹</button>
-      <span id="graph-key-count"></span>
-      <button id="graph-key-next" class="button" data-op="graph-key-next" aria-label="Next legend page">›</button>
-    </div>
-  </div>
-  <div id="graph-choices" class="panel graph-inspector" role="group" aria-label="Graph series">
-    <div class="graph-inspector-head"><h3 id="graph-choices-title">Graph series</h3>
-      <button class="button" data-op="graph-choose-series">Close</button></div>
-    <div id="graph-groups">
-      <button id="graph-people" class="tab" data-op="graph-people">Population</button>
-      <button id="graph-belief" class="tab" data-op="graph-belief">Belief</button>
-      <button id="graph-stock" class="tab" data-op="graph-stock">Resources</button>
-      <button id="graph-realm" class="tab" data-op="graph-realm">Territory</button>
-      <button id="graph-chaos" class="tab" data-op="graph-chaos">Chaos</button>
-    </div>
-    <div id="graph-individual"></div>
-  </div>
-  <div id="graph-moon-report" class="panel graph-inspector" role="group" aria-label="Moon phase reference">
-    <div class="graph-inspector-head"><h3>Moon phases</h3>
-      <button class="button" data-op="graph-moon-reference">Close</button></div>
-    <div id="graph-moon-tabs"></div>
-    <div id="graph-moon-reading"></div>
-  </div>
+  <!-- mount:graph-key -->
   <div id="graph-series-help" class="tooltip"></div>
   <div id="plot" role="slider" aria-label="Forecast time" data-help="Arrow keys step one second. Hold Shift for a moon, Ctrl for a season, or Alt for a year."></div>
   <div id="axis-start" class="quiet"></div>
@@ -145,54 +112,58 @@
   </div>
   <div id="readout" class="tooltip"></div>
 </div>
-<div id="opening">
-  <div id="opening-dialog" class="dialog" role="dialog" aria-labelledby="loading-title">
-    <h2 id="loading-title">Preparing the forecast</h2>
-    <p id="loading-status" class="quiet">{{status}}</p>
-    <div class="progress" role="progressbar"><div class="progress-fill" data-style-width="progress"></div></div>
-    <div class="shell-actions">
-      <button id="opening-cancel" class="button" data-op="opening-cancel">Cancel</button>
-      <button id="opening-retry" class="button primary" data-op="opening-retry">Retry</button>
+<div id="transport">
+  <div id="map-tools" role="group" aria-label="Atlas camera">
+    <button class="button" data-op="zoom-out" data-help="Zoom out." aria-label="Zoom out">−</button>
+    <button class="button" data-op="zoom-in" data-help="Zoom in." aria-label="Zoom in">+</button>
+    <button class="button" data-op="zoom-reset" data-help="Reset the atlas camera." aria-label="Reset atlas camera">Reset</button>
+  </div>
+  <div id="run-controls" role="group" aria-label="Read-only time playback">
+    <button id="run-rewind-fast" class="toggle" data-op="run-speed" data-id="-256" aria-label="Rewind at 256 times speed" data-help="Fast rewind through the timeline.">−256×</button>
+    <button id="run-rewind" class="toggle" data-op="run-speed" data-id="-1" aria-label="Rewind at normal speed" data-help="Rewind one game second per second.">−1×</button>
+    <button id="run-hold" class="toggle" data-op="run-speed" data-id="0" data-help="Hold the viewed second.">Hold</button>
+    <button id="run-forward" class="toggle" data-op="run-speed" data-id="1" aria-label="Play at normal speed" data-help="Play one game second per second.">+1×</button>
+    <button id="run-forward-fast" class="toggle" data-op="run-speed" data-id="256" aria-label="Play at 256 times speed" data-help="Fast forward through the timeline.">+256×</button>
+  </div>
+  <div id="graph-calendar">
+    <div class="calendar-face">
+      <button id="graph-sun" class="calendar-wheel" data-op="graph-sun-step" aria-label="Scrub the Sun wheel"
+        data-help="Turn to scrub one year per revolution. Tap a side or use arrow keys to step one season.">
+        <div class="wheel-needle"></div>
+      </button>
+      <div id="graph-season" class="quiet">Sun</div>
+    </div>
+    <div class="calendar-face moon-face">
+      <button id="graph-moon" class="calendar-wheel" data-op="graph-moon-reference" aria-label="Scrub the Moon wheel"
+        data-help="Turn to scrub one Moon per revolution. Tap a side or use arrow keys to step one phase.">
+        <div class="wheel-needle"></div>
+      </button>
+      <div id="graph-phase" class="quiet">Moon</div>
     </div>
   </div>
-</div>
-<div id="opening-tour">
-  <div class="panel">
-    <div id="opening-tour-status" role="status">Foreseeing your civilization</div>
-    <button class="button" id="opening-skip" data-op="opening-skip">Skip to outcome</button>
-  </div>
-</div>
-<div id="opening-guide" class="panel">
-  <div class="quiet">The foreseen future is open to inspection.</div>
-  <div class="shell-actions">
-    <button class="button" id="opening-founder" data-op="opening-founder">Meet the founder</button>
-    <button class="button" id="opening-moon" data-op="opening-moon">Moon reference</button>
-    <button class="button" data-op="opening-dismiss" aria-label="Dismiss opening guidance">Close</button>
+
+  <button id="graph-moon-reference" class="tab" data-op="graph-moon-reference" aria-expanded="false"
+    data-help="Read rules and Civilization totals for all six Moon phases.">Phases</button>
+  <div id="graph-moon-report" class="panel graph-inspector" role="group" aria-label="Moon phase reference">
+    <div class="graph-inspector-head"><h3>Moon phases</h3>
+      <button class="button" data-op="graph-moon-reference">Close</button></div>
+    <div id="graph-moon-tabs"></div>
+    <div id="graph-moon-reading"></div>
   </div>
 </div>
 </div>
-<div id="shell" class="shell-overlay"><div id="shell-panel"></div></div>
-<div id="outcome-overlay">
-  <div id="outcome-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="outcome-title">
-    <div id="outcome-year" class="gold"></div>
-    <h2 id="outcome-title"></h2>
-    <h3 id="outcome-cause"></h3>
-    <p id="outcome-copy"></p>
-    <p id="outcome-guidance" class="quiet"></p>
-    <div id="outcome-actions">
-      <button id="outcome-browse" class="button" data-op="run-browse">Browse timeline</button>
-      <button id="outcome-new" class="button primary" data-op="run-new">New Game</button>
-    </div>
-  </div>
+<!-- mount:opening -->
 </div>
-<div id="modal-dimmer"></div>
-<div id="reform-dialog" class="dialog" role="dialog" aria-labelledby="dialog-title">
-  <h2 id="dialog-title">Confirm Practice Reform</h2>
-  <p id="dialog-copy"></p>
-  <p id="dialog-cost" class="gold"></p>
-  <button id="dialog-back" class="button decision" data-op="back">Back</button>
-  <button id="dialog-confirm" class="button decision primary" data-op="confirm">Spend time and reform</button>
-</div>
+<div id="layout-overlay">
+<button id="dock-action" class="button" disabled="disabled">
+  <span class="dock-cap dock-cap-left"></span><span class="dock-cap dock-cap-right"></span>
+  <span id="dock-action-symbol" class="dock-symbol"><span class="symbol-head"></span><span class="symbol-body"></span><span class="symbol-link"></span></span>
+  <span id="dock-action-label" class="pad-caption"></span>
+</button>
+<!-- mount:outcome -->
+<!-- mount:settlement-overlay -->
+<!-- mount:life-overlay -->
+<!-- mount:cards -->
 <div id="notice" class="toast" role="status"></div>
 <div id="help" class="tooltip"></div>
 <div id="help-overlay">
@@ -202,6 +173,9 @@
     <div id="help-pin-scroll"></div>
   </div>
 </div>
+</div>
+</div>
+<!-- mount:shell -->
 </div>
 </body>
 </rml>

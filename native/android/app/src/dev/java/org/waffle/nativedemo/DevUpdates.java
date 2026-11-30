@@ -3,9 +3,12 @@ package org.waffle.nativedemo;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.util.Log;
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -23,6 +26,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -30,11 +34,14 @@ import org.json.JSONObject;
 /**
  * Pulls builds that `phone.ps1 -Lane publish` put on the desktop. UI and art
  * files go into the same overlay and deploy record that phone.ps1 uses over
- * adb, so the two paths can be mixed. A code change installs the published APK.
+ * adb, so the two paths can be mixed. A code change installs the published APK,
+ * and the player app (Laughing Waffle) installs from the same slot. APKs are
+ * rebuilt from pieces already on the phone where possible (DevApks).
  */
 final class DevUpdates {
     static final String TAG = "WaffleDev";
     static final String[] LANES = {"code", "ui", "art"};
+    static final String PLAYER = "org.waffle.nativedemo";
 
     interface Progress {
         void update(String text, long done, long total);
@@ -281,7 +288,6 @@ final class DevUpdates {
         }
         JSONObject apk = manifest.optJSONObject("apk");
         boolean code = stale.contains("code") && apk != null;
-        if (code) total += apk.optLong("size");
 
         long[] done = {0};
         File incoming = new File(overlay, ".incoming");
@@ -315,26 +321,35 @@ final class DevUpdates {
         saveRecord(record);
 
         if (!code) return null;
-        File target = new File(context.getCacheDir(), "update.apk");
-        progress.update("Downloading the app", done[0], total);
-        download(apk.getString("sha"), target, done, total, progress);
-        return target;
+        return buildApk(apk, new File(context.getCacheDir(), "update.apk"), "Laughing Waffle Dev", progress);
     }
 
     private void download(String sha, File out, long[] done, long total, Progress progress) throws IOException {
-        HttpURLConnection connection = open("/v1/objects/" + sha);
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IOException(e);
+        try (OutputStream file = new FileOutputStream(out)) {
+            fetch(sha, file, done, total, progress);
+        } catch (IOException e) {
+            out.delete();
+            throw e;
         }
+        shareFile(out);
+    }
+
+    private byte[] fetch(String sha, long[] done, long total, Progress progress) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        fetch(sha, bytes, done, total, progress);
+        return bytes.toByteArray();
+    }
+
+    /** Streams object `sha` into `out` and checks its SHA-256. */
+    private void fetch(String sha, OutputStream out, long[] done, long total, Progress progress) throws IOException {
+        HttpURLConnection connection = open("/v1/objects/" + sha);
+        MessageDigest digest = sha256();
         long received = 0;
-        long lastReport = 0;
-        try (InputStream in = connection.getInputStream(); OutputStream file = new FileOutputStream(out)) {
+        long lastReport = done[0];
+        try (InputStream in = connection.getInputStream()) {
             byte[] buffer = new byte[64 * 1024];
             for (int read; (read = in.read(buffer)) > 0; ) {
-                file.write(buffer, 0, read);
+                out.write(buffer, 0, read);
                 digest.update(buffer, 0, read);
                 received += read;
                 done[0] += read;
@@ -347,17 +362,162 @@ final class DevUpdates {
             connection.disconnect();
         }
         if (!toHex(digest.digest()).equals(sha)) {
-            out.delete();
             throw new IOException("Checksum mismatch for " + sha.substring(0, 7) + " after " + received + " bytes");
         }
-        shareFile(out);
     }
 
-    /** Starts a self-update. The system shows a confirmation unless it is not required. */
-    void install(File apk, Class<?> statusActivity) throws IOException {
+    // ---- APKs ----------------------------------------------------------------
+
+    /**
+     * Writes the APK that a slot's apk or player entry describes to `out`. With
+     * a recipe, pieces already on the phone are reused and only the rest is
+     * downloaded. The result must match the published SHA-256 exactly.
+     */
+    File buildApk(JSONObject apk, File out, String label, Progress progress) throws IOException, JSONException {
+        long[] done = {0};
+        String recipeSha = apk.optString("recipe");
+        if (recipeSha.isEmpty()) {
+            progress.update("Downloading " + label, 0, apk.optLong("size"));
+            download(apk.getString("sha"), out, done, apk.optLong("size"), progress);
+            return out;
+        }
+        progress.update("Checking " + label + "...", 0, 0);
+        JSONObject recipe = new JSONObject(new String(fetch(recipeSha, done, 0, progress), StandardCharsets.UTF_8));
+        DevApks local = localSources();
+        JSONArray parts = recipe.getJSONArray("parts");
+        long total = recipe.getJSONObject("glue").getLong("size");
+        for (int i = 0; i < parts.length(); i++) {
+            JSONArray part = parts.getJSONArray(i);
+            if (part.length() == 3 && !local.mayHave(part)) total += part.getLong(1);
+        }
+        done[0] = 0;
+        progress.update(String.format(Locale.ROOT, "%s: downloading %.1f MB of %.1f MB",
+            label, total / 1048576.0, recipe.getLong("size") / 1048576.0), 0, total);
+        byte[] glue = fetch(recipe.getJSONObject("glue").getString("sha"), done, total, progress);
+        MessageDigest whole = sha256();
+        long written = 0;
+        long reused = 0;
+        int glueAt = 0;
+        try (OutputStream file = new BufferedOutputStream(new FileOutputStream(out), 256 * 1024)) {
+            for (int i = 0; i < parts.length(); i++) {
+                JSONArray part = parts.getJSONArray(i);
+                byte[] bytes;
+                int offset = 0;
+                int length;
+                if (part.length() == 1) {
+                    bytes = glue;
+                    offset = glueAt;
+                    length = part.getInt(0);
+                    glueAt += length;
+                } else {
+                    bytes = null;
+                    for (byte[] candidate : local.candidates(part)) {
+                        if (toHex(sha256().digest(candidate)).equals(part.getString(0))) {
+                            bytes = candidate;
+                            break;
+                        }
+                    }
+                    if (bytes != null) reused += bytes.length;
+                    else bytes = fetch(part.getString(0), done, total, progress);
+                    length = bytes.length;
+                }
+                file.write(bytes, offset, length);
+                whole.update(bytes, offset, length);
+                written += length;
+            }
+        } catch (IOException e) {
+            out.delete();
+            throw e;
+        }
+        if (written != recipe.getLong("size") || !toHex(whole.digest()).equals(recipe.getString("sha"))) {
+            out.delete();
+            throw new IOException("The rebuilt " + label + " APK does not match the published one");
+        }
+        Log.i(TAG, label + ": reused " + reused + " bytes, downloaded " + done[0]);
+        return out;
+    }
+
+    private DevApks localSources() {
+        DevApks local = new DevApks();
+        local.addOverlay(overlay, record());
+        local.addApk(context.getApplicationInfo().sourceDir);
+        PackageInfo player = playerInfo();
+        if (player != null) local.addApk(player.applicationInfo.sourceDir);
+        return local;
+    }
+
+    // ---- Player app (Laughing Waffle) -----------------------------------------
+
+    PackageInfo playerInfo() {
+        try {
+            return context.getPackageManager().getPackageInfo(PLAYER, 0);
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+    }
+
+    /** SHA-256 of the installed player APK, cached until it is reinstalled. */
+    String playerSha() {
+        PackageInfo info = playerInfo();
+        if (info == null) return "";
+        File apk = new File(info.applicationInfo.sourceDir);
+        String key = apk.getPath() + "|" + info.lastUpdateTime + "|" + apk.length();
+        File cache = new File(context.getFilesDir(), "player-apk-sha.txt");
+        try {
+            String[] cached = new String(readAll(new FileInputStream(cache)), StandardCharsets.UTF_8).split("\n");
+            if (cached.length == 2 && cached[0].equals(key)) return cached[1];
+        } catch (IOException ignored) {
+            // Not hashed yet.
+        }
+        try (InputStream in = new FileInputStream(apk)) {
+            MessageDigest digest = sha256();
+            byte[] buffer = new byte[256 * 1024];
+            for (int read; (read = in.read(buffer)) > 0; ) digest.update(buffer, 0, read);
+            String sha = toHex(digest.digest());
+            try (OutputStream out = new FileOutputStream(cache)) {
+                out.write((key + "\n" + sha).getBytes(StandardCharsets.UTF_8));
+            }
+            return sha;
+        } catch (IOException e) {
+            Log.w(TAG, "Could not read the installed player APK", e);
+            return "";
+        }
+    }
+
+    /**
+     * What installing a slot's player APK would do: "install", "update",
+     * "installed" or "older" (Android cannot downgrade in place). Null when the
+     * slot has no player APK.
+     */
+    String playerState(JSONObject slot, String installedSha) {
+        JSONObject player = slot.optJSONObject("player");
+        if (player == null) return null;
+        PackageInfo info = playerInfo();
+        if (info == null) return "install";
+        if (player.optString("sha").equals(installedSha)) return "installed";
+        if (player.optLong("versionCode") < info.getLongVersionCode()) return "older";
+        return "update";
+    }
+
+    File buildPlayer(JSONObject manifest, Progress progress) throws IOException, JSONException {
+        JSONObject player = manifest.optJSONObject("player");
+        if (player == null) throw new IOException("This build has no Laughing Waffle APK. Publish it again.");
+        PackageInfo info = playerInfo();
+        if (info != null && player.optLong("versionCode") < info.getLongVersionCode()) {
+            throw new IOException("Laughing Waffle on this phone is v" + info.versionName + ", newer than this build's v"
+                + manifest.optString("appVersion") + ". Android cannot install an older version over it.");
+        }
+        return buildApk(player, new File(context.getCacheDir(), "player.apk"), "Laughing Waffle", progress);
+    }
+
+    /**
+     * Installs this app's update or the player app. Android asks the user to
+     * confirm, and Play Protect may ask to scan it.
+     */
+    void install(File apk, String packageName, Class<?> statusActivity) throws IOException {
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        params.setAppPackageName(context.getPackageName());
+        params.setAppPackageName(packageName);
         if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         params.setSize(apk.length());
         int id = installer.createSession(params);
@@ -367,7 +527,8 @@ final class DevUpdates {
                 for (int read; (read = in.read(buffer)) > 0; ) out.write(buffer, 0, read);
                 session.fsync(out);
             }
-            Intent status = new Intent(context, statusActivity).setAction(DevUpdateActivity.ACTION_INSTALL_STATUS);
+            Intent status = new Intent(context, statusActivity).setAction(DevUpdateActivity.ACTION_INSTALL_STATUS)
+                .putExtra(DevUpdateActivity.EXTRA_PACKAGE, packageName);
             PendingIntent pending = PendingIntent.getActivity(context, id, status,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
             session.commit(pending.getIntentSender());
@@ -420,6 +581,14 @@ final class DevUpdates {
             byte[] buffer = new byte[16 * 1024];
             for (int read; (read = input.read(buffer)) > 0; ) out.write(buffer, 0, read);
             return out.toByteArray();
+        }
+    }
+
+    private static MessageDigest sha256() throws IOException {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException(e);
         }
     }
 

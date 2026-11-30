@@ -6,7 +6,12 @@ struct SDL_Window;
 
 namespace waffle::connected {
 
-enum class Screen { title, load, game, pause, save, import };
+enum class Screen { title, newGame, load, game, pause, save, import };
+
+constexpr bool slotBook(Screen screen)
+{
+    return screen == Screen::newGame || screen == Screen::load || screen == Screen::save || screen == Screen::import;
+}
 
 class Shell {
 public:
@@ -17,6 +22,8 @@ public:
     void update();
     void show(Screen screen);
     void start(std::string_view seed);
+    void chooseNewGame(std::string_view seed = {});
+    void chooseLoad();
     void selectSlot(Slot slot);
     void confirmOverwrite();
     void cancelOverwrite() { overwrite_.reset(); }
@@ -59,11 +66,35 @@ public:
 #if WAFFLE_DEVELOPMENT
     bool freshLaunch() const { return launch_.save.empty() && !launch_.nativeSave; }
 #endif
+#if WAFFLE_DEV_CASES
+    const CaseFile* caseFile() const { return launch_.caseFile.get(); }
+    bool disposableCase() const { return launch_.caseSandbox || caseFile(); }
+    bool caseOperationPending() const { return caseLoading_.valid() || pickingCase_; }
+    const auto& linkedCases() const { return linkedCases_; }
+    void caseError(std::string error) { message(std::move(error), true); }
+    bool openCase(std::shared_ptr<const CaseFile> file, bool fromLink = false);
+    void openStarterCase(std::string id);
+    void openLinkedCase(std::size_t index);
+    void pickCaseFile(SDL_Window* window);
+    void startCaseSeed(std::string_view seed);
+    void copyCaseDetails();
+    void cancelCaseLoad();
+#endif
     void updateAutosave(std::chrono::steady_clock::time_point now);
     void backFromSlots();
 
 private:
+#if WAFFLE_DEV_CASES
+    void loadDeveloperCase(std::function<CaseFile()> read);
+    void pollCaseTools();
+    std::future<std::shared_ptr<const CaseFile>> caseLoading_;
+    std::vector<std::shared_ptr<const CaseFile>> linkedCases_;
+    bool pickingCase_{}, ignoreCaseLoad_{};
+#endif
+    std::optional<Launch> newLaunch(std::string_view seed);
+    void startInSlot(Slot slot);
     void refreshSlots();
+    bool preserveRun();
     bool save(Slot slot);
     void saved(Slot slot, SaveMetadata metadata, std::pair<Second, std::size_t> frontier);
     void saveFailed(Slot slot, const std::exception& error);
@@ -77,9 +108,12 @@ private:
     Diagnostics* diagnostics_{};
     DevicePreferences preferences_;
     std::array<SlotInfo, slots.size()> list_{};
-    std::optional<Slot> latest_, overwrite_;
+    std::optional<Slot> latest_, overwrite_, activeSlot_, initialSlot_;
+    Slot autosavingSlot_ = Slot::autosave;
     std::string message_, seedInput_, saveFailure_, pauseReason_;
     Screen screen_ = Screen::title;
+    Screen newBack_ = Screen::title, loadBack_ = Screen::title, openingBack_ = Screen::title;
+    std::optional<Launch> newLaunch_;
     std::uint64_t revision_{}, runRevision_{};
     using Frontier = std::pair<Second, std::size_t>;
     std::optional<Frontier> savedFrontier_;
