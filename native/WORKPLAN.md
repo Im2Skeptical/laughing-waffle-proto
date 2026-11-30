@@ -7511,9 +7511,9 @@ atlas, and territory cycling starts in the selected region's graph scope.
   Shop receipt overlapping the compass and smoke expectations tied to the old
   layout. The interim Shop reader now scrolls above the compass, the territory
   smoke starts in regional scope, and the Motion smoke compares exposed
-  atlas pixels. The final run cleared CTest and was stopped in the app matrix
-  at the pause request. Its log is `artifacts/n07b/verify-acceptance.log`.
-  The full two-compiler run and Windows ZIP pass remain the integration gate.
+  atlas pixels. The verification attempt before the pause cleared CTest and
+  was stopped in the app matrix. Its log is
+  `artifacts/n07b/verify-acceptance.log`.
 - Android staging uses the same manifests. Staging copied all 21 UI files and
   matched the browser scroll's SHA-256
   `26BB13DA7DCCA16AB60B3382E90E0B2D7D04619DB1A197C5D3D0AB812EAA7DED`.
@@ -7543,16 +7543,28 @@ are in `artifacts/n07b/bench/`. The compact plot's event hit bands now scale wit
 its height so the central scrub lane stays available to touch. Keep that
 distinction in compact browser graph work that changes marker targets.
 
-### Resume
+### Completed verification
 
-Finish the full verifier from the repository root. The reference corpus was
+The full verifier ran from the repository root at `232277ac` and exited 0
+with 118 checks passed, zero failures and zero skips. The reference corpus was
 baked on this branch while the browser simulation sources matched `97cc39a5`.
-The command builds both optimized presets and verifies their installed ZIPs.
-Require exit 0 and add its `summary.json` path before integration.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Package -ReferenceDirectory artifacts/verify-native/20261129T235838762Z-39dc2786/reference
 ```
+
+- MSVC and Clang optimized builds each passed 68 CTests and the full app
+  smoke matrix at 1120 × 640 and 640 × 360.
+- Each compiler matched 30 step windows and 153 comparisons, plus 34 replay
+  journals covering 18 action kinds and 252 checkpoints. Cross-compiler
+  forecast parity matched three seeds through second 32,000.
+- Both portable Windows ZIPs built and extracted successfully. Version,
+  connected and Settlement smokes passed from the extracted installs, with
+  both smoke sizes covered.
+
+The report is `artifacts/verify-native/20261130T061948975Z-bac10e64/summary.json`.
+The resumed run required no source fixes. Benchmark follow-up stays with the
+supervisor.
 
 ## N05 - Iteration and installed profiles (pending N04)
 
