@@ -2,6 +2,8 @@
 #include "connected_graph_series.hpp"
 #include "connected_markup.hpp"
 
+#include <RmlUi/Core/ElementText.h>
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -303,9 +305,9 @@ void View::refreshRegionalOverlay(const Snapshot* snapshot, bool visible)
         }
         markersDirty_ = true;
     }
-    const auto soulsIcon = cardIcon("birth");
-    const auto foodIcon = cardIcon("stock-edible");
-    const auto currencyIcon = cardIcon("stock-currency");
+    const auto soulsIcon = tab == GraphTab::population ? cardIcon("birth") : "";
+    const auto foodIcon = tab == GraphTab::resources ? cardIcon("stock-edible") : "";
+    const auto currencyIcon = tab == GraphTab::resources ? cardIcon("stock-currency") : "";
     const auto value = [](const std::string& icon, double amount, std::string_view cls = "") {
         return icon + "<span class='" + std::string(cls) + "'>" +
             markup::number(std::floor(amount)) + "</span>";
@@ -318,6 +320,11 @@ void View::refreshRegionalOverlay(const Snapshot* snapshot, bool visible)
         std::string content, details;
         float width = 44, height = 17, detailHeight = 0;
         const bool unrest = crest.unrestYears.has_value();
+        const auto previousPopulation = badge.population;
+        if (tab == GraphTab::population && region.hasSite && !region.ruin && !crest.monster && !unrest) {
+            badge.population = GraphBadge::Population{std::floor(region.population), region.holder};
+            if (badge.population == previousPopulation) continue;
+        } else badge.population.reset();
         if (tab == GraphTab::chaos) {
             if (unrest) {
                 width = 66;
@@ -370,7 +377,12 @@ void View::refreshRegionalOverlay(const Snapshot* snapshot, bool visible)
         }
         badge.compact = std::move(content);
         badge.detail = std::move(details);
-        badge.refreshContent();
+        if (previousPopulation && badge.population) {
+            // The population badge retains its icon and count span across scrubs.
+            auto& label = *node.GetLastChild()->GetChild(0);
+            static_cast<Rml::ElementText&>(label).SetText(markup::number(badge.population->count));
+            badge.content = badge.compact;
+        } else badge.refreshContent();
         if (badge.compact.empty()) continue;
         const auto set = [&](const char* cls, bool on) {
             if (node.IsClassSet(cls) != on) node.SetClass(cls, on);
