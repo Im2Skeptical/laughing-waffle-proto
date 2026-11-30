@@ -26,13 +26,17 @@ public:
     explicit CrestLayer(std::shared_ptr<const CrestArtwork> artwork) : artwork_(std::move(artwork)) {}
     void reset();
     void release() { texture_.reset(); }
+#if WAFFLE_DEVELOPMENT
+    void replaceArtwork(std::shared_ptr<const CrestArtwork> art) { release(); artwork_ = std::move(art); }
+#endif
+    std::size_t textureBytes() const { return texture_ ? artwork_->atlas.pixels.rgba.size() : 0; }
     bool needsLayout(const Snapshot& snapshot, std::string_view selected);
     void position(const RegionalMap& map, SDL_FRect area, const Snapshot& snapshot,
         std::span<const RegionShape> shapes, std::string_view selected, std::string_view hovered,
         float density, std::vector<SDL_FRect>& occupied);
     void draw(SDL_Renderer* renderer, const RegionalMap& map, const Snapshot& snapshot,
         std::span<const RegionShape> shapes, std::string_view hovered, bool pressed, bool focused,
-        RegionalMap::Display display);
+        RegionalMap::Display display, std::span<const TransferReading> recovered);
     const Target* hit(SDL_FPoint point) const;
     const Target* focus() const;
     std::string help(const Snapshot& snapshot, const Target& target) const;
@@ -54,7 +58,7 @@ private:
     void addTargets(const Placement& placement, const CrestReading& row);
     void crest(const Placement& placement, const CrestReading& row, const Values& values,
         const Region& region, bool hovered, bool pressed, bool focused, float repelAlpha);
-    void packets(const RegionalMap& map, const Snapshot& snapshot, std::span<const RegionShape> shapes,
+    void packets(const RegionalMap& map, std::span<const TransferReading> transfers, std::span<const RegionShape> shapes,
         double second);
     void quad(SDL_FRect box, SDL_FColor color, MapRect frame = {1, 1, 0, 0});
     void polygon(std::span<const SDL_FPoint> points, SDL_FColor color);
@@ -76,6 +80,7 @@ private:
     SDL_FRect area_{};
     float scale_{};
     bool live_{}, dirty_{true}, pressed_{}, focused_{}, lastMoving_{};
+    bool hasRecovered_{};
     std::string hovered_;
 };
 

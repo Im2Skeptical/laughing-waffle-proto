@@ -1,5 +1,6 @@
 #include "connected_view.hpp"
 #include "connected_markup.hpp"
+#include "connected_vassal_view.hpp"
 
 #include <algorithm>
 
@@ -20,26 +21,55 @@ void line(SDL_Renderer* renderer, SDL_FPoint a, SDL_FPoint b, Colour ink)
 
 void View::setLifeOpen(bool open)
 {
+    if (lifeOpen_ != open) runHudKey_.reset();
     lifeOpen_ = open;
     lifeDirty_ = markersDirty_ = true;
     lifeNode_.clear();
     heirloomPicks_.clear();
+    candidateId_.clear();
+    inspectedHeirloom_.clear();
+    founderDossier_ = candidateAtlas_ = prestigeLedger_ = false;
     resetShopSelection();
     shopDraft_ = {};
     shopNode_.clear();
     lifeRoute_ = false;
+    lifeChartOverview_ = false;
+    syncLifeAtlas(false);
+    lifeDraft_ = {};
+    lifePick_.reset();
     lifeConfirm_.reset();
     life_ = {};
     lifeRevision_ = ~std::uint64_t{};
     element("life-screen").SetProperty("display", open ? "block" : "none");
     element("map").SetProperty("display", open ? "none" : "block");
-    element("panel").SetProperty("display", open ? "none" : "block");
-    element("screen-title").SetInnerRML(open ? "Vassal Chronicle" : "Regional Map");
-    element("life-toggle").SetAttribute("data-help", open ? "Return to the regional map." : "Open the Vassal Life Map.");
-    element("life-toggle").SetClass("on", open);
-    element("life-toggle").SetInnerRML(open ? "Atlas" : "Life Map");
-    element("life-toggle").SetAttribute("aria-pressed", open ? "true" : "false");
+    document_->SetClass("life-open", open);
+    refreshDock(session_.displayed());
     if (!open) element("life-toggle").Focus();
+}
+
+void View::refreshDock(const Snapshot* snapshot)
+{
+    const bool settlement = selection_.selected(snapshot) != nullptr;
+    const auto update = [&](const char* id, bool current, bool available) {
+        auto& button = element(id);
+        if (button.IsClassSet("on") != current || !button.HasAttribute("aria-pressed")) {
+            button.SetClass("on", current);
+            button.SetAttribute("aria-pressed", current ? "true" : "false");
+        }
+        if (button.HasAttribute("disabled") == available) {
+            if (available) button.RemoveAttribute("disabled");
+            else button.SetAttribute("disabled", "");
+        }
+    };
+    update("dock-atlas", !lifeOpen_ && !settlement, snapshot);
+    update("life-toggle", lifeOpen_, snapshot);
+    update("dock-settlement", !lifeOpen_ && settlement, snapshot);
+    auto& locate = element("dock-vassal");
+    const bool available = snapshot && !snapshot->vassalRegion.empty();
+    if (locate.HasAttribute("disabled") == available) {
+        if (available) locate.RemoveAttribute("disabled");
+        else locate.SetAttribute("disabled", "");
+    }
 }
 
 namespace {
@@ -49,26 +79,95 @@ constexpr std::array nodeInks{Colour{84, 83, 66, 255}, Colour{174, 188, 117, 255
     Colour{239, 192, 108, 255}, Colour{115, 157, 173, 255}};
 
 double nodeX(const LifeNode& node) { return 4 + 92 * node.x; }
-double nodeY(const LifeNode& node) { return 20 + 60 * node.y; }
+double nodeY(const LifeReading& life, const LifeNode& node)
+{
+    const auto spread = life.graphMaxY - life.graphMinY;
+    return spread > 0 ? 19 + 63 * (node.y - life.graphMinY) / spread : 50;
+}
 
 bool inventoryChoice(const LifeChoice& choice)
 {
     return choice.command.kind == "vassalConfirmHeirloomLoadout" || choice.command.kind == "vassalResolveVaultOverflow";
 }
 
-std::string lifeControl(std::size_t index, const LifeChoice& choice, bool selected, bool disabled)
+std::vector<std::size_t> pinIndices(const LifeReading& life, const std::vector<std::string>& pins)
 {
-    std::string art;
-    if (!choice.art.empty())
-        art = "<div class=\"life-choice-art\" style=\"decorator:image(/images/dark-fantasy/heirlooms-v1/" +
-            escape(choice.art) + ".png contain);\"></div>";
-    return "<button class=\"button life-choice" + std::string(selected ? " chosen" : "") +
-        (choice.reason.empty() ? "" : " blocked") + "\" data-op=\"life-choice\" data-id=\"" +
-        std::to_string(index) + "\" data-help=\"" + escape(choice.reason.empty() ? choice.detail : choice.reason) +
-        "\" aria-pressed=\"" + (selected ? "true" : "false") + (disabled ? "\" disabled=\"disabled" : "") +
-        "\"><div>" + escape(choice.label) + "</div>" + art +
-        (choice.detail.empty() ? "" : "<p class=\"quiet\">" + escape(choice.detail) + "</p>") +
-        (choice.reason.empty() ? "" : "<p class=\"blocked-reason\">" + escape(choice.reason) + "</p>") + "</button>";
+    std::vector<std::size_t> indices;
+    for (const auto& id : pins) {
+        const auto node = std::ranges::find(life.nodes, id, &LifeNode::id);
+        if (node != life.nodes.end()) indices.push_back(node - life.nodes.begin());
+    }
+    return indices;
+}
+
+// Contours from the browser's life-map-node-icon.js, drawn at the native
+// node button's scale. Shop specialties share the browser's card fan.
+void drawNodeIcon(SDL_Renderer* renderer, const LifeNode& node, SDL_FPoint p, float scale, Colour ink)
+{
+    const auto stroke = [&](std::initializer_list<SDL_FPoint> points, SDL_FPoint offset = SDL_FPoint{}) {
+        std::array<SDL_FPoint, 24> vertices;
+        std::size_t i = 0;
+        for (const auto at : points)
+            vertices[i++] = {p.x + (at.x + offset.x) * scale, p.y + (at.y + offset.y) * scale};
+        SDL_RenderLines(renderer, vertices.data(), static_cast<int>(i));
+    };
+    auto family = std::string_view(node.icon);
+    if (family == "legacyPlus") family = "legacy";
+    const bool removal = family == "removePractice" || family == "removeStructure";
+    if (removal) family = family == "removePractice" ? "practiceReform" : "publicWorks";
+    SDL_SetRenderDrawColor(renderer, ink[0], ink[1], ink[2], ink[3]);
+    if (family == "patronage") {
+        stroke({{-12,-29},{12,-29},{7,-16},{22,0},{26,20},{15,29},{-15,29},{-26,20},{-22,0},{-7,-16},{-12,-29}});
+        stroke({{-12,-14},{12,-14}}); stroke({{0,-3},{0,17}});
+    } else if (family == "development" || family == "philosopherFounding" || family == "discovery" || family == "training") {
+        stroke({{-29,-23},{-10,-25},{0,-18},{10,-25},{29,-23},{29,22},{10,20},{0,27},{-10,20},{-29,22},{-29,-23}});
+        stroke({{0,-18},{0,27}}); stroke({{-22,-9},{-9,-7}}); stroke({{9,-7},{22,-9}});
+        stroke({{-22,3},{-9,5}}); stroke({{9,5},{22,3}});
+    } else if (family == "crossroads") {
+        stroke({{-23,27},{0,4},{23,27}}); stroke({{0,4},{0,-28}}); stroke({{-8,-21},{0,-33},{8,-21}});
+    } else if (family == "crisis") {
+        stroke({{1,-33},{-25,5},{-6,5},{-15,33},{27,-12},{6,-12},{16,-33},{1,-33}});
+    } else if (family == "relic" || family == "specialRelic") {
+        stroke({{-18,-6},{0,-32},{18,-6},{14,8},{18,28},{-18,28},{-14,8},{-18,-6}});
+        stroke({{-12,-2},{0,-18},{12,-2}}); stroke({{-6,10},{0,2},{6,10},{0,18},{-6,10}});
+    } else if (family == "legacy" || family == "warlordFounding") {
+        stroke({{-30,-23},{-14,-10},{0,-31},{14,-10},{30,-23},{23,25},{-23,25},{-30,-23}});
+        stroke({{-23,14},{23,14}}); stroke({{-5,-2},{0,-9},{5,-2},{0,5},{-5,-2}});
+    } else if (family == "monsterHunt") {
+        stroke({{-14,-19},{-30,-32},{-27,-7},{-20,3},{-18,18},{-8,20},{-8,29},{8,29},{8,20},
+            {18,18},{20,3},{27,-7},{30,-32},{14,-19},{0,-24},{-14,-19}});
+        stroke({{-14,-3},{-5,1}}); stroke({{5,1},{14,-3}}); stroke({{0,12},{0,19}});
+    } else if (family == "practiceReform" || family == "publicWorks" || family == "neutralMarket" ||
+        family == "classMarket" || family.ends_with("Shop")) {
+        stroke({{-15,-26},{-29,-18},{-21,24},{-12,20}});
+        stroke({{15,-26},{29,-18},{21,24},{12,20}});
+        stroke({{-14,-25},{14,-25},{17,-22},{17,25},{14,28},{-14,28},{-17,25},{-17,-22},{-14,-25}});
+        stroke({{-9,-15},{9,-15}});
+        if (family == "publicWorks") stroke({{-8,17},{8,-1},{2,-6},{12,4}});
+        else if (family == "practiceReform") stroke({{-8,11},{-4,18},{4,19},{9,10},{7,2},{1,4},{-1,12},{-8,11}});
+        else if (family == "stockShop") stroke({{-8,1},{8,1},{8,17},{-8,17},{-8,1},{8,17}});
+        else if (family == "neutralMarket") {
+            stroke({{-10,1},{10,1},{5,-4}}); stroke({{10,13},{-10,13},{-5,18}});
+        } else if (family == "foodShop") {
+            stroke({{0,-4},{0,18}}); stroke({{-7,0},{0,5},{7,0}}); stroke({{-7,8},{0,13},{7,8}});
+        } else if (family == "housingShop") {
+            stroke({{-10,6},{0,-4},{10,6},{7,6},{7,17},{-7,17},{-7,6},{-10,6}});
+        } else if (family == "knowledgeShop") {
+            stroke({{-10,0},{0,3},{10,0},{10,15},{0,18},{-10,15},{-10,0}}); stroke({{0,3},{0,18}});
+        } else stroke({{0,-4},{7,5},{0,14},{-7,5},{0,-4}});
+    } else {
+        stroke({{0,-32},{9,-10},{31,-10},{14,5},{21,29},{0,15},{-21,29},{-14,5},{-31,-10},{-9,-10},{0,-32}});
+    }
+    if (removal) stroke({{-26,29},{27,-28}});
+    if (node.signature) {
+        SDL_SetRenderDrawColor(renderer, 242, 208, 125, 255);
+        stroke({{0,-11},{4,-4},{11,0},{4,4},{0,11},{-4,4},{-11,0},{-4,-4},{0,-11}}, {39,-37});
+    }
+    if (node.risky) {
+        SDL_SetRenderDrawColor(renderer, 250, 161, 131, 255);
+        stroke({{0,-12},{12,9},{-12,9},{0,-12}}, {39,37});
+        stroke({{0,-4},{0,4}}, {39,37});
+    }
 }
 
 }
@@ -84,8 +183,15 @@ void View::refreshLife(const Snapshot& snapshot)
         const bool wasShop = life_.shop.has_value();
         life_ = session_.lifeMap(true);
         lifeRevision_ = session_.viewRevision();
+        if (!readOnly) {
+            if (session_.currentDraft(lifeDraft_) && !lifeDraft_.empty()) life_ = lifeDraft_.reading();
+            else {
+                lifeDraft_ = session_.shopDraft();
+                lifePick_.reset();
+            }
+        }
         if (!readOnly && (life_.shop || life_.shopSpecialty)) {
-            if (shopDraft_.empty() || shopNode_ != life_.current) {
+            if (shopDraft_.empty() || shopNode_ != life_.current || !session_.currentDraft(shopDraft_)) {
                 shopDraft_ = session_.shopDraft();
                 shopNode_ = life_.current;
                 shopError_.clear();
@@ -97,17 +203,40 @@ void View::refreshLife(const Snapshot& snapshot)
         if (actor != life_.actor || current != life_.current || decision != life_.decision || wasShop != life_.shop.has_value()) {
             resetShopSelection();
             lifeRoute_ = false;
+            lifeChartOverview_ = false;
+            lifeTarget_.clear();
             heirloomPicks_.clear();
             if (!life_.current.empty()) lifeNode_ = life_.current;
             else if (actor != life_.actor) lifeNode_.clear();
             element("life-inspector").SetScrollTop(0);
         }
+        if (lifePinActor_ != life_.actor) {
+            lifePinActor_ = life_.actor;
+            lifePins_.clear();
+        }
+        if (!lifePins_.empty()) {
+            std::erase_if(lifePins_, [&](const auto& id) {
+                const auto node = std::ranges::find(life_.nodes, id, &LifeNode::id);
+                return node == life_.nodes.end() || !plannedLifeRoute(life_, {static_cast<std::size_t>(node - life_.nodes.begin())});
+            });
+        }
+        lifePlan_ = plannedLifeRoute(life_, pinIndices(life_, lifePins_)).value_or(std::vector<std::size_t>{});
     }
     lifeReadOnly_ = readOnly;
     lifeBusy_ = busy;
     lifeDirty_ = false;
     const bool disabled = readOnly || busy || snapshot.terminal;
-    const bool choosing = !life_.candidates.empty();
+    const auto* recap = session_.lifeResolution();
+    const bool showRecap = !readOnly && recap && recap->ready && dismissedLifeRecap_ != session_.generation();
+    const bool choosing = !life_.candidates.empty() && !showRecap && life_.decision != "Heirloom vault overflow";
+    const auto selectedCandidate = std::ranges::find(life_.candidates, candidateId_, &LifeCandidate::id);
+    if (!choosing || selectedCandidate == life_.candidates.end()) candidateAtlas_ = founderDossier_ = false;
+    syncLifeAtlas((choosing && candidateAtlas_) || (!readOnly && !lifeChartOverview_ && (life_.atlasDecision ||
+        (recap && recap->atlas && !recap->ended && (!recap->ready || showRecap)))));
+    refreshLifeTargets(snapshot);
+    const auto hud = !choosing ? vassalHud(life_) : std::string{};
+    element("life-screen").SetClass("with-hud", !hud.empty());
+    if (hud != lifeHudMarkup_) element("life-hud").SetInnerRML(lifeHudMarkup_ = hud);
     if (lifeNode_.empty()) {
         const auto available = std::ranges::find(life_.nodes, NodeStatus::available, &LifeNode::status);
         if (available != life_.nodes.end()) lifeNode_ = available->id;
@@ -123,33 +252,24 @@ void View::refreshLife(const Snapshot& snapshot)
     const bool showShop = life_.shop && !lifeRoute_ && !choosing;
     chart.SetClass("candidates", choosing);
     chart.SetClass("shop-floor", showShop);
-    std::string graph = "<h2 class=\"life-chart-title\">" + std::string(choosing ? "Choose a Vassal" : "Life Map") + "</h2>";
+    std::string graph = "<h2 class=\"life-chart-title\">" + std::string(!choosing ? "Life Map" :
+        !life_.choosingFounder ? "Choose Next Vassal" : founderDossier_ ? "Founder dossier" : "Who will lead your people?") + "</h2>";
     if (showShop) graph = shopOffers(disabled);
     else if (choosing) {
-        graph += "<div class=\"life-candidates\">";
-        for (std::size_t i = 0; i < life_.candidates.size(); ++i) {
-            const auto& candidate = life_.candidates[i];
-            graph += "<button class=\"button life-candidate\" data-op=\"life-candidate\" data-id=\"" + std::to_string(i) +
-                "\" data-help=\"Appoint " + escape(candidate.name) + "\"" +
-                (disabled || life_.decision == "Heirloom vault overflow" ? " disabled=\"disabled\"" : "") + ">";
-            graph += "<div class=\"life-portrait\" style=\"decorator:image(/images/dark-fantasy/vassal-class-v1/" +
-                candidate.art + "-founder.png contain);\"></div><h2>" + escape(candidate.name) + "</h2>";
-            graph += "<p class=\"gold\">Age " + number(candidate.age) + " · " + number(candidate.prestige) + " Prestige</p>";
-            for (const auto& [label, value] : candidate.stats)
-                graph += "<p class=\"quiet\">" + escape(label) + " " + number(value) + "</p>";
-            graph += "</button>";
-        }
-        graph += "</div>";
+        graph += candidateCards(life_, candidateId_, founderDossier_);
     } else {
         for (const auto& node : life_.nodes) {
+            const bool pinned = std::ranges::find(lifePins_, node.id) != lifePins_.end();
             graph += "<button class=\"button life-node " + std::string(nodeClasses[static_cast<std::size_t>(node.status)]) +
-                (node.id == lifeNode_ ? " chosen" : "") + "\" data-op=\"life-node\" data-id=\"" + escape(node.id) +
+                (node.id == lifeNode_ ? " chosen" : "") + (pinned ? " pinned" : "") + "\" data-op=\"life-node\" data-id=\"" + escape(node.id) +
                 "\" data-help=\"" + escape(node.label + (node.detail.empty() ? "" : " · " + node.detail)) +
-                "\" aria-label=\"" + escape(node.label) + "\" style=\"left:" + number(nodeX(node), 2) +
-                "%;top:" + number(nodeY(node), 2) + "%;\">" + escape(node.glyph) + "</button>";
+                "\" aria-label=\"" + escape(node.label + (node.signature ? ", Signature" : "") +
+                    (node.risky ? ", Risk" : "") + (pinned ? ", Pinned" : "")) +
+                "\" style=\"left:" + number(nodeX(node), 2) + "%;top:" + number(nodeY(life_, node), 2) + "%;\"></button>";
         }
         graph += "<p class=\"life-legend\"><span style=\"color:#c7d592;\">Available</span> · "
-            "<span class=\"gold\">Current</span> · <span style=\"color:#9fbfcf;\">Completed</span> · Locked</p>";
+            "<span class=\"gold\">Current</span> · <span style=\"color:#9fbfcf;\">Completed</span> · Locked" +
+            std::string(lifePins_.empty() ? "" : " · <span class=\"life-pin-legend\">Planned route</span>") + "</p>";
     }
     if (graph != lifeChartMarkup_) {
         const auto scroll = chart.GetScrollTop();
@@ -159,57 +279,101 @@ void View::refreshLife(const Snapshot& snapshot)
 
     std::string html;
     if (readOnly) html += "<p class=\"life-brief quiet\">Preview · Return to Live to act.</p>";
-    else if (busy) html += "<p class=\"life-brief pending\">Applying decision…</p>";
-    if (!life_.succession.empty()) html += "<p class=\"life-brief gold\">" + escape(life_.succession) + "</p>";
-    if (choosing) {
-        html += "<div class=\"life-brief\"><h2>Succession</h2><p class=\"quiet\">" +
-            number(life_.tenures) + " tenures remaining</p>";
-        if (life_.canReroll) {
-            html += button("life-reroll", {}, "Reroll candidates", "decision",
-                "Generate a new pool. Free and unlimited.", disabled);
-            html += "<p class=\"life-summary\">Free · " + number(life_.rerolls) + " used</p>";
+    else if (busy && !life_.progress) html += "<p class=\"life-brief pending\">Applying decision…</p>";
+    if (!life_.succession.empty() && !showRecap) html += "<p class=\"life-brief gold\">" + escape(life_.succession) + "</p>";
+    if (showRecap) {
+        const auto calendar = session_.calendarSteps();
+        html += lifeRecap(*recap, calendar.back(), calendar[2], snapshot.terminal, life_.atlasDecision && life_.decision != "Crossroads");
+    } else if (life_.status && !choosing && (prestigeLedger_ || !inspectedHeirloom_.empty())) {
+        html += button("life-close-inspection", {}, "Back to Life Map");
+        html += prestigeLedger_ ? prestigeLedger(*life_.status) : heirloomInventory(*life_.status, inspectedHeirloom_);
+    } else {
+        if (choosing) {
+            html += "<div class=\"life-brief\">";
+            if (selectedCandidate != life_.candidates.end() && (founderDossier_ || candidateAtlas_)) {
+                html += candidateDetails(life_, *selectedCandidate, candidateAtlas_, disabled);
+            } else if (life_.choosingFounder) {
+                html += "<h2>Appoint your first leader</h2><p>Compare the Warlord and Philosopher to see their attributes and abilities.</p>"
+                    "<p class=\"quiet\">Your leader begins their tenure now. Their later Founding milestone establishes Warriors or Scholars.</p>";
+            } else {
+                html += "<h2>Succession</h2><p>" + number(life_.tenures) +
+                    " tenures remaining</p><p class=\"quiet\">Select a portrait to review their Signature and see their location on the atlas.</p>";
+            }
+            if (life_.canReroll && !founderDossier_ && !candidateAtlas_) {
+                html += button("life-reroll", {}, "Reroll candidates", "decision",
+                    "Generate a new pool. Free and unlimited.", disabled);
+                html += "<p class=\"life-summary\">Free · " + number(life_.rerolls) + " used</p>";
+            }
+            html += "</div>";
         }
-        html += "</div>";
-    } else if (!showShop && !life_.name.empty()) {
-        html += "<div class=\"life-brief\"><h2>" + escape(life_.name) + "</h2><p class=\"quiet\">" +
-            escape(life_.location) + "</p><p class=\"life-summary\">" + escape(life_.summary) + "</p></div>";
+        const auto node = std::ranges::find(life_.nodes, lifeNode_, &LifeNode::id);
+        if (showShop) html += shopDetail(disabled);
+        else if (!choosing && !lifeAtlas_ && node != life_.nodes.end() && node->status != NodeStatus::current) {
+            html += nodeInspection(life_, *node);
+            if (node->status == NodeStatus::available) {
+                html += button("life-enter", node->id, "Enter " + node->label, "decision primary", {}, disabled);
+            }
+            if (!readOnly && (std::ranges::find(lifePins_, node->id) != lifePins_.end() ||
+                    plannedLifeRoute(life_, {static_cast<std::size_t>(node - life_.nodes.begin())}))) {
+                const auto pinned = std::ranges::find(lifePins_, node->id) != lifePins_.end();
+                html += button("life-pin", node->id, pinned ? "Remove route pin" : "Pin route here", "decision",
+                    "Plan a route through this node.");
+            }
+            if (!lifePins_.empty()) html += button("life-clear-pins", {}, "Clear route pins");
+            if (!life_.current.empty()) html += button("life-current", {}, "Back to current node", "decision");
+            else if (!life_.decision.empty()) html += "<div class=\"life-brief\"></div>";
+        }
+        if (!choosing && !showShop && (lifeAtlas_ || node == life_.nodes.end() || node->status == NodeStatus::current || life_.current.empty())) {
+            if (!life_.decision.empty()) html += "<h2>" + escape(life_.decision) + "</h2>";
+            if (life_.atlasDecision && !readOnly) {
+                html += button("life-map-mode", {}, lifeAtlas_ ? "View Life Map" : "Choose on atlas", "decision");
+                if (lifeAtlas_ && !lifeTargets_.empty())
+                    html += "<p class=\"quiet\">Choose a marked region or a card below.</p>";
+            }
+            if (life_.shop) html += button("life-route", {}, "Return to shop");
+            if (!life_.decisionDetail.empty())
+                html += "<p class=\"quiet life-state\">" + escape(life_.decisionDetail) + "</p>";
+            if (life_.progress) {
+                const auto [start, end] = *life_.progress;
+                const auto shown = std::clamp(snapshot.second, start, end);
+                const auto fraction = end > start ? double(shown - start) / double(end - start) : 1.;
+                html += "<div class=\"progress life-progress\"><div class=\"progress-fill\" style=\"width:" +
+                    number(100 * fraction) + "%;\"></div></div><p class=\"life-summary\">" +
+                    std::to_string(start) +  " s to " + std::to_string(end) + " s · At " + std::to_string(snapshot.second) + " s</p>";
+            }
+            const auto isSelected = [&](std::size_t i) {
+                return life_.choices[i].selected || (!readOnly && lifePick_ == i);
+            };
+            for (std::size_t i = 0; !life_.shop && i < life_.choices.size(); ++i) {
+                const auto& choice = life_.choices[i];
+                if (!lifeTarget_.empty() && !choice.target.empty() && lifeTarget_ != choice.target && !isSelected(i)) continue;
+                if (choice.command.kind == "vassalConfirmLifeNode") continue;
+                html += decisionCard(i, choice, isSelected(i) || std::ranges::find(heirloomPicks_, i) != heirloomPicks_.end(), disabled);
+                if (isSelected(i) && choice.preview) html += decisionPreview(*choice.preview);
+            }
+            if (!lifeTarget_.empty()) html += button("life-all-targets", {}, "Show all targets", "decision");
+            bool shownPreview = std::ranges::any_of(life_.choices, [](const LifeChoice& choice) { return choice.selected && choice.preview; });
+            for (std::size_t i = 0; !life_.shop && i < life_.choices.size(); ++i) {
+                const auto& choice = life_.choices[i];
+                if (choice.command.kind != "vassalConfirmLifeNode") continue;
+                if (!shownPreview && choice.preview) {
+                    html += decisionPreview(*choice.preview);
+                    shownPreview = true;
+                }
+                html += decisionCard(i, choice, false, disabled);
+            }
+            if (lifePick_ && *lifePick_ < life_.choices.size())
+                html += button("life-finish-choice", {}, "Confirm " + life_.choices[*lifePick_].label, "decision primary", {}, disabled);
+            if (!readOnly && (!lifeDraft_.empty() || lifePick_))
+                html += button("life-clear-choice", {}, "Clear choice", "decision", {}, disabled);
+            if (life_.decision == "Successor's Heirlooms" || life_.decision == "Heirloom vault overflow") {
+                const bool overflow = life_.decision == "Heirloom vault overflow";
+                html += button("life-inheritance", {}, "Confirm " + std::string(overflow ? "vault" : "loadout"),
+                    "decision primary", {}, disabled || (overflow && heirloomPicks_.size() != 6));
+            }
+        }
     }
-    const auto node = std::ranges::find(life_.nodes, lifeNode_, &LifeNode::id);
-    if (showShop) html += shopDetail(disabled);
-    else if (!choosing && node != life_.nodes.end() && node->status != NodeStatus::current) {
-        html += "<h2>" + escape(node->label) + "</h2>";
-        if (!node->detail.empty()) html += "<p class=\"quiet life-state\">" + escape(node->detail) + "</p>";
-        if (node->status == NodeStatus::available)
-            html += button("life-enter", node->id, "Enter " + node->label, "decision primary", "Open this node.", disabled);
-        if (!life_.current.empty())
-            html += button("life-current", {}, "Back to current node", "decision");
-        else if (!life_.decision.empty())
-            html += "<div class=\"life-brief\"></div>";
-    }
-    if (!showShop && (choosing || node == life_.nodes.end() || node->status == NodeStatus::current || life_.current.empty())) {
-        if (!life_.decision.empty()) html += "<h2>" + escape(life_.decision) + "</h2>";
-        if (life_.shop) html += button("life-route", {}, "Return to shop");
-        if (!life_.decisionDetail.empty())
-            html += "<p class=\"quiet life-state\">" + escape(life_.decisionDetail) + "</p>";
-        if (life_.progress) {
-            const auto [start, end] = *life_.progress;
-            const auto shown = std::clamp(snapshot.second, start, end);
-            const auto fraction = end > start ? double(shown - start) / double(end - start) : 1.;
-            html += "<div class=\"progress life-progress\"><div class=\"progress-fill\" style=\"width:" +
-                number(100 * fraction) + "%;\"></div></div><p class=\"life-summary\">" +
-                std::to_string(start) +  " s to " + std::to_string(end) + " s · At " + std::to_string(snapshot.second) + " s</p>";
-        }
-        for (std::size_t i = 0; !life_.shop && i < life_.choices.size(); ++i) {
-            const auto& choice = life_.choices[i];
-            html += lifeControl(i, choice, choice.selected || std::ranges::find(heirloomPicks_, i) != heirloomPicks_.end(), disabled);
-        }
-        if (life_.decision == "Successor's Heirlooms" || life_.decision == "Heirloom vault overflow") {
-            const bool overflow = life_.decision == "Heirloom vault overflow";
-            html += button("life-inheritance", {}, "Confirm " + std::string(overflow ? "vault" : "loadout"),
-                "decision primary", {}, disabled || (overflow && heirloomPicks_.size() != 6));
-        }
-    }
-    if (!showShop && !life_.events.empty()) {
+    if (!showShop && !choosing && !prestigeLedger_ && inspectedHeirloom_.empty() && !life_.events.empty()) {
         html += "<div class=\"life-brief\"></div><p class=\"gold\">Life events</p>";
         for (const auto& [second, event] : life_.events)
             html += "<p class=\"quiet life-entry\">" + std::to_string(second) + " s · " + escape(event) + "</p>";
@@ -244,7 +408,7 @@ void View::refreshLife(const Snapshot& snapshot)
 
 void View::drawLifePaths()
 {
-    if (!life_.candidates.empty() || (life_.shop && !lifeRoute_)) return;
+    if (element("life-chart").IsClassSet("candidates") || (life_.shop && !lifeRoute_)) return;
     const auto area = bounds("life-chart");
     SDL_SetRenderDrawColor(renderer_, 28, 33, 25, 255);
     SDL_RenderFillRect(renderer_, &area);
@@ -254,25 +418,43 @@ void View::drawLifePaths()
     }
     const auto point = [&](const LifeNode& node) {
         return SDL_FPoint{area.x + 1 + static_cast<float>((area.w - 2) * nodeX(node) / 100),
-            area.y + 1 + static_cast<float>((area.h - 2) * nodeY(node) / 100)};
+            area.y + 1 + static_cast<float>((area.h - 2) * nodeY(life_, node) / 100)};
+    };
+    const auto edge = [&](std::size_t from, std::size_t to, Colour ink) {
+        const auto a = point(life_.nodes[from]), b = point(life_.nodes[to]);
+        const auto middle = (a.x + b.x) / 2;
+        line(renderer_, a, {middle, a.y}, ink);
+        line(renderer_, {middle, a.y}, {middle, b.y}, ink);
+        line(renderer_, {middle, b.y}, b, ink);
     };
     for (const auto& [from, to] : life_.paths) {
         const auto& source = life_.nodes[from];
         const auto& target = life_.nodes[to];
         const auto status = target.status == NodeStatus::completed && source.status != NodeStatus::completed
             ? NodeStatus::locked : target.status;
-        const auto ink = nodeInks[static_cast<std::size_t>(status)];
-        const auto a = point(source), b = point(target);
-        const auto middle = (a.x + b.x) / 2;
-        line(renderer_, a, {middle, a.y}, ink);
-        line(renderer_, {middle, a.y}, {middle, b.y}, ink);
-        line(renderer_, {middle, b.y}, b, ink);
+        edge(from, to, nodeInks[static_cast<std::size_t>(status)]);
+    }
+    for (std::size_t i = 1; i < lifePlan_.size(); ++i)
+        edge(lifePlan_[i - 1], lifePlan_[i], {163, 226, 251, 255});
+    const auto radius = (context_.GetDimensions().x <= 820 ? 9.5f : 14.5f) * density_;
+    for (const auto& node : life_.nodes) {
+        const auto p = point(node);
+        const auto bounds = SDL_FRect{p.x - radius, p.y - radius, radius * 2, radius * 2};
+        SDL_SetRenderDrawColor(renderer_, 34, 39, 31, 255);
+        SDL_RenderFillRect(renderer_, &bounds);
+        const auto ink = node.status == NodeStatus::locked ? Colour{159, 150, 119, 255} : nodeInks[static_cast<std::size_t>(node.status)];
+        drawNodeIcon(renderer_, node, p, radius / 51, ink);
     }
 }
 
 void View::submitLife(const LifeCommand& command)
 {
-    if (!session_.submit(command)) {
+    if (!lifeDraft_.empty() && (command.kind == "vassalConfirmLifeNode")) {
+        if (const auto error = session_.commitLife(lifeDraft_, command); !error.empty()) {
+            notify(error, true);
+            return;
+        }
+    } else if (!session_.submit(command)) {
         notify(session_.previewing() ? "Return to Live to make decisions." : "This decision is unavailable.", true);
         return;
     }
@@ -288,7 +470,100 @@ void View::activateLife(std::string_view op, const std::string& id)
         setLifeOpen(!lifeOpen_);
         return;
     }
+    if (op == "life-atlas" || op == "life-settlement" || op == "life-location") {
+        const auto* snapshot = session_.displayed();
+        if (!snapshot || session_.opening()) return;
+        const auto previous = selection_.region;
+        if (lifeOpen_) setLifeOpen(false);
+        if (op == "life-atlas") {
+            selectRegion({});
+            map_.overview();
+            markersDirty_ = true;
+        } else if (op == "life-location") focusVassalRegion(snapshot->vassalRegion);
+        else if (!previous.empty()) focusVassalRegion(previous);
+        else focusVassalRegion(snapshot->capital);
+        if (op == "life-atlas") element("dock-atlas").Focus();
+        else if (op == "life-location") element("dock-vassal").Focus();
+        else element("dock-settlement").Focus();
+        return;
+    }
     if (!lifeOpen_) return;
+    if (op == "life-prestige" || op == "life-heirlooms" || op == "life-close-inspection") {
+        prestigeLedger_ = op == "life-prestige";
+        inspectedHeirloom_ = op == "life-heirlooms" ? id : "";
+        element("life-inspector").SetScrollTop(0);
+        lifeDirty_ = true;
+        return;
+    }
+    if (op == "life-pin" || op == "life-clear-pins") {
+        if (session_.previewing()) return;
+        if (op == "life-clear-pins") lifePins_.clear();
+        else if (const auto pin = std::ranges::find(lifePins_, id); pin != lifePins_.end()) lifePins_.erase(pin);
+        else {
+            const auto index = pinIndices(life_, {id});
+            if (index.empty() || !plannedLifeRoute(life_, index)) return;
+            lifePins_.push_back(id);
+            if (!plannedLifeRoute(life_, pinIndices(life_, lifePins_))) {
+                lifePins_ = {id};
+                notify("Route updated to follow a different branch.");
+            }
+        }
+        lifePlan_ = plannedLifeRoute(life_, pinIndices(life_, lifePins_)).value_or(std::vector<std::size_t>{});
+        lifeDirty_ = true;
+        return;
+    }
+    if (op == "life-candidate" || op == "life-candidate-focus" || op == "life-candidate-back") {
+        if (op == "life-candidate-back") {
+            if (candidateAtlas_) candidateAtlas_ = false;
+            else {
+                founderDossier_ = false;
+                candidateId_.clear();
+            }
+        } else if (op == "life-candidate") {
+            const auto index = std::stoul(id);
+            if (index >= life_.candidates.size()) return;
+            candidateId_ = life_.candidates[index].id;
+            founderDossier_ = life_.choosingFounder;
+            candidateAtlas_ = !founderDossier_;
+        } else candidateAtlas_ = true;
+        if (candidateAtlas_) {
+            const auto candidate = std::ranges::find(life_.candidates, candidateId_, &LifeCandidate::id);
+            if (candidate != life_.candidates.end()) {
+                syncLifeAtlas(true);
+                focusVassalRegion(candidate->region);
+            }
+        }
+        element("life-inspector").SetScrollTop(0);
+        lifeDirty_ = true;
+        return;
+    }
+    if (op == "life-continue") {
+        continueLife();
+        return;
+    }
+    if (op == "life-map-mode") {
+        lifeChartOverview_ = lifeAtlas_;
+        lifeTarget_.clear();
+        lifeDirty_ = true;
+        return;
+    }
+    if (op == "life-all-targets") {
+        lifeTarget_.clear();
+        lifeDirty_ = true;
+        return;
+    }
+    if (op == "life-finish-choice") {
+        if (lifePick_ && *lifePick_ < life_.choices.size()) submitLife(life_.choices[*lifePick_].command);
+        return;
+    }
+    if (op == "life-clear-choice") {
+        lifeDraft_ = session_.shopDraft();
+        life_ = session_.lifeMap(true);
+        lifePick_.reset();
+        lifeTarget_.clear();
+        lifeDirty_ = true;
+        return;
+    }
     if (op == "life-node" || op == "life-current") {
         lifeNode_ = op == "life-current" ? life_.current : id;
         lifeDirty_ = true;
@@ -307,18 +582,19 @@ void View::activateLife(std::string_view op, const std::string& id)
     } else if (op == "life-reroll") {
         lifeConfirm_ = LifeCommand{"settlementRerollVassals", {}, "New candidates have arrived"};
         confirm(Confirmation::life, "Reroll candidates?", "The current candidates will leave.", "Free · unlimited", "Reroll");
-    } else if (op == "life-candidate") {
-        const auto index = std::stoul(id);
-        if (index >= life_.candidates.size()) return;
-        const auto& candidate = life_.candidates[index];
-        lifeConfirm_ = candidate.command;
-        confirm(Confirmation::life, "Appoint " + candidate.name + "?", "This Vassal will begin their tenure.",
-            candidate.location, "Appoint");
+    } else if (op == "life-appoint") {
+        if (session_.busy() || session_.previewing()) return;
+        const auto candidate = std::ranges::find(life_.candidates, candidateId_, &LifeCandidate::id);
+        if (candidate == life_.candidates.end()) return;
+        lifeConfirm_ = candidate->command;
+        confirm(Confirmation::life, "Appoint " + candidate->name + "?", "This Vassal will begin their tenure.",
+            candidate->location, "Appoint");
     } else if (op == "life-enter") {
         const auto node = std::ranges::find(life_.nodes, id, &LifeNode::id);
         if (node == life_.nodes.end() || node->status != NodeStatus::available) return;
         lifeConfirm_ = LifeCommand{"vassalEnterLifeNode", {{"nodeId", Value(id)}}, "Entered " + node->label};
-        confirm(Confirmation::life, "Enter " + node->label + "?", "This commits the next stop on your Life Map.", {}, "Enter node");
+        confirm(Confirmation::life, "Enter " + node->label + "?", node->description,
+            node->risky ? "Some choices here can kill this Vassal. · " + life_.location : life_.location, "Enter node");
     } else if (op == "life-inheritance") {
         const bool overflow = life_.decision == "Heirloom vault overflow";
         Value::Array ids;
@@ -362,8 +638,29 @@ void View::activateLife(std::string_view op, const std::string& id)
             lifeDirty_ = true;
         } else if (choice.command.kind == "vassalConfirmLifeNode" || choice.command.kind == "vassalRerollShop") {
             lifeConfirm_ = choice.command;
-            confirm(Confirmation::life, choice.label + "?", "Commit this decision and update the forecast.",
-                choice.detail, "Confirm");
+            auto detail = choice.preview ? choice.preview->settlement + " · " + choice.preview->duration : choice.detail;
+            auto summary = std::string("Commit this decision and update the forecast.");
+            if (choice.preview && choice.preview->incoming) {
+                const auto& incoming = *choice.preview->incoming;
+                summary = "Incoming · " + incoming.label + " · " + incoming.rarity + " · " + incoming.effect;
+                if (choice.preview->displaced) {
+                    const auto& old = *choice.preview->displaced;
+                    detail = "Replaced · " + old.label + " · " + old.rarity + " · " + old.effect;
+                }
+            }
+            confirm(Confirmation::life, choice.label + "?", summary, detail, "Confirm");
+        } else if (choice.command.kind == "vassalSelectLifeOption") {
+            const auto command = choice.command;
+            if (choice.selected) return;
+            if (choice.target.empty()) lifeTarget_.clear();
+            else if (lifeAtlas_) {
+                lifeTarget_ = choice.target;
+                selectRegion(choice.target);
+            }
+            stageLife(command);
+        } else if (choice.command.kind == "vassalChooseDevelopmentStat" || choice.command.kind == "vassalChooseCommission") {
+            lifePick_ = index;
+            lifeDirty_ = true;
         } else submitLife(choice.command);
     }
 }

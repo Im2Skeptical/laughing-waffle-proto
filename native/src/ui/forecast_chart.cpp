@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace waffle::connected {
 
@@ -15,13 +16,21 @@ SeriesValues plotValues(const timegraph::SummaryHeader& header, const timegraph:
         };
         return {static_cast<float>(site->population), static_cast<float>(site->food),
             static_cast<float>(site->currency), weight(villagers.faith, strangers.faith),
-            weight(villagers.happiness, strangers.happiness)};
+            weight(villagers.happiness, strangers.happiness), static_cast<float>(site->housing),
+            static_cast<float>(villagers.workers.population), static_cast<float>(strangers.workers.population),
+            static_cast<float>(villagers.workers.freeWorkers), static_cast<float>(strangers.workers.freeWorkers),
+            static_cast<float>(site->loyalSharePercent), static_cast<float>(site->holdingForce),
+            static_cast<float>(site->requiredForce), static_cast<float>(site->unrestYears)};
     }
     const auto& stats = header.chronicle;
     return {static_cast<float>(header.population), static_cast<float>(header.food),
-        static_cast<float>(header.currency), stats.faith, stats.happiness,
+        static_cast<float>(header.currency), stats.faith, stats.happiness, static_cast<float>(header.housing),
+        static_cast<float>(header.residency[0].population), static_cast<float>(header.residency[1].population),
+        static_cast<float>(header.residency[0].freeWorkers), static_cast<float>(header.residency[1].freeWorkers),
+        0, 0, 0, 0,
         static_cast<float>(header.prestige), static_cast<float>(stats.controlledRegions),
-        static_cast<float>(header.chaosPower), static_cast<float>(header.monsterCount)};
+        static_cast<float>(header.chaosPower), static_cast<float>(header.monsterCount),
+        static_cast<float>(header.chaosRawPressure), static_cast<float>(header.chaosResistance)};
 }
 
 void Band::append(float value)
@@ -43,14 +52,56 @@ void Chart::begin(const timegraph::Coverage& info)
     generation = info.generation;
     start = info.start;
     end = info.target;
-    stride_ = civCols + info.regions * localCols;
-    // Reserve each level up front. Published terminal runs grow only as far
-    // as they publish, with no per-frame reallocation of large vectors.
+    currentSites_.resize(info.regions);
+    previousSites_.resize(info.regions);
+    // These tables have known sizes. Regional records grow in pages so
+    // publishing another block never copies all the earlier envelopes.
     const auto reserveRows = info.publishedThrough && info.completion != timegraph::Completion::running
         ? *info.publishedThrough - start + 1 : end - start + 1;
     for (auto blocks = (reserveRows + blockSeconds - 1) / blockSeconds; blocks; blocks /= 2) {
-        levels_.emplace_back();
-        levels_.back().reserve(static_cast<std::size_t>(blocks) * stride_);
+        auto& level = levels_.emplace_back();
+        level.civilization.reserve(static_cast<std::size_t>(blocks));
+        level.indices.reserve(static_cast<std::size_t>(blocks) * info.regions);
+    }
+}
+
+void Chart::Level::appendLocal(const LocalBands& bands, std::size_t regionCount)
+{
+    if (indices.size() >= regionCount) {
+        const auto previous = indices[indices.size() - regionCount];
+        if (std::memcmp(&record(previous), &bands, sizeof(bands)) == 0) {
+            indices.push_back(previous);
+            return;
+        }
+    }
+    if (pages.empty() || pages.back().size() == pageSize) pages.emplace_back().reserve(pageSize);
+    auto& page = pages.back();
+    indices.push_back((pages.size() - 1) * pageSize + page.size());
+    page.push_back(bands);
+}
+
+void Chart::finishBlock()
+{
+    auto& fine = levels_.front();
+    fine.civilization.push_back(currentCiv_);
+    const auto regions = currentSites_.size();
+    for (const auto& site : currentSites_) fine.appendLocal(site, regions);
+    const auto combine = [](auto bands, const auto& tail) {
+        for (std::size_t i = 0; i < bands.size(); ++i) bands[i].append(tail[i]);
+        return bands;
+    };
+    for (std::size_t i = 1; i < levels_.size(); ++i) {
+        const auto& child = levels_[i - 1];
+        const auto count = child.civilization.size();
+        if (count % 2) break;
+        auto& parent = levels_[i];
+        parent.civilization.push_back(combine(child.civilization[count - 2], child.civilization.back()));
+        for (std::size_t region = 0; region < regions; ++region) {
+            const auto left = child.indices[(count - 2) * regions + region];
+            const auto right = child.indices[(count - 1) * regions + region];
+            if (left == right) parent.appendLocal(child.record(left), regions);
+            else parent.appendLocal(combine(child.record(left), child.record(right)), regions);
+        }
     }
 }
 
@@ -59,32 +110,21 @@ void Chart::append(const timegraph::SummaryHeader& header, std::span<const timeg
     const auto second = static_cast<Second>(header.second);
     const auto offset = second - start;
     const auto index = offset % blockSeconds;
-    auto& fine = levels_.front();
-    if (!index) fine.resize(fine.size() + stride_);
-    auto* dst = fine.data() + fine.size() - stride_;
-    const auto put = [&](const SeriesValues& values, std::size_t count) {
-        for (std::size_t column = 0; column < count; ++column, ++dst) {
-            const auto value = values[column];
-            if (index) dst->append(value);
-            else *dst = {value, value, value, value};
+    const auto put = [&](auto& bands, const SeriesValues& values) {
+        for (std::size_t i = 0; i < bands.size(); ++i) {
+            if (index) bands[i].append(values[i]);
+            else bands[i] = {values[i], values[i], values[i], values[i]};
         }
     };
-    put(plotValues(header), civCols);
-    for (const auto& site : sites) put(plotValues(header, &site), localCols);
-
-    if (index == blockSeconds - 1) {
-        auto complete = (offset + 1) / blockSeconds;
-        for (std::size_t i = 1; complete % 2 == 0 && i < levels_.size(); ++i, complete /= 2) {
-            const auto& child = levels_[i - 1];
-            const auto* pair = child.data() + child.size() - 2 * stride_;
-            auto& parent = levels_[i];
-            for (std::size_t c = 0; c < stride_; ++c) {
-                auto band = pair[c];
-                band.append(pair[stride_ + c]);
-                parent.push_back(band);
-            }
-        }
+    put(currentCiv_, plotValues(header));
+    for (std::size_t i = 0; i < sites.size(); ++i) {
+        const auto& site = sites[i];
+        auto& previous = previousSites_[i];
+        if (index && std::memcmp(&site, &previous, sizeof(site)) == 0) continue;
+        previous = site;
+        put(currentSites_[i], plotValues(header, &site));
     }
+    if (index == blockSeconds - 1) finishBlock();
 
     const auto& stats = header.chronicle;
     unsigned kinds = (stats.deaths ? deaths : 0u) | (stats.migrations ? migration : 0u) |
@@ -105,6 +145,7 @@ void Chart::append(const timegraph::SummaryHeader& header, std::span<const timeg
         kinds |= succession;
     }
     if (kinds) {
+        if (kinds & vassalEnd) tenureEnds.push_back(second);
         if (kinds & ~(deaths | migration) || stats.deaths >= 3 || stats.migrations >= 3)
             landmarks.push_back(events.size());
         events.push_back({second, kinds, stats, header.terminal, delta});
@@ -119,12 +160,9 @@ void Chart::columns(Series series, std::size_t scope, Second first, Second last,
 {
     out.clear();
     if (!through || last < start || first > *through || !limit) return;
-    auto column = static_cast<std::size_t>(series);
-    if (scope) {
-        if (column >= localCols) return;
-        column += civCols + (scope - 1) * localCols;
-    }
-    if (column >= stride_) return;
+    const auto column = static_cast<std::size_t>(series);
+    const auto regions = currentSites_.size();
+    if (scope > regions || column >= (scope ? localCols : civCols)) return;
     const auto lower = std::max(first, start) - start;
     const auto upper = std::min(last, *through) - start;
     if (lower > upper) return;
@@ -137,12 +175,20 @@ void Chart::columns(Series series, std::size_t scope, Second first, Second last,
         std::size_t availableLevel = level;
         auto size = step;
         for (auto row = block; row <= end; row += size) {
-            while (availableLevel && (row + size - 1 > end ||
-                   (row / size) * stride_ + column >= levels_[availableLevel].size())) {
+            while (availableLevel && row + size - 1 > end) {
                 --availableLevel;
                 size /= 2;
             }
-            const auto part = levels_[availableLevel][(row / size) * stride_ + column];
+            const auto& layer = levels_[availableLevel];
+            const auto blockIndex = static_cast<std::size_t>(row / size);
+            Band part;
+            if (blockIndex == layer.civilization.size()) {
+                // The last 16-second block is visible while still filling.
+                part = scope ? currentSites_[scope - 1][column] : currentCiv_[column];
+            } else if (scope) {
+                const auto record = layer.indices[blockIndex * regions + scope - 1];
+                part = layer.record(record)[column];
+            } else part = layer.civilization[blockIndex][column];
             if (band) band->append(part);
             else band = part;
         }
@@ -153,8 +199,15 @@ void Chart::columns(Series series, std::size_t scope, Second first, Second last,
 std::size_t Chart::bytes() const
 {
     std::size_t total = events.capacity() * sizeof(ChronicleEvent) + landmarks.capacity() * sizeof(std::size_t) +
+        tenureEnds.capacity() * sizeof(Second) +
+        previousSites_.capacity() * sizeof(timegraph::SiteSummary) +
+        sizeof(currentCiv_) + currentSites_.capacity() * sizeof(LocalBands) +
         levels_.capacity() * sizeof(levels_.front());
-    for (const auto& level : levels_) total += level.capacity() * sizeof(Band);
+    for (const auto& level : levels_) {
+        total += level.civilization.capacity() * sizeof(CivBands) + level.indices.capacity() * sizeof(std::size_t) +
+            level.pages.capacity() * sizeof(level.pages.front());
+        for (const auto& page : level.pages) total += page.capacity() * sizeof(LocalBands);
+    }
     return total;
 }
 

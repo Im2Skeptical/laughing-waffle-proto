@@ -105,6 +105,7 @@ std::optional<browser::LifeMapGraph> action_graph(const RuntimeState& state, con
                                                  std::string_view id, std::uint32_t& seed);
 browser::LifeMapNodeStateOptions campaign_options(const RuntimeState& state, const Vassal& actor,
                                                    const browser::LifeMapNodeState& node);
+double campaign_pressure_substitution(const RuntimeState&, double price);
 browser::LifeMapNodeStateInventory shop_inventory(RuntimeState& state, Vassal& actor, browser::LifeMapNodeState& node);
 browser::OptionalNullable<browser::LifeMapNodeStateShopSelection>
 shop_specialties(RuntimeState& state, const Vassal& actor, const browser::LifeMapNodeState& node);

@@ -15,15 +15,19 @@ Differences between intended rules and observed bugs must be recorded explicitly
 
 Port design and verification: [ARCHITECTURE](ARCHITECTURE.md).
 
-**Current state:** The Windows presentation slice shows an illustrated regional
-map, five settlement cards, and a nested inspector with a live ledger. An arm64
-Android debug APK compiled for the earlier bootstrap. The presentation slice's
-Android build and device behavior are unverified. Start with
-[agent instructions](AGENTS.md) and the [work plan](WORKPLAN.md).
+**Current state:** The connected game packages locally for Windows and Android.
+It includes the illustrated Atlas, Settlement, Life Map and forecast inspection.
+Start with the [agent instructions](AGENTS.md) and the [work plan](WORKPLAN.md).
 
 ## Windows build
 
-From the repository root in PowerShell, after a clean checkout:
+Use 64-bit Windows with Git, PowerShell, `curl.exe` and `tar.exe`. Use Node.js
+24 for the browser reference fixtures and the full CTest suite. For MSVC,
+install the Visual Studio Build Tools C++ desktop workload with the Windows
+SDK and Visual C++ redistributable files. The bootstrap uses the installed
+MSVC toolset and SDK. It can also provision the pinned llvm-mingw compiler.
+
+From the repository root in PowerShell:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/bootstrap-windows.ps1
@@ -42,9 +46,11 @@ ctest --preset optimized --output-on-failure
 `bootstrap-windows.ps1` only fills `native/.tools`, which git ignores. It
 downloads CMake and Ninja. It does not install them for the machine. If
 `vswhere` finds Visual Studio Build Tools, that MSVC is the compiler and
-llvm-mingw is not downloaded. Otherwise the script downloads the pinned
-llvm-mingw UCRT toolchain. `env.ps1` imports `vcvars64` or the llvm-mingw
-binaries into the current PowerShell process only.
+the default bootstrap skips llvm-mingw. Pass `-WithClang` to provision the
+two Clang presets on an MSVC host. If MSVC is absent, bootstrap downloads
+the same pinned llvm-mingw UCRT toolchain and the default presets use it.
+`env.ps1` imports `vcvars64` or the llvm-mingw binaries into the current
+PowerShell process only.
 
 `--smoke` checks mouse and SDL finger input, nested inspection and scroll
 restoration, clipped map readback, counters, and window resize, then exits.
@@ -52,6 +58,175 @@ Add `--capture <existing-directory>` to save the overview and ledger as BMPs.
 The three headless tests cover the RmlUi document, UTF-8 RML/font paths, map
 camera math, and frame-time percentiles. They run without a window or SDL.
 Fetched dependencies build under each preset's binary directory.
+
+### Pre-integration verification
+
+From the repository root, with `native/.tools` provisioned or linked to the
+shared toolchain, run the Windows verifier in PowerShell.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1
+```
+
+The default runs `optimized` and `optimized-clang`, CTest, 40 app checks per
+preset at 1120 × 640 and 640 × 360, step and replay parity, and the
+cross-compiler forecast comparison. It regenerates the browser reference
+corpus and UI fixtures. Use `-Quick` for one preset at 1120 × 640 with core
+app checks, desktop CTest, and step and replay parity. `-Preset optimized-clang`
+selects Clang alone. From a PowerShell session, use
+`& native/tools/verify-native.ps1 -Preset optimized,optimized-clang` to pass
+both explicitly.
+
+To reuse a corpus generated from matching browser and reference sources, pass
+`-ReferenceDirectory <directory>` or set `WAFFLE_NATIVE_REFERENCE_DIR` for the
+invocation. Use the directory containing `traces` and `windows`. The verifier
+reads that corpus and writes replay results into the new run directory.
+
+Add `-Dev` to build Development and run the reload check in CTest and at the
+selected window sizes. It uses `dev-clang` when Clang alone was selected and
+`dev` otherwise. Add `-Package` to stage a ZIP for each selected optimized
+preset, extract it, and run the version and launch checks with a system-only
+`PATH`. The two switches can be combined with either mode.
+
+Each invocation writes logs, captures, generated fixtures and `summary.json`
+under its own `artifacts/verify-native/<timestamp>/`. The optimized builds
+reuse their worktree-local CMake directories. A check failure is reported
+with its exit status or diagnostic, and subsequent independent checks still
+run. The summary records check commands, elapsed times and skips. Exit `0`
+means all requested checks passed, `1` means verification failed, and `2`
+means Quick was given more than one preset. A Development flag rejected by
+an optimized executable with usage and exit `2` passes its negative check.
+
+A future Windows CI job would run both optimized presets, the app matrix and
+all parity checks, archive the run directory on failure, and add `-Dev` for
+reload coverage and `-Package` for the portable ZIP check. The rendered
+smokes need a Windows desktop session with SDL video support. Native CI is
+pending Cam's decision.
+
+### Full game package
+
+Run the following PowerShell command from the repository root in a clean checkout.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1
+```
+
+The script runs the pinned Windows bootstrap, configures the optimized build
+and builds the `waffle_full_game` CMake target. Pass `-Preset optimized-clang`
+to use the pinned llvm-mingw compiler. If the toolchain and configure step are
+already in place, run `cmake --build --preset optimized --target waffle_full_game`
+from `native/`. Dependency versions and digests are recorded in
+[THIRD_PARTY.md](THIRD_PARTY.md).
+
+Open `native/build/optimized/package/Laughing-Waffle/` or extract the adjacent
+`Laughing-Waffle-win64.zip` anywhere on a Windows x64 machine and double-click
+`waffle_native_game.exe`. Keep its `assets/` directory and DLLs beside the
+executable. Play is offline. The first build may download tools and sources.
+SDL3, RmlUi, FreeType and WebP are statically linked in the pinned builds.
+The MSVC package includes the app-local Visual C++ runtime DLLs.
+
+The package uses the optimized connected executable. CMake stages only the
+native game's approved browser artwork, declared in
+[`assets/browser-art.txt`](assets/browser-art.txt), alongside the RML, styles,
+font and opening configuration. The app assembles its atlases from those
+read-only copies. Optimized assets resolve from the executable's directory.
+The game checks the staged files on startup and reports the path of a missing
+or empty asset. The title shows the version and abbreviated build commit.
+`waffle_native_game.exe --version` prints the version and full commit.
+Normal play uses SDL's per-user directory, typically
+`%APPDATA%\Laughing Waffle\Native Game\`. It stores saves in the `saves`
+subdirectory and writes `preferences.json` alongside it.
+
+Run `waffle_native_game.exe --profile-startup report.json --seed 42 --size 1120 640`
+for a fresh-process startup and texture report. It presents the title, sends
+New Game input, waits for the illustrated atlas, selects the capital and
+exits. Texture bytes are resident RGBA8 payloads. Working set and private
+bytes are process counters sampled after each screen presents.
+
+#### Local diagnostics
+
+**Copy diagnostics** on the title screen creates a ZIP in the `diagnostics`
+folder beside `saves` and `preferences.json`. It contains the retained logs,
+available crash notes and minidumps, and a `preferences.json` snapshot of the
+current device settings. Save files stay outside the ZIP. The game creates
+and keeps the archive on the device.
+
+On Windows, use **Open diagnostics folder** or browse to
+`%APPDATA%\Laughing Waffle\Native Game\diagnostics\`. Windows unhandled
+exceptions write a text note and attempt a normal minidump, including for
+failures during asset loading and renderer startup. The next interactive
+launch offers **Show crash folder** and **Dismiss**. The crash notice appears
+once per acknowledged crash. Inspect minidumps before sharing them. They can
+contain incidental stack data and module paths.
+
+Android writes to the app-private SDL preferences directory, typically
+`/data/user/0/org.waffle.nativedemo/files/diagnostics/`. To retrieve a ZIP
+from the debug APK, list the folder and substitute the archive name below.
+
+```batch
+adb shell run-as org.waffle.nativedemo ls files/diagnostics
+adb exec-out run-as org.waffle.nativedemo cat files/diagnostics/ARCHIVE.zip > diagnostics.zip
+```
+
+Warnings and errors also appear under the `WaffleDiagnostics` logcat tag.
+Android native faults use the platform tombstone and logcat workflow.
+
+The game retains four session logs, each capped at 256 KiB, and three recent
+Windows crash reports. It writes on startup, shutdown, saves, lifecycle and
+graphics recovery events. Logs identify the build and device graphics without
+recording user, machine or file names. ZIP creation runs on a background worker.
+
+#### Clean-checkout proof
+
+Run from a local repository with the revision to verify on `main`. This
+creates a separate checkout with its own tool and build directories.
+
+```powershell
+$source = (Get-Location).Path
+$clone = Join-Path $env:TEMP ("Waffle package " + [guid]::NewGuid().ToString("N").Substring(0,8))
+git clone --local --no-hardlinks --single-branch --branch main -- $source $clone
+Push-Location $clone
+try {
+    powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/bootstrap-windows.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1
+} finally {
+    Pop-Location
+}
+```
+
+With an empty tool cache, bootstrap downloads SHA-256-pinned CMake and
+Ninja archives. It also downloads the pinned llvm-mingw archive when
+requested or when MSVC is absent. CMake fetches and checks the SHA-256
+of five source archives on the first configure. The checked-in artwork
+manifest and game fixture supply the rest of the package. RmlUi supplies the
+font. The package build uses Git for the source revision and needs no
+browser build or npm install. See [tool and library pins](THIRD_PARTY.md)
+and [CMake download URLs](cmake/dependencies.cmake).
+
+Extract the resulting ZIP outside the clone and launch with a system-only
+`PATH` to exercise the app-local runtime files.
+
+```powershell
+$extract = New-Item -ItemType Directory (Join-Path $env:TEMP ("Waffle portable " + [guid]::NewGuid()))
+$zip = "$clone/native/build/optimized/package/Laughing-Waffle-win64.zip"
+tar.exe -xf $zip -C $extract.FullName
+$savedPath = $env:Path
+Push-Location "$($extract.FullName)/Laughing-Waffle"
+try {
+    $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+    .\waffle_native_game.exe --version
+    .\waffle_native_game.exe --smoke --seed 42
+} finally {
+    Pop-Location
+    $env:Path = $savedPath
+}
+```
+
+Remove the temporary clone after verification. See
+[N05d](WORKPLAN.md#n05d---clean-checkout-and-profile-parity) for the
+measured build and download record.
+
+### Presentation demo
 
 Launch without arguments to explore. Drag to pan the map, use its +/− buttons
 or the wheel to zoom, and select a Practice card to inspect it. The inspector
@@ -96,44 +271,82 @@ mailbox presentation at vsync zero. D3D12's median was near the display's
 
 The slice uses the PNG-only build of stb_image. It decodes the five existing PNG
 sheets from SDL's UTF-8 file reads without adding a separate decoder library or
-toolchain. The Windows executable reads the checkout's art in place. The five
+toolchain. The Windows demo reads the checkout's art in place. The five
 cards share a full atlas upload, which accounts for about 60 MiB of estimated
 texture storage in this slice.
 
 Dependency versions and licenses: [THIRD_PARTY.md](THIRD_PARTY.md).
 
-## Android debug package
+## Android Full game debug package
 
 From the repository root in PowerShell:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/bootstrap-android.ps1
+# For an x86_64 emulator:
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/bootstrap-android.ps1 -Abi x86_64
 ```
 
 The script downloads and verifies pinned JDK/SDK/NDK and build tools into
 ignored `native/.tools`, accepts SDK licenses in that local SDK, generates a
-local debug key, stages package inputs with `tools/android-stage.ps1`, and
-builds the full app at
-`native/android/app/build/outputs/apk/full/debug/app-full-debug.apk`.
-It also copies the APK and package inspection to
-`artifacts/grok-nov14-spend/android-bootstrap/`. It does not install the APK.
-`-SetupOnly` stops after toolchain, staging and signing setup.
+local debug key, and builds the optimized connected game as `libmain.so`.
+`tools/android-stage.ps1` stages the same [UI](assets/game-ui.txt) and
+[artwork](assets/browser-art.txt) used by the Windows package, plus the font
+and opening configuration, under ignored `native/build/android-assets/`. The
+package reuses the source PNG sprite sheets and WebP terrain atlases. The
+game loads these local assets through `gameAssetPath()` and SDL's Android
+asset manager. Play works offline. The title shows the native version and
+abbreviated source commit.
+
+Each invocation builds the `full` flavor at
+`native/android/app/build/outputs/apk/full/debug/app-full-debug.apk` and
+copies the verified APK to `artifacts/native-android/<abi>/app-debug.apk`
+alongside the asset inventory and signature report. Use `-OutputDirectory`
+to direct the copy and logs elsewhere. `-SetupOnly` stops after the toolchain,
+staging and signing setup (`phone.ps1` uses it).
 First setup needs network access and several GB of disk space. An existing native
 workspace cache can be reused with `-ToolsRoot <absolute-path-to-native/.tools>`;
 the selected tools path is recorded only in ignored `android/local.properties`.
 A worktree can also link `native/.tools` to the primary checkout's cache.
 
-The optional CMake `android` preset builds native libraries with the default
-project-local NDK; Gradle is the APK entry point. API 31/arm64 is the minimum,
-with compile/target API 35. N02 still owns physical Pixel 6 validation,
-touch, background/resume and graphics resource recovery.
+Use the SDK's `adb` with the matching booted device or emulator. Android
+API 31 is the minimum, with compile/target API 35. The default APK is arm64.
+
+```powershell
+$adb = 'native/.tools/android-sdk/platform-tools/adb.exe'
+$serial = 'emulator-5554' # Use the matching serial from adb devices -l.
+$activity = 'org.waffle.nativedemo/.WaffleActivity'
+& $adb -s $serial install -r artifacts/native-android/x86_64/app-debug.apk
+& $adb -s $serial shell am start -W -n $activity
+```
+
+For the debug connected smoke, force-stop the activity and launch it with
+`--ez waffle_smoke true`. It runs the desktop connected smoke with seed 42
+and writes its captures to an app-private cache directory. The `WaffleSmoke`
+logcat tag reports the exit status and capture directory. The normal launch
+opens the title and keeps saves in the app's internal files directory.
+
+For the emulator timegraph benchmark, configure the CMake `android` preset
+for x86_64 in a separate build directory, then run the harness with `-Emulator`.
+The arm64 preset and the harness without `-Emulator` remain the phone path.
+
+```powershell
+. native/tools/env.ps1
+Push-Location native
+cmake --preset android -DANDROID_ABI=x86_64 -B build/android-x86_64
+cmake --build build/android-x86_64 --target waffle_parity
+Pop-Location
+& native/tools/benchmark-android-timegraph.ps1 -Emulator -Serial $serial
+```
+
+See [N05c](WORKPLAN.md#n05c---android-full-game-package-and-emulator-validation)
+for the emulator results. Physical Pixel 6 Pro validation remains open.
 
 ### Phone iteration
 
 Two variants install side by side. Their versionName follows the root
-`package.json`. The full app's versionCode does too (1.1.87 becomes 1001087).
-The dev app's versionCode is fixed at 1, so switching to an older branch's
-build is never a downgrade:
+`package.json`. The versionCode is fixed at 1, so installing an older
+branch's build is never a downgrade:
 
 | Variant | Package | Launcher name | Assets |
 |---|---|---|---|
@@ -262,10 +475,90 @@ browser project; produce native packages under ignored native build output.
 Content changes must respect captured per-run definitions and replay. Reloading
 a definition is not permission to silently change an existing run's rules.
 
-Dependency versions, compiler/SDK versions and build commands will be pinned
-during bootstrap. Keep build outputs and native saves separate from browser
-outputs and saves. Fresh native saves are acceptable; obsolete-save migration
-is outside this rebuild.
+The bootstrap and CMake pin downloaded tools and libraries. Keep build
+outputs and native saves separate from browser outputs and saves. Fresh
+native saves are acceptable. Obsolete-save migration is outside this rebuild.
+
+### Windows profile parity
+
+| Profile | Build preset | Verification binaries |
+| --- | --- | --- |
+| Development, MSVC | `dev` | `waffle_parity`, connected game |
+| Development, llvm-mingw | `dev-clang` | `waffle_parity`, connected game |
+| Performance, MSVC | `optimized` | `waffle_parity`, connected game |
+| Performance, llvm-mingw | `optimized-clang` | `waffle_parity`, connected game |
+| Windows Full game | `optimized` package target | `waffle_parity` built in the package build tree, extracted connected game |
+
+Provision Clang with `-WithClang` on an MSVC host. Configure and build each
+preset from `native/` with `cmake --preset` and `cmake --build --preset`.
+From the repo root, run `node native/reference/trace.mjs` once to create the
+browser corpus, then run each profile through the same checks:
+
+```powershell
+$preset = "optimized" # Change per row.
+$build = "native/build/$preset"
+$parity = "$build/src/sim/waffle_parity.exe"
+node native/reference/step-windows.mjs $parity
+node native/reference/replay-windows.mjs $parity --out-dir "artifacts/native-profile-replay/$preset"
+& "$build/waffle_native_game.exe" --smoke --seed 42
+```
+
+For the package row, build `waffle_parity` with
+`cmake --build --preset optimized --target waffle_parity` from `native/`
+in the same clone and build tree that produced the ZIP. The parity CLI
+and packaged game link the same compiled core, sim and timegraph. Run the fixture
+scripts with that CLI and run the smoke with the extracted game. The ZIP
+contains the player executable, its assets and notices, and any runtime DLLs.
+
+Run `ctest --preset dev --output-on-failure` from `native/` for the full
+Development suite. The Debug presets allow 300 seconds per connected
+smoke because they execute unoptimized forecasts. Optimized CTest budgets
+use their existing limits.
+
+After building both optimized presets, compare the forecast worker builds
+from the repo root:
+
+```powershell
+node native/tools/check-forecast-compiler-parity.mjs `
+    native/build/optimized/src/sim/waffle_parity.exe `
+    native/build/optimized-clang/src/sim/waffle_parity.exe `
+    artifacts/native-forecast-parity
+```
+
+The check uses seeds 42, 1867 and 7 with the longevity fixture settings.
+Each worker compares all 32,001 per-second summary digests and restored
+state digests at the 501 fixed anchor seconds against the same serial
+oracle through year 1,000.
+
+### Development iteration on Windows
+
+Build and run `native/build/dev/waffle_native_game.exe`. Development opens the
+checkout's UI, artwork and opening configuration directly. The running game checks
+for edits to `native/assets/ui/connected.rml` and the five RCSS files beside it
+every 500 ms. It also checks the shared sprite sheets and the runtime map
+atlases. **F5** reloads immediately and repacks the artwork on a background
+thread. The current screen, selection, viewed second and scroll positions stay
+in place. Retain the existing control IDs, element types and data bindings
+when rearranging the RML. Scroll offsets are clamped if the edited content
+becomes shorter. Art sources remain shared with the browser.
+
+Edit `native/assets/ui/presentation.json` for the shared glossary and named
+help topics. Help uses a control's `data-id` as the topic key. These edits show
+up in the open inspector and help panel. Card descriptions and other fields in
+the opening `gameConfig` are captured by each New Game. The development build
+shows a New Game notice when `native/reference/fixtures/seed-1/state-0.json`
+changes. Existing saves and forecasts continue to use their captured definitions.
+
+**F8** toggles the development overlay. It measures application update, time
+spent in RmlUi updates that include layout, render submission and the preceding
+present. It also shows the latest successful preview request-to-ready latency,
+published forecast coverage, estimated resident texture bytes, RmlUi update
+count and control ID cache misses. The optimized presets read these assets
+on launch. They compile out the file polling, reload hotkey and diagnostics.
+
+`ctest --preset dev -R connected_dev_reload --output-on-failure` edits temporary
+asset copies in a run scrubbed to second 8. See the [N05b results](WORKPLAN.md#n05b---development-iteration-loop)
+for build and reload timings.
 
 ## First playable target
 

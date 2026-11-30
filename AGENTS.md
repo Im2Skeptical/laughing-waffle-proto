@@ -56,20 +56,29 @@ Local instructions for agents working in this repo.
   `reasoningEffort: high`). Give it bounded, well-specified work (profiling,
   a hard design or port). It drifts on long tasks, so audit its output:
   re-run build, tests and parity yourself and read the key code paths.
-- No GitHub issues. Don't file issues or ask whether to. Fix browser bugs a
-  port or analysis finds in a new top-level sol thread, in a worktree from
-  `origin/main`, through the normal PR workflow. The PR is the record. Track
-  native work in `native/WORKPLAN.md`.
+- The browser game is frozen as of 30 Nov 2026. Native is the game, and phone
+  testing of the native build is the next milestone. Don't change the browser
+  game or start browser work. Keep it runnable as the layout and rules
+  reference, for captures and for its authoring tools. Record browser bugs a
+  port or analysis finds in `native/WORKPLAN.md` rather than fixing them.
+- No GitHub issues. Don't file issues or ask whether to. Track native work in
+  `native/WORKPLAN.md`.
 - Native: performance outranks exact JS parity. See
   [native priorities](native/ARCHITECTURE.md#priorities).
-- Native UX latitude: the browser is a rules, layout and content reference,
-  not a reference for interaction quality. Design real game interactions:
-  hover/pressed/disabled/focus states, feedback, transitions. Improve visuals
-  drawn in code (map shapes, charts, panels, frames, effects) in the game's
-  tone ([aesthetic guidance](docs/aesthetic-ux-design.md)). Don't invent
-  rules. Don't replace illustrated art: port the terrain-kit atlas, the
-  `images/dark-fantasy/map-generation-prototype/` pipeline, Crown city art
-  and crests.
+- Native layout follows the browser: match its screen arrangement, button
+  placement, decision flow and use of screen space closely. Examples are the
+  full-width atlas with a slim top HUD, floating cards, the bottom dock with
+  round Choose Vassal/Settlement buttons, the parchment timegraph, the Hold
+  lever and the Sun/Moon compass, and decisions as overlays. Don't redesign
+  where things go. Propose layout changes to Cam separately. The spec is
+  [native/docs/layout-parity.md](native/docs/layout-parity.md).
+- Native UX latitude covers how things feel, not where they go. Design real
+  game interactions: hover/pressed/disabled/focus states, feedback,
+  transitions. Improve visuals drawn in code (map shapes, charts, effects) in
+  the game's tone ([aesthetic guidance](docs/aesthetic-ux-design.md)). Don't
+  invent rules. Don't replace illustrated art: port the terrain-kit atlas,
+  the `images/dark-fantasy/map-generation-prototype/` pipeline, Crown city
+  art, crests and the browser's HUD frames.
 
 ## Core constraints (non-negotiable)
 - Determinism: no `Math.random()`; all randomness must go through `state.rng`.

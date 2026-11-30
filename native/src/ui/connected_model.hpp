@@ -69,13 +69,29 @@ struct RunOutcome {
     friend bool operator==(const RunOutcome&, const RunOutcome&) = default;
 };
 
+struct ChaosSummary {
+    double progress{}, threshold{}, power{}, resistance{};
+};
+
+struct ChaosReading {
+    std::vector<std::pair<std::string, double>> pressure;
+    double populationResistance{}, practiceResistance{}, repelGain{};
+    std::string spawn;
+    std::optional<Second> spawnSecond;
+};
+
 struct Snapshot {
     Second second{};
     double year{}, prestige{};
+    std::size_t settlementCount{};
+    double souls{};
+    double grossPrestige{};
+    ChaosSummary chaos;
     bool terminal{};
     std::optional<RunOutcome> outcome;
     Second bestSurvivalYear{};
     int tenuresRemaining{};
+    double seasonWheelTurns{};
     std::string season;
     std::string capital, vassalRegion, shop;
     std::optional<Second> shopSeconds;

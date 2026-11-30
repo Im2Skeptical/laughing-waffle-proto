@@ -1,12 +1,16 @@
 #pragma once
 
 #include "connected_model.hpp"
+#include "card_model.hpp"
+
+#include <span>
 
 namespace waffle::sim { struct RuntimeState; }
+namespace waffle::sim::runtime { struct Site; struct StructureCell; }
 
 namespace waffle::connected {
 
-enum class SettlementTab { overview, moon, structures, practices };
+enum class SettlementTab { overview, moon, structures, practices, census };
 
 struct Reading {
     std::string key, label, value, detail;
@@ -26,6 +30,23 @@ struct Census {
 struct MealReading {
     Second second{};
     double demand{}, consumed{}, ratio{}, villagerRatio{}, strangerRatio{};
+};
+
+struct AgeBreakdown {
+    std::array<double, 3> counts{}; // Children, adults, Elders.
+    double total() const { return counts[0] + counts[1] + counts[2]; }
+};
+
+struct CensusFaction {
+    std::string name, icon, colour;
+    std::array<AgeBreakdown, 3> specialty; // Ordinary, Warrior, Scholar.
+};
+
+struct Demographics {
+    AgeBreakdown ages;
+    std::vector<CensusFaction> factions;
+    std::vector<Reading> rates, labour, lastMoon;
+    std::optional<Second> lastMoonStart;
 };
 
 struct GarrisonChoice {
@@ -67,6 +88,10 @@ struct Building {
     std::string id, name, rule, status;
     bool warning{};
     std::vector<Reading> details;
+    std::string tier;
+    std::optional<double> completedCycles;
+    double cycles{};
+    std::vector<CardFigure> recipe;
 };
 
 struct StructureReading {
@@ -82,7 +107,32 @@ struct PracticeReading {
     std::string category, schedule, trigger, discharge, outputTraits;
     std::vector<Reading> inputs, providers, activity;
     Reading status;
+    double capacityMultiplier{1};
+    std::vector<Reading> multiplierSources;
 };
+
+struct PracticeFace {
+    std::string allegiance, outputIcon, outputValue, activation;
+    double workers{}, capacity{}, charge{}, threshold{};
+    bool scholar{};
+    unsigned effects{};
+};
+
+enum FaceEffect : unsigned { faceActivation = 1, faceStock = 2, faceResearch = 4, faceAllegiance = 8, faceCharge = 16 };
+
+struct SupportChange {
+    std::string name;
+    std::array<double, 3> output{}, capacity{};
+    std::vector<Reading> sources;
+};
+
+struct PracticeSupport {
+    double output{1}, capacity{1};
+    std::vector<Reading> sources;
+};
+
+PracticeSupport readPracticeSupport(const sim::RuntimeState&, const sim::runtime::Site&, std::size_t slot,
+    bool scholar, std::optional<std::span<const sim::runtime::StructureCell>> board = {});
 
 struct SettlementReading {
     std::optional<SettlementOverview> overview;
@@ -90,6 +140,9 @@ struct SettlementReading {
     std::optional<MoonReading> moon;
     std::optional<StructureReading> structures;
     std::optional<PracticeReading> practice;
+    std::optional<Demographics> demographics;
+    std::array<PracticeFace, 5> faces;
+    std::string constructionSummary, roadSummary;
 };
 
 SettlementReading readSettlement(const sim::RuntimeState& state, const Region& region,

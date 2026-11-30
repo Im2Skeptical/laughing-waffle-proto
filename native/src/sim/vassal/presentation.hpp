@@ -5,7 +5,7 @@
 namespace waffle::sim::vassal {
 
 struct ChoicePrice {
-    double prestige{}, seconds{};
+    double prestige{}, seconds{}, pressure{};
 };
 
 // Prices use the same modifiers as the node action.
@@ -17,6 +17,13 @@ struct AgeRisk {
 };
 
 AgeRisk mortality_at(const RuntimeState&, const runtime::Vassal&, double second);
+
+inline constexpr double development_threshold = 10;
+struct ResolutionGains { double prestige{}, exp{}; };
+ResolutionGains resolution_gains(const RuntimeState&, const runtime::Vassal&, std::string_view family);
+
+struct CampaignForce { double prowess{}, retinue{}, warriors{}; };
+CampaignForce campaign_force(const RuntimeState&, const runtime::Vassal&, std::string_view mode);
 
 
 struct ShopPlacement {
@@ -36,6 +43,7 @@ std::vector<ShopQuote> quote_shop(const RuntimeState&, const runtime::Vassal&, c
 
 struct ShopPractice {
     std::string id, receipt;
+    std::string tier;
 };
 
 struct ShopPracticeBoard {

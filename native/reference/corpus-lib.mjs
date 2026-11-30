@@ -8,7 +8,7 @@
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ActionKinds, applyAction } from "../../src/model/actions.js";
 import { canonicalizeGameConfig } from "../../src/model/game-config.js";
@@ -36,6 +36,8 @@ export const CHECKPOINTS = Object.freeze([
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = join(here, "..", "..");
+export const TRACE_ARTIFACT_DIR = resolve(process.env.WAFFLE_NATIVE_REFERENCE_DIR ??
+  join(REPO_ROOT, "artifacts", "native-reference"));
 export const CORPUS_DIR = join(here, "corpus");
 export const ARTIFACT_DIR = join(REPO_ROOT, "artifacts", "grok-nov14-spend", "reference-fixtures");
 

@@ -4,9 +4,12 @@
 #include <SDL3/SDL_main.h>
 
 #include "connected_smoke.hpp"
+#include "connected_latency.hpp"
 #include "connected_view.hpp"
 #include "demo_benchmark.hpp"
+#include "diagnostics.hpp"
 #include "frame_stats.hpp"
+#include "game_build_info.hpp"
 #include "sdl_asset_file.hpp"
 #include "sdl_rml_renderer.hpp"
 
@@ -26,11 +29,17 @@ using waffle::core::json::Value;
 struct Options {
     Launch launch;
     bool smoke{}, interactionSmoke{}, settlementSmoke{}, crestSmoke{}, runSmoke{}, direct{}, record{}, noMapEffects{};
-    std::filesystem::path lifeShop, territoryFixture;
+    bool researchSmoke{}, timeInspectionSmoke{}, shellSmoke{}, shellPreferences{}, chaosSmoke{}, atlasStudy{}, benchmarkReduced{};
+    std::filesystem::path lifeShop, vassalFixture, territoryFixture;
     unsigned frames{};
     int width = 1120, height = 640;
-    std::string capture, report;
+    std::string capture, report, startupProfile, benchmarkDiagnostics;
+    std::string latencyFixture, latencyReport;
     std::filesystem::path saveSmokeDirectory;
+#if WAFFLE_DEVELOPMENT
+    bool reloadSmoke{};
+    bool forceStartupCrash{};
+#endif
 };
 
 template<class T>
@@ -45,14 +54,26 @@ bool parse(int argc, char** argv, Options& options)
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
         if (arg == "--smoke") options.smoke = true;
+#if WAFFLE_DEVELOPMENT
+        else if (arg == "--reload-smoke") options.reloadSmoke = true;
+        else if (arg == "--force-startup-crash") options.forceStartupCrash = true;
+#endif
         else if (arg == "--no-map-effects") options.noMapEffects = true;
+        else if (arg == "--bench-reduced-motion") options.benchmarkReduced = true;
+        else if (arg == "--atlas-study") options.atlasStudy = true;
         else if (arg == "--interaction-smoke") options.interactionSmoke = true;
+        else if (arg == "--shell-smoke") options.shellSmoke = true;
+        else if (arg == "--shell-preferences") options.shellPreferences = true;
         else if (arg == "--record") options.record = true;
         else if (arg == "--settlement-smoke") options.settlementSmoke = true;
+        else if (arg == "--chaos-smoke") options.chaosSmoke = true;
+        else if (arg == "--research-smoke") options.researchSmoke = true;
         else if (arg == "--crest-smoke") options.crestSmoke = true;
         else if (arg == "--run-smoke") options.runSmoke = true;
+        else if (arg == "--time-inspection-smoke") options.timeInspectionSmoke = true;
         else if (arg == "--territory-smoke" && i + 1 < argc) options.territoryFixture = std::filesystem::u8path(argv[++i]);
         else if (arg == "--life-smoke" && i + 1 < argc) options.lifeShop = std::filesystem::u8path(argv[++i]);
+        else if (arg == "--vassal-smoke" && i + 1 < argc) options.vassalFixture = std::filesystem::u8path(argv[++i]);
         else if (arg == "--size" && i + 2 < argc) {
             if (!parseNumber(argv[++i], options.width) || !parseNumber(argv[++i], options.height) ||
                 options.width < 640 || options.height < 360) return false;
@@ -66,16 +87,55 @@ bool parse(int argc, char** argv, Options& options)
             options.direct = true;
         } else if (arg == "--capture" && i + 1 < argc) {
             options.capture = argv[++i];
+        } else if (arg == "--profile-startup" && i + 1 < argc) {
+            options.startupProfile = argv[++i];
+        } else if (arg == "--input-latency" && i + 2 < argc) {
+            options.latencyFixture = argv[++i];
+            options.latencyReport = argv[++i];
+        } else if (arg == "--bench-copy-diagnostics" && i + 1 < argc) {
+            options.benchmarkDiagnostics = argv[++i];
         } else if (arg == "--bench" && i + 1 < argc) {
             if (!parseNumber(argv[++i], options.frames) || !options.frames) return false;
             if (i + 1 < argc && !std::string_view(argv[i + 1]).starts_with("--")) options.report = argv[++i];
         } else return false;
     }
-    return !(options.frames && (options.smoke || options.interactionSmoke || options.settlementSmoke || options.crestSmoke || options.runSmoke ||
-        !options.lifeShop.empty() || !options.territoryFixture.empty() || !options.capture.empty())) &&
+    return !(options.frames && (options.smoke || options.interactionSmoke || options.shellSmoke || options.shellPreferences ||
+        options.settlementSmoke || options.researchSmoke || options.crestSmoke || options.runSmoke ||
+        options.timeInspectionSmoke || options.chaosSmoke || !options.lifeShop.empty() || !options.territoryFixture.empty() || !options.capture.empty())) &&
+#if WAFFLE_DEVELOPMENT
+        (!options.forceStartupCrash || argc == 2) &&
+        (!options.reloadSmoke || (!options.frames && !options.smoke && options.capture.empty() &&
+            options.launch.save.empty() && options.startupProfile.empty())) &&
+#endif
+        (!options.shellPreferences || !options.capture.empty()) &&
+        (!options.timeInspectionSmoke || !options.launch.save.empty()) &&
         (!options.record || (options.interactionSmoke && !options.capture.empty())) &&
         (!options.launch.longBenchmark || (options.frames && options.launch.save.empty())) &&
-        (!options.noMapEffects || options.frames);
+        (options.benchmarkDiagnostics.empty() || (options.frames && options.launch.longBenchmark)) &&
+        (!options.noMapEffects || options.frames) &&
+        (!options.benchmarkReduced || options.frames) &&
+        (!options.atlasStudy || !options.capture.empty()) &&
+        (options.startupProfile.empty() || (!options.frames && !options.smoke && !options.interactionSmoke &&
+            !options.shellSmoke && !options.shellPreferences && !options.settlementSmoke && !options.researchSmoke &&
+            !options.crestSmoke && !options.runSmoke && !options.timeInspectionSmoke && !options.chaosSmoke &&
+            options.capture.empty() && options.saveSmokeDirectory.empty() && options.launch.save.empty() &&
+            options.lifeShop.empty() && options.vassalFixture.empty() && options.territoryFixture.empty()));
+}
+
+bool scripted(const Options& options)
+{
+    return options.interactionSmoke || options.settlementSmoke || options.researchSmoke || options.crestSmoke ||
+        options.runSmoke || options.timeInspectionSmoke || options.shellSmoke || options.shellPreferences ||
+#if WAFFLE_DEVELOPMENT
+        options.reloadSmoke ||
+#endif
+        options.chaosSmoke || !options.lifeShop.empty() || !options.vassalFixture.empty() || !options.territoryFixture.empty();
+}
+
+bool automated(const Options& options)
+{
+    return !options.capture.empty() || scripted(options) || options.frames || !options.startupProfile.empty() ||
+        !options.latencyFixture.empty();
 }
 
 struct Graphics {
@@ -106,11 +166,21 @@ struct TemporarySaves {
 };
 
 struct System final : Rml::SystemInterface {
+    explicit System(Diagnostics& diagnostics) : diagnostics(diagnostics) {}
     SDL_Window* window{};
     waffle::DemoClock clock;
+    Diagnostics& diagnostics;
+    bool loggedUiWarning{}, loggedUiError{};
     double GetElapsedTime() override { return clock.GetElapsedTime(); }
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override
     {
+        if (type == Rml::Log::LT_WARNING && !loggedUiWarning) {
+            loggedUiWarning = true;
+            diagnostics.warning("RmlUi reported a warning");
+        } else if ((type == Rml::Log::LT_ERROR || type == Rml::Log::LT_ASSERT) && !loggedUiError) {
+            loggedUiError = true;
+            diagnostics.error("RmlUi reported an error");
+        }
         return clock.LogMessage(type, message);
     }
     void ActivateKeyboard(Rml::Vector2f, float) override
@@ -139,8 +209,8 @@ double elapsed(Uint64 start, Uint64 end = SDL_GetTicksNS())
 
 class Lifecycle {
 public:
-    Lifecycle(Session& session, Shell& shell, View& view, SdlRmlRenderer& renderer)
-        : session_(session), shell_(shell), view_(view), renderer_(renderer)
+    Lifecycle(Session& session, Shell& shell, View& view, SdlRmlRenderer& renderer, Diagnostics& diagnostics)
+        : session_(session), shell_(shell), view_(view), renderer_(renderer), diagnostics_(diagnostics)
     {
         check(SDL_AddEventWatch(watch, this), SDL_GetError());
     }
@@ -149,7 +219,9 @@ public:
     void suspend()
     {
         if (session_.suspended()) return;
+        diagnostics_.event("Entering background");
         const auto start = SDL_GetTicksNS();
+        view_.silenceTimeline();
         session_.suspend();
         view_.cancelInput();
         view_.releaseTerrain();
@@ -167,6 +239,7 @@ public:
     void foreground()
     {
         if (!background_) return;
+        diagnostics_.event("Entered foreground");
         resumeStart_ = SDL_GetTicksNS();
         background_ = false;
     }
@@ -176,7 +249,22 @@ public:
         if (!background_ && session_.suspended()) {
             view_.syncWindow();
             session_.resume();
+            view_.recoverDisplay("The game resumed after a display interruption.");
         }
+    }
+
+    void focusLost()
+    {
+        if (!background_ && !shell_.choosingFile())
+            view_.recoverDisplay("The game paused when the window lost focus.");
+    }
+
+    void resetDisplay()
+    {
+        view_.releaseTerrain();
+        Rml::ReleaseTextures(&renderer_);
+        renderer_.ClearError();
+        view_.recoverDisplay("The graphics device was recovered.");
     }
 
     void presented()
@@ -206,6 +294,7 @@ private:
     Shell& shell_;
     View& view_;
     SdlRmlRenderer& renderer_;
+    Diagnostics& diagnostics_;
     Uint64 resumeStart_{};
     bool background_{};
 };
@@ -225,7 +314,7 @@ void paint(View& view, waffle::DemoClock& clock, Uint64 start)
     view.drawFrame();
 }
 
-void benchmark(SDL_Renderer* renderer, SdlRmlRenderer& bridge, View& view, Session& session, Selection& selection,
+void benchmark(SDL_Renderer* renderer, SdlRmlRenderer& bridge, View& view, Session& session, Selection& selection, Shell& shell,
     waffle::DemoClock& clock, const Options& options, double startup, Uint64 start)
 {
     const auto present = [&] {
@@ -263,6 +352,7 @@ void benchmark(SDL_Renderer* renderer, SdlRmlRenderer& bridge, View& view, Sessi
     std::vector<double> loadedVisible, loadedFrames, settlementModel, crestModel;
     std::vector<Second> targets;
     std::optional<Uint64> input;
+    std::optional<double> diagnosticsRequestMs;
     bool inputLoaded = false;
     unsigned inputFrame{}, frame{};
     Uint64 available{}, complete{};
@@ -276,6 +366,11 @@ void benchmark(SDL_Renderer* renderer, SdlRmlRenderer& bridge, View& view, Sessi
         const auto coverage = session.coverage();
         const bool loaded = !session.busy() && coverage && coverage->generation != generation;
         const bool forecasting = loaded && coverage->completion == waffle::timegraph::Completion::running;
+        if (forecasting && !options.benchmarkDiagnostics.empty() && !diagnosticsRequestMs) {
+            const auto beforeCopy = SDL_GetTicksNS();
+            shell.copyDiagnostics();
+            diagnosticsRequestMs = elapsed(beforeCopy);
+        }
         if (loaded && !available) available = frameStart;
         if (loaded && !forecasting && !complete) complete = frameStart;
         if (loaded && session.chart().through && !input && (forecasting || visible.size() < 64)) {
@@ -353,6 +448,7 @@ void benchmark(SDL_Renderer* renderer, SdlRmlRenderer& bridge, View& view, Sessi
         {"completion", Value(std::array{"running", "horizon", "terminal", "storageLimit", "retained", "failed"}
             [static_cast<std::size_t>(final->completion)])},
         {"frames_forecasting", Value(static_cast<double>(frames.size()))},
+        {"diagnostics_request_ms", diagnosticsRequestMs ? Value(*diagnosticsRequestMs) : Value()},
         {"scrubs", Value(static_cast<double>(visible.size()))},
         {"scrubs_started_during_forecast", Value(static_cast<double>(loadedVisible.size()))},
         {"summary_batches", Value(static_cast<double>(summaries.size()))},
@@ -387,9 +483,19 @@ void benchmark(SDL_Renderer* renderer, SdlRmlRenderer& bridge, View& view, Sessi
     else check(SDL_SaveFile(options.report.c_str(), json.data(), json.size()), SDL_GetError());
 }
 
-int run(const Options& options)
+int run(Options options, Uint64 start, Diagnostics& diagnostics)
 {
-    const auto start = SDL_GetTicksNS();
+    diagnostics.phase("Validating game assets");
+    waffle::verifyGameAssets();
+    const auto latency = options.latencyFixture.empty() ? std::nullopt :
+        std::optional(readLatencyFixture(options.latencyFixture));
+    if (latency) {
+        check(!options.frames && !options.smoke && !scripted(options) && options.capture.empty() &&
+            options.startupProfile.empty() && options.saveSmokeDirectory.empty() && !options.direct,
+            "--input-latency is a standalone mode");
+        options.launch.save = std::filesystem::u8path(options.latencyFixture).parent_path() / "state.json";
+        options.launch.horizon = latency->timelineEnd;
+    }
     if (!options.saveSmokeDirectory.empty()) {
         saveSmoke(options.launch, options.saveSmokeDirectory);
         return 0;
@@ -397,21 +503,26 @@ int run(const Options& options)
     Session session;
     Selection selection;
     const bool territory = !options.territoryFixture.empty();
+    const bool vassalSmoke = !options.vassalFixture.empty();
     if (options.smoke && !options.interactionSmoke && !options.settlementSmoke && !options.crestSmoke &&
-        !options.runSmoke && !territory && options.lifeShop.empty() && options.capture.empty()) {
+        !options.researchSmoke && !options.runSmoke && !options.timeInspectionSmoke && !territory && !vassalSmoke &&
+        options.lifeShop.empty() && options.capture.empty()) {
         session.open(options.launch);
         smoke(session, selection, {});
         return 0;
     }
     const bool lifeSmoke = !options.lifeShop.empty();
-    const bool scripted = options.interactionSmoke || options.settlementSmoke || options.crestSmoke || options.runSmoke || lifeSmoke || territory;
-    const bool automated = !options.capture.empty() || scripted || options.frames;
+    const bool isScripted = scripted(options);
+    const bool profiling = !options.startupProfile.empty();
+    const bool isAutomated = automated(options);
     waffle::SdlAssetFile files;
-    System system;
+    System system(diagnostics);
     Graphics graphics;
+    diagnostics.phase("Initializing SDL video");
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+    if (options.timeInspectionSmoke) SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
 #if defined(__ANDROID__)
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
@@ -421,27 +532,37 @@ int run(const Options& options)
         | SDL_WINDOW_FULLSCREEN
 #endif
         ;
+    diagnostics.phase("Creating window and renderer");
     check(SDL_CreateWindowAndRenderer("Laughing Waffle", options.width, options.height, flags,
         &graphics.window, &graphics.renderer), SDL_GetError());
 #if !defined(__ANDROID__)
     SDL_SetWindowMinimumSize(graphics.window, 640, 360);
 #endif
+    if (diagnostics.available()) diagnostics.graphics(graphics.window, graphics.renderer);
     system.window = graphics.window;
     auto preparingArt = std::async(std::launch::async, prepareArtwork);
+    diagnostics.phase("Reading save slots and device preferences");
     TemporarySaves temporary;
-    if (scripted && options.capture.empty()) {
-        const auto path = std::filesystem::temp_directory_path() /
+    if ((isScripted || profiling || latency) && options.capture.empty()) {
+        const auto parent = latency ? std::filesystem::absolute(std::filesystem::u8path(options.latencyReport)).parent_path() :
+            std::filesystem::temp_directory_path();
+        const auto path = parent /
             ("waffle-interaction-" + std::to_string(SDL_GetPerformanceCounter()));
         check(std::filesystem::create_directory(path), "Could not create temporary save directory");
         temporary.directory = path;
     }
     const auto store = !options.capture.empty() ?
-        SaveSlots(std::filesystem::u8path(options.capture) / "saves") : scripted ?
-        SaveSlots(temporary.directory) : SaveSlots::forUser();
-    Shell shell(session, selection, store);
-    if (automated || options.direct) shell.open(options.launch);
-    const bool paced = SDL_SetRenderVSync(graphics.renderer, automated ? 0 : 1);
-    graphics.bridge = std::make_unique<SdlRmlRenderer>(graphics.renderer, WAFFLE_ART_ROOT);
+        SaveSlots(std::filesystem::u8path(options.capture) / "saves") : isScripted || profiling || latency ?
+        SaveSlots(temporary.directory / "saves") : SaveSlots::forUser();
+    Shell shell(session, selection, store, !isAutomated || options.shellSmoke, &diagnostics);
+    if (!profiling) {
+        if (!isAutomated && options.direct && options.launch.save.empty()) shell.start(std::to_string(options.launch.seed));
+        else if (isAutomated || options.direct) shell.open(options.launch);
+    }
+    diagnostics.phase("Initializing RmlUi");
+    const bool paced = SDL_SetRenderVSync(graphics.renderer, isAutomated && !profiling && !latency ? 0 : 1);
+    if (latency) check(paced, "Input latency fixture requires renderer vsync");
+    graphics.bridge = std::make_unique<SdlRmlRenderer>(graphics.renderer, waffle::gameAssetPath(""));
     Rml::SetSystemInterface(&system);
     Rml::SetFileInterface(&files);
     Rml::SetRenderInterface(graphics.bridge.get());
@@ -451,19 +572,58 @@ int run(const Options& options)
     check(SDL_GetRenderOutputSize(graphics.renderer, &width, &height), SDL_GetError());
     auto* context = Rml::CreateContext("connected", {width, height});
     check(context != nullptr, "Could not create RmlUi context");
+    diagnostics.phase("Preparing startup artwork");
     auto art = preparingArt.get();
-    graphics.bridge->SetPreparedAtlas({art.width, art.height}, std::move(art.rgba));
-    View view(*context, graphics.renderer, session, selection, shell, std::move(art));
-    if (options.noMapEffects) view.setMapGraphics(stillMap);
+    installArtworkTextures(*graphics.bridge, art);
+    View view(*context, graphics.renderer, session, selection, shell, std::move(art), *graphics.bridge);
+    if (options.frames) view.setBenchmarkDisplay(options.noMapEffects ? stillMap : MapGraphics{}, options.benchmarkReduced);
     const auto present = [&] {
         paint(view, system.clock, start);
         check(graphics.bridge->error().empty() && system.clock.last_error.empty(),
             graphics.bridge->error() + system.clock.last_error);
         check(SDL_RenderPresent(graphics.renderer), SDL_GetError());
     };
+    diagnostics.phase("Presenting first frame");
     present();
     const auto first = elapsed(start);
-    if (scripted || !options.capture.empty()) {
+    diagnostics.phase("Running game");
+#if WAFFLE_DEVELOPMENT
+    if (options.reloadSmoke) {
+        view.developmentSmoke(temporary.directory);
+        return 0;
+    }
+#endif
+    if (profiling) {
+        const auto* backend = SDL_GetRendererName(graphics.renderer);
+        Value::Object report{{"version", Value(gameVersion)}, {"commit", Value(buildCommit)},
+            {"backend", Value(backend ? backend : "")}, {"width", Value(static_cast<double>(width))},
+            {"height", Value(static_cast<double>(height))}, {"first_present_ms", Value(first)}};
+        const auto sample = [&](const char* screen) {
+            const auto time = elapsed(start);
+            if (std::string_view(screen) == "title_interactive") {
+                report.push_back({"first_interactive_ms", Value(time)});
+                return;
+            }
+            const auto memory = waffle::ReadDemoMetrics(graphics.renderer);
+            const auto ui = graphics.bridge->texture_bytes();
+            const auto map = view.mapTextureBytes() + view.crestTextureBytes();
+            report.push_back({screen, Value(Value::Object{{"present_ms", Value(time)},
+                {"texture_bytes", Value(static_cast<double>(ui + map))},
+                {"ui_texture_bytes", Value(static_cast<double>(ui))},
+                {"map_and_crest_texture_bytes", Value(static_cast<double>(map))},
+                {"working_set_bytes", Value(static_cast<double>(memory.working_set.value_or(0)))},
+                {"private_bytes", Value(static_cast<double>(memory.private_bytes.value_or(0)))}})});
+        };
+        profileStartup(session, selection, shell, view, [&](const char*) {
+            SDL_PumpEvents();
+            shell.update();
+            present();
+        }, sample, options.launch.seed);
+        const auto json = waffle::core::json::stringify(Value(std::move(report))) + "\n";
+        check(SDL_SaveFile(options.startupProfile.c_str(), json.data(), json.size()), SDL_GetError());
+        return 0;
+    }
+    if (isScripted || !options.capture.empty()) {
         if (!options.capture.empty()) std::filesystem::create_directories(std::filesystem::u8path(options.capture));
         const auto recording = std::filesystem::u8path(options.capture) / "frames";
         if (options.record) std::filesystem::create_directories(recording);
@@ -484,12 +644,14 @@ int run(const Options& options)
             saveFrame(filename.str());
         };
         const auto frame = [&](const char* capture) {
+            if (options.shellSmoke) shell.update();
             const std::string_view label = capture ? capture : "";
             if (options.record && label == "04-reform-staged") recordActive = true;
             if (capture && !options.capture.empty() && label != "06-forecast-running" && !label.starts_with("n04k-live-")) {
                 // Settle decorative motion before capturing the named state.
                 for (int frame = 0; frame < 18; ++frame) {
-                    session.update();
+                    if (options.shellSmoke) shell.update();
+                    else session.update();
                     if (recordActive) {
                         paint(view, system.clock, start);
                         captureMotion();
@@ -506,10 +668,17 @@ int run(const Options& options)
             check(SDL_RenderPresent(graphics.renderer), SDL_GetError());
             if (label == "08-return-to-live") recordActive = false;
         };
-        if (lifeSmoke) lifeMapSmoke(session, view, frame, store, options.lifeShop);
+        if (options.atlasStudy) atlasCapture(session, view, frame);
+        else if (lifeSmoke) lifeMapSmoke(session, view, frame, store, options.lifeShop);
+        else if (vassalSmoke) vassalDecisionSmoke(session, view, frame, store, options.vassalFixture);
         else if (options.settlementSmoke) settlementSmoke(session, view, frame);
+        else if (options.chaosSmoke) chaosSmoke(session, view, frame);
+        else if (options.researchSmoke) researchSmoke(session, view, frame);
         else if (options.crestSmoke) crestSmoke(session, view, frame);
         else if (options.runSmoke) runSmoke(session, view, frame, store);
+        else if (options.timeInspectionSmoke) timeInspectionSmoke(session, view, frame);
+        else if (options.shellSmoke) shellRecoverySmoke(session, view, frame, store);
+        else if (options.shellPreferences) shellPreferencesSmoke(session, view, frame);
         else if (territory) territorySmoke(session, view, frame, store, options.territoryFixture);
         else {
             smoke(session, selection, frame, &view);
@@ -518,10 +687,15 @@ int run(const Options& options)
         return 0;
     }
     if (options.frames) {
-        benchmark(graphics.renderer, *graphics.bridge, view, session, selection, system.clock, options, first, start);
+        benchmark(graphics.renderer, *graphics.bridge, view, session, selection, shell, system.clock, options, first, start);
         return 0;
     }
-    Lifecycle lifecycle(session, shell, view, *graphics.bridge);
+    if (latency) {
+        runLatencyFixture(*latency, options.latencyReport, graphics.window, graphics.renderer, view, session,
+            [&] { shell.update(); paint(view, system.clock, start); });
+        return 0;
+    }
+    Lifecycle lifecycle(session, shell, view, *graphics.bridge, diagnostics);
     SDL_Log("N04E first_present_ms=%.3f", first);
     std::optional<Uint64> openingStart;
     for (;;) {
@@ -531,10 +705,36 @@ int run(const Options& options)
             if (event.type == SDL_EVENT_WINDOW_MINIMIZED) lifecycle.suspend();
             if (event.type == SDL_EVENT_WINDOW_RESTORED) lifecycle.foreground();
 #endif
-            if (event.type == SDL_EVENT_RENDER_DEVICE_RESET) Rml::ReleaseTextures(graphics.bridge.get());
-            if ((!lifecycle.background() || event.type == SDL_EVENT_QUIT ||
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) lifecycle.focusLost();
+            if (event.type == SDL_EVENT_RENDER_DEVICE_RESET || event.type == SDL_EVENT_RENDER_TARGETS_RESET) {
+                diagnostics.warning(event.type == SDL_EVENT_RENDER_DEVICE_RESET ? "Render device reset" : "Render targets reset");
+                lifecycle.resetDisplay();
+            }
+            if (event.type == SDL_EVENT_RENDER_DEVICE_LOST) {
+                diagnostics.warning("Render device lost");
+                lifecycle.resetDisplay();
+                SDL_DestroyRenderer(graphics.renderer);
+                graphics.renderer = SDL_CreateRenderer(graphics.window, nullptr);
+                if (!graphics.renderer) {
+                    shell.autosave();
+                    throw std::runtime_error("Could not restore the graphics device. " + std::string(SDL_GetError()));
+                }
+                SDL_SetRenderVSync(graphics.renderer, 1);
+                graphics.bridge->SetRenderer(graphics.renderer);
+                view.setRenderer(graphics.renderer);
+                diagnostics.event("Render device restored");
+                diagnostics.graphics(graphics.window, graphics.renderer);
+            }
+            const bool audioChange = event.type == SDL_EVENT_AUDIO_DEVICE_ADDED || event.type == SDL_EVENT_AUDIO_DEVICE_REMOVED;
+            if ((!lifecycle.background() || audioChange || event.type == SDL_EVENT_QUIT ||
                     event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) && !view.input(event)) {
-                if (!lifecycle.background()) lifecycle.suspend();
+                if (!lifecycle.background() && session.liveSnapshot() && !session.opening() && !shell.openingFailed()) {
+                    if (!shell.returnToTitle()) {
+                        view.recoverDisplay(session.busy() ? "The current decision is finishing." :
+                            "Recover your save before closing the window.");
+                        continue;
+                    }
+                } else if (!lifecycle.background()) lifecycle.suspend();
                 return 0;
             }
         }
@@ -542,11 +742,28 @@ int run(const Options& options)
             SDL_Delay(25);
             continue;
         }
+#if WAFFLE_DEVELOPMENT
+        view.beginDevelopmentFrame();
+        view.pollDevelopment();
+#endif
         lifecycle.update();
         const bool opening = shell.screen() == Screen::game && session.opening();
         if (opening && !openingStart) openingStart = SDL_GetTicksNS();
         shell.update();
-        present();
+        paint(view, system.clock, start);
+#if WAFFLE_DEVELOPMENT
+        const auto presentStart = SDL_GetTicksNS();
+#endif
+        const bool displayed = SDL_RenderPresent(graphics.renderer);
+#if WAFFLE_DEVELOPMENT
+        view.developmentPresent(presentStart);
+#endif
+        const bool recovering = SDL_HasEvent(SDL_EVENT_RENDER_DEVICE_RESET) || SDL_HasEvent(SDL_EVENT_RENDER_TARGETS_RESET) ||
+            SDL_HasEvent(SDL_EVENT_RENDER_DEVICE_LOST);
+        if (recovering) continue;
+        check(graphics.bridge->error().empty() && system.clock.last_error.empty(),
+            graphics.bridge->error() + system.clock.last_error);
+        check(displayed, SDL_GetError());
         lifecycle.presented();
         if (openingStart && shell.screen() == Screen::game && !session.opening()) {
             SDL_Log("N04E first_playable_ms=%.3f second=%llu", elapsed(*openingStart),
@@ -562,19 +779,42 @@ int run(const Options& options)
 
 int main(int argc, char** argv)
 {
+    const auto start = SDL_GetTicksNS();
+    if (argc == 2 && std::string_view(argv[1]) == "--version") {
+        std::printf("Laughing Waffle %s (%s)\n", gameVersion, buildCommit);
+        return 0;
+    }
     Options options;
     if (!parse(argc, argv, options)) {
-        std::fputs("Usage: waffle_native_game [--seed N | --load browser.json] [--size WIDTH HEIGHT] "
-                   "[--smoke | --interaction-smoke | --settlement-smoke | --crest-smoke | --run-smoke | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record] | --bench FRAMES [JSON] [--long-benchmark] [--no-map-effects]]\n", stderr);
+        std::fputs("Usage: waffle_native_game [--version] [--seed N | --load browser.json] [--size WIDTH HEIGHT] "
+#if WAFFLE_DEVELOPMENT
+                   "[--reload-smoke] [--force-startup-crash] "
+#endif
+                   "[--smoke | --interaction-smoke | --shell-smoke | --shell-preferences --capture DIR | --settlement-smoke | --chaos-smoke | --research-smoke | --crest-smoke | --run-smoke | --time-inspection-smoke --load SAVE_JSON | --territory-smoke SAVE_JSON | --life-smoke FIXTURE_DIR | --vassal-smoke FIXTURE_DIR | --save-smoke DIR | --capture DIR [--record | --atlas-study] | --profile-startup JSON | --input-latency FIXTURE_JSON REPORT_JSON | --bench FRAMES [JSON] [--long-benchmark [--bench-copy-diagnostics DIR]] [--no-map-effects] [--bench-reduced-motion]]\n", stderr);
         return 2;
     }
+    Diagnostics diagnostics;
     try {
-        return run(options);
+        if (!options.capture.empty()) diagnostics.start(std::filesystem::u8path(options.capture));
+        else if (!options.benchmarkDiagnostics.empty()) diagnostics.start(std::filesystem::u8path(options.benchmarkDiagnostics));
+        else if (!scripted(options) && !options.smoke && options.saveSmokeDirectory.empty() && options.latencyFixture.empty())
+            diagnostics.start(SaveSlots::forUser().preferencesPath().parent_path());
+        check(options.benchmarkDiagnostics.empty() || diagnostics.available(), "Could not initialize benchmark diagnostics");
+#if WAFFLE_DEVELOPMENT
+        if (options.forceStartupCrash) {
+            diagnostics.phase("Forced startup crash before asset loading");
+            SDL_TriggerBreakpoint();
+            return 1;
+        }
+#endif
+        if (!automated(options) && !options.smoke && options.saveSmokeDirectory.empty()) diagnostics.offerCrashFolder();
+        return run(options, start, diagnostics);
     } catch (const std::exception& failure) {
-#if defined(__ANDROID__)
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", failure.what());
-#else
+        const auto* systemError = dynamic_cast<const std::system_error*>(&failure);
+        diagnostics.startupFailure(systemError ? systemError->code().value() : 0);
+#if !defined(__ANDROID__)
         std::fprintf(stderr, "%s\n", failure.what());
+        if (argc == 1) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Laughing Waffle could not start", failure.what(), nullptr);
 #endif
         return 1;
     }

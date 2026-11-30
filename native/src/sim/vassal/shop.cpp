@@ -1,4 +1,5 @@
 #include "sim/vassal/detail.hpp"
+#include "sim/vassal/research.hpp"
 
 #include "sim/settlement/site_access.hpp"
 
@@ -77,15 +78,32 @@ std::string title_quality(std::size_t index)
     return text;
 }
 
-std::size_t offer_quality(RuntimeState& state, std::size_t unlocked)
+struct NaturalOffer {
+    std::size_t tiers;
+    std::optional<double> silver;
+
+    double chance(std::size_t index) const
+    {
+        if (index >= tiers) return 0;
+        return silver ? (index == 1 ? *silver : 1 - *silver) : 1.0 / static_cast<double>(tiers);
+    }
+};
+
+NaturalOffer natural_offer(const RuntimeState& state, std::size_t unlocked)
 {
-    if (unlocked != 1) return pick(state, unlocked + 1);
+    if (unlocked != 1) return {unlocked + 1, {}};
     const auto& settings = state.compiledContent->settings();
     const auto threshold = settings.researchSilverThreshold;
     const auto full = std::max(threshold, settings.researchSilverFullThreshold);
     const auto progress = std::clamp((state.hot.civilization.research.total - threshold)
         / std::max(1.0, full - threshold), 0.0, 1.0);
-    return roll(state) < .1 + progress * .4 ? 1 : 0;
+    return {unlocked + 1, .1 + progress * .4};
+}
+
+std::size_t offer_quality(RuntimeState& state, std::size_t unlocked)
+{
+    const auto offer = natural_offer(state, unlocked);
+    return offer.silver ? (roll(state) < *offer.silver ? 1 : 0) : pick(state, offer.tiers);
 }
 
 std::size_t scholar_bonus(RuntimeState& state, const Vassal& actor, std::size_t available, const Bonuses& mods)
@@ -443,4 +461,20 @@ shop_specialties(RuntimeState& state, const Vassal& actor, const browser::LifeMa
     return browser::OptionalNullable<Selection>(std::move(selection));
 }
 
+}
+
+namespace waffle::sim::vassal {
+ResearchProgression research_progression(const RuntimeState& state)
+{
+    const auto& settings = state.compiledContent->settings();
+    const std::array thresholds{0.0, settings.researchSilverThreshold, settings.researchGoldThreshold,
+        settings.researchDiamondThreshold};
+    ResearchProgression result{std::max(0.0, state.hot.civilization.research.total),
+        std::max(thresholds[1] + 1, settings.researchSilverFullThreshold), detail::research_unlock(state)};
+    const auto offer = detail::natural_offer(state, result.tier);
+    for (std::size_t i = 0; i < thresholds.size(); ++i) {
+        result.tiers[i] = {detail::qualityIds[i], thresholds[i], offer.chance(i), i < offer.tiers};
+    }
+    return result;
+}
 }

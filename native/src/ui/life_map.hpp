@@ -2,6 +2,7 @@
 
 #include "connected_model.hpp"
 #include "core/json.hpp"
+#include "settlement_model.hpp"
 
 #include <memory>
 
@@ -16,22 +17,69 @@ struct LifeCommand {
     bool advance{};
 };
 
+struct LifeMoment {
+    Second second{};
+    double age{}, prestige{}, exp{};
+    std::string calendar;
+};
+
+struct LifeEffect {
+    std::string label, before, after;
+};
+
+struct HeirloomReading {
+    std::string id, label, rarity, effect, inheritance;
+};
+
+struct LifeCost {
+    std::string icon, text;
+};
+
+struct LifePreview {
+    std::string settlement, duration, note;
+    std::vector<LifeEffect> effects;
+    std::vector<LifeCost> costs;
+    std::vector<std::string> risks, consequences;
+    std::optional<HeirloomReading> incoming, displaced;
+};
+
 struct LifeChoice {
     std::string label, detail, reason, art;
     LifeCommand command;
     bool selected{};
+    std::string target, routeOrigin;
+    std::optional<LifePreview> preview;
+};
+
+struct VassalStatus {
+    std::string portrait, commission, commissionDetail, commissionHelp, retinue;
+    double age{}, level{}, exp{}, prestige{}, prestigeIncome{};
+    std::vector<std::pair<std::string, double>> stats;
+    std::vector<std::pair<std::string, double>> prestigeSources;
+    std::array<HeirloomReading, 3> equipped, carry;
+    std::array<HeirloomReading, 6> vault;
+};
+
+struct LifeResolution {
+    std::string actor, title, result, region;
+    LifeMoment before, after;
+    bool delve{}, ended{}, resumed{}, atlas{}, ready{};
+    Second start{};
+    std::string node;
+    std::vector<std::string> events;
 };
 
 enum class NodeStatus { locked, available, current, completed };
 
 struct LifeNode {
-    std::string id, label, glyph, detail;
+    std::string id, label, icon, detail, description;
     double x{}, y{};
     NodeStatus status{};
+    bool reachable{}, signature{}, risky{};
 };
 
 struct LifeCandidate {
-    std::string name, art, location;
+    std::string id, name, art, location, region, identity, signature, signatureDetail;
     double age{}, prestige{};
     std::vector<std::pair<std::string, double>> stats;
     LifeCommand command;
@@ -42,17 +90,25 @@ struct ShopSpan {
     std::string replacement;
 };
 
+struct ShopCost {
+    double prestige{}, currency{}, pressure{};
+    std::string time;
+};
+
 struct ShopItem {
     std::string id, label, art, description, cost, reason;
     std::vector<ShopSpan> spans;
     LifeCommand command;
     std::string kind, mode, piece;
+    std::string tier;
+    ShopCost price;
 };
 
 struct ShopPiece {
     std::string id, art, label, receipt;
     std::size_t origin{}, width{1};
     bool moved{};
+    std::string tier;
 };
 
 struct ShopReading {
@@ -62,24 +118,33 @@ struct ShopReading {
     std::vector<ShopPiece> practices, discarded, structures, demolished;
     std::size_t capacity{};
     bool changed{};
+    ShopCost checkoutPrice;
 };
 
 struct LifeReading {
-    std::string actor, name, location, summary, succession;
+    std::string actor, name, location, succession, region;
     std::string current, decision, decisionDetail;
     double tenures{}, rerolls{};
     std::vector<LifeCandidate> candidates;
     std::vector<LifeNode> nodes;
     std::vector<std::pair<std::size_t, std::size_t>> paths;
+    double graphMinY{1}, graphMaxY{};
     std::vector<LifeChoice> choices;
     std::vector<std::pair<Second, std::string>> events;
     std::optional<std::pair<Second, Second>> progress;
     std::optional<ShopReading> shop;
     bool canReroll{};
+    bool choosingFounder{};
     bool shopSpecialty{};
+    bool atlasDecision{};
+    std::optional<VassalStatus> status;
 };
 
 LifeReading readLifeMap(const sim::RuntimeState& state, bool actionable, bool detail);
+std::optional<std::vector<std::size_t>> plannedLifeRoute(const LifeReading&, std::vector<std::size_t> pins);
+LifeResolution readLifeResolution(const sim::RuntimeState& before, const sim::RuntimeState& accepted,
+    std::string_view command, bool resumed = false);
+void finishLifeResolution(LifeResolution&, const sim::RuntimeState&);
 std::string actionReason(std::string_view code);
 
 // Every edit is checked on a disposable copy. Failed commands can partially
@@ -95,6 +160,7 @@ public:
     std::string stage(const LifeCommand&);
     bool undo();
     LifeReading reading() const;
+    std::vector<SupportChange> supportChanges(const LifeCommand* placement = nullptr) const;
 
 private:
     std::shared_ptr<const sim::RuntimeState> base_, projected_;

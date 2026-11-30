@@ -2,13 +2,16 @@
 
 #include "connected_session.hpp"
 
+struct SDL_Window;
+
 namespace waffle::connected {
 
-enum class Screen { title, load, game, save };
+enum class Screen { title, load, game, pause, save, import };
 
 class Shell {
 public:
-    Shell(Session& session, Selection& selection, SaveSlots slots);
+    Shell(Session& session, Selection& selection, SaveSlots slots, bool guideNewGames = true,
+        Diagnostics* diagnostics = nullptr);
 
     void open(const Launch& launch);
     void update();
@@ -18,8 +21,19 @@ public:
     void confirmOverwrite();
     void cancelOverwrite() { overwrite_.reset(); }
     void continueGame();
+    void pause(std::string reason = {});
+    void resume();
+    void cancelOpening();
+    void retryOpening();
     bool returnToTitle();
     bool autosave();
+    void retrySave();
+    void pickFile(SDL_Window* window, bool exporting);
+    void importFile(std::string path);
+    void exportFile(std::string_view path);
+    void savePreferences(const DevicePreferences& prefs);
+    void copyDiagnostics();
+    void openDiagnosticsFolder();
 
     Screen screen() const { return screen_; }
     const auto& list() const { return list_; }
@@ -31,22 +45,58 @@ public:
     bool messageError() const { return messageError_; }
     bool hasUnsavedProgress() const;
     const auto& seedInput() const { return seedInput_; }
+    const auto& lastSave() const { return lastSave_; }
+    const auto& saveFailure() const { return saveFailure_; }
+    const auto& pauseReason() const { return pauseReason_; }
+    const auto& preferences() const { return preferences_; }
+    bool openingFailed() const { return openingFailed_; }
+    bool cancellingOpening() const { return cancellingOpening_; }
+    bool guidedOpening() const { return guidedOpening_; }
+    bool choosingFile() const { return fileChoice_.valid(); }
+    bool saving() const { return autosaving_.valid(); }
+    bool diagnosticsAvailable() const;
+    bool copyingDiagnostics() const { return diagnosticsZip_.valid(); }
+#if WAFFLE_DEVELOPMENT
+    bool freshLaunch() const { return launch_.save.empty() && !launch_.nativeSave; }
+#endif
+    void updateAutosave(std::chrono::steady_clock::time_point now);
+    void backFromSlots();
 
 private:
     void refreshSlots();
     bool save(Slot slot);
+    void saved(Slot slot, SaveMetadata metadata, std::pair<Second, std::size_t> frontier);
+    void saveFailed(Slot slot, const std::exception& error);
     void saveManual(Slot slot);
+    void installImport(Slot slot);
     void message(std::string text, bool error = false);
 
     Session& session_;
     Selection& selection_;
     SaveSlots slots_;
+    Diagnostics* diagnostics_{};
+    DevicePreferences preferences_;
     std::array<SlotInfo, slots.size()> list_{};
     std::optional<Slot> latest_, overwrite_;
-    std::string message_, seedInput_;
+    std::string message_, seedInput_, saveFailure_, pauseReason_;
     Screen screen_ = Screen::title;
     std::uint64_t revision_{}, runRevision_{};
-    std::optional<std::pair<Second, std::size_t>> savedFrontier_;
+    using Frontier = std::pair<Second, std::size_t>;
+    std::optional<Frontier> savedFrontier_;
+    std::optional<Frontier> exportedFrontier_;
+    std::optional<SaveMetadata> lastSave_;
+    std::optional<Slot> failedSlot_;
+    std::future<SaveMetadata> autosaving_;
+    Frontier autosaveFrontier_{};
+    std::chrono::steady_clock::time_point nextAutosave_{};
+    void finishAutosave(bool wait);
+    struct FileChoice { std::string path, error; };
+    std::future<FileChoice> fileChoice_;
+    std::future<void> diagnosticsZip_;
+    std::future<SavedRun> importing_;
+    std::optional<SavedRun> imported_;
+    Launch launch_;
+    bool exporting_{}, openingFailed_{}, openingPending_{}, cancellingOpening_{}, guidedOpening_{}, guideNewGames_{};
     bool loadingNativeSave_{}, messageError_{};
 };
 

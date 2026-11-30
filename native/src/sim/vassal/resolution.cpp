@@ -104,24 +104,13 @@ bool complete(RuntimeState& state, Vassal& actor)
     }
     ensure_commission_offers(state, actor);
     if (completesNode) {
-        const auto mods = bonuses(state, actor);
-        double territory = 0;
-        if (state.hot.rulesetId) {
-            for (const auto id : player_sites(state)) {
-                const auto& people = settlement::population_totals(state, id).byResidency;
-                territory += static_cast<double>((people[0].total() + people[1].total()) / 20);
-            }
-        }
-        const auto income = core::js::round((3 + (has_identity(state, actor, "scholar") ? 0
-            : whole(whole(actor.stats.cunning) + mods.cunning)))
-            + (node.family == "patronage" ? mods.patronage : 0) + territory);
-        credit_prestige(state, actor, income);
-        actor.developmentProgress += 2 + whole(whole(actor.stats.wisdom) * mods.wisdomMultiplier)
-            + mods.development + (node.family == "crossroads" ? mods.crossroads : 0);
+        const auto gains = resolution_gains(state, actor, node.family);
+        credit_prestige(state, actor, gains.prestige);
+        actor.developmentProgress += gains.exp;
     }
     std::size_t levels = 0;
-    while (actor.developmentProgress >= 10) {
-        actor.developmentProgress -= 10;
+    while (actor.developmentProgress >= development_threshold) {
+        actor.developmentProgress -= development_threshold;
         ++levels;
     }
     const auto [age, chance] = mortality_at(state, actor, state.hot.tSec);
@@ -197,6 +186,21 @@ void reindex(RuntimeState& state)
         state.nextVassalCheckSec = core::js::floor(actor->lifeMap.pendingResolution->resolveSec);
     if (commission_due(state, *actor))
         state.nextVassalCheckSec = std::min(state.nextVassalCheckSec, state.hot.tSec);
+}
+
+ResolutionGains resolution_gains(const RuntimeState& state, const Vassal& actor, std::string_view family)
+{
+    const auto mods = bonuses(state, actor);
+    double territory = 0;
+    if (state.hot.rulesetId) {
+        for (const auto id : player_sites(state)) {
+            const auto& people = settlement::population_totals(state, id).byResidency;
+            territory += static_cast<double>((people[0].total() + people[1].total()) / 20);
+        }
+    }
+    return {core::js::round((3 + (has_identity(state, actor, "scholar") ? 0
+        : whole(whole(actor.stats.cunning) + mods.cunning))) + (family == "patronage" ? mods.patronage : 0) + territory),
+        2 + whole(whole(actor.stats.wisdom) * mods.wisdomMultiplier) + mods.development + (family == "crossroads" ? mods.crossroads : 0)};
 }
 
 AgeRisk mortality_at(const RuntimeState& state, const runtime::Vassal& actor, double second)

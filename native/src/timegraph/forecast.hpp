@@ -68,8 +68,13 @@ public:
     // At most one pending target is queued. Every reply carries the generation
     // to let the caller reject a result delivered before a later edit.
     std::future<Restore> stateAtSecond(GenerationId generation, Second second);
+    // Presentation recovery yields to an interactive restore and observes
+    // cancellation between replay seconds.
+    std::future<Restore> backgroundStateAtSecond(GenerationId generation, Second second);
+    void cancelBackgroundRestore();
 
 private:
+    std::future<Restore> queueRestore(GenerationId generation, Second second, bool background);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

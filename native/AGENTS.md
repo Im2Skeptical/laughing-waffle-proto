@@ -57,6 +57,15 @@ when they exist. The current npm architecture/reachability checks cover browser
 JavaScript; they do not validate C++ layering, compilation or native performance.
 Native work needs native checks as soon as executable code is introduced.
 
+For Windows pre-integration, run from the repository root with `native/.tools`
+available.
+
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
+
+Require exit `0` and record the run's `summary.json` path. Use `-Quick` to
+iterate locally. The [verification recipe](README.md#pre-integration-verification)
+covers preset selection, reload and ZIP checks, and the stages for future CI.
+
 ### Commands that have run
 
 From the repository root in PowerShell. `native/tools/env.ps1` changes only the

@@ -3,12 +3,15 @@
 #include "connected_save.hpp"
 #include "timegraph/forecast.hpp"
 #include "ui/connected_model.hpp"
+#include "ui/card_model.hpp"
 #include "ui/forecast_chart.hpp"
 #include "ui/life_map.hpp"
 #include "ui/settlement_model.hpp"
+#include "ui/time_inspection.hpp"
 
 #include <chrono>
 #include <filesystem>
+#include <functional>
 
 namespace waffle::connected {
 
@@ -27,25 +30,42 @@ public:
     void suspend();
     void resume();
     bool save(const SaveSlots& slots, Slot slot) const;
+    std::function<SaveMetadata()> saveTask(SaveSlots slots, Slot slot) const;
+    bool exportSave(std::string_view location) const;
     void update();
     void updatePreview();
     bool choose(const Choice& choice);
     bool submit(const LifeCommand& command);
     ShopDraft shopDraft() const;
+    bool currentDraft(const ShopDraft& draft) const { return run_ && draft.belongsTo(run_->live); }
     std::string checkout(const ShopDraft&, const LifeCommand& command);
+    std::string commitLife(const ShopDraft&, const LifeCommand& command);
+    bool lifePending() const;
+    bool resumeLoadedLife() const { return run_ && run_->resumeLife; }
+    const LifeResolution* lifeResolution() const { return run_ && run_->recap ? &*run_->recap : nullptr; }
     LifeReading lifeMap(bool detail) const;
     SettlementReading settlement(const Region& region, SettlementTab tab,
         std::optional<std::size_t> slot, std::string_view stockDetail = {}) const;
+    sim::vassal::ResearchProgression research() const;
+    ResearchLibrary researchLibrary() const;
+    std::optional<CardReading> card(std::string_view id, std::string_view tier = {}) const;
+    ChaosReading chaos() const;
+    std::string_view lastActionKind() const;
+    std::string calendarCost(double seconds) const;
     bool reorder(std::string_view region, std::size_t from, std::size_t to);
     std::optional<Second> advanceTarget() const;
     bool advanceLive(Second confirmed);
     bool scrub(Second second);
+    void noteScrubInput();
+    void updateTransferRecovery(bool dragging);
+    std::span<const TransferReading> recoveredTransfers() const { return recoveredTransfers_; }
     void live();
     bool followForecast();
     bool setPlayback(int rate);
     void updatePlayback(double elapsed);
     bool followingForecast() const { return followingForecast_; }
     int playbackRate() const { return playbackRate_; }
+    double playbackTime() const;
     std::optional<RunOutcome> projectedOutcome() const { return projectedOutcome_; }
     Second bestSurvivalYear() const { return bestSurvivalYear_; }
 
@@ -62,6 +82,8 @@ public:
     std::size_t readPlot(timegraph::GenerationId generation, std::size_t scope, Second first,
                          std::span<SeriesValues> values);
     std::array<Second, 4> calendarSteps() const;
+    PhaseTotals moonPhase(std::size_t phase) const;
+    const std::vector<Tenure>& tenures() const { return run_->tenures; }
     std::optional<Second> requested() const { return requested_; }
     bool opening() const { return opening_; }
     bool busy() const { return job_.valid(); }
@@ -83,26 +105,38 @@ public:
     std::size_t actionCount() const { return run_->journal.entries().size(); }
     core::json::Value journalForTest() const { return run_->journal.to_json(); }
     bool suspended() const { return suspended_; }
+#if WAFFLE_DEVELOPMENT
+    double restoreMs() const { return restoreMs_; }
+#endif
 
 private:
+    friend struct InteractionProbe;
     struct Run {
         std::shared_ptr<const sim::RuntimeState> base, live;
         std::shared_ptr<const MapGeography> geography;
         sim::ActionJournal journal;
         timegraph::GenerationId generation{};
         Snapshot snapshot;
+        std::vector<Tenure> tenures;
         Second horizon{};
         std::optional<Second> divergence;
+        std::optional<LifeResolution> recap;
+        bool resumeLife{};
     };
 
     void transact(std::vector<sim::Action> actions, bool resolve = false, std::optional<Second> target = {});
     void readChart(const timegraph::Coverage& coverage);
     bool requestPreview(Second second, bool allowComparison);
+    void clearTransferRecovery();
 
     timegraph::Forecast forecast_;
     std::future<std::shared_ptr<const Run>> job_;
     std::shared_ptr<const Run> run_;
     std::future<timegraph::Restore> restore_;
+    std::future<timegraph::Restore> transferRestore_;
+    std::chrono::steady_clock::time_point transferInputAt_{};
+    std::vector<TransferReading> recoveredTransfers_;
+    bool transferPreviewPrepared_{}, attemptedTransferRecovery_{};
     timegraph::GenerationId requestedGeneration_{}, previewGeneration_{};
     std::optional<Second> requested_;
     std::optional<sim::RuntimeState> previewState_;
@@ -120,6 +154,11 @@ private:
     double summaryMs_{};
     bool opening_{true};
     bool suspended_{};
+    std::optional<Second> suspendedView_;
+#if WAFFLE_DEVELOPMENT
+    std::chrono::steady_clock::time_point restoreRequestedAt_;
+    double restoreMs_{};
+#endif
 };
 
 }

@@ -13,9 +13,14 @@ $stage = Join-Path $native "build\android-assets"
 $base = Join-Path $stage "base"
 $artStage = Join-Path $stage "art"
 
-# Relative destination path => absolute source path.
+# Relative destination path => absolute source path. The UI and art lists are
+# the inventories the Windows package also uses (assets/game-ui.txt and
+# assets/browser-art.txt).
+function Read-List([string]$Path) {
+	return @(Get-Content -LiteralPath $Path | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
 $baseFiles = [ordered]@{}
-foreach ($name in @("connected.rml", "interaction.rcss", "connected-layout.rcss", "connected-settlement.rcss")) {
+foreach ($name in Read-List (Join-Path $native "assets\game-ui.txt")) {
 	$baseFiles["ui/$name"] = Join-Path $native "assets\ui\$name"
 }
 $baseFiles["game/opening.json"] = Join-Path $native "reference\fixtures\seed-1\state-0.json"
@@ -33,24 +38,7 @@ if (-not (Test-Path -LiteralPath $font) -or -not (Test-Path -LiteralPath $fontLi
 $baseFiles["ui/LatoLatin-Regular.ttf"] = $font
 $baseFiles["ui/FONT-LICENSE.txt"] = $fontLicense
 
-# The connected app builds its card atlas from these read-only sprite sheets.
-$artPaths = foreach ($sheet in @("full-map-content-prototype", "settlement-pieces-0", "settlement-pieces-1", "settlement-pieces-2", "resource-language")) {
-	foreach ($extension in @("json", "png")) { "images/sprite-sheets/$sheet.$extension" }
-}
-$artPaths += @(
-	"images/dark-fantasy/vassal-class-v1/scholar-founder.png",
-	"images/dark-fantasy/vassal-class-v1/warrior-founder.png"
-)
-$artPaths += Get-ChildItem -LiteralPath (Join-Path $repo "images/dark-fantasy/heirlooms-v1") -File -Filter "*.png" |
-	Sort-Object Name | ForEach-Object { "images/dark-fantasy/heirlooms-v1/$($_.Name)" }
-$mapArtRoot = "images/dark-fantasy/map-generation-prototype/assets/runtime"
-$artPaths += "cloud-banks-v2", "cloud-banks-v3", "cloud-cumulus-v1" | ForEach-Object {
-	"images/dark-fantasy/map-generation-prototype/$_.png"
-}
-$artPaths += foreach ($atlas in @("terrain-kit-v1", "monster-ground-v1", "relief-v1", "settlement-buildings-v1", "crown-modular-v1", "landmarks-v1")) {
-	foreach ($extension in @("json", "webp")) { "$mapArtRoot/$atlas.$extension" }
-}
-$artPaths += "$mapArtRoot/bank-profiles-v1.webp"
+$artPaths = Read-List (Join-Path $native "assets\browser-art.txt")
 $artFiles = [ordered]@{}
 foreach ($art in $artPaths) { $artFiles[$art] = Join-Path $repo $art }
 

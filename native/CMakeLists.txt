@@ -72,41 +72,48 @@ target_include_directories(waffle_demo_probe PUBLIC src/ui)
 set(WAFFLE_DEMO_SOURCES
 	src/app/main.cpp
 	src/app/demo_benchmark.cpp
-	src/app/sdl_asset_file.cpp
+	src/app/asset_overlay.cpp
 	src/app/sdl_rml_renderer.cpp
 )
 
-# Build identity shown on the title screen. The version follows the root
-# package.json; the channel and asset overlay are set per Android flavor.
-file(READ "${CMAKE_CURRENT_LIST_DIR}/../package.json" WAFFLE_PACKAGE_JSON)
-string(JSON WAFFLE_APP_VERSION GET "${WAFFLE_PACKAGE_JSON}" version)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/../package.json")
+# Title-screen channel and deploy record (build_identity.cpp). The Android
+# flavors set the channel and the dev asset overlay; game_build_info.hpp
+# supplies the version and commit.
 set(WAFFLE_BUILD_CHANNEL "desktop" CACHE STRING "Build channel label: desktop, dev or full")
 option(WAFFLE_ASSET_OVERLAY "Android dev builds read assets from the external files overlay first" OFF)
 set_source_files_properties(src/app/build_identity.cpp PROPERTIES COMPILE_DEFINITIONS
-	"WAFFLE_APP_VERSION=\"${WAFFLE_APP_VERSION}\";WAFFLE_BUILD_CHANNEL=\"${WAFFLE_BUILD_CHANNEL}\"")
+	"WAFFLE_BUILD_CHANNEL=\"${WAFFLE_BUILD_CHANNEL}\"")
 
 set(WAFFLE_CONNECTED_SOURCES
+	src/app/asset_overlay.cpp
 	src/app/build_identity.cpp
 	src/app/connected_art.cpp
+	src/app/connected_audio.cpp
+	src/app/connected_calendar.cpp
 	src/app/connected_controls.cpp
 	src/app/connected_crest_art.cpp
 	src/app/connected_crests.cpp
 	src/app/connected_graph.cpp
+	src/app/connected_graph_series.cpp
 	src/app/connected_run_view.cpp
 	src/app/connected_life_view.cpp
+	src/app/connected_vassal_view.cpp
 	src/app/connected_map.cpp
 	src/app/connected_map_art.cpp
 	src/app/connected_atmosphere.cpp
 	src/app/connected_map_roads.cpp
 	src/app/connected_map_sites.cpp
 	src/app/connected_terrain.cpp
+	src/app/connected_tenure.cpp
 	src/app/connected_main.cpp
+	src/app/connected_latency.cpp
 	src/app/connected_save.cpp
 	src/app/connected_session.cpp
 	src/app/connected_settlement_view.cpp
 	src/app/connected_shop_view.cpp
+	src/app/connected_card_view.cpp
 	src/app/connected_shell.cpp
+	src/app/connected_shell_view.cpp
 	src/app/connected_smoke.cpp
 	src/app/connected_view.cpp
 	src/app/sdl_asset_file.cpp
@@ -115,7 +122,9 @@ set(WAFFLE_CONNECTED_SOURCES
 	src/ui/crest_model.cpp
 	src/ui/forecast_chart.cpp
 	src/ui/life_map.cpp
+	src/ui/card_model.cpp
 	src/ui/settlement_model.cpp
+	src/ui/time_inspection.cpp
 )
 
 if(ANDROID)
@@ -127,11 +136,8 @@ if(ANDROID)
 		CXX_VISIBILITY_PRESET default
 		VISIBILITY_INLINES_HIDDEN OFF
 	)
-	target_compile_definitions(waffle_native_game PRIVATE
-		"WAFFLE_ART_ROOT=\"\""
-		"WAFFLE_CONNECTED_RML=\"ui/connected.rml\""
-		"WAFFLE_CONNECTED_FONT=\"ui/LatoLatin-Regular.ttf\""
-		"WAFFLE_OPENING_CONFIG=\"game/opening.json\"")
+	# Dev APKs read UI and art from the external files overlay first (phone.ps1
+	# and the in-app updater put them there). See asset_overlay.cpp.
 	if(WAFFLE_ASSET_OVERLAY)
 		target_compile_definitions(waffle_native_game PRIVATE WAFFLE_ASSET_OVERLAY)
 	endif()
@@ -184,41 +190,70 @@ else()
 
 	if(WIN32)
 		add_executable(waffle_native_game ${WAFFLE_CONNECTED_SOURCES} src/app/demo_metrics_windows.cpp)
+		if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+			target_sources(waffle_native_game PRIVATE src/app/connected_dev.cpp)
+			target_compile_definitions(waffle_native_game PRIVATE WAFFLE_DEVELOPMENT=1
+				"WAFFLE_DEV_NATIVE_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}/\""
+				"WAFFLE_DEV_FONT=\"${WAFFLE_LATO_PATH}\""
+				"WAFFLE_DEV_FONT_LICENSE=\"${WAFFLE_FONT_LICENSE}\"")
+			add_test(NAME connected_dev_reload COMMAND waffle_native_game --reload-smoke --seed 42)
+			set_tests_properties(connected_dev_reload PROPERTIES TIMEOUT 90
+				ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+		endif()
 		target_link_libraries(waffle_native_game PRIVATE psapi)
-		target_compile_definitions(waffle_native_game PRIVATE
-			"WAFFLE_ART_ROOT=\"${CMAKE_CURRENT_LIST_DIR}/../\""
-			"WAFFLE_CONNECTED_RML=\"${CMAKE_CURRENT_LIST_DIR}/assets/ui/connected.rml\""
-			"WAFFLE_CONNECTED_FONT=\"${WAFFLE_LATO_PATH}\""
-			"WAFFLE_OPENING_CONFIG=\"${CMAKE_CURRENT_LIST_DIR}/reference/fixtures/seed-1/state-0.json\"")
 		if(MINGW)
 			target_link_options(waffle_native_game PRIVATE -static)
 		endif()
 		add_test(NAME connected_slice_smoke COMMAND waffle_native_game --smoke --seed 42)
 		add_test(NAME connected_interaction_smoke COMMAND waffle_native_game --interaction-smoke --seed 42)
 		add_test(NAME connected_interaction_compact COMMAND waffle_native_game --interaction-smoke --seed 42 --size 640 360)
+		add_test(NAME connected_shell_desktop COMMAND waffle_native_game --shell-smoke --seed 42 --size 1120 640)
+		add_test(NAME connected_shell_compact COMMAND waffle_native_game --shell-smoke --seed 42 --size 640 360)
 		add_test(NAME connected_settlement_desktop COMMAND waffle_native_game --settlement-smoke --seed 42)
 		add_test(NAME connected_settlement_compact COMMAND waffle_native_game --settlement-smoke --seed 42 --size 640 360)
+		add_test(NAME connected_chaos_desktop COMMAND waffle_native_game --chaos-smoke --seed 42)
+		add_test(NAME connected_chaos_compact COMMAND waffle_native_game --chaos-smoke --seed 42 --size 640 360)
+		add_test(NAME connected_research_desktop COMMAND waffle_native_game --research-smoke --seed 42 --size 1120 640)
+		add_test(NAME connected_research_compact COMMAND waffle_native_game --research-smoke --seed 42 --size 640 360)
 		add_test(NAME connected_crests_desktop COMMAND waffle_native_game --crest-smoke --seed 42)
 		add_test(NAME connected_crests_compact COMMAND waffle_native_game --crest-smoke --seed 42 --size 640 360)
-		set_tests_properties(connected_interaction_smoke connected_interaction_compact
-			connected_settlement_desktop connected_settlement_compact connected_crests_desktop connected_crests_compact PROPERTIES TIMEOUT 60
+		set_tests_properties(connected_interaction_smoke connected_interaction_compact connected_shell_desktop connected_shell_compact
+			connected_settlement_desktop connected_settlement_compact connected_chaos_desktop connected_chaos_compact
+			connected_crests_desktop connected_crests_compact PROPERTIES TIMEOUT 60
 			ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 		find_program(WAFFLE_LIFE_TEST_NODE NAMES node)
 		if(WAFFLE_LIFE_TEST_NODE)
+			set(inspection_fixture "${CMAKE_CURRENT_BINARY_DIR}/time-inspection.json")
+			add_test(NAME time_inspection_fixture COMMAND "${WAFFLE_LIFE_TEST_NODE}"
+				"${CMAKE_CURRENT_LIST_DIR}/reference/time-inspection-fixture.mjs" "${inspection_fixture}")
+			set_tests_properties(time_inspection_fixture PROPERTIES FIXTURES_SETUP time_inspection TIMEOUT 60)
 			foreach(width IN ITEMS 1120 640)
 				if(width EQUAL 1120)
 					set(height 640)
 				else()
 					set(height 360)
 				endif()
-				add_test(NAME connected_life_map_${width} COMMAND "${CMAKE_COMMAND}"
-					"-Dnode=${WAFFLE_LIFE_TEST_NODE}"
-					"-Dgame=$<TARGET_FILE:waffle_native_game>"
-					"-Dgenerator=${CMAKE_CURRENT_LIST_DIR}/src/tests/life_ui_fixture.mjs"
-					"-Dfixture=${CMAKE_CURRENT_BINARY_DIR}/life-exhibits-${width}"
-					"-Dwidth=${width}" "-Dheight=${height}"
-					-P "${CMAKE_CURRENT_LIST_DIR}/src/tests/check_life_ui.cmake")
-				set_tests_properties(connected_life_map_${width} PROPERTIES TIMEOUT 60
+				foreach(flow IN ITEMS life vassal)
+					set(flow_test "connected_${flow}_${width}")
+					set(flow_timeout 120)
+					if(flow STREQUAL "life")
+						set(flow_test "connected_life_map_${width}")
+						set(flow_timeout 60)
+					endif()
+					add_test(NAME "${flow_test}" COMMAND "${CMAKE_COMMAND}"
+						"-Dnode=${WAFFLE_LIFE_TEST_NODE}"
+						"-Dgame=$<TARGET_FILE:waffle_native_game>"
+						"-Dgenerator=${CMAKE_CURRENT_LIST_DIR}/src/tests/${flow}_ui_fixture.mjs"
+						"-Dfixture=${CMAKE_CURRENT_BINARY_DIR}/${flow}-exhibits-${width}"
+						"-Dsmoke=--${flow}-smoke" "-Dwidth=${width}" "-Dheight=${height}"
+						-P "${CMAKE_CURRENT_LIST_DIR}/src/tests/check_life_ui.cmake")
+					set_tests_properties("${flow_test}" PROPERTIES TIMEOUT "${flow_timeout}"
+						ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+				endforeach()
+				add_test(NAME connected_time_inspection_${width} COMMAND waffle_native_game
+					--time-inspection-smoke --load "${inspection_fixture}" --size "${width}" "${height}")
+				set_tests_properties(connected_time_inspection_${width} PROPERTIES
+					FIXTURES_REQUIRED time_inspection TIMEOUT 60
 					ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 			endforeach()
 		endif()
@@ -233,12 +268,54 @@ else()
 			"${CMAKE_CURRENT_BINARY_DIR}/connected-native-test" --seed 42)
 		set_tests_properties(connected_slice_smoke connected_slice_import connected_slice_runner_save
 			connected_save_slots PROPERTIES TIMEOUT 60)
+		if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+			# These smokes exercise multiple forecasts and renders with an unoptimized sim.
+			get_property(connected_tests DIRECTORY PROPERTY TESTS)
+			list(FILTER connected_tests INCLUDE REGEX "^connected_")
+			set_tests_properties(${connected_tests} PROPERTIES TIMEOUT 300)
+		endif()
 	endif()
 endif()
 
 if(TARGET waffle_native_game)
 	target_compile_features(waffle_native_game PRIVATE cxx_std_20)
-	target_include_directories(waffle_native_game PRIVATE src)
+	target_include_directories(waffle_native_game PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 	target_link_libraries(waffle_native_game PRIVATE waffle_timegraph waffle_demo_probe
 		${WAFFLE_SDL_TARGET} waffle_png_headers webp Freetype::Freetype)
+	get_filename_component(repository "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+	find_package(Git QUIET)
+	set(build_info "${CMAKE_CURRENT_BINARY_DIR}/generated/game_build_info.hpp")
+	add_custom_target(waffle_game_build_info
+		COMMAND "${CMAKE_COMMAND}" "-Drepository=${repository}" "-Dgit=${GIT_EXECUTABLE}"
+			"-Doutput=${build_info}" "-Drequire_commit=ON"
+			-P "${CMAKE_CURRENT_LIST_DIR}/cmake/game-build-info.cmake"
+		BYPRODUCTS "${build_info}" VERBATIM)
+	add_dependencies(waffle_native_game waffle_game_build_info)
+	add_library(waffle_diagnostics STATIC
+		src/app/diagnostics.cpp
+		src/app/diagnostics_platform.cpp
+		src/app/diagnostics_zip.cpp)
+	add_dependencies(waffle_diagnostics waffle_game_build_info)
+	target_compile_features(waffle_diagnostics PUBLIC cxx_std_20)
+	target_include_directories(waffle_diagnostics PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+	target_link_libraries(waffle_diagnostics PUBLIC ${WAFFLE_SDL_TARGET})
+	target_link_libraries(waffle_native_game PRIVATE waffle_diagnostics)
+	if(ANDROID)
+		target_link_libraries(waffle_diagnostics PRIVATE log)
+	endif()
+	if(WIN32)
+		target_link_libraries(waffle_diagnostics PRIVATE dbghelp dxgi shell32)
+		add_executable(waffle_diagnostics_test src/tests/diagnostics_test.cpp)
+		target_include_directories(waffle_diagnostics_test PRIVATE src)
+		target_link_libraries(waffle_diagnostics_test PRIVATE waffle_diagnostics)
+		if(MINGW)
+			target_link_options(waffle_diagnostics_test PRIVATE -static)
+		endif()
+		add_test(NAME local_diagnostics COMMAND "${CMAKE_COMMAND}"
+			"-Dprobe=$<TARGET_FILE:waffle_diagnostics_test>"
+			"-Droot=${CMAKE_CURRENT_BINARY_DIR}/diagnostics-test"
+			-P "${CMAKE_CURRENT_LIST_DIR}/src/tests/check_diagnostics.cmake")
+		set_tests_properties(local_diagnostics PROPERTIES TIMEOUT 30)
+		include("${CMAKE_CURRENT_LIST_DIR}/cmake/windows-game-package.cmake")
+	endif()
 endif()

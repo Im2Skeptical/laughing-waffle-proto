@@ -950,12 +950,14 @@ ActionResult dispatch_node_action(RuntimeState& state, const Action& action)
 ChoicePrice quote_choice(const RuntimeState& state, const runtime::Vassal& actor,
                          const browser::LifeMapNodeState& node, const browser::LifeMapOption& option)
 {
-    const auto phases = node.family == "campaign" && !node.rewardAcquisition && option.id != "campaign-leave"
+    const bool encounter = node.family == "campaign" && !node.rewardAcquisition && option.id != "campaign-leave";
+    const auto phases = encounter
         ? (state.compiledContent->values.lifeMapGenerator.design.enabled
             ? phase_cost(state, actor, node, option.phaseCost) : option.phaseCost)
         : phase_cost(state, actor, node, option.phaseCost, option.locationRegionId.has_value());
-    return {prestige_cost(state, actor, option.prestigeCost),
-        phases * state.compiledContent->settings().phaseDurationSec};
+    const auto prestige = prestige_cost(state, actor, option.prestigeCost);
+    const auto pressure = encounter ? campaign_pressure_substitution(state, prestige) : 0.;
+    return {pressure ? 0. : prestige, phases * state.compiledContent->settings().phaseDurationSec, pressure};
 }
 
 ShopPracticeBoard read_shop_practices(const RuntimeState& state, const runtime::Site& site,
@@ -964,8 +966,11 @@ ShopPracticeBoard read_shop_practices(const RuntimeState& state, const runtime::
     const auto draft = practice_draft(state, site, node);
     if (!draft.result) return {};
     ShopPracticeBoard board{.capacity = draft.capacity};
-    for (const auto& slot : draft.pool)
-        board.order.push_back({std::string(slot.id), slot.incoming ? slot.incoming->offerId : std::string{}});
+    for (const auto& slot : draft.pool) {
+        auto tier = slot.confirmed ? qualityIds[static_cast<std::size_t>(state.tables.at(slot.confirmed).tier)] : qualityIds.front();
+        if (slot.incoming && slot.incoming->intervention.resultingTier) tier = *slot.incoming->intervention.resultingTier;
+        board.order.push_back({std::string(slot.id), slot.incoming ? slot.incoming->offerId : std::string{}, std::string(tier)});
+    }
     return board;
 }
 

@@ -2,23 +2,306 @@
 
 ## Handoff
 
-- **30 Nov 2026, v1.1.87:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-device-verified)
+- **30 Nov 2026, v1.1.97:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-device-verified)
   and [N02d desktop updates](#n02d---in-app-dev-updater-over-tailscale-device-verified)
   are on `t3/mobile-build-iteration` (PR #110), with the landscape-phone screen
-  fit from N02b. All three ran on Cam's Pixel 6 Pro. This does not resume the
-  paused wave below.
-- **Paused 26 Nov 2026** at main v1.1.85 (`4e5bb119`). Don't resume or
-  integrate until Cam says so. Wave-4 branches from `4e5bb119`, not merged:
-  - N04q Vassal decision and succession: `t3/vassal-succession-sequence`
-    @ `90ab4710`. Reported complete: 58 CTests, smoke, benchmarks in spread.
-  - N04r Research and card consequences: `t3/research-card-consequences`
-    @ `d667d0d1`. Paired benchmark and `npm run verify` still open.
-  - N04s Time inspection controls: `t3/native-time-inspection-controls`
-    @ `2702125d`. The final move of the wheel art to the SDL atlas was only
-    build-checked, and frame times exceeded the control spread. Re-benchmark
-    it, and check captures, including after a render-device reset.
-  - On resume: review each branch, merge in order, run the full verify
-    matrix and a quiet benchmark, then bump to the next version.
+  fit from N02b. All three ran on Cam's Pixel 6 Pro. The branch now includes
+  main v1.1.96. Overlap to settle with Cam: paused N05h
+  (`t3/native-phone-install`, a LAN install page for the full APK) covers part
+  of the same ground as N02c and N02d.
+- **Layout rebuild (v1.1.95–v1.1.96, 30 Nov 2026).** Cam flagged that native had
+  drifted into a generic desktop layout. Native layout now follows the
+  browser's arrangement (root `AGENTS.md`).
+  - N07a audited 33 screens at three sizes. The spec and rebuild plan are in
+    [layout-parity.md](docs/layout-parity.md).
+  - Cam approved the rebuild and decided the three browser issues:
+    - match the letterbox;
+    - replace the graph series picker with exclusive Chaos, Resources and
+      Population tabs, each with a fixed series basket and regional map
+      overlay;
+    - fix the compact save-slot page.
+  - The tabs design is Cam's 16 November browser iteration, which was never
+    committed. It is preserved as local branch
+    `wip/graph-tabs-map-overlays-20261116`.
+  - Order: N07b (Atlas, HUD, dock and transport) first. Then, in parallel:
+    Settlement, Vassal and Life Map, Shop and Library, Shell and outcome, and
+    graph tabs with overlays.
+  - N08a scoped native developer tools in
+    [developer-tools-scope.md](docs/developer-tools-scope.md). Phase 1 is
+    native case files (the test-link counterpart) and a Development-only
+    launcher after N07b and N07f. Cam's answers to its four questions are
+    pending.
+  - **The browser game is frozen (Cam, 30 Nov).** No browser work from now on;
+    native phone testing is next. N08a's browser checks found these known
+    browser issues. They are recorded here and left unfixed:
+    - Node Sandbox raises a Pixi rotation error when probed;
+    - `probe:test-links` fails its own setup at `assert.ok(ledgerPractice)`;
+    - the menu-profile probe's IndexedDB reader misses a store;
+    - the Map Lab, Development Lab and Prototypes probes assert outdated counts.
+  - **Paused at Cam's request (30 Nov).** Two branches are unmerged WIP. Resume
+    each from its own WORKPLAN section, then the supervisor reviews and
+    integrates it:
+    - **N07b** `t3/native-layout-atlas-frame` @ `232277ac`:
+      - built: full-width atlas, slim HUD, map-local region reader, shared
+        dock, parchment graph with three exclusive tabs, and the layout
+        contract for the next five items;
+      - MSVC passes all 68 CTests, and an earlier run passed step and replay
+        parity;
+      - seven benchmark pairs stayed within spread, with one-frame scrubs;
+      - pending: the full two-compiler `verify-native` run (stopped during the
+        app smoke matrix) and the ZIP smoke;
+      - the five parallel N07 items start after it is integrated.
+    - **N05h** `t3/native-phone-install` @ `203a6554`:
+      - `native/tools/phone-build.ps1` builds the arm64 APK and serves a LAN
+        install page with version, commit and build time, plus an `-Install`
+        adb path;
+      - verified: a LAN fetch from another process, and an update-install on
+        the API 34 emulator with saves preserved;
+      - pending: `verify-native -Quick -Package` and the physical Pixel 6 Pro
+        test.
+- **Wave 9 (v1.1.94, 29 Nov 2026)** reduces cutover risk.
+  - **Standard pre-integration check:**
+    `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
+    runs both compilers (about 22–28 min). Add `-Quick` (about 3 min),
+    `-Dev` and `-Package` as needed. Results go to
+    `artifacts/verify-native/<timestamp>/summary.json`. Pass presets one per
+    switch; a comma string is rejected (N05g).
+  - N05f save portability:
+    - v1.1.85, v1.1.88, v1.1.92 and v1.1.93 read each other's saves (Save 1),
+      with state, journal and continuation digests matching, including
+      mid-resolution saves;
+    - a Save 2 fixture is rejected cleanly with its bytes preserved;
+    - browser JSON and snapshot-only imports, backup restore and corrupt-file
+      handling all work;
+    - Android SAF import and `adb install -r` preserve slots;
+    - the Windows system picker remains a manual check.
+  - N06b shared input-to-visible fixture (`native/docs/input-latency-fixture.md`):
+    - same seed-42 timeline, 240 targets and 1120×640 window in both runtimes;
+    - native was 13.7 ms p50 from input to `SDL_RenderPresent` return (vsync
+      at 144 Hz), against 224 ms to Chrome compositor presentation;
+    - Chrome measured 16× native at p50 and 20× at p95 at these endpoints;
+    - the Pixel recipe is ready for Cam.
+  - Supervisor checks of the v1.1.94 tip:
+    - `verify-native.ps1 -Package`: 118 passed, 0 failed;
+    - seven quiet pairs against the v1.1.93 package showed median paired
+      deltas of +0.021 / +0.037 / +0.010 ms at p50 / p95 / p99, within spread,
+      with every scrub presented in one frame;
+    - `npm run verify` and `check:docs`.
+  - The assessment's remaining-work list is refreshed. Every remaining item
+    except presentation fidelity needs Cam:
+    - the Pixel run (APK and recipe ready);
+    - native CI (the matrix exists);
+    - the Windows picker check;
+    - signing, distribution and crash symbols;
+    - the cutover choice.
+
+- **Wave 8 (v1.1.93, 29 Nov 2026)** closes the last player-facing Partial
+  rows. The inventory now has 74 Done, 0 Partial and 0 Missing player rows.
+  - N04aa atlas composition:
+    - mountain relief joined along shared borders, with painted feet blended
+      into local terrain;
+    - terrain-kit road and bridge stencils at close zoom, with continuous ink
+      kept at overview for compact legibility;
+    - Motion-aware ferries on viewed time, with no idle pose updates.
+  - N04z Stock-boundary transfers: after a scrub settles (the requested second
+    has presented and 150 ms without input), a cancellable background restore
+    recovers the overwritten previous batch.
+    - The timegraph gained `backgroundStateAtSecond`. It yields to any
+      interactive restore and checks for cancellation between replay seconds.
+    - The foreground restore path is unchanged.
+  - N05e local diagnostics:
+    - rotating logs, Windows minidumps with a next-launch crash notice, and
+      **Copy diagnostics** (logs, crash notes, dumps and preferences, never
+      saves);
+    - Android mirrors warnings to logcat;
+    - logs carry only application-owned text, with no paths or error
+      strings;
+    - nothing is sent anywhere. Locations are in `native/README.md`.
+  - Supervisor checks of the v1.1.93 tip:
+    - both compilers' full matrix (68/68 CTests, 80 smoke runs, parity);
+    - the dev reload smokes and the compiler forecast parity check;
+    - seven quiet pairs against the v1.1.92 package showed median paired
+      deltas of +0.020 / +0.071 / +0.145 ms at p50 / p95 / p99, against
+      spreads of 0.032 / 0.159 / 0.355, with every scrub presented in one
+      frame (`artifacts/int-wave8/bench-wave8/`);
+    - `npm run verify` and `check:docs`.
+  - Waiting on Cam:
+    - the Pixel 6 Pro full-art run;
+    - native CI;
+    - the cutover choice (see `native/docs/cutover-assessment.md`);
+    - release signing and distribution;
+    - Windows symbol archiving for minidumps, which depends on distribution.
+
+- **Wave 7 (v1.1.92, 29 Nov 2026)** completes the desktop N05 evidence and
+  adds the cutover assessment.
+  - N05c Android full-art package:
+    - debug-signed arm64-v8a and x86_64 APKs (about 88–89 MiB) with the same
+      88 assets as the Windows package;
+    - an emulator (API 34 x86_64, WHPX) checked offline launch, touch
+      scrubbing, Settlement, Life Map, low-memory trim, Home and foreground,
+      the landscape lock and save survival;
+    - it found and fixed a resume bug in which a held preview fell back to an
+      earlier second while the chart was still paging in;
+    - the emulator timegraph matched all 2,048 reference hashes;
+    - the APK build command is in `native/README.md`. The emulator is
+      additive in the shared SDK.
+  - N05d reproducibility:
+    - a cold local clone bootstrapped and packaged with its own toolchain:
+      about 130 s clone, 375 s bootstrap and 577 s package, with every
+      download pinned;
+    - `dev`, `dev-clang`, `optimized`, `optimized-clang` and the packaged
+      build all match step and replay parity;
+    - `native/tools/check-forecast-compiler-parity.mjs` shows MSVC and clang
+      forecasts identical for seeds 42, 1867 and 7 through second 32,000;
+    - Debug connected smokes now have a 300 s CTest budget.
+  - N06a cutover assessment: `native/docs/cutover-assessment.md` (72 Done,
+    2 Partial, 0 Missing player rows, desktop native and browser measurements,
+    and rollout options). The decision is Cam's.
+  - Supervisor checks of the v1.1.92 tip:
+    - both compilers' full matrix (67/67 CTests, 80 smoke runs, parity);
+    - the dev reload smokes;
+    - the compiler forecast parity check (clang ran 32,000 sim-s in 195 ms);
+    - the rebuilt package's smoke from Temp with only system `PATH`;
+    - `npm run verify` and `check:docs`.
+  - Waiting on Cam:
+    - the physical Pixel 6 Pro full-art run (the arm64 APK is ready);
+    - native CI;
+    - the cutover choice;
+    - release signing and distribution.
+
+- **Wave 6 (v1.1.90, 29 Nov 2026)** starts N05.
+  - N05a Windows Full game package: run
+    `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1`.
+    It writes a self-contained folder and `Laughing-Waffle-win64.zip` (about
+    79 MiB) to `native/build/optimized/package/`. Assets resolve beside the
+    executable, with a named-file error when the package is incomplete.
+    Saves and preferences stay in per-user AppData, and the title and
+    `--version` show the version and commit. The supervisor extracted the zip
+    into Temp with only system folders on `PATH`; `--version`, the connected
+    smoke and the compact settlement smoke passed.
+  - N04y coverage finish and polish:
+    - the context-aware Atlas/Life Map/Settlement/Locate dock;
+    - shared cost icons on Life Map choices;
+    - a Motion-aware forecast reveal that keeps the previous scope and series;
+    - swaying Creep sprites;
+    - the 640×360 Coming Dark overlap fixed;
+    - dimmed graph and wheels kept behind modals;
+    - toolbar layout trimmed.
+  - Verification of the v1.1.90 tip, on MSVC and clang:
+    - 67/67 CTests;
+    - 80 app smoke runs;
+    - 30 windows / 153 comparisons and 34 journals / 252 checkpoints;
+    - `npm run verify` and `check:docs`.
+  - Seven MSVC pairs against a `0d7f4c0e` (v1.1.89) control, with a worker
+    building concurrently so spreads were wide: median paired frame deltas of
+    −0.341 / −0.308 / −0.331 ms at p50 / p95 / p99. Every scrub presented in
+    its requesting frame. This recovers wave 5's p50 cost. Raw reports are in
+    `artifacts/int-wave6/bench-wave6/`.
+  - v1.1.91 adds N05b, the development iteration loop, after its worker
+    reconciled it with N05a.
+    - The `dev` build live-reloads RML, RCSS, artwork, glossary and help.
+      **F5** forces a reload and **F8** toggles the diagnostics overlay.
+    - Reload keeps the screen, selection, viewed second and scroll positions.
+      Edits to captured rule definitions apply on New Game, with a notice.
+    - `gameAssetPath()` reads checkout sources in Development and `assets/`
+      beside the executable in packaged and optimized builds.
+    - Median incremental rebuilds: a UI `.cpp` takes 12–14 s and a sim `.cpp`
+      10 s. RCSS reloads in about 0.7–0.9 s and presentation JSON in about
+      0.1 s.
+    - Supervisor checks:
+      - the full two-compiler matrix (67/67 CTests, 80 smoke runs, parity);
+      - the dev build's `--reload-smoke` at both sizes;
+      - the optimized build rejects `--reload-smoke`;
+      - seven pairs against the v1.1.90 package showed median paired deltas of
+        −0.279 / −0.232 / −0.019 ms (p50/p95/p99), within spread, with every
+        scrub presented in one frame. Absolute times were about 5 ms for both
+        builds because of other machine load.
+    - A full Debug CTest run times out seven UI smokes against their 60 s
+      limit. The optimized presets are the supported test path.
+  - Native CI awaits Cam's decision on GitHub runner use.
+
+- **Wave 5 (v1.1.89, 29 Nov 2026)** covers the inventory's remaining Partial
+  rows.
+  - N04u Vassal identity: founder introduction and dossier with locked class
+    tabs, successor portraits with atlas preview, Life Map node art and
+    view-local route pins, a Prestige ledger, and Heirloom and relic
+    comparison. It fixed the N04q tooltip overlap and the empty level-0 EXP bar.
+  - N04v shell: autosave with retry/export, validated import with a slot
+    picker, the pause menu, lifecycle recovery, help pins sharing one glossary,
+    the guided opening, persisted Graphics and Motion preferences, Settlements
+    and Souls totals, and the 640×360 settlement header fix.
+  - N04w settlement depth: the Census tab, board face icons and segmented
+    Charge, construction cues, the Coming Dark panel, and committed Prestige,
+    time and outcome feedback.
+  - N04x atlas fidelity: seeded biome interiors, peat banks, fitted Crown and
+    village plans, and roads that bend around landmark foundations.
+  - No simulation changes. The supervisor carried N04u's Life Map pin reset
+    into N04v's relocated `refreshShell`, and derived exported save metadata
+    versions from the written header.
+  - Verification of the v1.1.89 tip, on MSVC and clang:
+    - 67/67 CTests;
+    - 80 app smoke runs, including the new `--shell-smoke`,
+      `--shell-preferences` and `--chaos-smoke`;
+    - 30 windows / 153 comparisons and 34 journals / 252 checkpoints;
+    - `npm run verify` and `check:docs`.
+  - Seven quiet MSVC pairs against a `96923091` (v1.1.88) control measured
+    median paired frame deltas of +0.139 / +0.225 / +0.269 ms at p50 / p95 /
+    p99, against spreads of 0.121 / 0.331 / 0.661. p50 is 0.018 ms over
+    spread. The cost is in `render_present` (+0.18 ms). Every scrub presented
+    in its requesting frame. Terrain bake fell from 534 to 505 ms, and chart
+    bytes are unchanged. The tip remains faster than v1.1.85 at p50. Raw
+    reports are in `artifacts/int-wave5/bench-wave5/`.
+  - Open polish:
+    - Recover the small p50 render cost.
+    - At 640×360 the Coming Dark panel's header overlaps the map zoom
+      buttons.
+    - Behind modals (pause, outcome) the graph traces and wheel art are not
+      drawn, so the dimmed graph looks empty.
+    - Manual checks remain for the OS file picker, physical Android lifecycle
+      and real GPU device loss.
+
+- **Resumed 29 Nov 2026** after Cam's pause. v1.1.87 integrates wave 4,
+  which covers the rest of the inventory's proposed order.
+  - N04q Vassal decision and succession: one decision component with
+    before→after previews, timed resolution and recaps, the level-up and
+    Commission gates, the Vassal HUD, Campaign and Crossroads targets on the
+    atlas, and handoff to succession or the run end.
+  - N04r Research and card consequences: the Research HUD and searchable
+    Library, one shared card inspector with glossary, multiplier source
+    ledgers and detached Shop construction previews.
+  - N04s time inspection controls: Sun/Moon wheels and the Moon reference,
+    tenure focus with life-event pins, combinable series with a paged legend,
+    and opt-in timeline audio (default off).
+  - Sim changes are read-only queries or behaviour-preserving extractions
+    (Campaign force, resolution gains, natural offer chances, multiplier
+    sources). Parity is unchanged.
+  - Verification of the v1.1.87 tip, on MSVC and clang:
+    - 63/63 CTests;
+    - 68 app smoke runs, including the new `--vassal-smoke`, `--research-smoke`
+      (with silver/gold/diamond starts) and `--time-inspection-smoke`;
+    - 30 windows / 153 comparisons and 34 journals / 252 checkpoints;
+    - `npm run verify` and `check:docs`.
+  - Frame budget, recovered in v1.1.88 by N04t (astra). It removed repeated
+    toolbar sizing and per-frame document searches, and regional chart
+    envelopes now share identical records. Seven quiet MSVC pairs of the
+    v1.1.88 tip against a `4e5bb119` (v1.1.85) control:
+    - median paired frame deltas of −0.273 / −0.293 / −0.115 ms at p50 / p95
+      / p99, against spreads of 0.078 / 0.096 / 0.190;
+    - every scrub presented in its requesting frame;
+    - `chart_bytes` 8.05 MB (19.3 MB in v1.1.87, 7.0 MB in control).
+    - p99 is noisy with about 110 scrub frames per run: one candidate run
+      reached 5.03 ms. Raw reports are in `artifacts/int-n04qrs/bench-n04t/`.
+    - Before the fix, v1.1.87 measured +0.235 ms at p50 against a 0.071
+      spread (`artifacts/int-n04qrs/bench-merged/`).
+  - Minor: the "Before edit" tooltip overlaps the decision panel's EXP row,
+    and the HUD shows an empty EXP bar outline at level 0. Both are assigned to
+    N04u.
+  - Wave 5 from v1.1.88 covers the inventory's remaining Partial rows:
+    - N04u Vassal identity, succession choice and Life Map planning;
+    - N04v shell, saves, help and onboarding (including the 640×360
+      Overview crowding from N04p);
+    - N04w settlement depth, global threat and feedback;
+    - N04x atlas fidelity (interiors, wetlands, city plans and roads).
 
 - **Resumed 25 Nov 2026.** Cam benched the browser performance backport and the
   laptop worker setup (the laptop keeps sleeping). Native app work continues.
@@ -628,10 +911,19 @@ the LAN address:
   - Picker rows and the title badge name a custom slot, for example
     `switch-test (t3/mobile-build-iteration)`.
 
-Not verified: the Tailscale path from the phone (Tailscale was off; the
-desktop side answers on 100.105.63.49), long-pressing the launcher icon for
-the Builds shortcut (adb opened the same screen), two real branches, and pulls
-over mobile data.
+Over Tailscale, 30 Nov 2026, after merging main v1.1.96 into the branch
+(v1.1.97). The phone was on mobile data with Tailscale on (tailnet address
+100.92.205.71); there was no adb link and no Wi-Fi.
+- The build was published as code `190eb8e`, ui `02c8fa8`, art `ca1fdd7`.
+- The app fetched the slot list and manifest at 02:11:57Z.
+- It then fetched 41 UI and art files (12.7 MB), finishing at 02:12:07.
+- The 14.8 MB APK (gzip) took 3.1 s, ending at 02:12:11.
+- It checked in again at 02:12:21.
+- INSTALL_RESULT_PENDING (confirmation, Play Protect and fingerprint on the
+  phone).
+
+Not verified: long-pressing the launcher icon for the Builds shortcut (adb
+opened the same screen) and two real branches.
 
 Next ready action: with phone Tailscale on and Wi-Fi off, publish a UI change
 and confirm that the prompt and the download arrive. Then N02b. Code updates
@@ -4969,6 +5261,2486 @@ series had a p99 delta outside the control spread. Moving Stock details
 to an on-demand read reduced median settlement model p95 from 0.055 to
 0.036 ms. The runner and reports are in `artifacts/n04p/run-paired.ps1` and
 `artifacts/n04p/paired-final/`.
+
+### N04q - Vassal decision and succession sequence
+
+**Paused for supervisor review.** The local implementation, Windows
+verification and paired benchmarks finished before Cam's pause arrived.
+Supervisor review and integration remain pending. On resume, review this
+branch against the N04q scope and use the reproduction commands below
+for any integration recheck. The control executable was removed and
+the worktree has no running native game or demo.
+
+Implemented on `t3/vassal-succession-sequence` from v1.1.85 (`4e5bb119`).
+Open **Life Map** and enter a node. Select a choice, read its settlement,
+cost, separate risk rolls and before-to-after estimates, then confirm.
+Campaign and Crossroads present legal targets on the atlas. Crossroads
+shows the proposed road before construction. The Vassal's portrait, EXP,
+stats, held Heirlooms and Commission or Retinue stay visible in the Shop
+and decisions. A queued level-up explains the entry gate and shows the
+stat change before confirmation.
+
+The session validates a staged batch on an isolated copy and publishes
+the browser payloads at the held second. A timed decision then advances
+to its pending boundary through replay and presents a calendar, Age,
+Prestige and EXP recap. Delve identifies its elapsed time and returns to
+the Shop. Retirement and death show the inheritance report before
+successor selection or the existing run outcome. Native pending saves
+resume automatically. The recap uses the saved journal to recover the
+pre-confirmation state when available. A standalone imported snapshot
+shows value changes from the saved point. The save schema, RNG draws and
+simulation rules are unchanged.
+
+#### Reproduction
+
+Run from the repository root after linking the shared toolchain:
+
+```powershell
+. native/tools/env.ps1
+node native/src/tests/life_ui_fixture.mjs artifacts/n04q/life
+node native/src/tests/vassal_ui_fixture.mjs artifacts/n04q/vassal
+node native/reference/territory-ui-fixture.mjs artifacts/n04q/territory.json
+node native/reference/trace.mjs
+foreach ($preset in 'optimized', 'optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    foreach ($width in 1120, 640) {
+        $height = if ($width -eq 1120) { 640 } else { 360 }
+        $capture = "artifacts/n04q/$preset-$width"
+        foreach ($smoke in '--settlement-smoke', '--crest-smoke', '--interaction-smoke', '--run-smoke') {
+            & $game $smoke --seed 42 --size $width $height
+        }
+        & $game --life-smoke artifacts/n04q/life --seed 42 --size $width $height
+        & $game --vassal-smoke artifacts/n04q/vassal --seed 42 --size $width $height --capture "$capture-vassal"
+        & $game --territory-smoke artifacts/n04q/territory.json --size $width $height
+        & $game --run-smoke --load artifacts/n04q/last-tenure.json --size $width $height
+        & $game --run-smoke --load artifacts/n04q/territorial-loss.json --size $width $height
+        & $game --seed 42 --size $width $height --capture "$capture-standard"
+    }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+}
+```
+
+Build the prepared last-tenure and territorial-loss saves with the N04n
+recipe above, writing to `artifacts/n04q/`. Use fresh capture directories.
+Research and the Library, the shared inspector, and timegraph transport
+work remain in their own items.
+
+Both Windows presets passed 58 CTests and the play, settlement, crest,
+interaction, run, prepared last-tenure, prepared territorial-loss, Life
+Map, Vassal and territory smokes at the applicable sizes. Both standard
+capture sizes completed on each compiler. Step parity passed 30 windows and
+153 comparisons with zero masks. Replay matched 34 journals, 252 checkpoints
+and 55 rejections in all three native replay modes on each compiler.
+`npm run verify` passed.
+
+The Vassal smoke drives 13 browser exhibits with SDL input. It checks each
+authored payload and compares the native live digest and authoritative rebuild
+with the browser result. It includes successor appointment, vault overflow,
+loadout, a save after accepted Founding and a native reload during a Delve.
+The captures use Direct3D 11 at 1120×640 and 640×360. Comparable before and
+after sequences are `artifacts/n04q/before-1120/`, `artifacts/n04q/before-640/`,
+`artifacts/n04q/verified-life-1120/` and `artifacts/n04q/verified-life-640/`.
+Decision and succession captures are in `artifacts/n04q/verified-vassal-1120/`
+and `artifacts/n04q/verified-vassal-640/`. Android device validation was
+outside this pass.
+
+#### Frame measurements
+
+Run each build with `--size 1120 640 --bench 2400 <json> --long-benchmark`.
+Nine final pairs alternated the MSVC candidate and an optimized
+`4e5bb119` control with the same executable basename. Windows x64,
+Core i9-10900K, RTX 3080, Direct3D 11, vsync off. Each run reached second
+32,192. The table gives the median of each run's percentiles in milliseconds.
+Control spread is the median absolute difference between successive controls.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Median paired delta | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Frame time | 3.884 / 4.774 / 5.133 | 2.961 / 4.234 / 5.154 | −0.203 / −0.326 / −0.548 | 0.285 / 0.680 / 0.918 |
+| Loaded scrub to present | 3.947 / 4.774 / 5.133 | 2.961 / 4.234 / 5.154 | −0.266 / −0.326 / −0.202 | 0.248 / 0.680 / 0.918 |
+
+All final percentiles were within the control spread. The candidate's
+loaded scrubs presented in one harness frame. Shared-machine p99 frame
+times ranged from 3.24 to 27.44 ms on control and 3.34 to 7.83 ms on
+candidate, so the measurements do not establish a speedup. Earlier paired
+runs exceeded the p99 spread while the quick atlas Reform built an unused
+recap and the scheduler ran inside scrubs. The final path skips that recap
+and only schedules resolutions from Live. Raw reports are
+`artifacts/n04q/bench-{13..21}-{control,candidate}.json`. The earlier
+samples are preserved in the same directory.
+
+**Cross-runtime handoff.** Both runtimes preserve the confirm boundary
+before advancing the clock and can rebuild the resolved state from the
+same browser actions. The native app keeps the recap outside the save
+schema and reconstructs its pre-confirmation readings from the saved
+journal on resume. The Vassal smoke exercises that boundary using
+browser-generated fixtures, including a Delve saved mid-resolution.
+
+### N04r - Research and card consequences
+
+**Supervisor integration (v1.1.87).** Merged with N04q and N04s. The merged tip passed the full two-compiler matrix, including this item's smokes. The paired frame benchmark of the merged tip is in the Handoff.
+
+Originally paused WIP. On `t3/research-card-consequences` from `4e5bb119` (v1.1.85). Use the
+Research HUD button on the atlas or Life Map to open the Library. It reads the
+viewed second and shows unlock thresholds, natural Practice offer chances and
+the next milestone. Search combines with class pool, card type, Trait and
+availability filters. Locked cards can still be inspected.
+
+Select a Structure or Practice on a settlement board or in a Shop, then choose
+**Inspect card**. A Library card opens the same inspector directly. Its compact
+layout fills the safe area. The inspector uses captured definitions and existing
+art, including the resource icons already loaded for settlement crests. It
+shows Charge, construction cycles, resource inputs and the keyword glossary.
+Installed Practices show paired Output and Capacity fittings and their sources.
+
+In a construction Shop, hover an offer or a valid destination, or stage a
+change. The Shop lists affected installed Practices and distinguishes immediate
+changes at checkout from support after completion. This evaluates a detached
+tableau at the held settlement's conditions. Other unfinished Structures retain
+their current construction status. Shop and Reform quotes use years, moons and
+phases. Shop cards and totals use the hourglass and resource icons and show
+blocked quote reasons.
+
+The Shop and Research reading share the existing tier and natural offer rules.
+The same Stock multiplier evaluator produces simulation values and the inspection
+ledger. Library, inspection and draft previews leave Live, RNG, journal, state
+schema and replay intact. The native presentation work leaves the browser
+entry points and captured definitions independently runnable.
+
+**Cross-runtime handoff.** The [Research fixture](reference/research-ui-fixture.mjs)
+uses the browser's second runner and Observation to cross each tier threshold
+from one Research below it. The native smoke restores the same activation
+second and checks the HUD, Library and authoritative digest. The Shop smoke
+uses the existing browser public works exhibit to show the Leaking Granary's
+capacity contribution disappearing before checkout and verifies the exact
+checkout journal and replay.
+
+#### Reproduction
+
+From the worktree root in PowerShell. Use fresh capture directories for each run.
+
+```powershell
+. native/tools/env.ps1
+node native/reference/trace.mjs
+node native/reference/research-ui-fixture.mjs artifacts/n04r/fixtures
+node native/src/tests/life_ui_fixture.mjs artifacts/n04r/fixtures/life
+node native/reference/territory-ui-fixture.mjs artifacts/n04r/fixtures/territory.json
+foreach ($preset in 'optimized', 'optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure --parallel 4
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+    foreach ($width in 1120, 640) {
+        $height = if ($width -eq 1120) { 640 } else { 360 }
+        $shots = "artifacts/n04r/$preset-$width"
+        & $game --settlement-smoke --seed 42 --size $width $height --capture "$shots-settlement"
+        & $game --crest-smoke --seed 42 --size $width $height
+        & $game --interaction-smoke --seed 42 --size $width $height
+        & $game --run-smoke --seed 42 --size $width $height
+        & $game --life-smoke artifacts/n04r/fixtures/life --seed 42 --size $width $height --capture "$shots-life"
+        & $game --territory-smoke artifacts/n04r/fixtures/territory.json --seed 42 --size $width $height
+        & $game --seed 42 --size $width $height --capture "$shots-standard"
+        & $game --research-smoke --seed 42 --size $width $height --capture "$shots-research"
+        foreach ($tier in 'silver', 'gold', 'diamond') {
+            & $game --research-smoke --load "artifacts/n04r/fixtures/research-$tier.json" --size $width $height
+        }
+        & $game --run-smoke --load artifacts/n04r/fixtures/last-tenure.json --size $width $height
+        & $game --run-smoke --load artifacts/n04r/fixtures/territorial-loss.json --size $width $height
+    }
+}
+npm run verify
+```
+
+Generate `last-tenure.json` and `territorial-loss.json` using the prepared
+starts recipe in [N04n](#reproduction-1), directing its output to
+`artifacts/n04r/fixtures/`.
+
+Both Windows presets passed 58 CTests each and the explicit smokes and captures
+above at 1120 × 640 and 640 × 360. Both matched 30 step windows (153 comparisons,
+zero masks), 34 journals (252 browser checkpoints in three replay modes), and
+55 rejections without state changes. The prepared Observation activation took
+99 to 100, 499 to 500, and 1999 to 2000 Research at second 1. The native HUD
+followed each threshold on restore and returned to the earlier reading on Live.
+Inspection, hover, staged construction and preview restores passed the digest
+and journal checks. Command transcripts are in `artifacts/n04r/optimized-final.txt`,
+`artifacts/n04r/optimized-clang-final.txt`, and `artifacts/n04r/parity-verification.txt`.
+
+The 1120 and 640 captures are under `artifacts/n04r/`. Compare
+`before-1120/04-practice-inspection.png` and `before-640/04-practice-inspection.png`
+with `capture-1120/05-settlement-inspector.png` and
+`capture-640/05-settlement-inspector.png`. Each `capture-<width>/` folder also
+contains `02-research-library.png`, `03-research-filtered.png`, and
+`04-library-inspector.png`. The Shop comparisons use
+`before-shop-<width>/17-demolition.png` and `shop-capture-<width>/17-demolition.png`.
+The latter folders include `15c-hover-consequences.png` for the hovered
+replacement. The Silver change is in `optimized-<width>-final-silver/06-threshold-transition.png`.
+
+#### Resume from the pause
+
+The optimized build and Windows smoke evidence are available at this checkpoint.
+The pause stopped the fresh `4e5bb119` control build and the repository-wide
+browser verifier. The control build was removed. Preliminary timing reports
+are exploratory, and the exact-base frame and loaded-scrub budget is still
+open. On resume, build one fresh optimized control from `4e5bb119`, alternate
+control and candidate at 1120 × 640 with `--seed 42 --bench 2400 <json>
+--long-benchmark`, and compare against the control spread. Finish
+`npm run verify` before integration. The coverage inventory records the
+remaining Life Map decision icon treatment and settlement-board art details.
+Physical Android validation is also open.
+
+### N04s - Time inspection controls
+
+**Supervisor integration (v1.1.87).** Merged with N04q and N04r. The merged tip passed the full two-compiler matrix, including this item's smokes. The paired frame benchmark of the merged tip is in the Handoff.
+
+
+Paused at Cam's request. The Sun/Moon wheels and reference, tenure focus
+and history markers, series chooser and legend, and opt-in SDL timeline audio
+are implemented. The last edit moves the rotating wheel artwork to the
+existing SDL card atlas and retains the RmlUi controls and text. This is a
+presentation change intended to reduce the work done on each restored frame.
+The paused tree builds with `cmake --build --preset optimized --parallel 5`.
+
+The next step is to run the inspection smoke and inspect captures at
+1120 × 640 and 640 × 360, including the atlas after a render-device reset.
+Then rebuild `optimized-clang`, run the verification matrix and alternate
+final `optimized` runs against a fresh `4e5bb119` control. The final frame
+budget is open. The benchmark and verification figures below are from the
+earlier RmlUi wheel renderer.
+
+Implementation on `t3/native-time-inspection-controls` from `4e5bb119`
+(v1.1.85). Drag either face clockwise to move forward or counterclockwise
+to rewind. A turn of the Sun is one year and a turn of the Moon is one Moon
+cycle. Tap a side or focus a face and use the arrow keys for one season or
+phase. Tap the Moon centre or **Moon** to read all six phases. The current
+phase is marked. Each reading shows Civilization totals from the viewed
+snapshot's current Moon when resolved, otherwise the previous Moon.
+
+**Tenure** focuses the Vassal at the viewed second. The adjacent chevrons
+select the previous or next recorded tenure, and the tenure button restores
+the full plot. Gold life-event pins show persisted labels and seek to their
+exact seconds. An open tenure uses the current forecast up to its first
+published end marker. Focus follows the committed Vassal ID across a
+decision. All time controls use the N04n request and the final poll before
+drawing, with generation checks at the restore boundary.
+
+**Series** combines groups and individual series. Civilization and local
+inspection keep independent choices during the app session. The legend
+pages through selected traces. The plot keeps both time lanes, and each
+trace has its own scale. Hover reads values for the visible legend page,
+and selecting a legend entry opens its help. Housing, residency, staffing,
+local holding and Chaos use existing summary fields and the same chart
+pyramid. The chart reuses the current block's bands for byte-identical
+successive site summaries. Each published second remains available for
+exact reads and restores.
+
+**Sound Off** is the default. The SDL stream samples the browser's
+24-second score against the viewed transport, including reverse and fast
+play. Hold, a pending restore, hidden windows and menus pause and clear
+the queue. A device-added event can reopen an enabled stream. The game uses
+the shared browser sprite sheet for wheel and phase art. The new controls
+are presentation-only and use the existing simulation, RNG, journal,
+save formats and replay.
+
+#### Verification
+
+Run from the worktree root in PowerShell after creating the toolchain junction.
+Use fresh capture directories. The two-tenure fixture rebuilds the browser's
+existing successor scenario at the second Vassal's appointment. The smoke
+checks Moon totals, forward and reverse pointer scrubs, Hold, keyboard
+steps, two independent sets of series, legend help, tenure pins, replay
+equality, forecast generation replacement while focused and dummy audio
+device recovery.
+
+```powershell
+. native/tools/env.ps1
+$d = 'artifacts/n04s'
+node native/reference/trace.mjs
+node native/reference/time-inspection-fixture.mjs "$d/time-inspection.json"
+node native/src/tests/life_ui_fixture.mjs "$d/life"
+node native/reference/territory-ui-fixture.mjs "$d/territory.json"
+# Prepare last-tenure.json and territorial-loss.json with the N04n recipe.
+foreach ($preset in 'optimized', 'optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset --parallel 5
+    ctest --preset $preset --output-on-failure --parallel 4
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+    foreach ($width in 1120, 640) {
+        $height = if ($width -eq 1120) { 640 } else { 360 }
+        $shots = "$d/tuned-$preset-${width}x${height}"
+        & $game --settlement-smoke --seed 42 --size $width $height
+        & $game --crest-smoke --seed 42 --size $width $height
+        & $game --interaction-smoke --seed 42 --size $width $height
+        & $game --run-smoke --seed 42 --size $width $height
+        & $game --life-smoke "$d/life" --size $width $height
+        & $game --territory-smoke "$d/territory.json" --size $width $height
+        & $game --run-smoke --load "$d/last-tenure.json" --size $width $height
+        & $game --run-smoke --load "$d/territorial-loss.json" --size $width $height
+        & $game --seed 42 --size $width $height --capture "$shots-standard"
+        & $game --time-inspection-smoke --load "$d/time-inspection.json" --size $width $height --capture "$shots-inspection"
+    }
+}
+npm run verify
+```
+
+Before the final atlas edit, both presets passed 59 CTests, including the
+two new inspection smokes. Each preset passed 30 step windows and 153
+comparisons with zero masks, plus 34 journals, 252 checkpoints and 55
+rejections. The earlier two-size Windows smoke matrix and captures passed.
+The comparable seed-42 screenshot is `01-regional-map.png` in
+`artifacts/n04s/before-1120x640` and `artifacts/n04s/before-640x360`,
+and in `artifacts/n04s/tuned-optimized-1120x640-standard` and
+`artifacts/n04s/tuned-optimized-640x360-standard`. The matching
+`-inspection` directories contain Moon reference, local series, legend
+help, tenure focus and full timeline captures.
+
+#### Frame measurements
+
+Build the base revision `4e5bb119` and the candidate with `optimized`.
+Alternate their `waffle_native_game.exe` at 1120 × 640 using
+`--size 1120 640 --bench 2400 <json> --long-benchmark`. Seven pairs ran
+with other workers active. The table shows medians of per-run percentiles
+in milliseconds. Control spread is the median absolute difference between
+successive control runs.
+
+| Measurement | Control p50 / p95 / p99 | N04s p50 / p95 / p99 | Median paired delta | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Frame | 4.395 / 5.620 / 5.987 | 4.823 / 6.186 / 6.905 | +0.431 / +0.393 / +0.920 | 0.463 / 2.264 / 6.564 |
+| Loaded scrub to present | 4.395 / 5.672 / 6.252 | 4.823 / 6.186 / 6.905 | +0.429 / +0.393 / +0.920 | 0.489 / 2.238 / 6.432 |
+
+All 625 candidate and 670 control loaded scrubs presented in one frame.
+Median 1,000-year replacement time was 447 ms control and 444 ms candidate.
+The candidate range was 338–468 ms. Every run reached second 32,192.
+Forecast storage was byte-identical at 212,391,143 charged bytes across
+both generations. The candidate's current chart cache was 18.4 MiB
+(6.7 MiB control). The narrower settlement-summary path lowered candidate
+summary transfer p95 from 0.772 ms in the initial pairs to 0.497 ms in the
+tuned pairs. Raw reports and the launcher are in `artifacts/n04s/paired-tuned`
+and `artifacts/n04s/bench-paired.ps1`.
+
+A quieter seven-pair repeat before the atlas edit measured frame medians
+of 2.696 / 3.035 / 3.279 ms control and 2.997 / 3.556 / 3.896 ms candidate.
+Loaded scrub medians were 2.696 / 3.035 / 3.279 ms control and
+3.029 / 3.556 / 3.896 ms candidate. The median paired frame deltas
+(+0.278 / +0.260 / +0.611 ms) exceeded the control spread
+(0.152 / 0.239 / 0.294 ms). All 659 loaded candidate scrubs presented in
+their requesting frame. The 1,000-year replacement median was 282 ms.
+The quieter reports are in `artifacts/n04s/paired-review`.
+
+**Cross-runtime handoff.** The existing [timegraph guardrails](../docs/timegraph-optimisation-guardrails.md)
+and [browser restore measurements](../docs/research/timegraph-performance-implementation.md)
+informed the use of immutable viewed snapshots, every-second summaries and
+published bounds. The native graph now has a second UI input for the same
+priority restore. The successor scenario exercises a cancelled request
+before a forecast-generation change. The new series can reuse existing
+summary aggregates without increasing forecast payload size.
+
+### N04t - Recover the wave 4 frame budget
+
+The Windows target was the seven-pair loaded scrub workload from N04s, with
+`95454110` (v1.1.87) as the starting point and `4e5bb119` as the control.
+Every measured frame starts before the input request and ends after
+`SDL_RenderPresent`. Only frames during replacement forecasting enter the
+frame distribution. Loaded scrub latency spans the actual request and first
+present of the restored snapshot. The 2,400 argument is a frame limit.
+
+#### Attribution
+
+The original seven MSVC pairs in `artifacts/int-n04qrs/bench-merged` in the
+supervisor checkout gave the following median paired p50 deltas.
+
+| Boundary | Wave 4 minus control (ms) |
+| --- | ---: |
+| Whole loaded frame | +0.2354 |
+| Prepare view, render and present | +0.1926 |
+| Summary transfer and chart accumulation | +0.0405 |
+| Difference after the above two median deltas | +0.0023 |
+
+The last row includes percentile arithmetic. The following timings are
+diagnostics on v1.1.87, independent of the uninstrumented acceptance runs.
+Timers around view calls, SDL submission, presentation and RmlUi's
+`FormattingContext::FormatIndependent` sampled only loaded frames. Three
+rounds compared the complete view with five CSS visibility variants, in
+forward/reverse/forward order. Hiding a group also changes its parent's
+layout and can hide controls shared with the older release. Group formatting
+timers include repeated shrink-to-fit measurement. Their values overlap.
+
+| Element or call | Loaded p50 (ms) | Observation |
+| --- | ---: | --- |
+| Final RmlUi update including layout | 1.423 | Hiding all sampled wave 4 controls lowered this to 1.154. |
+| Sun/Moon group layout | 0.095 | Two label writes/frame at the median. Label update code took 0.0007 ms and three SDL sprite draws took 0.0014 ms. |
+| Navigation and series row layout | 0.155 / 0.079 | Hiding tenure navigation, Moon and Sound brought the rows to 0.101 / 0.040 ms. |
+| Research HUD layout | 0.070 | Header-controls formatting fell from 0.301 to 0.186 ms with the button hidden. Research refresh itself took 0.0009 ms. |
+| Legend layout | 0.006 | Menu rebuilds were already gated on changed selections. |
+| Survival strip layout | 0.221 | This strip existed in the control. Its refresh still wrote Advance Live's display on each scrub. |
+| Document ID lookup inside view calls | 0.205 | 45 breadth-first searches/frame at the median. The tree included closed panels. |
+| Closed Vassal screen, cards layer, series menu, Moon report | 0.000 | No independent formatting calls on these hidden roots in the measured view. |
+| RmlUi render / SDL present | 0.405 / 0.385 | Absolute phase costs. Neither individually explains the original render/present delta. |
+
+The profiler patch, ablation launcher and instrumented JSON are in
+`artifacts/n04t/profile-change.txt`, `artifacts/n04t/instrument.py`,
+`artifacts/n04t/layout_probe.py`, `artifacts/n04t/jobs.py` and
+`artifacts/n04t/profile`. Timing and hide controls were removed for the
+shipping binaries.
+
+#### Changes and results
+
+The right-aligned header and navigation toolbars use the available width.
+RmlUi can lay out their buttons directly, and unused row space passes input
+through to the underlying control. The two fixed-width calendar faces have
+a definite group width. View lookups reuse RmlUi observer pointers until the
+corresponding elements are destroyed. Advance Live updates its display
+only when its visibility changes.
+
+Each 16-second regional block now shares the preceding block's record when
+all 14 first/last/min/max bands match exactly. The same rule applies at
+coarser levels. Each region and block retains a direct index, and a partial
+leaf stays readable as it fills. The first implementation grew contiguous
+record vectors and copied them during transfer. Its seven-pair summary p99
+delta was +0.374 ms. Pages of 128 records removed those large copies.
+Exact per-second lookups still read the forecast summaries.
+
+Seven fresh pairs ran sequentially on Windows x64, MSVC optimized, D3D11,
+1120 × 640. Each cell lists p50 / p95 / p99 in milliseconds. Control and
+candidate columns are medians of per-run percentiles. Paired delta is the
+median of candidate minus its matched control. Control spread is the median
+absolute difference between successive controls.
+
+| Metric | Control | N04t | Paired delta | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Frame | 2.685 / 3.012 / 3.471 | 2.414 / 2.972 / 3.524 | −0.304 / −0.116 / −0.247 | 0.115 / 0.194 / 0.790 |
+| Loaded scrub to present | 2.688 / 3.012 / 3.471 | 2.414 / 2.972 / 3.524 | −0.304 / −0.116 / −0.247 | 0.118 / 0.194 / 0.790 |
+| Render and present | 2.542 / 2.832 / 3.291 | 2.280 / 2.808 / 3.341 | −0.275 / −0.136 / −0.241 | 0.086 / 0.142 / 0.769 |
+| Summary transfer | 0.116 / 0.164 / 0.210 | 0.121 / 0.169 / 0.199 | +0.009 / +0.017 / −0.004 | 0.006 / 0.016 / 0.044 |
+
+Every one of the 819 candidate and 726 control scrubs presented in the
+requesting frame. Every replacement reached second 32,192. Replacement
+forecast medians were 285.3 and 284.7 ms respectively. Current chart storage
+fell from 19,289,320 to 8,054,128 bytes (control 7,010,808). Forecast-charged
+storage remained 212,391,143 bytes. The final paired frame deltas meet the
+control-spread target at all three percentiles. Tails varied more than the
+median. Summary transfer still has a small positive p50/p95 delta.
+
+The intermediate UI-only pairs are in `artifacts/n04t/ui-pairs`, the
+contiguous-record experiment in `artifacts/n04t/final-pairs`, and the
+selected, uninstrumented build in `artifacts/n04t/paged-pairs`.
+
+#### Reproduction
+
+Run from the task worktree root in PowerShell. The existing control is
+launched from its own build directory. Odd pairs run control then candidate.
+Even pairs reverse that order. Run benchmarks with builds and tests idle.
+
+```powershell
+. native/tools/env.ps1
+$d = (Resolve-Path artifacts/n04t).Path
+$control = (Resolve-Path ../ctl-4e5bb119/native/build/optimized).Path
+$candidate = (Resolve-Path native/build/optimized).Path
+$out = New-Item -ItemType Directory "$d/repeat-pairs"
+foreach ($i in 1..7) {
+    $order = if ($i % 2) { 'ctl','cand' } else { 'cand','ctl' }
+    foreach ($name in $order) {
+        $build = if ($name -eq 'ctl') { $control } else { $candidate }
+        Push-Location $build
+        .\waffle_native_game.exe --size 1120 640 --bench 2400 "$out/$name-$i.json" --long-benchmark *> "$out/$name-$i.log"
+        Pop-Location
+    }
+}
+```
+
+The two prepared run starts follow the N04n recipe with the output directory
+changed to `artifacts/n04t`. The step and replay checks used the matching
+supervisor corpus (read-only traces and windows, replay output local to this
+checkout). A fresh corpus can be generated with
+`node native/reference/trace.mjs`. Use fresh capture directories.
+
+```powershell
+$d = 'artifacts/n04t'
+node native/src/tests/life_ui_fixture.mjs "$d/life"
+node native/reference/territory-ui-fixture.mjs "$d/territory.json"
+node native/src/tests/vassal_ui_fixture.mjs "$d/vassal"
+node native/reference/research-ui-fixture.mjs "$d/research"
+node native/reference/time-inspection-fixture.mjs "$d/time-inspection.json"
+foreach ($preset in 'optimized','optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    foreach ($w in 1120,640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        foreach ($mode in 'settlement','crest','interaction','run','research') {
+            & $game "--$mode-smoke" --seed 42 --size $w $h
+        }
+        & $game --life-smoke "$d/life" --size $w $h
+        & $game --territory-smoke "$d/territory.json" --size $w $h
+        & $game --vassal-smoke "$d/vassal" --size $w $h
+        foreach ($tier in 'silver','gold','diamond') {
+            & $game --research-smoke --load "$d/research/research-$tier.json" --size $w $h
+        }
+        & $game --time-inspection-smoke --load "$d/time-inspection.json" --size $w $h
+        foreach ($start in 'last-tenure','territorial-loss') {
+            & $game --run-smoke --load "$d/$start.json" --size $w $h
+        }
+        & $game --seed 42 --size $w $h --capture "$d/after-$preset-$w"
+    }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+}
+```
+
+Both optimized presets passed 63/63 CTests and all 33 explicit verification
+commands per compiler. Step parity covered 30 windows and 153 comparisons
+with zero masks. Replay covered 34 journals, 18 action kinds, 252 checkpoints
+and 55 expected rejections. Repository-wide `npm run verify` passed in a
+disposable checkout with the native edits applied. The log is in
+`artifacts/n04t/root-verify.log`. The exact native invocations and results are
+in `artifacts/n04t/verify-optimized` and `artifacts/n04t/verify-optimized-clang`.
+
+At each size and on both compilers the opening atlas, settlement, local
+belief graph, run end and title matched their compiler's before captures
+pixel-for-pixel. Of 26 standard captures, 15 were identical at 1120 and 18
+at 640 on each compiler. The remaining differences include live animation,
+forecast progress, toast expiry and save timestamps. The MSVC before set is
+in `artifacts/n04t/before-1120` and `artifacts/n04t/before-640`. The Clang
+before set is the supervisor's v1.1.87 integration capture.
+
+For an additional comparison of the affected controls, rerun these MSVC
+smokes at each size with a fresh capture destination.
+
+```powershell
+& "$candidate/waffle_native_game.exe" --time-inspection-smoke --load "$d/time-inspection.json" --size $w $h --capture "$d/panels-time-$w"
+& "$candidate/waffle_native_game.exe" --research-smoke --seed 42 --size $w $h --capture "$d/panels-research-$w"
+```
+
+All 20 panel captures matched the v1.1.87 integration images pixel-for-pixel,
+including both wheel and legend controls, tenure focus, the Research Library
+and the two card inspector entry points.
+
+**Cross-runtime handoff.** The browser guardrails and restore measurements
+require a single presented second across the plot, map and settlement. The
+native optimization preserves both pre-draw restore polls. Exact sharing of
+identical regional envelopes is reusable where a chart retains many series.
+The toolbar measurement and breadth-first ID lookup costs are specific to
+RmlUi. Browser implementation, simulation, RNG, schemas, replay ordering
+and Android hardware measurements are outside this pass.
+
+### N04v - Shell, saves, help and onboarding
+
+Implemented on `t3/shell-saves-help-onboarding` from `96923091` (v1.1.88).
+Save & menu pauses the current screen and selection. Continue restores the
+same inspection, including a held preview. Focus loss and graphics recovery
+give visible feedback. Background suspension cancels forecast work and
+restores the held second within the replacement forecast's available range.
+
+The first safe dirty frontier after the 20-second interval starts an
+asynchronous autosave of the immutable committed state, replay base and
+journal. The last successful write appears in the utility rail and pause
+menu. If a slot write fails, retry and portable export remain available.
+A failed save when closing the window keeps the run open for recovery.
+The SDL picker exports native v1 backups and accepts those backups, browser
+runner v33 JSON, and raw GameState v53 JSON for generated regional worlds.
+Import replays the save before enabling the three manual destinations, with
+confirmation for occupied slots. Graphics switches and Motion are stored
+separately in device preferences. Timeline sound starts off.
+
+The new-game opening waits for the full forecast and prepared atlas. The
+player can cancel loading or retry a failed launch. The five-second reveal
+traverses the read-only timeline, stops at the published outcome and points
+to the founder introduction and the Moon reference. Skip and Reduced Motion
+open the outcome directly. Viewed settlement and population totals use the
+same snapshot as atlas ownership. The settlement header reserves separate
+rows for its time and Overview navigation. Card and readout help pins share
+one scrollable glossary and restore focus when dismissed.
+
+The changes are in the app save, shell, input and presentation layers. Core
+rules, seeds, GameState v53, native save v1, action payloads and authoritative
+replay are unchanged. The browser opening's complete-forecast gate and
+five-second tour carry over to native presentation. Both same-frame restore
+polls remain in place.
+
+#### Reproduce the Windows shell checks
+
+Run from the repository root with the two optimized native presets built.
+Use a fresh capture directory per preset and size. The second process reads
+the preferences written by the first. The scripted save test passes the file
+picker's result to the shell directly. The operating system dialog, physical
+Android lifecycle and a real GPU device loss still need manual verification.
+
+```powershell
+foreach ($preset in 'optimized','optimized-clang') {
+    $game = "native/build/$preset/waffle_native_game.exe"
+    foreach ($width in 1120,640) {
+        $height = if ($width -eq 1120) { 640 } else { 360 }
+        $shots = "artifacts/n04v/$preset-shell-$width"
+        & $game --shell-smoke --seed 42 --size $width $height --capture $shots
+        & $game --shell-preferences --seed 42 --size $width $height --capture $shots
+    }
+}
+```
+
+#### Verification and captures
+
+From the root, run the native prerequisites and fixture generators, then
+exercise each optimized preset. The last-tenure and territorial-loss fixtures
+use the N04n recipe. The step and replay corpus came from the N04t checkout
+with identical browser model and native reference sources.
+
+```powershell
+$d = 'artifacts/n04v/fixtures'
+node native/src/tests/life_ui_fixture.mjs "$d/life"
+node native/src/tests/vassal_ui_fixture.mjs "$d/vassal"
+node native/reference/territory-ui-fixture.mjs "$d/territory.json"
+node native/reference/research-ui-fixture.mjs "$d/research"
+node native/reference/time-inspection-fixture.mjs "$d/time-inspection.json"
+. native/tools/env.ps1
+$env:SDL_RENDER_DRIVER = 'direct3d11'
+foreach ($preset in 'optimized','optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure --parallel 4
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    foreach ($w in 1120,640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        $shots = "artifacts/n04v/$preset-complete"
+        foreach ($mode in 'settlement','crest','interaction','run','research') {
+            & $game "--$mode-smoke" --seed 42 --size $w $h
+        }
+        & $game --seed 42 --size $w $h --capture "$shots/capture-$w"
+        & $game --life-smoke "$d/life" --seed 42 --size $w $h
+        & $game --vassal-smoke "$d/vassal" --seed 42 --size $w $h
+        & $game --territory-smoke "$d/territory.json" --seed 42 --size $w $h --capture "$shots/territory-$w"
+        & $game --time-inspection-smoke --load "$d/time-inspection.json" --size $w $h
+        foreach ($tier in 'silver','gold','diamond') {
+            & $game --research-smoke --load "$d/research/research-$tier.json" --size $w $h
+        }
+        foreach ($start in 'last-tenure','territorial-loss') {
+            & $game --run-smoke --load "$d/$start.json" --size $w $h
+        }
+    }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+}
+```
+
+Both optimized presets passed 65 CTests and 35 explicit Windows runs,
+including the separate preference-restart process at each size.
+Step parity covered 30 windows and 153 comparisons with zero masks per
+compiler. Replay matched 34 journals, 18 action kinds, 252 checkpoints in
+three modes and 55 rejections. The shell scenario induces an atomic write
+failure, retries it, exports and imports a native backup, validates a
+browser runner journal, and tests replacement confirmation. It compares
+the restored journal and digest with replay after a committed founder choice
+while the player views a different second.
+
+MSVC before captures are in `artifacts/n04v/before-1120x640` and
+`artifacts/n04v/before-640x360`. Candidate captures and logs are under
+`artifacts/n04v/optimized-complete` and
+`artifacts/n04v/optimized-clang-complete`. Compare the 640 × 360 garrison picker
+in `before-territory-640x360/06-garrison-choices.png` and
+`optimized-complete/territory-640/06-garrison-choices.png` relative to that
+artifact root. The shell captures include pause, lifecycle recovery, nested
+glossary, failed save, import destination, graphics settings, opening retry,
+guided reveal, foreseen outcome, founder introduction and recovered settings
+in the second process.
+
+#### Paired frame measurements
+
+Seven alternating MSVC optimized pairs, 1120 × 640 with D3D11, compared
+N04v with an independent clean build of `96923091`. Each binary runs
+`waffle_native_game.exe --size 1120 640 --bench 2400 <report.json> --long-benchmark`.
+Values are per-run percentile medians in milliseconds. The control spread
+is the median absolute difference between successive control results.
+
+| Metric | Control p50 / p95 / p99 | N04v p50 / p95 / p99 | Paired delta | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Frame | 4.914 / 6.612 / 7.525 | 4.933 / 6.261 / 6.731 | −0.209 / −0.184 / +0.249 | 0.287 / 1.100 / 1.644 |
+| Loaded scrub to present | 4.917 / 6.612 / 7.525 | 4.938 / 6.261 / 6.731 | −0.228 / −0.184 / +0.249 | 0.293 / 1.100 / 1.644 |
+
+All runs published through second 32,192. The candidate presented every
+loaded scrub in its requesting frame. The noisiest control scrub took five
+frames. Both latency distributions met the control-spread target. Raw
+reports are in `artifacts/n04v/complete-paired`.
+
+### N04w - Settlement depth, the Coming Dark and feedback
+
+Native presentation on `t3/settlement-threat-feedback` from `96923091`
+(v1.1.88). **Overview** puts the two board summaries, Food, Housing,
+Currency, Force and roads together. **Census** shows age bars and an
+allegiance-by-specialty table, growth rates, Elder Order, token eligibility
+and the last complete local Moon. The read model groups immutable joint
+cohorts and uses the retained phase results and the native staffing query.
+
+Practice faces reuse the shared card figures, the live staffing and Charge
+readings, and the current second's bounded activation trace. The construction
+face combines the approved art with scaffold and blueprint ink and shows
+the cycle recipe beside the progress. Open the tile for the current site
+and completed Structure comparison. The atlas's **Creep** control opens
+**The Coming Dark**, with the viewed containment and pressure breakdown
+and the latest global Spawn. Touch drag, pointer wheel and keyboard scroll
+reach the rest of the panel.
+
+Committed feedback uses the actual treasury balance and gross income,
+decision source, elapsed time and outcome. The face and treasury cues use
+finite RCSS animations and static emphasis in Motion Reduced. Manual
+scrubs do not animate past activations. The native state layout, simulation,
+RNG, action journal, save format and replay inputs are unchanged. The
+cross-runtime performance handoff is the same revision-gated readout and
+finite animation policy. There is no browser timing claim from the native
+measurement.
+
+#### Reproduction
+
+```powershell
+. native/tools/env.ps1
+$d = 'artifacts/n04w'
+$f = "$d/fixtures"
+New-Item -ItemType Directory -Force $f | Out-Null
+node native/reference/settlement-depth-fixture.mjs "$f/settlement-depth.json"
+node native/src/tests/life_ui_fixture.mjs "$f/life"
+node native/src/tests/vassal_ui_fixture.mjs "$f/vassal"
+node native/reference/territory-ui-fixture.mjs "$f/territory.json"
+node native/reference/research-ui-fixture.mjs "$f/research"
+node native/reference/time-inspection-fixture.mjs "$f/time.json"
+foreach ($preset in 'optimized', 'optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset --parallel 5
+    ctest --preset $preset --output-on-failure --parallel 4
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+    foreach ($width in 1120, 640) {
+        $height = if ($width -eq 1120) { 640 } else { 360 }
+        $shots = "$d/$preset-matrix"
+        & $game --settlement-smoke --seed 42 --size $width $height --capture "$shots/settlement-$width"
+        & $game --settlement-smoke --load "$f/settlement-depth.json" --size $width $height --capture "$shots/depth-$width"
+        & $game --chaos-smoke --seed 42 --size $width $height --capture "$shots/chaos-$width"
+        & $game --crest-smoke --seed 42 --size $width $height
+        & $game --interaction-smoke --seed 42 --size $width $height
+        & $game --run-smoke --seed 42 --size $width $height
+        & $game --life-smoke "$f/life" --seed 42 --size $width $height --capture "$shots/life-$width"
+        & $game --vassal-smoke "$f/vassal" --seed 42 --size $width $height
+        & $game --territory-smoke "$f/territory.json" --seed 42 --size $width $height
+        & $game --time-inspection-smoke --load "$f/time.json" --size $width $height
+        & $game --research-smoke --seed 42 --size $width $height
+        foreach ($tier in 'silver','gold','diamond') {
+            & $game --research-smoke --load "$f/research/research-$tier.json" --size $width $height
+        }
+        foreach ($start in 'last-tenure','territorial-loss') {
+            & $game --run-smoke --load "$f/$start.json" --size $width $height
+        }
+        & $game --seed 42 --size $width $height --capture "$shots/capture-$width"
+    }
+}
+```
+
+Use the N04n prepared ending recipe for `last-tenure.json` and
+`territorial-loss.json`. Use the pinned browser corpus from N04t or generate
+it with `node native/reference/trace.mjs`. Base settlement captures are in
+`artifacts/n04w/before-1120` and `artifacts/n04w/before-640`.
+
+#### Verification and captures
+
+The MSVC and llvm-mingw Clang optimized builds passed 35 direct smoke
+invocations each, covering 1120 × 640 and 640 × 360. Each passed 65 CTest
+cases. CTest used `--test-dir native/build/<preset> --output-on-failure
+--parallel 4`. Clang added the two Chaos cases after reconfiguration with
+`ctest --preset optimized-clang -R connected_chaos --output-on-failure`.
+Each parity executable matched 153 comparisons in 30 step windows with
+zero masks, and 252 checkpoints in 34 replay journals with 55 matching
+rejections. Settlement and Chaos inspection preserve live and journal
+digests. The settlement smoke also verifies that manual scrubs skip pulses
+and forward playback accents the right Practice face. The Chaos smoke
+checks the restored Spawn, the reduced-motion outcome and a real Prestige
+gain. The Life Map smoke checks the paid Prestige price against the quote.
+
+The base captures with an underway Structure are in
+`artifacts/n04w/before-depth-1120` and `artifacts/n04w/before-depth-640`.
+In the matching `depth-1120` and `depth-640` directories under
+`artifacts/n04w/optimized-matrix`, use `02-structure-inspection.png` for the
+scaffold face and `n04w-03-site-comparison.png` for progress and completion.
+The `settlement-1120` and `settlement-640` directories contain the new
+Overview, census, board and activation captures. The `final-chaos-1120`
+and `final-chaos-640` directories contain Coming Dark, pressure, consequence
+and named Prestige gain captures. The `life-verified-1120` and
+`life-verified-640` directories under each matrix contain
+`n04w-13-prestige-price.png`.
+
+#### Frame budget
+
+Build one MSVC optimized control from `96923091`. Alternate control and
+candidate in reverse order on each successive pair. Run each executable
+with `--seed 42 --size 1120 640 --bench 2400 <json> --long-benchmark`.
+The final four pairs used Direct3D 11 on the RTX 3080. The table gives
+the median and full range of the four runs, in milliseconds.
+
+| Reading | Candidate median (range) | Control median (range) | Median paired delta |
+| --- | ---: | ---: | ---: |
+| Frame p50 | 5.786 (5.554–6.413) | 6.165 (5.176–7.055) | +0.026 |
+| Frame p95 | 7.434 (6.628–12.814) | 10.483 (6.591–19.678) | −0.601 |
+| Frame p99 | 8.483 (6.984–17.915) | 16.139 (10.458–30.552) | −5.861 |
+| Loaded scrub to present p50 | 5.798 (5.583–6.663) | 6.277 (5.180–7.242) | +0.045 |
+| Loaded scrub to present p95 | 7.534 (6.759–12.814) | 10.483 (6.591–26.578) | −0.500 |
+| Loaded scrub to present p99 | 8.737 (7.275–23.616) | 16.139 (10.458–46.026) | −5.607 |
+
+The candidate timings stay within the control's upper spread in this
+shared-machine sample. Two earlier runs had long stalls inside rendering
+and present. They remain in `artifacts/n04w/bench`. The final run data and
+counts are in `artifacts/n04w/bench-repeat`. The final layout keeps the
+closed threat panel out of layout, scales the Creep fill without changing
+its geometry and suppresses committed feedback while scrubbing.
+
+### N04u - Vassal identity, succession choice and Life Map planning
+
+**Windows verified.** Branch `t3/vassal-identity-life-map` from v1.1.88
+(`96923091`), ready for supervisor review.
+The first-leader introduction compares the Philosopher and Warlord and opens
+a dossier with their attributes, abilities and two locked future class
+slots. Appointment starts the first tenure. The later Founding milestone
+establishes the specialist class. Successor portraits use the browser's
+descriptor hash and paintings. Selecting a successor previews their
+Signature, class and location on the atlas before appointment.
+
+The Life Map uses node silhouettes from the browser, exposes entry details
+and lets players pin a chain of reachable nodes. An incompatible pin starts
+a route on the selected branch. The Vassal HUD links to the Atlas, a
+Prestige source ledger and the equipped, carried and vaulted Heirlooms.
+Relic replacement displays both items' rarity and effect before confirmation.
+The forecast comparison label sits inside the timegraph and an empty EXP
+meter is hidden.
+
+Candidate and Heirloom inspection, atlas focus and route pins belong to
+the native view. Browser action kinds, payloads and second boundaries go
+through the existing session path. The Vassal smoke exercises these controls
+and verifies the committed journal, state digest and authoritative replay
+against browser fixtures.
+
+#### Reproduction
+
+From the repository root after linking the shared toolchain:
+
+```powershell
+. native/tools/env.ps1
+$out = 'artifacts/n04u'
+node native/src/tests/life_ui_fixture.mjs "$out/life"
+node native/src/tests/vassal_ui_fixture.mjs "$out/vassal"
+node native/reference/territory-ui-fixture.mjs "$out/territory.json"
+node native/reference/research-ui-fixture.mjs "$out/research"
+node native/reference/time-inspection-fixture.mjs "$out/time.json"
+node native/reference/export-vassal-tables.mjs --check
+node native/reference/trace.mjs
+```
+
+Prepare `last-tenure.json` and `territorial-loss.json` in the same directory
+using the [N04n recipe](#n04n---run-time-outcome-and-restart). The equivalent
+last-tenure start is also generated as `vassal/final-tenure-start.json`.
+Use a fresh directory for each capture.
+
+```powershell
+foreach ($preset in 'optimized', 'optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    foreach ($w in 1120, 640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        foreach ($smoke in '--settlement-smoke', '--crest-smoke', '--interaction-smoke', '--run-smoke', '--research-smoke') {
+            & $game $smoke --seed 42 --size $w $h
+        }
+        & $game --life-smoke "$out/life" --seed 42 --size $w $h --capture "$out/$preset-life-$w"
+        & $game --vassal-smoke "$out/vassal" --seed 42 --size $w $h --capture "$out/$preset-vassal-$w"
+        & $game --territory-smoke "$out/territory.json" --size $w $h
+        & $game --time-inspection-smoke --load "$out/time.json" --size $w $h
+        foreach ($tier in 'silver', 'gold', 'diamond') {
+            & $game --research-smoke --load "$out/research/research-$tier.json" --size $w $h
+        }
+        foreach ($save in 'last-tenure', 'territorial-loss') {
+            & $game --run-smoke --load "$out/$save.json" --size $w $h
+        }
+        & $game --seed 42 --size $w $h --capture "$out/$preset-standard-$w"
+    }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+}
+npm --node-options=--dns-result-order=ipv4first run verify
+```
+
+#### Verification and captures
+
+Both presets passed 63 CTests and all 31 app invocations in the matrix.
+Step parity passed 30 windows and 153 comparisons with zero masks. Replay
+matched 34 journals, 18 action kinds, 252 checkpoints in three modes and
+55 rejections per compiler. The pinned corpus came from the supervisor
+worktree at the same browser revision. Logs are in
+`artifacts/n04u/ctest-final-{optimized,optimized-clang}.log` and
+`artifacts/n04u/matrix-final-{optimized,clang}.log`.
+
+The Vassal smoke covers 15 browser exhibits,
+including the first appointment and a Relic that replaces an occupied
+socket. It checks the locked founder slots, the two dossiers, the atlas
+preview, compatible route pins, the Prestige ledger, socket and bag
+inspection, and the level-0 EXP layout. It checks journal length during
+browsing and compares the completed journal and authoritative replay with
+the browser.
+
+Direct3D 11 captures at 1120×640 and 640×360 are in
+`artifacts/n04u/verified-vassal-1120/` and
+`artifacts/n04u/verified-vassal-640/`. See `founder-introduction.png`,
+`founder-dossier.png`, `retirement-successor-preview.png`,
+`life-route-pin.png`, `prestige-ledger.png`, `heirloom-sockets.png`,
+`relic-comparison.png` and `vassal-atlas-location.png`.
+The corresponding v1.1.88 baselines are in
+`artifacts/n04u/before-life-1120/`, `artifacts/n04u/before-life-640/`,
+`artifacts/n04u/before-1120/`, `artifacts/n04u/before-640/`,
+`artifacts/n04u/before-relic-1120/` and `artifacts/n04u/before-relic-640/`.
+The first two directories include `02-vassal-candidates.png`,
+`03-life-route.png` and `15-succession.png`. The Relic baselines include
+`relic-comparison-preview.png`. Android asset staging includes the
+portrait variants. Device testing belongs to the later Android pass.
+
+#### Frame measurements
+
+Nine pairs alternated which optimized MSVC executable ran first. The control
+was built at `96923091` and read that revision's UI assets from a separate
+local directory. Run each executable with
+`--size 1120 640 --bench 2400 <json> --long-benchmark`.
+Windows x64, Core i9-10900K, RTX 3080, Direct3D 11. Every run reached second
+32,192. Each cell is in milliseconds. Control spread is the median absolute
+difference between successive controls.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Median paired delta | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Frame time | 5.123 / 6.291 / 6.979 | 5.206 / 6.733 / 7.277 | +0.180 / +0.414 / −0.149 | 0.956 / 2.211 / 6.022 |
+| Loaded scrub to present | 5.123 / 6.291 / 6.979 | 5.206 / 6.733 / 7.277 | +0.117 / +0.414 / −0.149 | 1.104 / 2.010 / 6.022 |
+
+The paired deltas fit the control spread. Shared-machine frame p99 ranged
+from 5.142 to 21.357 ms on control and 6.378 to 13.581 ms on candidate.
+All measured loaded scrubs presented in one frame in eight of the nine
+candidate runs. One run reached two frames. Four control runs reached
+two to four frames. The initial measurement narrowly exceeded the median
+frame spread. The final atlas marker reserves space during layout and
+draws from cached geometry with one renderer submission. Raw reports are
+`artifacts/n04u/final-bench-{1..9}-{control,candidate}.json`. The control
+binary and its private asset directory were deleted after the run.
+
+**Cross-runtime handoff.** The native planner applies the browser's
+reachable-branch pinning semantics to the captured topology. The same
+Vassal smoke demonstrates browse-only founder, succession, route and
+Heirloom steps followed by matching browser actions and replay digests.
+The atlas marker uses the viewed snapshot and shares the existing marker
+layout pass. Timing evidence here measures the native Windows renderer.
+
+### N04x - Atlas interiors, wetlands, city plans and roads
+
+Native atlas presentation follows the browser's density fields, biome-specific
+scenery recipes, mirrored and scaled art choices, and painted-silhouette
+overlap. Forest canopy cores can overlap and shade neighbouring same-biome
+regions. Lower scenery follows the settlement fringe and retains a gap at
+each approach. Peat pools reserve the browser's dry centre footprints and
+sample warped beds, mats and reeds under illustrated bank profiles.
+
+The villages have biome layouts, an offset court, dry lanes, and broken
+enclosures. Crown capitals fit the full, terraced or compact citadel at their
+regional centre. Provinces use the governor hall and gate court. The plans
+add linked wards, more distant ruins and dry local lanes. Upper citadel
+tiers sit above the road collision plane. The route planner uses a two-texel
+lattice, avoids ground contacts, relaxes dry corners, and adds long shallow
+bends between fixed approaches and crossings.
+
+The native renderer uses continuous code-drawn road, bridge, and enclosure
+strokes. The thin strokes keep the route legible at compact map scale and
+avoid the stepped edges of a low-resolution browser raster. The browser's
+road clearance stencil and exact individual scenery placement remain
+different. All city and landscape art comes from the existing browser
+atlases. GameState, map identity, RNG, saves, actions and replay are unchanged.
+
+#### Reproduction
+
+From the worktree root, build and test `optimized` and `optimized-clang` by
+following N04t's command matrix, with `artifacts/n04x` as the fixture directory.
+The map interaction probe also checks the Crown street plan and verifies
+that every opening gameplay connection resolves to a presentation route.
+
+```powershell
+foreach ($seed in 42,1867,7) {
+    node scripts/regional-presentation-browser-probe.mjs $seed --windowed
+    foreach ($w in 1120,640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        native/build/optimized/waffle_native_game.exe --seed $seed --size $w $h --capture "artifacts/n04x/verified-map-$seed-$w"
+    }
+}
+```
+
+The side-by-side comparator uses the browser probe's opening session with
+its real occupancy, the native overview projection, and viewed second zero.
+The browser image shows the underlying illustration without the app's crest
+and selection overlays. Run the saved `artifacts/n04x/matched-browser.mjs`
+with the seed, window width and `--windowed`, then run
+`python artifacts/n04x/compare.py` once the matching control and candidate
+captures exist. Matched sheets are `artifacts/n04x/comparison-1120x640.png`
+and `artifacts/n04x/comparison-640x360.png`. Complete native captures are
+under `before-<seed>-<width>/` and `verified-map-<seed>-<width>/` in the
+same directory.
+
+Both optimized presets passed all 63 CTests and all 33 explicit commands
+in the N04t matrix. The two native runs each matched 153 step comparisons
+across 30 windows with zero masks and 252 checkpoints across 34 replay
+journals. All 55 expected rejections left state unchanged. The browser
+regional presentation probe passed for each of the three seeds, including
+exact pixel restoration after changing the camera. Commands and logs are
+under `artifacts/n04x/verify-optimized-verified/` and
+`artifacts/n04x/verify-optimized-clang-verified/`.
+
+#### Performance
+
+Windows x64, i9-10900K, RTX 3080 Direct3D 11, MSVC `optimized`, vsync off.
+Seven alternating desktop pairs and three compact pairs compared the candidate
+with a copy of the v1.1.88 executable built unmodified from `96923091`.
+Each executable ran `--seed 42 --size W H --bench 2400 <json> --long-benchmark`
+and published to second 32,192. Time values are medians of per-run statistics
+in milliseconds. Texture bytes count resident SDL map textures.
+
+| Window and build | Worker bake | Map texture bytes | Steady map draw p50 / p95 / p99 | Frame p50 / p95 / p99 | Loaded scrub to present p50 / p95 / p99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1120 × 640 control | 834.37 | 3,333,816 | 0.128 / 0.281 / 0.367 | 4.499 / 5.596 / 6.099 | 4.499 / 5.596 / 6.099 |
+| 1120 × 640 candidate | 804.74 | 3,333,816 | 0.145 / 0.252 / 0.340 | 4.941 / 6.557 / 7.238 | 4.941 / 6.557 / 7.238 |
+| 640 × 360 control | 763.66 | 1,701,912 | 0.076 / 0.190 / 0.300 | 3.307 / 4.987 / 5.747 | 3.307 / 4.987 / 5.747 |
+| 640 × 360 candidate | 734.21 | 1,701,912 | 0.120 / 0.242 / 0.293 | 3.849 / 5.068 / 5.622 | 3.849 / 5.068 / 5.622 |
+
+Desktop median paired frame deltas were +0.475 / +0.824 / +0.795 ms,
+within control spreads of 0.858 / 1.693 / 2.661 ms. The control spread is the
+median absolute difference between consecutive controls. The loaded scrub
+deltas were +0.498 / +0.767 / +0.795 ms against spreads of 0.856 / 1.664 /
+2.661 ms. Scrubs presented in one frame in most runs and took up to three
+frames on both builds amid machine contention. All compact scrubs presented
+in one frame. Compact p50 rose 0.675 ms in the pairs, exceeding its 0.629 ms
+control spread by 0.046 ms in this smaller sample. Other workers ran on this
+machine during the measurements. The desktop control frame p99 range of
+5.038–36.890 ms shows why the concurrent figures need a quiet-machine check.
+
+Identical texture payloads preserve the atlas texture budget. The desktop
+median paired bake fell by 29.63 ms after caching silhouette masks within
+the worker and shortening the route search. The candidate bake ranged from
+564 to 1,042 ms, so the quiet N04l absolute bake figures still need a repeat.
+The runner and raw reports are in `artifacts/n04x/bench.ps1`,
+`artifacts/n04x/repeat/` and `artifacts/n04x/repeat-compact/`.
+
+**Cross-runtime handoff.** The browser's whole-painting overlap rules can
+reuse immutable alpha masks keyed by artwork, raster size and mirror state.
+The native worker discards these masks after each bake. A browser trial
+should compare three seeds with the regional presentation probe and check
+that mask reuse improves the slowest cooperative slice.
+
+### N04y - Coverage finish and polish
+
+Task branch `t3/native-coverage-polish` starts from v1.1.89 (`0d7f4c0e`).
+The Atlas, Life Map and Settlement dock covers the normal and preview views.
+Locate uses the viewed Vassal’s region. The overview atlas uses the available
+width, with the holdings readout above the map and the settlement panel laid
+out when a region is selected. The Coming Dark clears the zoom controls at
+compact size. Pause, save and outcome dimmers composite over the timeline
+ink and calendar art. Live Creep sprite sway mutates only the existing
+batched vertices, holds their ground contacts and stops with reduced motion.
+The compact graph footer fits the outcome label alongside the previous
+forecast, and contextual help clears visible notifications.
+
+Life Map choices use the existing icons for quoted calendar time, Prestige,
+Currency, Food and Monster pressure. Blocked costs share the shop treatment.
+The replacement forecast keeps all published ink readable and brings the
+bright trace forward on an authored, Motion-aware delay and sweep. The
+previous forecast keeps its original scope and selected series. Comparison
+uses matching traces on a shared scale, and prior-only browsing restores its
+original graph context. Forecast publication, restore and action payloads
+retain their existing authority. Simulation, RNG, saves and replay are
+outside these presentation changes.
+
+The capture matrix has before and after sets at 1120×640 and 640×360 in
+`artifacts/n04y`. The shell preferences checks reuse each corresponding
+shell capture directory. Prepared starts follow the N04n recipe. The
+long-benchmark control is the optimized v1.1.89 executable paired with its
+original RML and RCSS. Its embedded RML resource path points to the frozen
+asset copy in this worktree.
+
+#### Frame attribution
+
+Following N04t, temporary RmlUi timers recorded inclusive per-element
+formatting, document searches and writes on loaded benchmark frames. The
+before column uses the first candidate layout with auto-sized controls. The
+after column uses fixed button and group widths for the transport and series
+controls. Parent and child time overlap. Both passes include timer overhead
+and ran during other Windows work.
+
+| Loaded p50 | Before | After |
+| --- | ---: | ---: |
+| Context update, including layout (ms) | 2.562 | 2.216 |
+| Run strip layout (ms) | 0.415 | 0.186 |
+| Transport layout (ms, calls) | 0.207, 6 | 0.043, 2 |
+| Graph series layout (ms, calls) | 0.126, 4 | 0.025, 2 |
+| Open Settlement panel layout (ms) | 0.781 | 0.761 |
+| Map tools layout (ms) | 0.031 | 0.030 |
+| Dock plus atlas totals layout (ms) | 0.065 | 0.065 |
+| Document ID searches per frame | 0 | 0 |
+| Text writes per frame (calls, ms) | 15, 0.0018 | 15, 0.0018 |
+| Property writes per frame (calls, ms) | 2, 0.0018 | 2, 0.0022 |
+| Closed Coming Dark, Life Map, and outcome layouts (calls) | 0 | 0 |
+
+The main reduction came from eliminating repeated shrink-to-fit passes on
+the transport and series rows. Settlement time uses the existing text node,
+the Settlement panel uses scoped lookups for its dynamic content, and the
+empty Settlement panel is out of layout. The modal ink path runs only
+behind a visible game dimmer. The interaction smoke independently timed
+240 updates of two live Creep sprites at 0.0001 ms p50 and p95. The draw
+still submits the existing town batch. Diagnostic scripts, TSVs and JSON
+are in `artifacts/n04y`, and the timers were removed after measurement.
+
+#### Paired benchmark
+
+Seven alternating control and candidate pairs used Windows x64 MSVC
+optimized, D3D11 and 1120×640. Each run used
+`--size 1120 640 --bench 2400 <report.json> --long-benchmark`.
+The frame includes input, session update, view preparation, drawing and
+present. Loaded scrub latency starts at the request and ends at the
+first present of its restored snapshot. The columns give per-run median
+percentiles, median paired differences and the median absolute difference
+between successive controls. Each cell lists p50 / p95 / p99 in ms.
+
+| Metric | v1.1.89 control | N04y | Paired difference | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Frame | 2.728 / 3.335 / 3.924 | 2.332 / 2.780 / 3.118 | −0.435 / −0.545 / −0.807 | 0.238 / 0.468 / 0.592 |
+| Loaded scrub to present | 2.728 / 3.335 / 3.924 | 2.332 / 2.790 / 3.118 | −0.435 / −0.545 / −0.807 | 0.234 / 0.468 / 0.697 |
+| Render and present | 2.578 / 3.174 / 3.750 | 2.207 / 2.617 / 2.927 | −0.398 / −0.563 / −0.736 | 0.206 / 0.487 / 0.593 |
+| Steady map draw | 0.055 / 0.075 / 0.120 | 0.053 / 0.069 / 0.107 | −0.0004 / −0.0069 / −0.0065 | 0.0035 / 0.0153 / 0.0157 |
+
+All 847 candidate and 724 control loaded scrubs presented in their
+requesting frame in the final pairs. Every replacement reached second 32,192.
+Earlier pairs during the capture and build matrix had a candidate maximum
+of six frames and a control maximum of two. Reports and
+paired calculations are in `artifacts/n04y/pairs-review` and
+`artifacts/n04y/pair-summary.txt`.
+
+#### Reproduction
+
+After linking the toolchain, run from the worktree root. The N04n recipe
+creates the two prepared N04y starts in the same fixture directory. Each
+app capture uses a fresh directory except for the shell preferences check.
+
+```powershell
+. native/tools/env.ps1
+$d = 'artifacts/n04y'
+node native/reference/trace.mjs
+node native/src/tests/life_ui_fixture.mjs "$d/life"
+node native/reference/territory-ui-fixture.mjs "$d/territory.json"
+node native/src/tests/vassal_ui_fixture.mjs "$d/vassal"
+node native/reference/research-ui-fixture.mjs "$d/research"
+node native/reference/time-inspection-fixture.mjs "$d/time-inspection.json"
+foreach ($preset in 'optimized','optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    foreach ($w in 1120,640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        $shots = "$d/$preset-$w"
+        foreach ($mode in 'settlement','crest','interaction','run','shell','chaos','research') {
+            & $game "--$mode-smoke" --seed 42 --size $w $h --capture "$shots-$mode"
+        }
+        & $game --shell-preferences --seed 42 --size $w $h --capture "$shots-shell"
+        & $game --life-smoke "$d/life" --seed 42 --size $w $h --capture "$shots-life"
+        & $game --territory-smoke "$d/territory.json" --seed 42 --size $w $h --capture "$shots-territory"
+        & $game --vassal-smoke "$d/vassal" --seed 42 --size $w $h --capture "$shots-vassal"
+        foreach ($tier in 'silver','gold','diamond') {
+            & $game --research-smoke --load "$d/research/research-$tier.json" --seed 42 --size $w $h --capture "$shots-$tier"
+        }
+        & $game --time-inspection-smoke --load "$d/time-inspection.json" --seed 42 --size $w $h --capture "$shots-time"
+        foreach ($start in 'last-tenure','territorial-loss') {
+            & $game --run-smoke --load "$d/$start.json" --seed 42 --size $w $h --capture "$shots-$start"
+        }
+        & $game --seed 42 --size $w $h --capture "$shots-standard"
+    }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+}
+npm run verify
+```
+
+Both optimized presets passed 67 CTests and all 37 matrix invocations each.
+Step parity matched 30 windows and 153 comparisons with zero masks on both
+compilers. Replay parity matched 34 journals, 18 action kinds, 252
+checkpoints and 55 expected rejections on both compilers. No new action
+kind or payload was introduced.
+
+Raw captures are in `artifacts/n04y/baseline`,
+`artifacts/n04y/after-msvc-final` and `artifacts/n04y/after-clang`.
+The final tooltip and toolbar captures are in
+`artifacts/n04y/polished-time-640`,
+`artifacts/n04y/polished-time-1120` and the corresponding
+`polished-interaction` directories. The two `comparisons-640` and
+`comparisons-1120` folders show the matching before and after for the
+atlas, settlement, Coming Dark, modals, Life Map, forecast and transport.
+Manual OS file picker, physical Android lifecycle and real GPU device
+loss checks remain open. Browser-specific atlas relief and road stencils
+and the Stock boundary tradeoff retain their coverage inventory status.
+
+**Cross-runtime handoff.** The [timegraph guardrails](../docs/timegraph-optimisation-guardrails.md)
+require published coverage and responsiveness to govern browsing. Native
+adopts the browser’s original-subject comparison and Motion bypass. The
+native sweep affects ink intensity only, leaving published coverage
+immediately interactive. RmlUi layout and SDL submission timings describe
+the native workload.
+
+## N05a - Windows Full game package
+
+The Windows `waffle_full_game` target installs the connected game, UI, font,
+opening configuration, third-party notices and full artwork into
+`native/build/optimized/package/Laughing-Waffle/`. It also creates the adjacent
+`Laughing-Waffle-win64.zip`. The Windows bootstrap and dependency pins are
+shared with the existing optimized builds. SDL3, RmlUi, FreeType and WebP
+are static in these builds. The MSVC package carries the Visual C++ runtime
+DLLs beside the executable.
+
+The game locates its assets through SDL's executable base path, validates
+the inventory at entry, and keeps the regular per-user save and preference
+paths. Android keeps the relative APK asset paths. The title and
+`--version` identify the source version and build commit. The title mural
+and calendar have their own texture uploads. RmlUi loads card and loose
+art as their views use them. The first world bake decodes atlas artwork
+on the map worker. The simulation, RNG, replay and schemas are unchanged.
+
+### Reproduction
+
+From the repository root, bootstrap and package, then extract the ZIP to a
+new directory outside the checkout. PowerShell commands below run all
+package probes from that directory. Use fresh output paths for captures.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1
+$local = (Resolve-Path native/build/optimized/package).Path
+$proof = New-Item -ItemType Directory (Join-Path $env:TEMP ("Waffle proof " + [guid]::NewGuid()))
+Copy-Item "$local/Laughing-Waffle-win64.zip" "$proof/portable.zip"
+tar.exe -xf "$proof/portable.zip" -C $proof
+Push-Location $proof
+try {
+    $game = "$proof/Laughing-Waffle/waffle_native_game.exe"
+    & $game --version
+    foreach ($w in 1120,640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        & $game --profile-startup "$proof/profile-$w.json" --seed 42 --size $w $h
+        & $game --smoke --seed 42 --size $w $h
+        & $game --shell-smoke --seed 42 --size $w $h --capture "$proof/shell-$w"
+        & $game --settlement-smoke --seed 42 --size $w $h --capture "$proof/settlement-$w"
+        & $game --seed 42 --size $w $h --capture "$proof/capture-$w"
+    }
+} finally {
+    Pop-Location
+}
+```
+
+Use the N04t verifier matrix and the N04n prepared starts on both optimized
+presets. Add `--chaos-smoke`, `--shell-smoke --capture DIR` and then
+`--shell-preferences --capture DIR` at each size. Use the same capture
+directory for the shell and preferences pair. The benchmark command is
+`waffle_native_game.exe --seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+Alternate control-first and candidate-first pairs against a fresh optimized
+build at `0d7f4c0e`. The raw commands and results are in `artifacts/n05a/`.
+
+### Windows evidence
+
+The MSVC ZIP was 82,486,273 bytes (78.66 MiB). The extracted game ran
+from Windows Temp with a Windows-only PATH. Startup and the connected
+smokes passed at both sizes while the checkout's RML, art directories
+and opening fixture were temporarily renamed. The files were restored.
+The shell and settlement smokes and standard captures also passed at
+both sizes from Temp. Removing the packaged hourglass PNG produced
+exit code 1 with a startup message naming that file. PE imports showed
+system DLLs and the Visual C++ runtime. Windows loaded all four imported
+Visual C++ DLLs from the extracted folder. All 78 packaged art files
+matched their browser originals by SHA-256.
+
+`ctest --preset optimized --output-on-failure` and
+`ctest --preset optimized-clang --output-on-failure` each passed 67 tests.
+Both 39-command matrices passed. Each compiler matched 153 comparisons
+across 30 step windows with zero masks, and 252 checkpoints across 34
+replay journals with 55 expected rejections. The Clang package target,
+`--version` and seed-42 smoke also passed. Title comparisons and package
+captures are in `artifacts/n05a/before-1120/`, `artifacts/n05a/before-640/`
+and `artifacts/n05a/final-proof/`.
+
+Browser docs, architecture, reachability, assets and build checks passed.
+The aggregate `npm run verify` stopped at the Node 24 Windows preview
+fixture with HTTP timeouts and a native process abort on retry. The
+checkout's regular `npm start` preview, build badge, artwork cache and
+graphics options checks passed separately. Android bootstrap script
+parsing passed. Android APK and device runs were outside this verification.
+
+Startup samples are from fresh extracted processes on Windows 11,
+i9-10900K, RTX 3080 and D3D11. Windows file caches were left in place.
+The first present and accepted New Game input measured 1,873.2 / 1,873.5 ms
+at 1120 × 640 and 1,277.2 / 1,277.5 ms at 640 × 360. Atlas samples wait
+for the opening forecast and illustrated terrain. The settlement sample
+follows a pointer selection of the capital. Texture bytes count resident
+RGBA8 payloads, including RmlUi, terrain, weather and crests.
+
+| Window | Screen | Texture bytes | Working set (bytes) | Private bytes |
+| --- | --- | ---: | ---: | ---: |
+| 1120 × 640 | Title | 1,024,688 | 77,139,968 | 87,523,328 |
+| | Atlas | 27,890,464 | 206,217,216 | 254,541,824 |
+| | Settlement | 28,706,720 | 206,503,936 | 260,575,232 |
+| 640 × 360 | Title | 795,312 | 77,369,344 | 86,573,056 |
+| | Atlas | 25,736,608 | 206,778,368 | 246,718,464 |
+| | Settlement | 25,891,520 | 207,044,608 | 247,701,504 |
+
+Seven alternating 1120 × 640 MSVC benchmark pairs reached second 32,192
+with terrain ready before timing. All values are milliseconds, except the
+scrub frame count. Control spread is the median absolute difference
+between consecutive control runs.
+
+| Metric | Control p50 / p95 / p99 | Package p50 / p95 / p99 | Median paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 5.345 / 6.242 / 6.836 | 5.394 / 6.314 / 6.474 | −0.097 / +0.030 / +0.003 | 0.240 / 0.228 / 0.381 |
+| Loaded scrub to present | 5.369 / 6.242 / 6.836 | 5.412 / 6.314 / 6.474 | +0.021 / +0.030 / +0.003 | 0.240 / 0.197 / 0.484 |
+
+All paired deltas were within control spread. The slowest loaded scrub
+took two frames in one control run and two package runs. Other worktrees
+were active during the measurements. Control frame p99 ranged from
+6.193 to 187.228 ms.
+
+**Cross-runtime handoff.** The Windows package reuses the approved browser
+assets read-only and shows the title with an independent mural texture.
+The staging, texture and startup figures apply to the native renderer.
+Browser artwork delivery and cache behavior are unchanged.
+
+## N05b - Development iteration loop
+
+`t3/native-dev-iteration-loop` owns Windows Development reload and diagnostics.
+The starting revision is `0d7f4c0e` (v1.1.89). The live document retains its
+mounted panels and event listeners. Layout, text and art edits run through
+the native presentation layer. The preview, authoritative state, captured
+configuration, RNG, save schemas and replay code are unchanged.
+
+#### Verification and measurements
+
+The dev smoke edits temporary UI assets during an open help panel and a
+scrubbed preview. It checks applied RCSS, inserted RML, rendered glossary text,
+the active screen, selected region and Practice, help scroll position, viewed
+second, authoritative and preview digests, and journal digest. It also drives
+F5 through the packed-art reload and presents one frame with the F8 overlay.
+
+```powershell
+. native/tools/env.ps1
+Set-Location native
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev -R connected_dev_reload --output-on-failure
+$env:SDL_VIDEODRIVER = 'dummy'
+$env:SDL_RENDER_DRIVER = 'software'
+.\build\dev\waffle_native_game.exe --reload-smoke --seed 42 --size 640 360
+Remove-Item Env:SDL_VIDEODRIVER,Env:SDL_RENDER_DRIVER
+```
+
+The warm rebuild medians below are Windows x64 MSVC on the i9-10900K host,
+three touches per file. After each touch, run `cmake --build --preset dev`
+or `cmake --build --preset optimized` from `native/`. The UI edit rebuilt one
+translation unit and relinked the game in each profile. The UI median was
+below 20 seconds in both profiles.
+
+| File touched | `dev` median | `optimized` median |
+| --- | ---: | ---: |
+| `native/src/app/connected_view.cpp` | 12.21 s | 13.80 s |
+| `native/src/sim/step/advance_second.cpp` | 10.59 s | 9.90 s |
+| `native/assets/ui/connected-layout.rcss` | 0.28 s, no build work | 0.21 s, no build work |
+| `native/assets/ui/presentation.json` | 0.26 s, no build work | 0.39 s, no build work |
+
+Three development smoke runs measured median write-to-application times of
+867 ms for RCSS, 695 ms for RML and 59 ms for presentation JSON. F5 repacked
+and applied artwork in 3.54 s at the median. Edit timings include the polling
+wait observed by the test. The optimized game reads these assets on restart.
+Both optimized binaries omit the reload command and overlay code. Raw rebuild
+and reload timings are in `artifacts/n05b/iteration/`.
+
+Run the fixture generators and Windows matrix from the repository root. The
+CTest runs used `SDL_VIDEODRIVER=dummy` and `SDL_RENDER_DRIVER=software`.
+The explicit game commands used the default Windows renderer. Use a
+matching reference corpus or regenerate it with `node native/reference/trace.mjs`.
+Generate the two prepared run starts with the N04n recipe.
+
+```powershell
+$d = 'artifacts/n05b/fixtures'
+node native/src/tests/life_ui_fixture.mjs "$d/life"
+node native/reference/territory-ui-fixture.mjs "$d/territory.json"
+node native/src/tests/vassal_ui_fixture.mjs "$d/vassal"
+node native/reference/research-ui-fixture.mjs "$d/research"
+node native/reference/time-inspection-fixture.mjs "$d/time-inspection.json"
+foreach ($preset in 'optimized', 'optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure --parallel 4
+    Pop-Location
+    $game = "native/build/$preset/waffle_native_game.exe"
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    & $game --smoke --seed 42
+    foreach ($w in 1120, 640) {
+        $h = if ($w -eq 1120) { 640 } else { 360 }
+        $size = @('--seed', '42', '--size', $w, $h)
+        foreach ($mode in 'settlement', 'crest', 'interaction', 'run', 'chaos', 'research') {
+            & $game "--$mode-smoke" @size
+        }
+        $shots = "artifacts/n05b/shell-$preset-$w"
+        & $game --shell-smoke @size --capture $shots
+        & $game --shell-preferences @size --capture $shots
+        & $game --life-smoke "$d/life" @size
+        & $game --vassal-smoke "$d/vassal" @size
+        & $game --territory-smoke "$d/territory.json" @size
+        & $game --time-inspection-smoke --load "$d/time-inspection.json" @size
+        foreach ($tier in 'silver', 'gold', 'diamond') {
+            & $game --research-smoke --load "$d/research/research-$tier.json" @size
+        }
+        foreach ($start in 'last-tenure', 'territorial-loss') {
+            & $game --run-smoke --load "$d/$start.json" @size
+        }
+        & $game @size --capture "artifacts/n05b/capture-$preset-$w"
+    }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity
+}
+```
+
+Both optimized presets passed 67 CTests and all 37 explicit Windows game
+runs, including the saved and prepared starts, preference restart and fresh
+captures at both sizes. Each matched 30 step windows / 153 comparisons with
+zero masks, and 34 action journals / 252 replay checkpoints plus 55 expected
+rejections. Both optimized executables rejected `--reload-smoke` with usage
+exit code 2. The dev reload smoke passed at 1120 × 640 and 640 × 360. The
+additional full Debug CTest run passed 61/68. Interaction and shell at both
+sizes, desktop Life Map, and Vassal at both sizes hit their timeouts under
+the shared-machine load. A standalone Debug `--interaction-smoke --seed 42
+--size 640 360` passed in 69.3 s against a 60 s CTest timeout. `npm run verify`
+passed on the final run after earlier browser preview HTTP timeouts. The LAN
+preview served HTTP 200 and `npm start` confirmed reuse. Raw checks and
+captures are in `artifacts/n05b/`.
+
+#### Paired frame benchmark
+
+The control executable came from the initial optimized MSVC build at
+`0d7f4c0e`. On Windows 11 with an i9-10900K and RTX 3080, seven D3D11 pairs
+alternated control-first and candidate-first. Invoke each executable from its
+build directory, with an absolute output path per run.
+
+```powershell
+.\waffle_native_game.exe --size 1120 640 --bench 2400 <json-path> --long-benchmark
+```
+
+Values are p50 / p95 / p99 in milliseconds. Control and candidate are
+medians of their per-run percentiles. The paired delta is the median of
+candidate minus control within each pair. Spread is the median absolute
+change between successive controls.
+
+| Metric | Control | Candidate | Paired delta | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| Loaded frame | 3.211 / 4.603 / 5.661 | 3.741 / 5.368 / 6.125 | −0.116 / −0.281 / +0.302 | 0.864 / 1.183 / 1.978 |
+| Loaded scrub to present | 3.218 / 4.603 / 5.661 | 3.757 / 5.368 / 6.125 | −0.113 / −0.281 / +0.302 | 0.874 / 1.183 / 1.978 |
+
+The paired deltas were inside control spread. All 715 candidate and 735
+control loaded scrubs presented in their requesting frame. All runs reached
+second 32,192. The optimized restart took a median 1.075 s from entry to
+first present (0.859–1.174 s), including asset reads and initial layout. The
+control median was 1.135 s. The host was shared with other work, and the tails
+varied across pairs. Raw JSON and console logs are in `artifacts/n05b/pairs/`.
+
+The in-place RML changes are native-specific. The isolation check used here
+can be reused for browser presentation tooling by asserting the viewed second,
+authoritative and preview digests, and journal before and after an edit.
+
+#### Verification after the N05a merge
+
+Merge `7bbfa2b5` integrates N04y and N05a from `ce393a26`. The SDL asset
+loader resolves Development assets to their checkout sources and resolves
+optimized assets to the `assets/` directory beside the executable. Both
+profiles validate the resolved files at startup. The Windows package includes
+the presentation JSON. Development reload updates the separate card, title,
+and calendar textures while the map keeps its lazy artwork loading.
+
+Re-run the Windows matrix above and add `--version` plus
+`--profile-startup REPORT.json --seed 42 --size W H` at both window sizes.
+For the ZIPs, run from the repository root.
+
+```powershell
+foreach ($preset in 'optimized', 'optimized-clang') {
+    powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1 -Preset $preset
+    $zip = (Resolve-Path "native/build/$preset/package/Laughing-Waffle-win64.zip").Path
+    $proof = New-Item -ItemType Directory (Join-Path $env:TEMP ("N05b proof " + [guid]::NewGuid()))
+    tar.exe -xf $zip -C $proof.FullName
+    $savedPath = $env:Path
+    Push-Location $proof.FullName
+    try {
+        $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+        $game = '.\Laughing-Waffle\waffle_native_game.exe'
+        & $game --version
+        foreach ($w in 1120, 640) {
+            $h = if ($w -eq 1120) { 640 } else { 360 }
+            & $game --profile-startup "profile-$w.json" --seed 42 --size $w $h
+            & $game --settlement-smoke --seed 42 --size $w $h
+            & $game --smoke --seed 42 --size $w $h
+        }
+    } finally {
+        Pop-Location
+        $env:Path = $savedPath
+    }
+}
+```
+
+Both ZIPs passed these checks and identified `7bbfa2b5` in their version and
+startup output. Temporarily hiding the extracted presentation JSON returned
+exit 1 and named the missing packaged asset. Development passed the reload
+smokes at both sizes with the staged RCSS, presentation JSON, and resource
+sprite sheet hidden. Hiding the source presentation JSON returned exit 1 and
+named the checkout file. Development `--version` and `--profile-startup`
+also passed.
+
+Both optimized presets passed 67 CTests and the 40-command matrix, which
+includes 37 smoke and capture runs, two startup profiles, and `--version`.
+Each matched 30 step windows with 153 comparisons and zero masks, and 34
+replay journals with 252 checkpoints and 55 expected rejections.
+`npm run check:docs` and `npm run check:architecture` passed. The paired
+benchmark above predates this merge. Logs, profile JSON files, and smoke
+captures are in `artifacts/n05b-merge/`.
+
+## N05c - Android Full game package and emulator validation
+
+Implemented on `t3/android-full-art-validation` from `44043640` (v1.1.91).
+The debug-signed package builds `waffle_native_game` for one ABI per APK.
+Both builds check the native entry point, signature, ABI, manifest and exact
+asset inventory. All 88 assets match the Windows package byte-for-byte.
+The PNG sprite sheets and WebP terrain atlases retain their source encoding.
+Gradle deflates the JSON and writes a fresh APK so replacing a native library
+cannot leave gaps from the previous ZIP. The title uses the existing version
+and source-commit metadata. Build and install with the
+[Android package commands](README.md#android-full-game-debug-package).
+
+The packages built at `126d16d4` are in
+`artifacts/n05c/final-apk-x86_64/app-debug.apk` (93,716,594 bytes) and
+`artifacts/n05c/final-apk-arm64-v8a/app-debug.apk` (92,387,088 bytes). Their
+signature and asset inspection reports are in the same directories.
+
+#### Emulator evidence
+
+SDK Manager added `emulator` 37.3.10 and
+`system-images;android-34;google_apis;x86_64` revision 14. The existing SDK
+package versions matched before and after. `emulator.exe -accel-check`
+returned 0 and reported WHPX 10.0.26200 usable. `Waffle_N05c_API_34` used the
+Pixel 6 Pro hardware profile, host graphics and a 3120 × 1440 landscape surface.
+
+`adb install -r` and `adb shell am start -W` passed in airplane mode with Wi-Fi
+and mobile data disabled. Android reported no active default network. The
+rendered connected smoke passed with `--ez waffle_smoke true` at 420 dpi.
+The stock 560 dpi title also launched and a swipe revealed the version and
+commit. The scripted Practice card click failed at stock density both before
+and after clearing an Android System UI dialog. The successful smoke and
+lifecycle run used `adb shell wm density 420`. Stock density was restored
+before shutting down the emulator.
+
+Touch input opened the Atlas, Settlement and Life Map, appointed the founder,
+saved to Slot 1 and held a future settlement preview. `am send-trim-memory
+org.waffle.nativedemo RUNNING_LOW` delivered SDL's trim callback. An Android
+portrait rotation request kept the game in landscape. Home and foreground
+returned to the same process and displayed the recovery prompt. A forced
+process restart restored the saved founder through Continue. The manual slot
+and autosave SHA-256 checks matched across the lifecycle exercises.
+
+The first lifecycle test surfaced a restore bug. The worker could finish while
+the UI chart still held its first 1,536 points, clamping a held request at
+second 3207 to 1535. The fix waits for the requested second to enter the chart,
+or for the chart to consume the worker's final range. The extended shell smoke
+reproduced the failure before the fix. Afterward, the emulator retained the
+same settlement preview at second 3232 through Home and Continue. The app
+reported zero tracked RmlUi texture bytes after background release, successful
+autosave at live second 0 and a first resume present after 238.628 ms. The app
+uses the existing authoritative replay, RNG streams and save envelope.
+
+| Screen | Emulator PSS (KiB) | Emulator Graphics (KiB) |
+| --- | ---: | ---: |
+| Title | 75,596 | 0 |
+| Atlas | 172,620 | 0 |
+| Settlement overview | 166,115 | 0 |
+
+These are `adb shell dumpsys meminfo org.waffle.nativedemo` readings.
+With this renderer the guest reported zero for Graphics. Host GPU allocation
+requires separate measurement. The app uploads view textures as needed.
+
+The emulator timegraph harness matched all 2,048 reference hashes. The table
+shows medians of three runs with 256 requested loaded-restore samples per run.
+The emulator exposed no big-core affinity information.
+
+| Emulator fixture | Advances | Forecast wall time | Loaded restore p95 | Loaded restore p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Seed 1 | 5,700 | 264.960 ms | 2.552 ms | 5.643 ms |
+| Seed 2026 late | 1,486 | 55.651 ms | 3.088 ms | 4.046 ms |
+| Seed 1 longevity | 32,000 | 541.918 ms | 1.749 ms | 3.347 ms |
+| Seed 2026 late longevity | 32,000 | 509.644 ms | 1.781 ms | 3.802 ms |
+
+ADB commands and results are in `artifacts/n05c/adb-steps.log` and
+`artifacts/n05c/emulator-timegraph-verified.log`. Screens include
+`14-final-title.png`, `15-final-atlas.png`, `16-final-settlement.png`,
+`17-final-life-map.png`, and the before, paused and restored captures
+`11-fixed-preview-before.png` through `13-fixed-preview-restored.png`, all in
+`artifacts/n05c/`. The stock-density scroll is in `19-stock-title-scroll.png`.
+The physical Pixel 6 Pro remains the performance floor and still needs touch,
+lifecycle, memory and performance validation.
+
+#### Windows verification
+
+The N05b matrix passed for `optimized` and `optimized-clang`, including
+`cmake --preset`, `cmake --build --preset`, and `ctest --preset --output-on-failure`.
+Each preset passed 67 CTests, 37 game smoke and capture invocations, 30 step
+windows with 153 comparisons and zero masks, and 34 journals with 252 browser
+checkpoints and 55 expected rejections. Both `package-windows.ps1` invocations
+passed. The exact commands and results are in `artifacts/n05c/optimized-final/`,
+`artifacts/n05c/optimized-clang-final/` and the two Windows package logs.
+The extracted MSVC ZIP passed `--version`, `--smoke --seed 42` and
+`--settlement-smoke --seed 42 --size 640 360` with only system folders on `PATH`.
+
+Four alternating control and candidate pairs used
+`waffle_native_game.exe --seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+The control was the `44043640` optimized Windows package. The candidate was
+`126d16d4`, built with MSVC on the same i9-10900K and RTX 3080 using D3D11.
+The table reports the median of each run's percentiles in milliseconds.
+
+| Desktop measure | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 |
+| --- | ---: | ---: |
+| Frame | 3.014 / 4.130 / 4.734 | 2.859 / 3.920 / 4.121 |
+| Loaded scrub to present | 3.014 / 4.130 / 4.734 | 2.871 / 3.925 / 4.121 |
+
+Every loaded scrub presented in one frame in both builds. Paired median
+frame deltas were −0.199 / −0.046 / −0.378 ms. Raw reports and command order
+are in `artifacts/n05c/desktop-benchmark/`.
+
+## N05d - Clean checkout and profile parity
+
+`t3/native-clean-checkout-parity` started from `44043640` (v1.1.91).
+Windows scope covers cold dependency and artwork acquisition, the portable
+package, full Development CTest and fixture comparisons across profiles.
+Simulation state, RNG, schema, replay and layer dependencies are unchanged.
+
+### Cold Windows build
+
+On Windows 11 25H2 with an i9-10900K, clone local `main` at `44043640` with
+`git clone --local --no-hardlinks --single-branch --branch main -- SOURCE TEMP_CLONE`.
+Start with no `native/.tools`, `native/build` or `node_modules` in the clone.
+Follow the [clean-checkout recipe](README.md#clean-checkout-proof). The
+updated bootstrap, environment setup and notices were applied before
+running `package-windows.ps1` in the clone.
+The host provided MSVC 19.50.35730.0, toolset 14.50.35717, and Windows SDK
+10.0.26100.0. The clone took about 130.3 s, measured using Git checkout
+timestamps. Cold CMake and Ninja downloads plus tool extraction took about
+375 s. The optional LLVM download was stopped after about 1 s because of
+the GitHub release download rate. The MSVC package uses the host compiler.
+The default bootstrap then validated the two downloaded archives in 1.72 s.
+The package script took 577.16 s, with about 246 s for configure and 321 s
+for compile, staging and ZIP creation. The companion parity target took
+25.52 s. ZIP extraction took 0.89 s.
+
+| Download | Verified SHA-256 | Estimated transfer seconds |
+| --- | --- | ---: |
+| [CMake 4.5.0](https://github.com/Kitware/CMake/releases/download/v4.5.0/cmake-4.5.0-windows-x86_64.zip) | `301b1728317ccd84e984b02e366a8293735bc5ac618757d3d8f58b578f062411` | 356.33 |
+| [Ninja 1.13.2](https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip) | `07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65` | 2.07 |
+| [FreeType 2.15.0](https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.gz) | `9186627467a616d9a9e3e574748ac0c45fa77398e6364edef3041a8ba8d92f64` | 5.56 |
+| [SDL 3.4.20](https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz) | `f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f` | 111.26 |
+| [RmlUi 6.3](https://github.com/mikke89/RmlUi/archive/refs/tags/6.3.tar.gz) | `d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede` | 0.77 |
+| [stb_image 2.30 / 013ac3be](https://codeload.github.com/nothings/stb/tar.gz/013ac3beddff3dbffafd5177e7972067cd2b5083) | `b01aa93e1a968aed55f43e072c98ee401d2f20e897aabdb1a166c7166886ed11` | 0.40 |
+| [libwebp 1.6.0](https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz) | `e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564` | 0.23 |
+
+Transfer times use the files' creation and last-write timestamps. The
+[optional llvm-mingw 20261104 transfer](https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/llvm-mingw-20261104-ucrt-x86_64.zip)
+was incomplete. Its pin is
+`552191b5754c49a5a20723276a6fc56541ea1922c4c50b7b669022333fc1b40f`.
+The five dependency sources came from CMake's configured URLs. Lato came
+from the RmlUi archive. The clone supplied all 78 browser art files. All 88
+installed assets and the extracted executable matched their inputs by SHA-256.
+The ZIP was 82,498,360 bytes. No shared toolchain junction was used in the
+cold clone. It was deleted in 19.32 s. The extracted game passed
+`--version`, `--smoke --seed 42` and
+`--profile-startup REPORT.json --seed 42 --size 640 360` after removal,
+with a system-only `PATH`.
+
+For the cached llvm-mingw route, make a second local clone, link its
+`native/.tools` to the existing toolchain, and dot-source `native/tools/env.ps1`.
+From `native/`, run `cmake --preset optimized-clang` and
+`cmake --build --preset optimized-clang --target waffle_full_game --parallel 5`.
+Clone, configure, package and extract took 99.60, 124.33, 214.29 and 0.24 s
+respectively. The configure downloaded only libwebp 1.6.0 from the URL
+above, with the same verified SHA-256 and about 0.19 s of transfer.
+The extracted Clang executable passed `--version` and `--smoke --seed 42`
+with a system-only `PATH`. The junction was removed before deleting that clone.
+
+On a machine without Visual Studio, the old bootstrap could fail at
+`Join-Path` before selecting llvm-mingw. Bootstrap and environment setup
+now query for the installed C++ component and handle an empty result.
+With Visual Studio discovery hidden in a child PowerShell, a separate
+tool directory unpacked and verified CMake, Ninja and LLVM from copies of
+the three pinned archives in 29.22 s. The default `optimized` preset then
+configured with llvm-mingw 23.1.5. The normal MSVC path clears a stale
+fallback selection in the current shell. The four in-repo profile builds
+used the existing shared toolchain read-only.
+
+### Windows verification
+
+After dot-sourcing `native/tools/env.ps1` from the root, run the configure,
+build and CTest commands from `native/`.
+
+```powershell
+foreach ($preset in 'optimized', 'optimized-clang', 'dev') {
+    $jobs = if ($preset -eq 'optimized') { 4 } else { 5 }
+    cmake --preset $preset
+    cmake --build --preset $preset --parallel $jobs
+}
+cmake --preset dev-clang
+cmake --build --preset dev-clang --parallel 5 --target waffle_parity waffle_native_game
+ctest --preset optimized --output-on-failure --parallel 4
+ctest --preset optimized-clang --output-on-failure --parallel 4
+$env:CTEST_PARALLEL_LEVEL = '2'
+ctest --preset dev --output-on-failure
+Remove-Item Env:CTEST_PARALLEL_LEVEL
+```
+
+First configure / build wall times were 29.00 / 444.55 s for MSVC optimized,
+469.49 / 419.42 s for Clang optimized, 129.54 / 412.78 s for MSVC Debug,
+and 527.02 / 226.77 s for Clang Debug. Other builds and tests ran on the
+host during these measurements.
+
+Generate traces with `node native/reference/trace.mjs` or reuse captures
+from matching reference and browser model sources. These runs reused
+captures from `db34da8e` after checking those source paths. Run
+`node native/reference/step-windows.mjs PARITY_EXE`,
+`node native/reference/replay-windows.mjs PARITY_EXE` and
+`waffle_native_game.exe --smoke --seed 42` for each profile. For parallel
+replay runs, pass `--out-dir DIR` after the parity executable to isolate the
+hash streams. The package row uses the parity executable from its clean
+build tree and the game from the extracted ZIP.
+
+| Build | Step seconds | Replay seconds | Connected smoke seconds |
+| --- | ---: | ---: | ---: |
+| `dev` | 544.70 | 1115.49 | 9.51 |
+| `dev-clang` | 113.45 | 392.49 | 18.56 |
+| `optimized` | 45.72 | 78.57 | 0.83 |
+| `optimized-clang` | 17.02 | 55.77 | 0.62 |
+| Extracted MSVC package and its parity target | 36.84 | 117.94 | 0.89 |
+
+All rows matched 30 step windows and 153 comparisons with zero masks, 34
+replay journals and 252 checkpoints, and 55 expected rejections. The
+connected smoke reported the same opening, journal, scrub and Live state
+across all five rows.
+
+Use the [N05b matrix](#n05b---development-iteration-loop), with the
+[N04n prepared starts](#n04n---run-time-outcome-and-restart) and
+`--version` plus `--profile-startup REPORT.json --seed 42 --size W H`
+at both sizes as in the N05b merge verification. The explicit matrix
+passed 40/40 commands per optimized build. MSVC took 168.76 s and Clang
+took 144.16 s summed across the invocations. Both optimized CTest suites
+passed 67/67, in 47.28 s and 51.35 s respectively.
+
+Debug connected smokes now have a 300 s CTest budget. The optimized budgets
+are unchanged. The first Debug run passed 67/68, with the compact interaction
+probe failing on the terminal marker. With the probe fix, the isolated test
+passed in 83.35 s and the full `dev` CTest rerun passed 68/68 in 411.97 s.
+
+### Forecast compiler parity
+
+From the repo root, run
+
+```powershell
+node native/tools/check-forecast-compiler-parity.mjs `
+    native/build/optimized/src/sim/waffle_parity.exe `
+    native/build/optimized-clang/src/sim/waffle_parity.exe `
+    artifacts/n05d/forecast-parity
+```
+
+Both optimized workers matched 32,001 summary digests and all 501 restored
+anchor-state digests for each of seeds 42, 1867 and 7. Every run reached
+second 32,000 with the existing longevity settings. The serial oracle and
+worker comparisons took 105.09 s end to end.
+
+### Connected probe benchmark
+
+The compact graph smoke could sample a terminal marker just as the previous
+forecast expired and the graph rescaled. The smoke still verifies the
+comparison first, then retires it before testing the marker's hover, long
+press, click and replay. This code only runs in the interaction probe.
+
+Use the v1.1.91 control and candidate from the same MSVC optimized build
+directory with the staged assets. Run four consecutive pairs, alternating
+which build goes first. For each binary, run
+`--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+All eight D3D11 runs reached second 32,192 with terrain ready before timing.
+The frame and loaded scrub values below are in milliseconds. They were
+measured while other processes were building or testing.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Median paired delta |
+| --- | --- | --- | --- |
+| Frame | 4.488 / 5.458 / 5.616 | 4.295 / 5.331 / 5.745 | −0.197 / −0.045 / +0.128 |
+| Loaded scrub to present | 4.493 / 5.458 / 5.616 | 4.301 / 5.331 / 5.745 | −0.205 / −0.081 / +0.128 |
+
+Loaded scrub p50, p95 and p99 were one frame in both builds. Logs and raw
+reports are in `artifacts/n05d/bench/`.
+
+The browser build, docs, architecture, source reachability, asset and
+graphics-options checks passed, and `npm test` passed independently.
+`npm run verify` timed out twice in the Windows browser-preview fixture.
+The regular `npm start` LAN preview served HTTP 200. Native CI, Android
+and the cutover assessment remain separate work. Raw Windows verification
+logs and timings are in `artifacts/n05d/`.
+
+## N06a - Cutover readiness assessment
+
+The [cutover assessment](docs/cutover-assessment.md) records player coverage,
+fresh desktop benchmarks, parity and package evidence, and the trade-offs of
+keeping the browser primary, running both builds, or making native primary.
+Its appendix gives the commands. Raw measurements are in `artifacts/n06a/`.
+N05c emulator validation, N05d clean-checkout verification and the physical
+Pixel 6 Pro app run remain separate work. Cam owns any rollout decision.
+
+## N04aa - Atlas composition fidelity
+
+Branch `t3/atlas-composition-fidelity` starts at v1.1.92 (`8455dabd`).
+The terrain worker places authored ridge lines first and joins directional
+paintings along the other shared mountain edges. Mountain spines use the
+browser's stricter silhouette join, and raised relief blends into sampled
+biome foundations before foot-ordered composition. The ground contact fades
+into the terrain. Crown and village footprints still reserve the dry site and
+its approaches.
+
+The worker samples the terrain-kit road strip along the baked route, clips it
+to dry land, and places a single illustrated bridge stamp over each river
+span. Close zoom uses these road texels when each source axis projects to at
+least one screen pixel. Overview and sub-texel views use continuous ink.
+Roads still follow the existing baked routes and reveal from their start.
+The stencil submits through the existing regional geometry batch and adds
+zero resident SDL texture bytes. The bridge and road sheets already appear
+in the Windows and Android asset manifest.
+
+The illustrated browser atlas animates ferries. Its animated hamlet and fire
+drawings belong to the browser's separate unillustrated map. Each native
+crossing retains dry docks and a timber boat with a wake. The boat takes 24
+viewed seconds each way. Motion Reduced berths the boat at its opening dock.
+Idle reduced-motion draws reuse the existing mesh. The pose samples the
+authoritative viewed second and lives entirely in presentation, alongside the
+existing Creep sway. The worker uses stateless decoration seeds. Simulation,
+map identity, gameplay RNG, schemas and replay are untouched.
+
+### Reproduction
+
+From the worktree root, build `optimized` and `optimized-clang` with the
+standard N04t matrix. Use the N04n prepared starts and run the shell recovery
+and preferences checks into the same capture folder. Explicit command logs
+and the fixture runner are under `artifacts/n04aa/verify-final-<preset>/` and
+`artifacts/n04aa/verify.ps1`.
+
+```powershell
+. native/tools/env.ps1
+foreach ($preset in 'optimized','optimized-clang') {
+    Push-Location native
+    cmake --preset $preset
+    cmake --build --preset $preset
+    ctest --preset $preset --output-on-failure -j 2
+    Pop-Location
+    powershell -NoProfile -ExecutionPolicy Bypass -File artifacts/n04aa/verify.ps1 -Preset $preset
+    powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1 -Preset $preset
+}
+```
+
+Both presets passed 67 CTests and 39 explicit commands. Each parity run
+matched 30 windows and 153 step comparisons with zero masks, then matched
+252 checkpoints from 34 replay journals and 55 unchanged rejections. The
+two Windows ZIPs were extracted into separate Temp folders and passed
+`--version`, `--smoke --seed 42`, `--settlement-smoke --seed 42 --size 640 360`
+and `--crest-smoke --seed 42 --size 1120 640` with only system directories
+on PATH. The packaged executables report v1.1.92 at renderer commit
+`b74404bd`. The document, architecture, source-reachability and asset checks pass.
+
+```powershell
+foreach ($seed in 42,1867,7) {
+    foreach ($width in 1120,640) {
+        $height = if ($width -eq 1120) { 640 } else { 360 }
+        native/build/optimized/waffle_native_game.exe --seed $seed --size $width $height --atlas-study --capture "artifacts/n04aa/study-after-$seed-$width"
+    }
+}
+node artifacts/n04aa/matched-browser.mjs
+python artifacts/n04aa/compare.py
+```
+
+The comparison uses the browser's opening occupancy, second zero and the
+native atlas viewport at 1× and 3×. Both use still water and turn off the
+optional atmosphere for comparison. The browser view captures the underlying
+terrain and sites, and the native crop includes its normal crests and control
+ink. On seed 42 the close view shows the earthy road shoulders and timber
+crossings against the mountain and swamp. On 1867 the southern range grows
+into its contacts with the adjacent lowland. On the seed 7 overview the
+continuous ink keeps narrow forest and island approaches legible at 640 × 360.
+The control keeps the v1.1.92 renderer and uses the same capture and
+benchmark switches. Matched sheets are `artifacts/n04aa/comparison-1120.png`
+and `artifacts/n04aa/comparison-640.png`. Source images are under
+`browser-<seed>-<width>/`, `study-before-<seed>-<width>/` and
+`study-after-<seed>-<width>/` in the same folder.
+
+### Measurements
+
+Run alternating control and candidate pairs with `--seed 42 --size 1120 640
+--bench 2400 <json> --long-benchmark`. Add `--bench-reduced-motion` to each
+build's Motion Reduced run. The paired runner and JSON reports are under
+`artifacts/n04aa/`. The interaction smoke checks painted route availability
+and ferry turnaround and rewind, and times the in-place update independently.
+
+Five alternating MSVC pairs in each mode published second 32,192 on the
+i9-10900K, RTX 3080 and Direct3D 11, with vsync off. Times below are medians
+of the per-run percentiles in milliseconds.
+
+| Motion and build | Frame p50 / p95 / p99 | Loaded scrub-to-present p50 / p95 / p99 | Worker bake | Map texture bytes |
+| --- | ---: | ---: | ---: | ---: |
+| On, control | 5.196 / 27.779 / 52.717 | 5.225 / 38.154 / 72.850 | 832.41 | 3,333,816 |
+| On, N04aa | 5.109 / 15.611 / 35.915 | 5.199 / 17.015 / 35.915 | 853.88 | 3,333,816 |
+| Reduced, control | 5.228 / 6.310 / 6.681 | 5.264 / 6.310 / 6.681 | 858.40 | 3,265,820 |
+| Reduced, N04aa | 5.160 / 10.341 / 17.787 | 5.197 / 10.341 / 17.787 | 868.51 | 3,265,820 |
+
+Median paired frame deltas with Motion on were −0.051 / −12.168 / +20.722 ms.
+With reduced Motion they were −0.068 / +0.106 / +0.257 ms. They fell inside
+the median absolute difference between successive controls, 0.515 / 53.292 /
+66.254 ms on and 0.224 / 39.475 / 28.591 ms reduced. Other workers were active
+on the machine and control frame p99 ranged from 6.129 to 128.489 ms. Loaded
+scrubs took up to five harness frames in both builds with Motion on. The
+reduced runs took up to five in the control and two in the candidate. The
+paired bake deltas were +21.46 ms on and +17.24 ms reduced.
+
+A second five-pair repeat started after both verification suites and package
+smokes had finished. Every loaded scrub presented in one harness frame on
+both builds. Median paired frame deltas were −0.439 / −0.500 / −0.525 ms with
+Motion on and −0.125 / −0.501 / −0.716 ms reduced. The corresponding control
+spreads were 1.114 / 1.063 / 0.798 ms and 0.726 / 0.747 / 0.835 ms.
+
+| Motion and build | Frame p50 / p95 / p99 | Loaded scrub-to-present p50 / p95 / p99 | Worker bake |
+| --- | ---: | ---: | ---: |
+| On, control | 4.046 / 4.689 / 5.490 | 4.046 / 4.689 / 5.490 | 635.59 |
+| On, N04aa | 3.664 / 4.961 / 5.193 | 3.664 / 4.961 / 5.193 | 764.26 |
+| Reduced, control | 3.943 / 5.046 / 5.179 | 3.946 / 5.046 / 5.179 | 758.18 |
+| Reduced, N04aa | 3.000 / 4.017 / 4.477 | 3.014 / 4.017 / 4.477 | 677.67 |
+
+The repeat's texture payloads matched the first run exactly. Paired worker
+bake deltas were −30.47 ms on and −19.07 ms reduced. Native bake samples
+ranged from 523 to 832 ms, with the fastest in the N04l range. The spread
+leaves the absolute typical bake on a quiet machine open. A one-ferry pose
+update took 0.0002 ms at p95 on both compilers. Run the repeat with
+`artifacts/n04aa/bench.ps1 -Pairs 5 -Directory paired-repeat`. Both sets of
+raw reports are under `artifacts/n04aa/`.
+
+**Cross-runtime handoff.** Keep road appearance tied to texel coverage and
+keep the route geometry independent of the artwork. The native overview ink
+provides a browser comparison for compact road readability, and the same
+three-seed capture harness can check changes to the browser's road LOD.
+
+## N04z - Transfer packets at an overwritten Stock boundary
+
+Implemented on `t3/recover-stock-transfer-packets` from `8455dabd`
+(v1.1.92). The atlas presents the requested snapshot with its retained
+transfers. After a held graph or calendar scrub has presented and 150 ms have
+elapsed since the last scrub input, the session checks whether the Stock
+journal was replaced at that second. The forecast worker can then restore the
+preceding published second and read that batch's exact records. Only the
+atlas packet layer changes when recovery arrives. Motion Off keeps the held
+packet display static.
+
+The worker gives an interactive restore priority and checks cancellation
+between replay seconds. A new scrub clears pending and displayed recovery.
+Changing generations invalidates queued work and results. The job reuses the
+existing one-restore reserve and keeps one recovered batch at the view layer.
+There are no extra summary records, RNG draws, simulation changes, save fields
+or action-journal writes.
+
+The seed-42 crest smoke holds second 2 across a graph drag. It checks that the
+one R10 to R09 packet from second 1 appears only after settling, matches the
+preceding replay state and reaches the atlas pixels. It also verifies a new
+scrub cancels pending recovery, a new generation discards it, Motion Off
+retains the held packet and the displayed/live state and journal stay exact.
+
+#### Windows verification
+
+From the repo root with the toolchain linked, dot-source
+`native/tools/env.ps1`. Run `cmake --preset $preset`,
+`cmake --build --preset $preset` and
+`ctest --preset $preset --output-on-failure --parallel 4` from `native/`
+for `optimized` and `optimized-clang`. Use the
+[N05b fixture and smoke commands](#n05b---development-iteration-loop) and
+[N04n prepared starts](#n04n---run-time-outcome-and-restart). The crest
+command takes `--capture DIR` and writes `11-stock-before-recovery.png` and
+`12-stock-after-recovery.png` at the same held second.
+
+Run parity from the repo root:
+
+```powershell
+foreach ($preset in 'optimized', 'optimized-clang') {
+    $parity = "native/build/$preset/src/sim/waffle_parity.exe"
+    $label = if ($preset -eq 'optimized') { 'optimized' } else { 'clang' }
+    node native/reference/step-windows.mjs $parity
+    node native/reference/replay-windows.mjs $parity --out-dir "artifacts/n04z/$label-replay"
+}
+node native/tools/check-forecast-compiler-parity.mjs `
+    native/build/optimized/src/sim/waffle_parity.exe `
+    native/build/optimized-clang/src/sim/waffle_parity.exe `
+    artifacts/n04z/forecast-parity
+```
+
+Both presets passed 67 CTests and 37 explicit Windows game commands, including
+desktop and compact captures. Each matched 30 step windows with 153
+comparisons and zero masks, and 34 journals with 252 browser checkpoints and
+55 expected rejections. The compiler comparison matched 32,001 summaries and 501
+anchor-state digests per seed through second 32,000 for seeds 42, 1867 and 7.
+The browser and reference capture inputs matched `db34da8e`, the source of
+the reused browser corpus. The only reference-script change since that
+capture added the replay runner's output-directory flag.
+
+`npm run verify` completed the docs, architecture, reachability, asset and
+browser build checks before a Windows build-preview request timed out. The
+standalone `npm run test:build-preview` retry and
+`npm run test:graphics-options` passed. The checkout's LAN preview served the
+browser build after its cold startup.
+
+#### Recovery cost
+
+The desktop crest smoke times the frame that queues recovery, the frame that
+draws the packet and the worker turnaround for 24 limited second-1 restores.
+The MSVC sample at 1120 × 640 measured 1.339 ms median idle frame, 1.006 ms
+queue frame and 1.603 ms recovery frame through present. The worker
+turnaround was 0.259 ms p50 and 1.892 ms p95 in that sample. The Clang sample
+measured 1.117 / 1.184 / 1.319 ms for the three frame timings and
+0.139 / 0.333 ms for worker turnaround. These samples time a one-step
+restore on this fixture. The reconstructed state occupied 479,238 bytes
+on MSVC and 586,214 bytes on Clang. Forecast-charged storage grew by zero
+bytes. Cancellation is checked before each replay second. The worker can
+finish an anchor copy or replay second already in progress before it takes a
+new seek.
+
+#### Paired benchmark
+
+Use two Windows MSVC optimized executables with identical art, an unmodified
+`8455dabd` control and the N04z executable. Alternate order across pairs:
+
+```powershell
+& $game --seed 42 --size 1120 640 --bench 2400 $report --long-benchmark
+```
+
+The benchmark uses Direct3D 11 with vsync off on the i9-10900K and RTX 3080.
+All runs reached second 32,192 and charged 212,391,143 forecast bytes. In the
+first seven pairs, all 696 candidate and 785 control scrubs during forecasting
+presented in one frame. One candidate scrub after forecasting took two frames
+in a run with a 97.34 ms frame spike, of which 96.48 ms was render and present.
+A repeat during other Windows test runs reached six frames on the candidate
+and four on the control. A lower-contention set stayed within spread and had
+one two-frame candidate scrub among 765. All 783 control scrubs in that set
+presented in one frame.
+
+The final seven pairs had no concurrent native game tests at launch. Every
+one of the 814 candidate and 807 control scrubs presented in its requesting
+frame. The table gives median per-run p50 / p95 / p99 in milliseconds. Spread
+is the median absolute difference between successive controls.
+
+| Metric | v1.1.92 | N04z | Median paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 2.539 / 3.256 / 3.761 | 2.536 / 3.447 / 4.115 | −0.032 / +0.387 / +0.035 | 0.239 / 0.411 / 0.536 |
+| Loaded scrub to present | 2.539 / 3.256 / 3.761 | 2.536 / 3.447 / 4.115 | −0.035 / +0.387 / +0.035 | 0.237 / 0.390 / 0.536 |
+
+The paired deltas are within spread. Median replacement forecast time was
+295.25 ms on the control and 305.91 ms on N04z. Median process private memory
+was 425.1 MiB and 426.1 MiB respectively. Raw runs are in
+`artifacts/n04z/paired/`, `artifacts/n04z/paired-repeat/`,
+`artifacts/n04z/paired-quiet/` and `artifacts/n04z/paired-final/`.
+
+**Cross-runtime handoff.** The browser's
+[pointer settle gate](../src/views/ui-root/edge-transfer-scrub-gate.js) informs
+the native 150 ms guard. The native fixture at seed 42, second 2 can exercise
+the same consecutive Stock batches in browser latency and packet checks.
+Measure the requested frame separately from the optional packet frame.
+
+## N05e - Local crash and diagnostics bundle
+
+`t3/native-crash-diagnostics` started from `8455dabd` (v1.1.92). Diagnostics
+live in the app layer. Simulation state, seed streams, schemas, replay and
+core/sim dependencies are unchanged. [Local diagnostics](README.md#local-diagnostics)
+documents locations, retention and ZIP contents.
+
+### Verification procedure
+
+From the repository root, source `native/tools/env.ps1`. From `native/`, run
+`cmake --preset PRESET`, `cmake --build --preset PRESET` and
+`ctest --preset PRESET --output-on-failure` for `optimized` and
+`optimized-clang`. CTest's `local_diagnostics` runs
+`waffle_diagnostics_test.exe --force-crash ROOT` before loading assets or
+video. It checks a normal minidump, the note and pending notice, log rotation,
+and ZIP extraction against forbidden-file sentinels. To exercise either
+choice in the native notice, follow a fresh forced crash with
+`waffle_diagnostics_test.exe --offer-crash ROOT`. The Release game rejects the
+Development-only `--force-startup-crash` flag.
+
+Run the [N05b fixture and Windows smoke matrix](#n05b---development-iteration-loop)
+at 1120 × 640 and 640 × 360 on both presets, including both parity scripts.
+Run `--interaction-smoke --seed 42 --size W H --capture DIR` on each size to
+click **Copy diagnostics** and check the completion message during the
+save/load flow. Use fresh capture directories.
+Run `native/tools/package-windows.ps1`, extract the portable ZIP in Temp and
+verify `--version` and `--smoke --seed 42` there.
+
+Compare alternating base and candidate runs of
+`waffle_native_game.exe --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+To exercise active bundle creation, place a test note and minidump in `ROOT/diagnostics`
+and add `--bench-copy-diagnostics ROOT` to the candidate command. It requests
+the same asynchronous copy as the title action on the first loaded forecast
+frame. The report records the request time and `ROOT/diagnostics` gets the ZIP.
+
+### Results
+
+- Both Windows presets passed all 68 CTests and all 37 explicit runs from the
+  matrix at the two sizes. Step parity matched 30 windows and 153 comparisons
+  with zero masks. Replay matched 34 journals, 252 checkpoints and 55
+  expected rejections. The Release crash flag returned usage code 2.
+- A startup fault from `waffle_diagnostics_test.exe --force-crash ROOT` exited
+  with exception `0xe057a11e`. It produced a normal dump and a crash note
+  with the startup phase. A relaunch via `--offer-crash ROOT` exercised both **Dismiss**
+  and **Show crash folder** on separate reports. Archives extracted cleanly,
+  included four bounded logs, a note, a dump and preferences, and excluded the
+  save sentinels. The in-game action was also checked in both capture sizes.
+- `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1`
+  produced the N05a portable ZIP. In a fresh Temp extraction with a Windows-only
+  `PATH`, `--version`, `--smoke --seed 42`, `--profile-startup REPORT.json --seed 42
+  --size 640 360` and the rejection of `--force-startup-crash` all passed.
+- With the pinned tools and dependencies present, `gradlew.bat :app:assembleDebug
+  -Pwaffle.abi=x86_64 --offline --no-daemon --max-workers=3 --console=plain
+  -I android-offline.gradle` built the full-art APK. The local Gradle init
+  script pointed CMake at already-extracted pinned WebP source. `apksigner
+  verify --verbose` passed. On the read-only `Waffle_N05c_API_34` emulator,
+  `adb install -r APK` and `adb shell am start -W -n
+  org.waffle.nativedemo/.WaffleActivity` passed in airplane mode. Home and
+  relaunch wrote background and foreground events to the SDL preferences log.
+  A malformed preferences file produced the same path-free warning in the file
+  and `adb logcat -d -s WaffleDiagnostics:*`. The emulator was shut down.
+
+Four repeat pairs ran sequentially on the i9-10900K and RTX 3080 at 1120 × 640
+using MSVC optimized and D3D11. The control executable was built at `8455dabd`.
+Each candidate archived a real test minidump, its note, the current log and
+preferences. Values are p50 / p95 / p99 in milliseconds. The first two columns
+are medians of per-run percentiles. Paired delta is the median of candidate
+minus control within each pair. Control spread is the median absolute change
+between successive controls.
+
+| Metric | Control | Candidate | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 2.426 / 2.957 / 3.169 | 2.357 / 2.980 / 3.598 | −0.045 / −0.178 / +0.104 | 0.097 / 0.303 / 0.413 |
+| Loaded scrub to present | 2.428 / 2.970 / 3.169 | 2.356 / 2.995 / 3.598 | −0.046 / −0.182 / +0.104 | 0.095 / 0.295 / 0.413 |
+
+The archive request took 0.013–0.024 ms on the main thread. All four archives
+completed. Every loaded scrub presented within one frame and all forecasts
+reached second 32,192. Paired changes were smaller than the control spread.
+The first four pairs included control stalls over 200 ms and are retained
+separately from the repeat. Raw results, captures and the local verifier are
+under `artifacts/n05e/`.
+
+**Cross-runtime handoff.** Keep diagnostic file writes at lifecycle, failure
+and user-action boundaries. The native result measures a background ZIP
+request on a loaded scrub frame. Browser storage and its own frame budget
+need separate verification if a similar action is introduced there.
+
+The Android package uses platform tombstones for native faults. A Windows
+symbol archive for distributed builds and physical Android validation remain
+open.
+
+## N05f - Save portability, upgrade and rollback
+
+Started on `t3/native-save-portability` from `2c62cb24` (v1.1.93).
+Native Save 1, GameState 53 and browser runner 33 remain unchanged. The
+importer accepts the browser's snapshot-only export and gives explicit
+messages for empty and unrecognized files. Slot inspection reports read
+failures through local diagnostics using fixed labels. Android's import
+picker accepts all document types so it can select `.save` backups, which
+Android's MIME filter omitted when the same picker admitted JSON.
+
+### Reproduction
+
+From the repository root, source `native/tools/env.ps1`. Use detached
+worktrees at `4e5bb119` (v1.1.85), `96923091` (v1.1.88) and `8455dabd`
+(v1.1.92). Link each worktree's `native/.tools` to the pinned tools. Use
+`native/tools/package-windows.ps1` where present. For v1.1.85 and v1.1.88,
+configure `optimized` and build `waffle_native_game`, since those commits
+predate the ZIP packager.
+
+The opt-in probe links each revision's own native save codec, slot writer,
+and replay. Run the following configure and build commands from each
+worktree's `native/` directory. Set `$candidate` to the absolute root of
+the N05f checkout.
+
+```powershell
+$include = "$candidate/native/src/tests/save_portability_probe.cmake"
+$source = "$candidate/native/src/tests/save_portability_probe.cpp"
+cmake --preset optimized "-DCMAKE_PROJECT_waffle_native_INCLUDE=$include" "-DWAFFLE_SAVE_PORTABILITY_SOURCE=$source"
+cmake --build --preset optimized --target waffle_save_portability_probe
+```
+
+From the N05f root, run `node native/tools/check-save-portability.mjs
+artifacts/n05f 1.1.85=PROBE85 1.1.88=PROBE88 1.1.92=PROBE92
+1.1.93=PROBE93`. Replace each probe placeholder with its
+`native/build/optimized/waffle_save_portability_probe.exe` path. The script
+generates browser exports using the current browser's serializer. Each
+writer replays those inputs and writes native slots at a normal journal
+frontier and during a timed Vassal resolution. Readers compare state,
+journal and continuation digests and assert byte-for-byte preservation of
+the source slot. The script also checks a genuinely unsupported envelope
+version, raw reference states, and a browser export with no timeline.
+
+In both Windows presets, `ctest --preset PRESET -R connected_save_slots
+--output-on-failure` checks backup export, deletion of the original slot,
+restore to a different slot, and load. It also checks truncated, bad-checksum,
+empty and foreign saves, plus a read-only overwrite destination. The test
+requires the existing slot to stay byte-identical and the diagnostics log
+to omit paths. The full Windows verification uses the N05b fixture and smoke
+matrix, the two parity scripts, the portable ZIP and the N05e paired benchmark
+command at 1120 × 640.
+
+### Results
+
+| Windows writer | Read in v1.1.93 | Reads v1.1.93 |
+| --- | --- | --- |
+| v1.1.85 · `4e5bb119` | Matched | Matched |
+| v1.1.88 · `96923091` | Matched | Matched |
+| v1.1.92 · `8455dabd` | Matched | Matched |
+
+All 32 ordered writer/reader and fixture combinations matched, including
+same-build controls. The ordinary fixture saved at second 7 with one
+decision. The timed Vassal fixture saved at second 81 with eight decisions.
+Its digest `8876528819945596909` continued to `8760195319550040283` at
+second 229, matching the browser export after resolution. This schema
+supports rollback among these releases. A fixture marked Save 2 returned
+**Incompatible save version** in all four builds and remained byte-identical.
+
+The independently launched games also wrote a seed-42 slot at second 148
+with five decisions. The v1.1.93 reader reproduced all three older writers'
+digest `8410602962500785980`. The three older readers reproduced that
+digest from the unmodified v1.1.93 game's slot. The browser's raw opening
+and tick fixtures and its runner exports, including the snapshot-only
+variant, retained their digests after saving and reopening natively.
+
+On the read-only `Waffle_N05c_API_34` emulator at 420 dpi, the v1.1.92
+picker disabled a `.save` it had just exported. It imported the current
+browser's JSON to Slot 3 at second 81.
+The v1.1.93 picker enabled that same backup and restored it to Slot 2.
+Windows replay of both Android slots matched the original state, journal,
+and continuation digests. The v1.1.92 same-version reinstall and the
+v1.1.93 upgrade kept the original Slot 1 and browser-import Slot 3 bytes.
+Reinstalling the corrected v1.1.93 APK with `adb install -r` kept all
+three slots byte-identical. Continue reopened Slot 2, and exporting that
+slot through the Android picker again produced the same state and journal.
+Density was reset and the emulator was shut down after testing.
+
+Both Windows presets passed all 68 CTests and all 37 explicit app runs at
+1120 × 640 and 640 × 360. Both matched 30 step windows and 153 comparisons
+with zero masks, plus 34 replay journals, 252 checkpoints and 55 expected
+rejections. The step and replay scripts used the N05e captures with
+identical browser and reference sources. `native/tools/package-windows.ps1
+-Preset PRESET` built both portable ZIPs. With a Windows-only PATH, their
+Temp extractions passed `--version`, `--smoke --seed 42` and
+`--save-smoke DIR --seed 42`. APK bootstrap with
+`-Abi x86_64 -OutputDirectory artifacts/n05f/candidate-android` built and
+inspected the full-art debug APK. Commands, results and picker captures are
+under `artifacts/n05f/`.
+
+Four alternating pairs used the optimized MSVC builds on Direct3D 11 and
+an RTX 3080, with `2c62cb24` as control. Each ran
+`--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+Median frame p50 / p95 / p99 were 4.946 / 6.110 / 7.219 ms for control
+and 5.021 / 5.983 / 6.322 ms for N05f. The paired changes were
++0.058 / −0.178 / −0.522 ms, within the control spreads of
+0.168 / 0.393 / 1.512 ms. All eight runs forecast through second
+32,192. Each candidate loaded scrub presented within one frame. One
+control run had a 19.801 ms frame p95. The repeat and the first set taken
+during builds are under `artifacts/n05f/bench-quiet/` and
+`artifacts/n05f/bench/`.
+
+**Cross-runtime handoff.** The fixture generator uses the browser runner's
+serializer. It compares the exported browser snapshot with native replay
+at the saved frontier and after the pending decision resolves. Future
+changes to captured state or action serialization can rerun this check
+alongside the browser's own save tests.
+
+### Installed picker checks
+
+On Android, use **Save & menu → Export backup**, choose Downloads, type a
+filename ending in `.save`, and tap **Save**. Return to the title, use
+**Load → Import save**, choose that file in Downloads, and select a different
+slot. Force-stop, run `adb install -r APK`, reopen the game and load the
+imported slot. A debug APK permits `adb shell run-as org.waffle.nativedemo
+sha256sum files/saves/slot-2.save` before and after reinstall.
+
+On Windows, the automated tests pass the selected filename to the same shell
+methods as the picker. To check the OS dialog itself, repeat export and import
+in the extracted build and select a fresh slot.
+
+## N05g - One-command Windows verification
+
+`t3/native-verification-runner` started at `2c62cb24` (v1.1.93). The
+[pre-integration verifier](README.md#pre-integration-verification) drives the
+existing native game, browser fixtures and parity tools through their normal
+entry points. It records checks and stage timings in a fresh run directory.
+
+Run from the repository root with the shared `native/.tools` junction. The
+timed runs used a read-only supervisor corpus. Its checkout matched
+`2c62cb24` for `src` and `native/reference`. A separate
+`node native/reference/trace.mjs seed-1 seed-1-vassal-death` regenerated
+matching sample traces and a step snapshot into a fresh directory.
+
+```powershell
+$env:WAFFLE_NATIVE_REFERENCE_DIR = '<directory containing traces and windows>'
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick -Dev -Package
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick -Preset optimized-clang -Package
+powershell -NoProfile -ExecutionPolicy Bypass -File artifacts/verify-native-break-one-smoke.ps1
+```
+
+Each listed run has a `summary.json` at `artifacts/verify-native/<run>/`.
+
+| Run | Seconds | Result | Run directory |
+| --- | ---: | --- | --- |
+| Full | 1684.69 | Exit 0, 104 passed | `20261129T074810860Z-40585cd3` |
+| Quick | 171.79 | Exit 0, 15 passed | `20261129T080048745Z-24c437a8` |
+| Quick, Development and package | 152.08 | Exit 0, 24 passed | `20261129T081332489Z-e33ccd32` |
+| Quick, Clang and package | 96.47 | Exit 0, 20 passed | `20261129T081710331Z-75911389` |
+| Quick with a missing settlement save | 158.71 | Exit 1, 14 passed and 1 failed | `20261129T080341078Z-4ade7e65` |
+
+The full run includes a cold Clang build. Both optimized presets passed 68
+CTest cases and all 40 app checks. Each passed 30 step windows with 153
+comparisons, and matched 34 journals, 252 replay checkpoints and 55 expected
+action rejections. Compiler forecast parity matched three seeds through
+second 32,000. Both optimized builds returned exit 2 and usage for the
+Development flags. Quick ran 59 CTests and six desktop app checks.
+
+The scratch script supplied a missing save to the settlement smoke. Its
+exit 1 was reported in the console and JSON, and interaction and replay
+parity still passed. The Development and extracted ZIP smokes also passed
+separate 640 × 360 invocations. The package probe extracts into a short
+per-compiler directory to stay within the game's Windows path limit.
+
+`npm run verify` passed after two preview request timeouts. The isolated
+preview test also passed. Process inspection found zero game/demo processes
+from this worktree after verification.
+
+Native CI remains pending Cam's decision.
+
+## N06b - Shared input-to-visible latency fixture
+
+The seed-42 fixture uses a single captured opening through terminal second
+5634 in both full-art atlases, including the overwritten Stock boundary at
+second 2. Native runs the probe in a dedicated SDL loop. Browser timing
+uses the existing test-link entry and observes the actual Pixi stage
+draw, the following animation callback, and Chromium presentation feedback
+where the frame ID matches.
+
+[Desktop and Pixel commands](docs/input-latency-fixture.md) and
+[assessment results](docs/cutover-assessment.md#shared-scrub-fixture-n06b).
+The Pixel recipe is for Cam's physical-device verification.
+
+Five alternating pairs on the shared Windows desktop produced 240 exact
+restores per runtime. Native SDL present p50 / p95 / p99 were
+13.71 / 14.03 / 14.54 ms, and Chrome compositor presentation was
+223.88 / 283.44 / 418.71 ms. The assessment records spread, frame
+counts, pacing and process memory. The full-art arm64 debug APK built
+and passed package inspection. Raw evidence is in `artifacts/n06b/`.
+
+The ordinary rendering loop has no per-frame probe. The existing
+vsync-off benchmark passed eight MSVC control/candidate pairs, alternating
+which binary ran first. Median paired frame deltas were +0.112 / −0.090 /
++0.006 ms at p50 / p95 / p99. Successive control differences were
+0.082 / 0.352 / 0.237 ms, so p50 retains a small unresolved shift on this
+host. An earlier fixed-order series recorded +1.027 ms at p99. That
+increase did not repeat in the counterbalanced runs. Both series are
+retained under `artifacts/n06b/paired*/`.
+
+Both Windows optimized presets passed all 68 CTests and the 40-run app
+smoke matrix with the dummy video and software test renderer. Each matched
+30 step windows with 153 comparisons and zero
+masks, plus 252 browser replay checkpoints and 55 expected rejections.
+Use the [N05b commands](#n05b---development-iteration-loop) for the app matrix,
+with save-slot smoke at both widths and a direct browser-state import.
+The pinned browser reference corpus was reused from the v1.1.93
+supervisor run.
+
+## N07a
+
+Layout audit against browser v1.1.94 at `ba97ca82`.
+[Layout parity specification](docs/layout-parity.md) records the browser's
+geometry, control ordering, screen and overlay flow, required art and
+packaging, plus five bounded rebuild items. The Atlas/HUD/dock item owns the
+shared anchors. Settlement, Vassal and Life Map, Shop and Library, and shell
+and outcome can build against those anchors.
+
+The optimized Windows build produced the native baseline. Browser evidence
+uses the ordinary menu and Playwright test-link fixtures. Paired sheets and
+their per-screen source paths and gaps are under `artifacts/n07a/`. The main
+sizes are 1120×640 and 640×360, with 915×412 landscape samples and a 412×915
+browser shell sample. The native CLI requires a width of at least 640 and
+the Android game locks to landscape. See the specification for the capture
+commands and evidence limitations.
+
+No runtime code or rules changed. Next is a rebuild of the shared Atlas
+shell and transport with the same comparison scenes.
+
+## N08a - Native developer tools scope (done)
+
+[Developer tools scope](docs/developer-tools-scope.md) inventories the v1.1.95
+browser tools and the native equivalents. Native can open compatible captured
+settings, card data, Lifegraph rules and supported seeded worlds. Browser-side
+Gym and authoring editors can feed native through a launched state's capture.
+Authored topology needs separate admission and Atlas work.
+
+Start with a disposable capture CLI and a small Development launcher for Cam
+and verification. Work on file admission can begin before the N07 rebuild.
+Mount the launcher after N07b/N07f and restore panels as N07c–g land. Follow
+with Vassal candidate staging and ready-to-play node cases if Cam wants them.
+The scope records tool sizes, verification and the open decisions.
+
+Evidence uses `npm start` and the named browser/model probes.
+`npm run check:docs` and `npm run verify` passed, the latter on retry.
+Probe results and limits are recorded in the scope, with details under
+`artifacts/n08a/`. This was a docs-only item.
 
 ## N05 - Iteration and installed profiles (pending N04)
 

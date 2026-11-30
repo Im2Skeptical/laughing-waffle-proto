@@ -8,9 +8,6 @@
 #include <exception>
 #include <string_view>
 
-#ifndef WAFFLE_APP_VERSION
-#define WAFFLE_APP_VERSION "unknown"
-#endif
 #ifndef WAFFLE_BUILD_CHANNEL
 #define WAFFLE_BUILD_CHANNEL "desktop"
 #endif
@@ -62,7 +59,8 @@ const BuildLabel& buildLabel()
 {
 	// The overlay only changes between launches, so read it once.
 	static const BuildLabel label = [] {
-		BuildLabel result{"v" WAFFLE_APP_VERSION " · " WAFFLE_BUILD_CHANNEL, {}};
+		const std::string channel = WAFFLE_BUILD_CHANNEL;
+		BuildLabel result{channel == "desktop" ? std::string() : channel, {}};
 		if (const auto& root = assetOverlayRoot(); !root.empty()) result.detail = deployDetail(root);
 		return result;
 	}();

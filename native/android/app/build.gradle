@@ -11,9 +11,8 @@ def debugStore = file("${toolsDir}/android-debug.keystore")
 // android-stage.ps1 output. base/ goes into every APK, art/ only into full,
 // devconfig/ (written by phone.ps1) only into dev.
 def stagedAssets = file("${rootDir}/../build/android-assets")
-// The app version follows the root package.json: 1.1.86 -> versionCode 1001086.
-def appVersion = new groovy.json.JsonSlurper().parse(file("${rootDir}/../../package.json")).version
-def versionParts = appVersion.tokenize('.').collect { it as int }
+def gameAbi = providers.gradleProperty('waffle.abi').getOrElse('arm64-v8a')
+def gameVersion = new groovy.json.JsonSlurper().parse(file('../../../package.json')).version
 
 android {
     namespace = "org.waffle.nativedemo"
@@ -26,12 +25,14 @@ android {
         applicationId "org.waffle.nativedemo"
         minSdkVersion 31
         targetSdkVersion 35
-        versionCode versionParts[0] * 1000000 + versionParts[1] * 1000 + versionParts[2]
-        versionName appVersion
+        // Fixed for every build, so installing an older branch is never a
+        // downgrade (in-app installs cannot downgrade). versionName shows the version.
+        versionCode 1
+        versionName gameVersion
         externalNativeBuild {
             cmake {
                 arguments "-DANDROID_PLATFORM=android-31", "-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release"
-                abiFilters "arm64-v8a"
+                abiFilters gameAbi
                 targets "waffle_native_game"
             }
         }
@@ -62,9 +63,6 @@ android {
             dimension "channel"
             applicationIdSuffix ".dev"
             versionNameSuffix "-dev"
-            // Fixed so switching to an older branch's build is never a downgrade,
-            // which an in-app install cannot do. versionName still shows the version.
-            versionCode 1
             externalNativeBuild { cmake { arguments "-DWAFFLE_BUILD_CHANNEL=dev", "-DWAFFLE_ASSET_OVERLAY=ON" } }
         }
     }

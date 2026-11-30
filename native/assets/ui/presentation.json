@@ -1,0 +1,15 @@
+{
+  "glossary": {
+    "Activation": "When the Practice checks its requirements and attempts its recipe.",
+    "Charge & Discharge": "Charge is private to its Practice. Triggers fill it. Discharge spends Charge to run an eligible recipe.",
+    "Stock & Trait": "Stock lives with its producer. A matching Trait lets it fulfill a recipe's requirements or consumption.",
+    "Output & Capacity": "Output multiplies Stock produced. Capacity multiplies how much Stock this Practice can hold.",
+    "Construction cycle": "One paid step toward completing a Structure. Its support begins when construction finishes and its conditions are met.",
+    "Synthesis": "Counts other adequately supplied Scholar-staffed Practices in this settlement while a Scholar Vassal serves.",
+    "Monster Trophies": "Record defeated Monsters. Certain Warrior cards scale with the civilization's trophy count.",
+    "Research": "A civilization-wide total that unlocks card tiers and changes natural Practice offer chances."
+  },
+  "help": {
+    "Settlement time": "The settlement shows the viewed second. Only Live permits decisions."
+  }
+}

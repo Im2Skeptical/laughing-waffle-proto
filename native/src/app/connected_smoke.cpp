@@ -1,9 +1,15 @@
 #include "connected_smoke.hpp"
+#include "connected_markup.hpp"
 #include "connected_view.hpp"
 #include "core/sha256.hpp"
+#include "diagnostics.hpp"
+#include "frame_stats.hpp"
 #include "sdl_asset_file.hpp"
 #include "sim/practice/stock.hpp"
 #include "sim/territory/detail.hpp"
+#include "timegraph/anchor.hpp"
+
+#include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
 #include <algorithm>
 #include <cmath>
@@ -31,16 +37,23 @@ struct InteractionProbe {
     const SmokeFrame& present;
 
     void lifeMap(Session& session, const SaveSlots& store, const std::filesystem::path& shop);
+    void vassalDecisions(Session&, const SaveSlots&, const std::filesystem::path& fixtures);
     void settlement(Session& session);
+    void chaos(Session& session);
+    void research(Session& session);
     void crests(Session& session);
+    void stockRecovery(Session& session);
     void run(Session& session, const SaveSlots& store);
+    void timeInspection(Session& session);
+    void shellRecovery(Session& session, const SaveSlots& store);
+    void shellPreferences(Session& session);
     void territory(Session& session, const SaveSlots& store, const std::filesystem::path& fixture);
     bool reduced() const { return view.document_->IsClassSet("reduce-motion"); }
 
     Rml::Element& control(const char* selector)
     {
         auto* element = view.document_->QuerySelector(selector);
-        require(element != nullptr, "Interactive control is missing");
+        if (!element) throw std::runtime_error(std::string("Interactive control is missing: ") + selector);
         return *element;
     }
 
@@ -95,6 +108,9 @@ struct InteractionProbe {
 
     void click(const char* selector, bool touch = false)
     {
+        const std::string_view target = selector;
+        if ((target == "#save-game" || target == "#title-game") && view.shell_.screen() == Screen::game)
+            click("#game-menu", touch);
         auto& button = control(selector);
         button.ScrollIntoView(Rml::ScrollAlignment::Nearest);
         present(nullptr);
@@ -163,6 +179,7 @@ struct InteractionProbe {
     void forecast(Session& session);
     void mapInteraction(Session& session);
     void mapTransition(Session& session);
+    void atlasCapture(Session& session);
     void mapScrub(Session& session);
     void mapGraphics(Session& session);
 
@@ -214,8 +231,8 @@ struct InteractionProbe {
         click("[data-op=review]");
         require(view.dialog_ && session.actionCount() == actions && session.liveSnapshot()->second == second,
             "Review consumed the Practice cost before confirmation");
-        require(control("#dialog-cost").GetInnerRML().find(std::to_string(*session.liveSnapshot()->shopSeconds)) != std::string::npos,
-            "Confirmation omitted the time cost");
+        require(control("#dialog-cost").GetInnerRML().find(session.calendarCost(*session.liveSnapshot()->shopSeconds)) != std::string::npos &&
+            control("#dialog-cost").QuerySelector(".card-icon"), "Confirmation omitted the calendar time cost or hourglass");
         present("05-reform-confirm");
         key(SDLK_ESCAPE);
         present(nullptr);
@@ -308,6 +325,24 @@ void InteractionProbe::mapInteraction(Session& session)
     present(nullptr);
 }
 
+void InteractionProbe::atlasCapture(Session& session)
+{
+    view.setBenchmarkDisplay(stillMap, true);
+    waitFor(session, [&] { return !session.opening() && view.terrainReady(); }, present);
+    const auto area = view.bounds("map");
+    std::printf("Atlas viewport %.0f %.0f %.0f %.0f\n", area.x, area.y, area.w, area.h);
+    present("atlas-overview");
+    view.map_.focus({.5, .5}, 3.f);
+    view.map_.animate(SDL_GetTicks(), true);
+    view.markersDirty_ = true;
+    present("atlas-close");
+}
+
+void atlasCapture(Session& session, View& view, const SmokeFrame& frame)
+{
+    InteractionProbe{view, frame}.atlasCapture(session);
+}
+
 void InteractionProbe::mapTransition(Session& session)
 {
     const auto& exact = *session.displayed();
@@ -335,6 +370,14 @@ void InteractionProbe::mapTransition(Session& session)
     require(crown != exact.regions.end(), "Opening map has no Crown art identity");
     const auto& crownPlan = map.baked_->sites[static_cast<std::size_t>(crown - exact.regions.begin())];
     require(crownPlan.buildings.size() > 3 && !map.baked_->roads.empty(), "Illustrated city or roads were not planned");
+    require(crownPlan.enclosure.empty() && !crownPlan.lanes.empty(), "Crown city did not use its distinct street plan");
+    for (auto [a, b] : exact.roads) {
+        const auto road = map.baked_->roads.find({std::min(a, b), std::max(a, b)});
+        require(road != map.baked_->roads.end() && road->second.size() >= 2,
+            "An opening connection has no terrain route");
+    }
+    require(std::ranges::any_of(map.baked_->roadArtwork, [](const auto& entry) { return !entry.second.stencil.empty(); }),
+        "Opening terrain routes have no painted road stencils");
     if (area.w < 415.f) require(map.terrainLod_ >= 1, "Compact map uploaded the full terrain level");
     const auto draw = [&](const Snapshot& state, RegionalMap::Display display) {
         display.graphics = stillMap;
@@ -358,6 +401,47 @@ void InteractionProbe::mapTransition(Session& session)
     require(draw(exact, {1130, 5, true, true}) == initial &&
         draw(advanced, {1140, 6, true, true}) == restored && !map.transitioning(),
         "Reduced motion eased a Live state change");
+    if (!map.monsterSprites_.empty()) {
+        const auto sprite = map.monsterSprites_.front();
+        const auto planted = map.buildings_[sprite.first + 2].position.x;
+        std::array<Uint64, 240> costs{};
+        bool moved = false;
+        for (std::size_t i = 0; i < costs.size(); ++i) {
+            const auto start = SDL_GetTicksNS();
+            map.moveMonsterSprites(i + 1);
+            costs[i] = SDL_GetTicksNS() - start;
+            moved |= map.buildings_[sprite.first].position.x != sprite.left;
+        }
+        require(moved && map.buildings_[sprite.first + 2].position.x == planted,
+            "Ambient sprite motion did not preserve the terrain contact");
+        map.moveMonsterSprites(0);
+        require(map.buildings_[sprite.first].position.x == sprite.left, "Disabling sprite motion did not restore the frame");
+        std::ranges::sort(costs);
+        std::printf("Ambient sprite CPU update for %zu sprites, p50 %.4f ms / p95 %.4f ms\n",
+            map.monsterSprites_.size(), costs[costs.size() / 2] / 1e6, costs[costs.size() * 95 / 100] / 1e6);
+    }
+    // Use a bent crossing for the turnaround and rewind even when the seed
+    // has no connected island at its opening.
+    map.ferries_.clear();
+    map.ferryVertices_.clear();
+    const std::vector<MapTerrain::FerryStop> crossing{{{.32, .44}, 0}, {{.35, .45}, 10}, {{.37, .47}, 20}};
+    map.ferry(area, crossing, 1.f, 1.f);
+    const auto first = map.ferries_.front().first;
+    map.moveFerries(area, 0);
+    const auto berth = map.mesh_[first].position;
+    map.moveFerries(area, 24);
+    require(map.mesh_[first].position.x != berth.x, "Ferry never reached its far berth");
+    std::array<Uint64, 240> ferryCosts{};
+    for (std::size_t i = 0; i < ferryCosts.size(); ++i) {
+        const auto start = SDL_GetTicksNS();
+        map.moveFerries(area, i + 1);
+        ferryCosts[i] = SDL_GetTicksNS() - start;
+    }
+    require(map.mesh_[first].position.x == berth.x && map.mesh_[first].position.y == berth.y,
+        "Ferry pose did not restore after a complete trip");
+    std::ranges::sort(ferryCosts);
+    std::printf("Ferry CPU update for one sprite, p50 %.4f ms / p95 %.4f ms\n",
+        ferryCosts[ferryCosts.size() / 2] / 1e6, ferryCosts[ferryCosts.size() * 95 / 100] / 1e6);
     present(nullptr);
 }
 
@@ -464,16 +548,20 @@ void InteractionProbe::forecast(Session& session)
         *session.divergence() < live, "Previous forecast and its divergence did not display after the reform");
     present("n04i-01-comparison");
 
+    click("#graph-choose-series");
     click("#graph-belief");
+    click("#graph-key-next");
     require(control("#graph-label-one").GetInnerRML() == "Faith" &&
-        control("#graph-label-two").GetInnerRML() == "Happiness", "Series switch did not update both lanes");
+        control("#graph-label-two").GetInnerRML() == "Happiness", "Legend did not page to the added Belief series");
     click("#graph-scope", true);
+    click("#graph-belief", true);
+    click("#graph-key-next");
     require(view.graphScope_ != civilizationScope && !view.graphColumns_[0].empty(), "Settlement scope did not publish local ink");
+    click("#graph-choose-series");
     present("n04i-02-settlement-belief");
-    click("#graph-realm");
-    require(view.graphScope_ == civilizationScope && control("#graph-label-two").GetInnerRML() == "Controlled",
-        "Realm did not switch to civilization totals");
-    click("#graph-people");
+    click("#graph-scope");
+    require(view.graphScope_ == civilizationScope && view.activeSeries_.size() == 4,
+        "Civilization scope did not remember the original series");
 
     const auto boundsBefore = view.graphWindow();
     click("#graph-in", true);
@@ -504,6 +592,9 @@ void InteractionProbe::forecast(Session& session)
     key(SDLK_PAGEUP);
     require(session.requested() && *session.requested() < next, "Previous event did not move the cursor");
     key(SDLK_HOME);
+    // The comparison was checked above. Retire it before sampling a marker whose
+    // screen position can change when the old forecast expires between frames.
+    session.clearComparison();
     view.graphZoomed_ = false;
     present(nullptr);
 
@@ -548,6 +639,25 @@ void waitFor(Session& session, const std::function<bool()>& condition, const Smo
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     } while (std::chrono::steady_clock::now() < deadline);
     throw std::runtime_error("Session checkpoint timed out");
+}
+
+void profileStartup(Session& session, Selection& selection, Shell& shell, View& view, const SmokeFrame& frame,
+                    const std::function<void(const char*)>& sample, std::uint32_t seed)
+{
+    require(shell.screen() == Screen::title, "Startup profile did not open at the title");
+    sample("title");
+    InteractionProbe probe{view, frame};
+    static_cast<Rml::ElementFormControl&>(probe.control("#seed")).SetValue(std::to_string(seed));
+    const auto start = probe.center(probe.control("[data-op=start]"));
+    probe.pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, start);
+    probe.pointer(SDL_EVENT_MOUSE_BUTTON_UP, start);
+    require(shell.screen() == Screen::game, "The first title frame did not accept New Game input");
+    sample("title_interactive");
+    waitFor(session, [&] { return !session.opening() && view.terrainReady(); }, frame);
+    sample("atlas");
+    probe.selectCapital(session, selection);
+    frame(nullptr);
+    sample("settlement");
 }
 
 void preparePracticeShop(Session& session, Selection& selection, const SmokeFrame& frame)
@@ -739,7 +849,21 @@ void InteractionProbe::settlement(Session& session)
     present("01-overview-live");
     const auto capital = view.selection_.region;
     const auto live = session.displayed()->second;
+    const auto liveDigest = session.liveDigest();
+    const auto journal = session.journalDigest();
+    const auto openingRegion = *view.selection_.selected(session.displayed());
     checkOverview(session.replayStateForTest(live));
+    require(control("#overview-boards").GetInnerRML().find("Structures") != std::string::npos,
+        "Overview did not show both local boards");
+    click(tab(4).c_str(), true);
+    require(view.settlementReading_.demographics.has_value(), "Census tab did not resolve its read model");
+    const auto& counts = *view.settlementReading_.demographics;
+    require(counts.ages.total() == view.selection_.selected(session.displayed())->population &&
+        !counts.factions.empty() && !counts.labour.empty(), "Census cross-breakdown or labour is missing");
+    present("n04w-01-census");
+    control(".census-grid").ScrollIntoView(Rml::ScrollAlignment::Start);
+    present("n04w-02-allegiance");
+    click(tab(0).c_str());
 
     auto& overviewBody = view.element("settlement-scroll");
     overviewBody.Focus(true);
@@ -759,13 +883,22 @@ void InteractionProbe::settlement(Session& session)
         "Keyboard did not select Structures and keep its tab focused");
     const auto& board = *view.settlementReading_.structures;
     require(board.capacity > 0 && board.occupied > 0 && !board.buildings.empty(), "Capital construction board is empty");
-    const auto building = "[data-op=settlement-building][data-id='" + std::to_string(board.buildings.front().origin) + "']";
+    const auto underway = std::ranges::find_if(board.buildings, [](const auto& row) { return row.completedCycles.has_value(); });
+    const bool hasUnderway = underway != board.buildings.end();
+    const auto origin = hasUnderway ? underway->origin : board.buildings.front().origin;
+    const auto building = "[data-op=settlement-building][data-id='" + std::to_string(origin) + "']";
     const auto at = center(control(building.c_str()));
     finger(SDL_EVENT_FINGER_DOWN, 1, at);
     finger(SDL_EVENT_FINGER_UP, 1, at);
     present("02-structure-inspection");
     require(view.building_.has_value() && !control("#structure-inspector").GetInnerRML().empty(),
         "Touch did not inspect a structure");
+    if (hasUnderway) {
+        control(".construction-comparison").ScrollIntoView(Rml::ScrollAlignment::Start);
+        present("n04w-03-site-comparison");
+        require(view.document_->QuerySelector(".construction-face-recipe .card-icon"),
+            "Underway Structure omitted its per-cycle recipe icons");
+    }
     key(SDLK_ESCAPE);
     present(nullptr);
     require(!view.building_ && view.settlementTab_ == SettlementTab::structures, "Escape did not close structure inspection");
@@ -783,6 +916,7 @@ void InteractionProbe::settlement(Session& session)
     click("[data-op=card][data-id='0']");
     pointer(SDL_EVENT_MOUSE_MOTION, {5, 5});
     present("03-practice-board");
+    require(view.document_->QuerySelector(".board-activation .card-icon"), "Practice board omitted Activation symbols");
     require(view.settlementReading_.practice.has_value(), "Practice details missing");
     control("#inspector h3").ScrollIntoView(Rml::ScrollAlignment::Start);
     present("04-practice-inspection");
@@ -804,6 +938,11 @@ void InteractionProbe::settlement(Session& session)
     present("05-overview-preview");
     view.element("settlement-scroll").SetScrollTop(view.element("settlement-scroll").GetScrollHeight());
     present("05b-overview-ledgers");
+    click(tab(4).c_str());
+    require(view.settlementReading_.demographics && !view.settlementReading_.demographics->lastMoon.empty(),
+        "Census omitted the retained local Moon");
+    control("#settlement-scroll").SetScrollTop(control("#settlement-scroll").GetScrollHeight());
+    present("n04w-04-labour-and-last-moon");
     click(tab(1).c_str());
     const auto& moon = view.settlementReading_.moon;
     require(moon && moon->phases.size() == 6, "Moon preview lacks the six phase readings");
@@ -848,13 +987,225 @@ void InteractionProbe::settlement(Session& session)
     key(SDLK_ESCAPE);
     present(nullptr);
     require(!session.previewing() && session.displayed()->second == live, "Escape did not return to Live");
-    std::printf("Settlement smoke passed: four tabs, touch and keyboard, structure and Practice inspection, authoritative residents, meal, Moon and Stock at s %llu.\n",
+    view.selectRegion(capital);
+    present(nullptr);
+    click(tab(3).c_str());
+    std::optional<Second> activation;
+    for (auto s = live + 2; s < live + 32 && s < *session.chart().through; ++s) {
+        const auto sample = readSettlement(session.replayStateForTest(s), openingRegion, SettlementTab::practices);
+        if (std::ranges::any_of(sample.faces, [](const auto& face) { return face.effects & faceActivation; })) {
+            activation = s;
+            break;
+        }
+    }
+    require(activation.has_value() && session.scrub(*activation - 1), "Fixture has no local Practice activation");
+    waitFor(session, [&] { return session.previewReady(); }, present);
+    require(!view.document_->QuerySelector(".face-pulse"), "Manual scrubbing animated a Practice");
+    require(session.setPlayback(1), "Could not play into a local Practice activation");
+    session.updatePlayback(1);
+    waitFor(session, [&] { return session.previewReady() && session.displayed()->second == activation; }, present);
+    require(view.document_->QuerySelector(".board-activation.face-pulse"), "Activation did not pulse its face section");
+    present("n04w-11-activation-pulse");
+    click("#live");
+    require(session.liveDigest() == liveDigest && session.journalDigest() == journal,
+        "Settlement inspection modified authoritative state or journal");
+    std::printf("Settlement smoke passed: five tabs, touch and keyboard, structure and Practice inspection, authoritative residents, meal, Moon and Stock at s %llu.\n",
         static_cast<unsigned long long>(target));
 }
 
 void settlementSmoke(Session& session, View& view, const SmokeFrame& frame)
 {
     InteractionProbe{view, frame}.settlement(session);
+}
+
+void InteractionProbe::chaos(Session& session)
+{
+    waitFor(session, [&] { return !session.opening() && session.projectedOutcome().has_value(); }, present);
+    selectCapital(session, view.selection_);
+    const auto live = session.liveDigest();
+    const auto journal = session.journalDigest();
+    const auto end = session.projectedOutcome()->second;
+    present("n04w-05-creep-badge");
+    click("#chaos-control", true);
+    require(view.chaosOpen_ && control("#chaos-control").GetAttribute<Rml::String>("aria-expanded", "") == "true",
+        "Touch did not expand the Coming Dark");
+    const auto bounds = [](Rml::Element& node) {
+        const auto at = node.GetAbsoluteOffset(Rml::BoxArea::Border);
+        const auto size = node.GetBox().GetSize(Rml::BoxArea::Border);
+        return SDL_FRect{at.x, at.y, size.x, size.y};
+    };
+    const auto panelBounds = bounds(control("#chaos-panel"));
+    const auto zoomBounds = bounds(control("[data-op=zoom-in]"));
+    require(!SDL_HasRectIntersectionFloat(&panelBounds, &zoomBounds),
+        "Coming Dark overlaps the map zoom controls");
+    present("n04w-06-coming-dark-opening");
+    require(session.scrub(end), "Could not restore the end to inspect Chaos");
+    waitFor(session, [&] { return session.previewReady(); }, present);
+    const auto replay = session.replayStateForTest(end);
+    const auto& chaos = replay.hot.civilization.chaos;
+    const auto reading = session.chaos();
+    require(session.displayed()->chaos.progress == chaos.monsterPressure &&
+        session.displayed()->chaos.power == chaos.chaosPower.value_or(0) && chaos.lastMonsterSpawn &&
+        reading.spawnSecond == chaos.lastMonsterSpawn->tSec && !reading.pressure.empty(),
+        "Coming Dark disagrees with replay or omitted the latest Spawn and pressure");
+    require(control("#chaos-details").GetInnerRML().find("Latest Spawn") != std::string::npos &&
+        session.displayedDigest() == session.replayDigest(end) && session.liveDigest() == live &&
+        session.journalDigest() == journal, "Chaos inspection modified authoritative state or omitted the Spawn");
+    present("n04w-07-coming-dark-reckoning");
+    auto& panel = control("#chaos-panel");
+    panel.Focus(true);
+    key(SDLK_END);
+    require(panel.GetScrollTop() > 0, "Keyboard could not reach the pressure breakdown");
+    present("n04w-08-pressure-breakdown");
+    key(SDLK_ESCAPE);
+    require(!view.chaosOpen_ && session.previewing(), "Closing the Coming Dark disturbed viewed time");
+    click("#live");
+    click("#motion");
+    click("#run-advance");
+    require(view.dialog_ && view.confirmedAdvance_ == end, "Live Advance did not quote the consequential end");
+    click("#dialog-confirm", true);
+    waitFor(session, [&] { return session.liveSnapshot()->terminal && view.shownOutcome_.has_value(); }, present);
+    require(reduced() && !control("#outcome-dialog").IsClassSet("emphasis") &&
+        control("#outcome-year").GetInnerRML().ends_with(std::to_string(end)) &&
+        view.committedFeedback_.find("Time committed") != std::string::npos &&
+        session.liveDigest() == session.replayDigest(end) && session.journalDigest() == journal,
+        "Committed outcome feedback differs from replay or ignores Motion");
+    present("n04w-09-consequential-outcome");
+    click("#outcome-browse", true);
+    waitFor(session, [&] { return session.previewReady(); }, present);
+    click("#live");
+    present("n04w-10-consequential-time");
+    view.shell_.open(Launch{.seed = 42});
+    waitFor(session, [&] { return !session.opening(); }, present);
+    preparePracticeShop(session, view.selection_, present);
+    require(view.committedFeedback_.starts_with("Practice specialty") &&
+        view.committedFeedback_.find("+10 earned") != std::string::npos &&
+        view.document_->QuerySelector("#prestige-accent .prestige-ink") &&
+        session.liveDigest() == session.replayDigest(session.liveSnapshot()->second),
+        "Practice specialty Prestige feedback omitted its source or disagrees with replay");
+    present("n04w-12-prestige-gain");
+    std::printf("Chaos smoke passed: touch disclosure, restored Creep and Spawn at s %llu, reduced-motion outcome and replay digests.\n",
+        static_cast<unsigned long long>(end));
+}
+
+void chaosSmoke(Session& session, View& view, const SmokeFrame& frame)
+{
+    InteractionProbe{view, frame}.chaos(session);
+}
+
+void InteractionProbe::research(Session& session)
+{
+    waitFor(session, [&] { return !session.opening(); }, present);
+    selectCapital(session, view.selection_);
+    present("01-research-hud");
+    const auto second = session.displayed()->second;
+    const auto live = session.liveDigest();
+    const auto journal = session.journalDigest();
+    auto reference = session.replayStateForTest(second);
+    const auto initial = sim::vassal::research_progression(reference);
+    const auto tiers = sim::vassal::research_progression(reference).tiers;
+    for (std::size_t i = 1; i < tiers.size(); ++i) {
+        reference.hot.civilization.research.total = std::nextafter(tiers[i].threshold, 0.);
+        const auto before = sim::vassal::research_progression(reference);
+        require(before.tier == i - 1 && !before.tiers[i].unlocked && before.tiers[i].chance == 0,
+            "Research unlocked a tier before its threshold");
+        require(nextMilestone(before)->threshold == tiers[i].threshold, "Next tier milestone was not the next threshold");
+        reference.hot.civilization.research.total = tiers[i].threshold;
+        const auto hash = sim::state_digest(reference);
+        const auto after = sim::vassal::research_progression(reference);
+        require(after.tier == i && after.tiers[i].unlocked && after.tiers[i].chance == (i == 1 ? .1 : 1. / (i + 1)),
+            "Tier or offer chance failed to change at the Research threshold");
+        require(sim::state_digest(reference) == hash, "Reading Research changed the reference state");
+    }
+    reference.hot.civilization.research.total = reference.compiledContent->settings().researchSilverFullThreshold;
+    const auto full = sim::vassal::research_progression(reference);
+    require(full.tier == 1 && full.tiers[1].chance == .5 && full.tiers[0].chance == .5,
+        "Silver did not reach the full chance at the configured threshold");
+
+    const auto hud = center(control("#research-hud"));
+    finger(SDL_EVENT_FINGER_DOWN, 1, hud);
+    finger(SDL_EVENT_FINGER_UP, 1, hud);
+    present("02-research-library");
+    require(view.libraryOpen_ && view.researchFilters_.pool == "common", "Research HUD did not open the Common catalogue");
+    require(std::ranges::all_of(view.library_.cards, [&](const CardReading& card) { return view.sprites_.contains(card.id); }),
+        "The Research catalogue is missing captured card art");
+    const auto dryFarming = std::ranges::find(view.library_.cards, "dryFarming", &CardReading::id);
+    require(dryFarming != view.library_.cards.end() && !dryFarming->figures.empty() &&
+        dryFarming->figures.front().value.find("Summer 2 / Autumn 6") != std::string::npos &&
+        dryFarming->figures.front().value.find("Winter") == std::string::npos,
+        "Stock face listed an inactive season or an incorrect seasonal amount");
+    const auto apply = [&](const char* selector, const char* value) {
+        auto& field = control(selector);
+        auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(&field);
+        require(select != nullptr, "Research filter is not a select field");
+        select->SetValue(value);
+        present(nullptr);
+    };
+    apply("#research-pool", "scholar");
+    require(view.researchFilters_.pool == "scholar", "Class pool selection did not apply");
+    apply("#research-pool", "common");
+    apply("#research-type", "structure");
+    apply("#research-trait", "Food");
+    apply("#research-availability", "unlocked");
+    click("#research-search");
+    SDL_Event input{};
+    input.type = SDL_EVENT_TEXT_INPUT;
+    input.text.text = "granary";
+    require(view.input(input), "Research input closed the view");
+    present("03-research-filtered");
+    require(view.researchFilters_.search == "granary" && view.researchFilters_.type == "structure" &&
+        view.researchFilters_.trait == "Food" && view.researchFilters_.availability == "unlocked", "Research filters did not apply");
+    Rml::ElementList cards;
+    view.element("research-scroll").QuerySelectorAll(cards, ".library-card");
+    require(cards.size() == 1 && cards.front()->GetAttribute<Rml::String>("data-id", "") == "granary",
+        "Combined class, type, Trait, unlock and text filters returned the wrong cards");
+    click("[data-op=cards-card][data-id=granary]", true);
+    present("04-library-inspector");
+    require(view.inspectedCard_ && view.inspectedCard_->id == "granary" &&
+        view.element("card-window-scroll").QuerySelector(".card-glossary"), "Library card did not use the shared inspector");
+    if (view.bounds("safe-content").w <= 820)
+        require(std::abs(control("#card-window").GetBox().GetSize(Rml::BoxArea::Border).x -
+            control("#safe-content").GetBox().GetSize(Rml::BoxArea::Border).x) < 2,
+            "Compact inspector did not fill the safe width");
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(view.libraryOpen_ && !view.inspectedCard_ && view.researchFilters_.search == "granary",
+        "Closing the inspector lost the Library filters");
+    apply("#research-availability", "locked");
+    require(view.element("research-scroll").QuerySelector(".empty-reading"), "Locked filter included a Bronze card");
+    click("#library-close");
+    click("[data-op=settlement-tab][data-id='3']");
+    click("[data-op=card][data-id='0']");
+    click("[data-op=cards-settlement]");
+    present("05-settlement-inspector");
+    require(view.inspectedCard_ && view.element("card-window-scroll").QuerySelector(".multiplier-pair"),
+        "Settlement inspector omitted the paired multipliers");
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(session.liveDigest() == live && session.displayedDigest() == live && session.journalDigest() == journal,
+        "Reading or inspecting cards changed the authoritative state or journal");
+    // The browser fixture puts Observation one activation below a tier unlock.
+    if (initial.tier + 1 < initial.tiers.size() && initial.total == initial.tiers[initial.tier + 1].threshold - 1) {
+        const auto target = second + 1;
+        require(session.scrub(target), "Could not request the Research transition second");
+        waitFor(session, [&] { return session.previewReady(); }, present);
+        require(view.research_.tier == initial.tier + 1 && view.research_.total == initial.total + 1,
+            "Restoring the activation second did not update the Research HUD");
+        click("#research-hud");
+        present("06-threshold-transition");
+        require(session.displayedDigest() == session.replayDigest(target) && session.liveDigest() == live &&
+            session.journalDigest() == journal, "The restored Research Library changed the digest or journal");
+        key(SDLK_ESCAPE);
+        key(SDLK_ESCAPE);
+        present(nullptr);
+        require(view.research_.tier == initial.tier, "Back to Live did not restore the earlier Research tier");
+    }
+    std::puts("Research smoke passed: threshold and offer chance transitions, Library filters and search, shared inspector and immutable digest.");
+}
+
+void researchSmoke(Session& session, View& view, const SmokeFrame& frame)
+{
+    InteractionProbe{view, frame}.research(session);
 }
 
 void InteractionProbe::territory(Session& session, const SaveSlots& store, const std::filesystem::path& fixture)
@@ -985,6 +1336,9 @@ void InteractionProbe::territory(Session& session, const SaveSlots& store, const
 
     view.element("settlement-scroll").SetScrollTop(0);
     present("06-garrison-choices");
+    const auto clock = view.bounds("settlement-time");
+    const auto overviewBack = view.bounds(control("[data-op=settlement-garrison-cancel]"));
+    require(clock.y + clock.h <= overviewBack.y + 1.f, "Overview button crowds the settlement clock");
     control(ally).Focus(true);
     key(SDLK_RETURN);
     present("07-garrison-confirm");
@@ -1231,7 +1585,129 @@ void InteractionProbe::crests(Session& session)
 
 void crestSmoke(Session& session, View& view, const SmokeFrame& frame)
 {
-    InteractionProbe{view, frame}.crests(session);
+    InteractionProbe probe{view, frame};
+    probe.crests(session);
+    probe.stockRecovery(session);
+}
+
+void InteractionProbe::stockRecovery(Session& session)
+{
+    constexpr Second boundary = 2;
+    constexpr Second previous = boundary - 1;
+    const auto live = session.liveDigest();
+    const auto journal = session.journalDigest();
+    const auto earlier = session.replayStateForTest(previous);
+    const auto current = session.replayStateForTest(boundary);
+    std::vector<TransferReading> expected, retained;
+    appendStockTransfers(earlier, previous, expected);
+    appendStockTransfers(current, boundary, retained);
+    require(expected.size() == 1 && retained.size() == 1 &&
+        earlier.hot.world.regions.size() > std::max(expected.front().source, expected.front().destination) &&
+        session.displayed()->regions[expected.front().source].id == "R10" &&
+        session.displayed()->regions[expected.front().destination].id == "R09",
+        "Seed 42 no longer overwrites the R10 to R09 Stock batch at second 2");
+
+    waitFor(session, [&] { return view.terrainReady(); }, present);
+    view.graphWindow_ = {0, 32};
+    present(nullptr);
+    const auto plot = view.plot();
+    const auto at = [&](Second second) { return SDL_FPoint{view.xAt(second), plot.y + plot.h / 2}; };
+    const auto noRecovery = [&] {
+        return !session.transferRestore_.valid() && !session.attemptedTransferRecovery_ &&
+            session.recoveredTransfers().empty() && !view.crests_.hasRecovered_;
+    };
+    const auto restore = [&](Second second) {
+        waitFor(session, [&] { return session.previewReady() && session.displayed()->second == second; }, present);
+    };
+    pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, at(4));
+    for (const auto second : {previous, boundary, previous, boundary}) {
+        pointer(SDL_EVENT_MOUSE_MOTION, at(second));
+        restore(second);
+        SDL_Delay(45);
+        present(nullptr);
+        require(view.drag_ == View::Drag::graph && noRecovery(), "Stock recovery ran during a graph drag");
+    }
+    SDL_Delay(165);
+    present("11-stock-before-recovery");
+    require(noRecovery() && session.displayedDigest() == session.replayDigest(boundary) &&
+        std::ranges::equal(session.displayed()->crests.transfers, retained),
+        "A held pointer recovered Stock or changed the displayed boundary");
+    const auto area = view.bounds("map");
+    view.drawFrame();
+    const auto before = atlasPixels(view.renderer_, area);
+    pointer(SDL_EVENT_MOUSE_MOTION, at(boundary));
+    pointer(SDL_EVENT_MOUSE_BUTTON_UP, at(boundary));
+    present(nullptr);
+    require(noRecovery(), "Stock recovery ran before the scrub settled");
+
+    const auto frameMs = [](Uint64 since) { return (SDL_GetTicksNS() - since) / 1e6; };
+    std::vector<double> idleFrames;
+    double queuedFrame = 0, recoveredFrame = 0;
+    waitFor(session, [&] { return session.transferRestore_.valid(); }, [&](const char*) {
+        const auto start = SDL_GetTicksNS();
+        present(nullptr);
+        if (session.transferRestore_.valid()) queuedFrame = frameMs(start);
+        else idleFrames.push_back(frameMs(start));
+    });
+    const auto queued = SDL_GetTicksNS();
+    const auto charged = session.storage().chargedBytes();
+    waitFor(session, [&] { return view.crests_.hasRecovered_; }, [&](const char*) {
+        const auto start = SDL_GetTicksNS();
+        present(nullptr);
+        if (view.crests_.hasRecovered_) recoveredFrame = frameMs(start);
+    });
+    const auto queuedToDraw = frameMs(queued);
+    require(std::ranges::equal(session.recoveredTransfers(), expected) &&
+        std::ranges::equal(session.displayed()->crests.transfers, retained) &&
+        session.displayedDigest() == session.replayDigest(boundary),
+        "Recovered Stock differs from the previous batch or altered the displayed snapshot");
+    require(session.storage().chargedBytes() == charged, "Stock recovery grew the forecast's retained storage");
+    view.drawFrame();
+    require(atlasPixels(view.renderer_, area) != before, "Recovered Stock did not reach atlas pixels");
+    present("12-stock-after-recovery");
+    const bool motion = view.reduced_;
+    view.reduced_ = true;
+    present(nullptr);
+    require(view.crests_.hasRecovered_, "Motion Off hid the held Stock packets");
+    view.reduced_ = motion;
+
+    std::vector<double> workerMs;
+    std::size_t restoredBytes = 0;
+    for (int i = 0; i < 24; ++i) {
+        const auto start = SDL_GetTicksNS();
+        const auto result = session.forecast_.backgroundStateAtSecond(session.generation(), previous).get();
+        workerMs.push_back(frameMs(start));
+        require(result.status == timegraph::RestoreStatus::ready && result.state,
+            "Could not sample the previous Stock restore");
+        restoredBytes = timegraph::detail::runtime_bytes(*result.state);
+    }
+
+    pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, at(4));
+    pointer(SDL_EVENT_MOUSE_MOTION, at(boundary));
+    restore(boundary);
+    require(noRecovery(), "Starting a new scrub left the recovered packets in the atlas");
+    pointer(SDL_EVENT_MOUSE_BUTTON_UP, at(boundary));
+    waitFor(session, [&] { return session.transferRestore_.valid(); }, present);
+    pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, at(6));
+    pointer(SDL_EVENT_MOUSE_MOTION, at(7));
+    restore(7);
+    require(noRecovery(), "The new scrub did not cancel the pending Stock recovery");
+    pointer(SDL_EVENT_MOUSE_BUTTON_UP, at(7));
+    waitFor(session, [&] { return session.transferRestore_.valid(); }, present);
+    const auto generation = session.generation();
+    session.suspend();
+    session.resume();
+    require(session.generation() != generation && !session.transferRestore_.valid() && session.recoveredTransfers().empty(),
+        "A generation change retained the older Stock recovery");
+    require(session.liveDigest() == live && session.journalDigest() == journal,
+        "Stock recovery changed the live state or action journal");
+    const auto worker = SummarizeFrameTimes(workerMs);
+    const auto idleP50 = idleFrames.empty() ? 0. : SummarizeFrameTimes(idleFrames).p50;
+    std::printf("Stock recovery smoke passed: seed 42 s 2, R10 to R09 from s 1. "
+        "Frames idle p50 / queue / recovery %.3f / %.3f / %.3f ms, queue present to recovery present %.3f ms. "
+        "Worker turnaround p50 / p95 %.3f / %.3f ms, transient restore %zu B, retained charge delta 0 B.\n",
+        idleP50, queuedFrame, recoveredFrame, queuedToDraw,
+        worker.p50, worker.p95, restoredBytes);
 }
 
 void InteractionProbe::shell(Session& session, const SaveSlots& store)
@@ -1239,7 +1715,7 @@ void InteractionProbe::shell(Session& session, const SaveSlots& store)
     auto& shell = view.shell_;
     const auto live = session.liveSnapshot()->second;
     click("#title-game");
-    require(view.dialog_ && shell.screen() == Screen::game, "Title bypassed confirmation for unsaved progress");
+    require(view.dialog_ && shell.screen() == Screen::pause, "Title bypassed confirmation for unsaved progress");
     present("09-return-confirm");
     key(SDLK_ESCAPE);
     require(!view.dialog_ && session.liveSnapshot()->second == live, "Cancel did not preserve the run");
@@ -1262,6 +1738,16 @@ void InteractionProbe::shell(Session& session, const SaveSlots& store)
     click("#title-game");
     require(shell.screen() == Screen::title, "Saved run did not return to title");
     present("13-title");
+    if (shell.diagnosticsAvailable()) {
+        click("[data-op=copy-diagnostics]", true);
+        waitFor(session, [&] {
+            shell.update();
+            return !shell.copyingDiagnostics();
+        }, present);
+        require(!shell.messageError() && shell.message() == "Diagnostics ZIP created.",
+            "The title screen did not create a diagnostics ZIP");
+        present("n05e-diagnostics-created");
+    }
     std::ofstream(store.path(Slot::second), std::ios::binary) << "not a save";
     const auto path = store.path(Slot::first).u8string();
     auto incompatible = readAsset(reinterpret_cast<const char*>(path.c_str()));
@@ -1306,6 +1792,208 @@ void shellSmoke(Session& session, View& view, const SmokeFrame& frame, const Sav
     InteractionProbe{view, frame}.shell(session, store);
 }
 
+void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
+{
+    auto& shell = view.shell_;
+    const auto pump = [&](auto done) { waitFor(session, done, present); };
+    const auto ready = [&] { pump([&] { return !session.opening() && !session.busy(); }); };
+    ready();
+    require(session.choose(session.liveSnapshot()->choices.front()), "Could not commit the founder for the save test");
+    ready();
+    const auto digest = session.liveDigest();
+    const auto journal = session.journalDigest();
+    const auto frontier = session.liveSnapshot()->second;
+    require(session.actionCount() == 1 && digest == session.replayDigest(frontier), "Committed founder differs from replay");
+
+    selectCapital(session, view.selection_);
+    present(nullptr);
+    const auto selected = view.selection_.region;
+    const auto forecastComplete = [&] {
+        const auto coverage = session.coverage();
+        return coverage && coverage->completion != timegraph::Completion::running;
+    };
+    pump([&] { return forecastComplete() && session.chart().through == session.coverage()->publishedThrough; });
+    const auto preview = std::min(frontier + 3207, *session.chart().through);
+    require(session.scrub(preview), "Could not request a preview to pause");
+    pump([&] { return session.previewReady(); });
+    const auto viewedDigest = session.displayedDigest();
+    click("#game-menu", true);
+    present("n04v-01-pause");
+    require(shell.screen() == Screen::pause && session.displayedDigest() == viewedDigest &&
+        view.selection_.region == selected, "Pause changed the timeline or selection");
+    click("[data-op=resume]", true);
+    require(shell.screen() == Screen::game && session.requested() == preview && session.displayedDigest() == viewedDigest,
+        "Continue did not resume the held preview");
+
+    session.suspend();
+    view.releaseTerrain();
+    session.resume();
+    // Let the worker finish before the first foreground frame drains any summaries.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (!forecastComplete() && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    require(forecastComplete(), "Resumed forecast worker did not finish");
+    view.recoverDisplay("The game resumed after a display interruption.");
+    pump([&] { return session.previewReady() && !session.previousPreview(); });
+    present("n04v-02-display-recovery");
+    require(shell.screen() == Screen::pause && !shell.pauseReason().empty() &&
+        session.requested() == preview && session.displayedDigest() == viewedDigest && view.selection_.region == selected,
+        "Display recovery did not preserve the viewed state and selection");
+    click("[data-op=resume]");
+    click("#atlas-totals", true);
+    require(view.helpPage_ == View::HelpPage::topic, "Touch did not pin the holdings readout");
+    click("#help-pin-scroll [data-op=help-glossary]");
+    require(view.helpPage_ == View::HelpPage::glossary, "Pinned help did not open the shared glossary");
+    present("n04v-03-glossary");
+    click("#help-pin-scroll [data-id='Research']", true);
+    require(view.helpPage_ == View::HelpPage::term && control("#help-pin-title").GetInnerRML() == "Research",
+        "Glossary term did not open its explanation");
+    click("#help-pin-scroll [data-op=help-back]");
+    click("#help-pin-scroll [data-op=help-back]");
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(view.helpPage_ == View::HelpPage::closed && view.selection_.region == selected,
+        "Closing help changed the selected settlement");
+
+    const auto blocked = store.path(Slot::autosave);
+    require(std::filesystem::create_directories(blocked), "Could not make the autosave failure fixture");
+    shell.updateAutosave(std::chrono::steady_clock::now() + std::chrono::seconds(21));
+    pump([&] { return !shell.saveFailure().empty(); });
+    click("#game-menu");
+    present("n04v-04-save-recovery");
+    require(view.element("last-save").GetInnerRML().find("yet") != std::string::npos &&
+        !control("#export-game").HasAttribute("disabled"), "Save failure has no visible recovery controls");
+    const auto backup = blocked.parent_path() / "portable.save";
+    shell.exportFile(backup.string());
+    require(sim::state_digest(readNativeSave(backup).live) == digest, "Portable export did not replay the committed run");
+    require(std::filesystem::remove(blocked), "Could not clear the autosave failure fixture");
+    present(nullptr);
+    click("[data-op=retry-save]", true);
+    require(shell.saveFailure().empty() && shell.lastSave() && shell.lastSave()->second == frontier &&
+        sim::state_digest(readNativeSave(blocked).live) == digest, "Retry did not recover the committed save");
+    click("[data-op=resume]");
+    require(view.element("game-menu").GetInnerRML().find("Saved ") != std::string::npos,
+        "Live play has no last-successful-save time");
+
+    click("#title-game");
+    click("[data-op=load]");
+    const auto invalid = blocked.parent_path() / "invalid.json";
+    std::ofstream(invalid, std::ios::binary) << "{\"timeline\":{},\"meta\":{\"schemaVersion\":32}}";
+    shell.importFile(invalid.string());
+    pump([&] { return shell.messageError(); });
+    require(shell.screen() == Screen::load && !store.inspect(Slot::first).metadata,
+        "An unsupported browser save altered a destination slot");
+    shell.importFile(backup.string());
+    pump([&] { return shell.screen() == Screen::import; });
+    present("n04v-05-import-destination");
+    click("[data-op=slot][data-id='1']", true);
+    require(shell.screen() == Screen::load && sim::state_digest(readNativeSave(store.path(Slot::first)).live) == digest,
+        "Imported native backup did not replay from the chosen slot");
+    click("[data-op=slot][data-id='1']");
+    ready();
+    require(session.liveDigest() == digest && session.journalDigest() == journal && shell.lastSave() &&
+        session.replayDigest(frontier) == digest, "Loading the imported slot changed the frontier or journal");
+    click("#title-game");
+    click("[data-op=load]");
+    const auto copied = readNativeSave(backup);
+    using core::json::Value;
+    const auto browser = blocked.parent_path() / "browser-runner.json";
+    std::ofstream(browser, std::ios::binary) << core::json::stringify(Value(Value::Object{
+        {"meta", Value(Value::Object{{"schemaVersion", Value(33.)}})},
+        {"timeline", Value(Value::Object{
+            {"baseStateData", sim::browser::export_game_state(sim::export_runtime(copied.base))},
+            {"actions", copied.journal.to_json()},
+            {"historyEndSec", Value(static_cast<double>(frontier))}, {"cursorSec", Value(0.)}
+        })}
+    }));
+    shell.importFile(browser.string());
+    pump([&] { return shell.screen() == Screen::import; });
+    click("[data-op=slot][data-id='1']");
+    require(view.dialog_ && shell.overwrite() == Slot::first, "Import replaced an occupied slot without confirmation");
+    click("#dialog-confirm");
+    require(sim::state_digest(readNativeSave(store.path(Slot::first)).live) == digest,
+        "Imported browser journal did not replay from its new slot");
+    click("[data-op=slot][data-id='1']");
+    ready();
+
+    click("#motion");
+    click("#graphics");
+    click("#graphics-fog");
+    click("#graphics-water", true);
+    require(reduced() && !view.graphics_.fog && !view.graphics_.water, "Preference controls did not change");
+    present("n04v-06-preferences");
+    click("#graphics");
+    click("#title-game");
+
+    Launch broken;
+    broken.save = blocked.parent_path() / "retry.save";
+    broken.nativeSave = true;
+    shell.open(broken);
+    const auto failureDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!shell.openingFailed() && std::chrono::steady_clock::now() < failureDeadline) {
+        present(nullptr);
+        SDL_Delay(1);
+    }
+    require(shell.openingFailed(), "Opening read failure did not reach the Retry screen");
+    present("n04v-07-opening-recovery");
+    std::filesystem::copy_file(backup, broken.save);
+    click("#opening-retry", true);
+    ready();
+    require(session.liveDigest() == digest, "Retry did not reopen the original launch");
+    click("#motion");
+    click("#title-game");
+    shell.start("42");
+    present(nullptr);
+    click("#opening-cancel", true);
+    pump([&] { return shell.screen() == Screen::title; });
+    shell.start("42");
+    pump([&] { return view.openingTour_ && session.previewReady(); });
+    require(session.displayed()->second < *session.chart().through, "Opening skipped the animated reveal");
+    present("n04v-08-opening-tour");
+    pump([&] { return view.openingGuide_ && session.previewReady(); });
+    const auto outcome = session.projectedOutcome();
+    require(session.liveSnapshot()->second == 0 && !session.actionCount() &&
+        session.displayed()->second == *session.chart().through &&
+        (!outcome || outcome->second == session.displayed()->second), "Opening tour did not reach the forecast outcome");
+    const auto settlements = std::ranges::count_if(session.displayed()->regions, [](const auto& region) {
+        return region.detailed && region.holder == Holder::player;
+    });
+    require(control("#atlas-settlements").GetInnerRML().starts_with(std::to_string(settlements) + " "),
+        "Atlas headline did not use the viewed holdings at the outcome");
+    present("n04v-09-opening-outcome");
+    click("#opening-moon", true);
+    require(view.moonReport_, "Opening Moon pointer did not open the phase reference");
+    key(SDLK_ESCAPE);
+    click("#game-menu");
+    click("#shell-panel [data-op=opening-founder]", true);
+    require(view.lifeOpen_ && !session.previewing(), "Founder pointer did not open the actual introduction");
+    present("n04v-10-founder");
+    click("#motion");
+    std::puts("Shell recovery passed: pause, lifecycle, pinned glossary, autosave retry, portable replay, import and opening");
+}
+
+void InteractionProbe::shellPreferences(Session& session)
+{
+    waitFor(session, [&] { return !session.opening(); }, present);
+    require(reduced() && !view.graphics_.fog && !view.graphics_.water && view.graphics_.shadows &&
+        view.graphics_.clouds && view.graphics_.wisps, "Restart did not read the saved device preferences");
+    click("#graphics");
+    require(control("#graphics-fog").GetInnerRML() == "Fog Off" &&
+        control("#graphics-water").GetInnerRML() == "Water animation Off", "Restarted graphics labels disagree with storage");
+    present("n04v-11-preferences-restarted");
+    std::puts("Shell preferences persisted across processes");
+}
+
+void shellRecoverySmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store)
+{
+    InteractionProbe{view, frame}.shellRecovery(session, store);
+}
+
+void shellPreferencesSmoke(Session& session, View& view, const SmokeFrame& frame)
+{
+    InteractionProbe{view, frame}.shellPreferences(session);
+}
+
 void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const std::filesystem::path& shop)
 {
     const auto idle = [&] { waitFor(session, [&] { return !session.busy() && !session.opening(); }, present); };
@@ -1330,6 +2018,11 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         return actionControl([&](const LifeChoice& option) {
             return option.command.kind == kind && option.reason.empty();
         });
+    };
+    const auto finishResolution = [&] {
+        waitFor(session, [&] { return !session.busy() && !session.lifePending(); }, present);
+        if (view.lifeOpen_ && view.document_->QuerySelector("[data-op=life-continue]"))
+            click("[data-op=life-continue]", true);
     };
     const auto pickOffer = [&](const ShopItem& offer) {
         click(("[data-op=life-offer][data-id='" + offer.id + "']").c_str());
@@ -1365,7 +2058,11 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     };
     idle();
     present("01-atlas");
-    selectCapital(session, view.selection_);
+    require(control("#dock-atlas").IsClassSet("on") && control("#dock-vassal").HasAttribute("disabled"),
+        "Atlas dock did not reflect the opening view");
+    click("#dock-settlement", true);
+    require(view.selection_.region == session.displayed()->capital && control("#dock-settlement").IsClassSet("on"),
+        "Settlement shortcut did not open the capital");
     present(nullptr);
     const auto atlas = view.bounds("map");
     for (const auto& shape : session.shapes()) {
@@ -1399,8 +2096,14 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     present("02-vassal-candidates");
     apply("[data-op=life-reroll]", true);
     require(view.life_.rerolls == 1, "Reroll count did not update");
-    apply("[data-op=life-candidate][data-id='0']", true);
+    click("[data-op=life-candidate][data-id='0']");
+    apply("[data-op=life-appoint]", true);
     require(!view.life_.actor.empty(), "Vassal appointment did not show its graph");
+    const auto vassalRegion = session.displayed()->vassalRegion;
+    click("#dock-vassal");
+    require(!view.lifeOpen_ && !vassalRegion.empty() && view.selection_.region == vassalRegion,
+        "Locate shortcut did not show the viewed Vassal");
+    click("#life-toggle");
     present("03-life-route");
     apply("[data-op=life-enter]", true);
     present("04-specialty");
@@ -1458,13 +2161,18 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     require(practiceAgain != view.life_.shop->offers.end(), "Clear draft consumed specialty RNG from Live");
     pickOffer(*practiceAgain);
     click("[data-op=life-slot][data-id='0']", true);
+    const auto paidPrice = view.life_.shop->checkoutPrice.prestige;
     apply(actionKind("vassalConfirmLifeNode").c_str(), true);
     require(session.actionCount() == beforeSpecialty + 3 &&
         session.displayedDigest() == session.replayDigest(session.displayed()->second),
         "Practice checkout did not journal specialty, purchase and confirmation atomically");
-    require(view.life_.progress.has_value(), "Shop confirmation did not expose timed resolution");
-    present("05-resolving");
-    apply(actionControl([](const LifeChoice& option) { return option.command.advance; }).c_str());
+    if (paidPrice > 0) {
+        require(view.committedFeedback_.starts_with("Shop checkout") &&
+            view.committedFeedback_.find(markup::number(paidPrice) + " paid") != std::string::npos,
+            "Committed Shop checkout omitted its Prestige price");
+        present("n04w-13-prestige-price");
+    }
+    finishResolution();
     require(!view.life_.events.empty(), "Resolved node did not emit life events");
     present("06-outcome");
     const auto crossroads = std::ranges::find_if(view.life_.nodes, [](const LifeNode& node) {
@@ -1474,7 +2182,9 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     click(("[data-op=life-node][data-id='" + crossroads->id + "']").c_str());
     apply("[data-op=life-enter]", true);
     present("06a-crossroads");
-    apply(actionKind("vassalSelectLifeOption").c_str());
+    const auto optionCount = session.actionCount();
+    click(actionKind("vassalSelectLifeOption").c_str(), true);
+    require(session.actionCount() == optionCount, "Staging a life option entered the journal early");
     click(actionKind("vassalConfirmLifeNode").c_str());
     require(view.dialog_, "Node choice did not present confirmation");
     present("06b-node-confirmation");
@@ -1482,8 +2192,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     click("#dialog-confirm");
     idle();
     require(session.generation() > optionGeneration, "Crossroads did not commit");
-    if (view.life_.progress)
-        apply(actionControl([](const LifeChoice& option) { return option.command.advance; }).c_str());
+    finishResolution();
 
 
     // Use the pinned parity exhibit for a structure with actual Currency and
@@ -1565,8 +2274,10 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         session.displayed()->vassalRegion, &Region::id);
     require(activeRegion != session.displayed()->regions.end() && !activeRegion->cards[3].locked,
         "Checkout did not unlock the staged Practice slot");
-    require(view.life_.progress.has_value(), "Checkout did not show resolution");
-    const auto start = view.life_.progress->first, end = view.life_.progress->second;
+    waitFor(session, [&] { return !session.busy() && !session.lifePending(); }, present);
+    const auto* recap = session.lifeResolution();
+    require(recap && recap->ready, "Checkout did not show resolution");
+    const auto start = recap->start, end = recap->after.second;
     const auto target = start + (end - start) / 2;
     waitFor(session, [&] { return session.chart().through.value_or(0) >= end; }, present);
     scrub(target, SDL_EVENT_FINGER_DOWN);
@@ -1577,8 +2288,10 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     require(!session.submit(rejected.command) && view.lifeReadOnly_, "Timegraph Preview accepted a purchase");
     present("12-read-only-preview");
     click("#live");
-    require(!session.previewing() && session.displayed()->second == start, "Back to Live lost the checkout");
-    apply(actionControl([](const LifeChoice& option) { return option.command.advance; }).c_str());
+    if (session.previewing() || session.displayed()->second != end)
+        throw std::runtime_error("Back to Live restored " + std::to_string(session.displayed()->second) +
+            " instead of " + std::to_string(end) + (session.previewing() ? " (preview)" : " (live)"));
+    finishResolution();
     const auto digest = session.displayedDigest(), second = session.displayed()->second;
     require(digest == session.replayDigest(second), "Paid checkout differs from authoritative replay");
     click("#save-game");
@@ -1613,8 +2326,9 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         require(core::json::canonical_json(session.journalForTest()) ==
             core::json::canonical_json(readFixture(id + "-journal")), "Shop action payloads differ from the browser journal");
         const auto expected = readBrowserSave(readFixture(id + "-checked-out"));
-        require(session.displayedDigest() == sim::state_digest(expected.live),
+        require(session.replayDigest(static_cast<Second>(expected.live.hot.tSec)) == sim::state_digest(expected.live),
             "Shop checkout state differs from the browser reference");
+        finishResolution();
     };
     const auto pick = [&](std::string_view id) {
         click(shopControl("life-offer", id).c_str());
@@ -1641,7 +2355,21 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
 
     const std::string structures = "action-structure-shop";
     openShop(structures);
+    const auto shopDigest = session.liveDigest();
+    const auto shopJournal = session.journalDigest();
     pick("life-d02-r01:r0:structure:0");
+    click("[data-op=cards-shop]");
+    present("15b-shop-card-inspector");
+    require(view.inspectedCard_ && view.inspectedCard_->kind == "structure", "Shop did not open the shared inspector");
+    click("#card-close");
+    const auto supportOrigin = building("structure:R12:support").origin;
+    pointer(SDL_EVENT_MOUSE_MOTION, center(control(space(supportOrigin).c_str())));
+    control("#shop-support").ScrollIntoView(Rml::ScrollAlignment::Start);
+    present("15c-hover-consequences");
+    require(control("#shop-support").GetInnerRML().find("Fallow Fields") != std::string::npos &&
+        control("#shop-support").QuerySelector(".support-value.changed"), "Hovering a replacement hid its capacity cost");
+    require(session.liveDigest() == shopDigest && session.journalDigest() == shopJournal,
+        "Inspecting or hovering Shop construction changed the authoritative state");
     tap("[data-op=life-purchase]");
     const auto reserved = std::ranges::find_if(view.life_.shop->structures, [](const ShopPiece& piece) {
         return !piece.receipt.empty();
@@ -1661,6 +2389,9 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     tap("[data-op=life-scrap]");
     require(std::ranges::find(view.life_.shop->demolished, support.id, &ShopPiece::id) != view.life_.shop->demolished.end(),
         "Demolition is missing from the board preview");
+    require(control("#shop-support").QuerySelector(".support-value.changed") &&
+        session.liveDigest() == shopDigest && session.journalDigest() == shopJournal,
+        "Staging demolition failed to preview its contribution without mutating Live");
     tap(shopControl("life-recover", support.id));
     tap(space(support.origin));
     require(building(support.id).origin == support.origin, "Demolished Structure did not recover");
@@ -1707,6 +2438,242 @@ void lifeMapSmoke(Session& session, View& view, const SmokeFrame& frame, const S
                   const std::filesystem::path& shop)
 {
     InteractionProbe{view, frame}.lifeMap(session, store, shop);
+}
+
+void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store, const std::filesystem::path& fixtures)
+{
+    using core::json::Value;
+    const auto json = [&](const std::string& name) {
+        std::ifstream input(fixtures / (name + ".json"), std::ios::binary);
+        return core::json::parse(std::string(std::istreambuf_iterator<char>(input), {}));
+    };
+    const auto idle = [&] { waitFor(session, [&] { return !session.opening() && !session.busy(); }, present); };
+    const auto completed = [&] {
+        waitFor(session, [&] { return !session.opening() && !session.busy() && !session.lifePending(); }, present);
+    };
+    const auto choiceIndex = [&](std::string_view kind, const Value& payload) {
+        const auto selected = std::ranges::find_if(view.life_.choices, [&](const auto& choice) {
+            if (choice.command.kind != kind) return false;
+            const Value candidate(choice.command.payload);
+            for (const auto& property : candidate.as_object()) {
+                const auto* expected = payload.find(property.key);
+                if (!expected || core::json::canonical_json(*expected) != core::json::canonical_json(property.value)) return false;
+            }
+            return true;
+        });
+        if (selected == view.life_.choices.end())
+            throw std::runtime_error("Cannot find " + std::string(kind) + " in " + view.life_.decision);
+        return static_cast<std::size_t>(selected - view.life_.choices.begin());
+    };
+    const auto pick = [&](std::size_t index) {
+        click(("[data-op=life-choice][data-id='" + std::to_string(index) + "']").c_str(), true);
+    };
+    const auto expect = [&](const std::string& exhibit, const Value& journal) {
+        const auto expected = readBrowserSave(json(exhibit));
+        const auto second = session.liveSnapshot()->second;
+        if (second != expected.live.hot.tSec || session.liveDigest() != sim::state_digest(expected.live) ||
+            session.liveDigest() != session.replayDigest(second))
+            throw std::runtime_error(exhibit + " differs from browser and authoritative replay at t=" + std::to_string(second));
+        if (core::json::canonical_json(journal) != core::json::canonical_json(session.journalForTest()))
+            throw std::runtime_error(exhibit + " emitted a different browser journal");
+    };
+    const auto manifest = json("cases").as_array();
+    idle();
+    for (const auto& scenario : manifest) {
+        const auto name = scenario.find("name")->as_string();
+        try {
+            const bool midway = scenario.find("midpoint") != nullptr;
+            view.shell_.open({.save = fixtures / (name + (midway ? "-midpoint.json" : "-start.json")), .horizon = 640});
+            idle();
+            if (midway) {
+                require(session.lifePending() && session.save(store, Slot::first), "Could not save the mid-resolution frontier");
+                view.shell_.open({.save = store.path(Slot::first), .horizon = 640, .nativeSave = true});
+            } else {
+                click("#life-toggle");
+                if (!view.lifeOpen_)
+                    throw std::runtime_error("Life Map did not open at the prepared frontier");
+                if (name == "founding") present("founding-open");
+            }
+            auto journal = scenario.find("journal")->as_array();
+            for (const auto& entry : journal) {
+                const auto kind = entry.find("kind")->as_string();
+                const auto& payload = *entry.find("payload");
+                if (kind == "settlementSelectVassal") {
+                    const auto count = session.actionCount();
+                    const auto digest = session.displayedDigest();
+                    require(view.life_.choosingFounder && view.document_->QuerySelector(".life-candidate.locked"),
+                        "Opening did not show the founder introduction and locked slots");
+                    present("founder-introduction");
+                    click("[data-op=life-candidate][data-id='1']");
+                    require(control("#life-inspector").GetInnerRML().find("Prowess") != std::string::npos, "Warlord trait was missing");
+                    click("[data-op=life-candidate][data-id='0']");
+                    require(view.founderDossier_ && control("#life-inspector").GetInnerRML().find("Ingenuity") != std::string::npos,
+                        "Founder class comparison did not show Ingenuity");
+                    present("founder-dossier");
+                    require(session.actionCount() == count && session.displayedDigest() == digest, "Founder dossier changed the journal or state");
+                    click("[data-op=life-appoint]");
+                    click("#dialog-confirm");
+                    idle();
+                    require(!view.document_->QuerySelector("#life-hud .progress"), "Starting Vassal showed an empty EXP bar");
+                    const auto planned = std::ranges::find_if(view.life_.nodes, [&](const LifeNode& node) {
+                        const auto i = static_cast<std::size_t>(&node - view.life_.nodes.data());
+                        const auto route = plannedLifeRoute(view.life_, {i});
+                        return node.status == NodeStatus::locked && route && route->size() > 2;
+                    });
+                    require(planned != view.life_.nodes.end(), "Missing future node for route planning");
+                    const auto nodeId = planned->id;
+                    const auto appointed = session.actionCount();
+                    click(("[data-op=life-node][data-id='" + nodeId + "']").c_str());
+                    click("[data-op=life-pin]");
+                    require(view.lifePins_ == std::vector<std::string>{nodeId} && view.lifePlan_.size() > 2,
+                        "Route pin did not trace a path from a legal start");
+                    const auto via = view.life_.nodes[view.lifePlan_[1]].id;
+                    click(("[data-op=life-node][data-id='" + via + "']").c_str());
+                    click("[data-op=life-pin]");
+                    require(view.lifePins_.size() == 2 && view.lifePlan_.size() > 2, "Compatible route pins did not chain");
+                    click(("[data-op=life-node][data-id='" + nodeId + "']").c_str());
+                    if (view.comparisonVisible_) {
+                        const auto comparison = view.bounds("graph-comparison");
+                        const auto inspector = view.bounds("life-inspector");
+                        require(!SDL_HasRectIntersectionFloat(&comparison, &inspector),
+                            "Before edit label overlapped the Life Map inspector");
+                    }
+                    present("life-route-pin");
+                    click("[data-op=life-clear-pins]");
+                    click("[data-op=life-prestige]");
+                    require(control("#life-inspector").GetInnerRML().find("Vassal base") != std::string::npos,
+                        "Prestige ledger missed the base source");
+                    present("prestige-ledger");
+                    click("[data-op=life-close-inspection]");
+                    click("[data-op=life-location]");
+                    require(!view.lifeOpen_ && view.selection_.region == session.displayed()->vassalRegion,
+                        "Portrait did not open the viewed Vassal's region");
+                    require(view.vassalMarker_.has_value(), "Viewed Vassal marker was missing from the atlas");
+                    require(session.actionCount() == appointed && view.lifePins_.empty(), "Route or HUD controls changed the journal");
+                    present("vassal-atlas-location");
+                } else if (kind == "vassalEnterLifeNode") {
+                    const auto id = payload.find("nodeId")->as_string();
+                    click(("[data-op=life-node][data-id='" + id + "']").c_str());
+                    click("[data-op=life-enter]");
+                    click("#dialog-confirm");
+                    idle();
+                } else if (kind == "vassalSelectLifeOption") {
+                    const auto index = choiceIndex(kind, payload);
+                    const auto choice = view.life_.choices[index];
+                    const auto count = session.actionCount(), digest = session.liveDigest();
+                    if (view.lifeAtlas_ && !choice.target.empty()) {
+                        const auto& regions = session.displayed()->regions;
+                        const auto region = std::ranges::find(regions, choice.target, &Region::id);
+                        require(region != regions.end(), "Atlas option has an unknown target");
+                        const auto ordinal = static_cast<std::size_t>(region - regions.begin());
+                        require(std::ranges::find(view.lifeTargets_, ordinal) != view.lifeTargets_.end(), "Legal target lacked an atlas highlight");
+                        const auto center = view.map_.project(session.shapes()[ordinal].label, view.bounds("map"));
+                        std::optional<SDL_FPoint> hit;
+                        for (int y = -20; !hit && y <= 20; y += 4)
+                            for (int x = -20; !hit && x <= 20; x += 4)
+                                if (const SDL_FPoint point{center.x + x, center.y + y}; view.hit(point) == choice.target) hit = point;
+                        require(hit.has_value(), "Legal atlas target could not receive input");
+                        finger(SDL_EVENT_FINGER_DOWN, 1, *hit);
+                        finger(SDL_EVENT_FINGER_UP, 1, *hit);
+                        present(nullptr);
+                        require(view.lifeTarget_ == choice.target, "Atlas touch did not target the intended region");
+                        const auto target = choiceIndex(kind, payload);
+                        if (!view.life_.choices[target].selected) pick(target);
+                    } else pick(index);
+                    require(session.actionCount() == count && session.liveDigest() == digest,
+                        "Reversible staging changed the Live journal or state");
+                    auto* preview = view.document_->QuerySelector(".vassal-preview");
+                    require(preview && preview->GetInnerRML().find("Age") != std::string::npos, "Choice preview omitted its effect");
+                    if (name == "campaign-attack")
+                        require(preview->GetInnerRML().find("Force") != std::string::npos &&
+                            preview->GetInnerRML().find("Defense") != std::string::npos, "Campaign preview omitted force");
+                    if (view.lifeAtlas_)
+                        waitFor(session, [&] { return view.terrainReady(); }, present);
+                    preview->ScrollIntoView(Rml::ScrollAlignment::Start);
+                    present((name + "-preview").c_str());
+                } else if (kind == "vassalConfirmHeirloomLoadout" || kind == "vassalResolveVaultOverflow") {
+                    const auto ids = payload.as_object().front().value.as_array();
+                    for (const auto& id : ids) pick(choiceIndex(kind, Value(Value::Object{{"instanceId", id}})));
+                    click("[data-op=life-inheritance]");
+                    click("#dialog-confirm");
+                    idle();
+                } else if (kind == "vassalChooseCommission" || kind == "vassalChooseDevelopmentStat") {
+                    const auto count = session.actionCount();
+                    pick(choiceIndex(kind, payload));
+                    require(session.actionCount() == count, "Gate selection committed before confirmation");
+                    if (kind == "vassalChooseDevelopmentStat")
+                        require(view.life_.decisionDetail.find("unlock the next node") != std::string::npos &&
+                            view.document_->QuerySelector(".vassal-effect"), "Level-up gate lacked its explanation or stat preview");
+                    click("[data-op=life-finish-choice]");
+                    idle();
+                } else if (kind == "vassalConfirmLifeNode" || kind == "vassalRerollShop") {
+                    const auto index = choiceIndex(kind, payload);
+                    if (name == "relic-comparison") {
+                        const auto count = session.actionCount();
+                        const auto& preview = view.life_.choices[index].preview;
+                        require(preview && preview->incoming && preview->displaced && preview->incoming->rarity == "Gold" &&
+                            preview->displaced->rarity == "Bronze", "Relic replacement lost either rarity or effect reading");
+                        click("[data-op=life-heirlooms][data-id='Carry']");
+                        require(control("#life-inspector").GetInnerRML().find("Carry 1") != std::string::npos, "Heirloom bag did not open");
+                        click("[data-op=life-heirlooms][data-id='Equipped']", true);
+                        require(control("#life-inspector").GetInnerRML().find("Fox Mask") != std::string::npos, "Socket contents did not appear");
+                        present("heirloom-sockets");
+                        click("[data-op=life-close-inspection]");
+                        require(session.actionCount() == count, "Heirloom inspection changed the journal");
+                    }
+                    pick(index);
+                    if (name == "relic-comparison") present("relic-comparison");
+                    click("#dialog-confirm");
+                    if (const auto* save = scenario.find("savePending"); save && save->as_bool()) {
+                        waitFor(session, [&] { return !session.busy() && session.lifePending(); }, {});
+                        require(session.save(store, Slot::first), "The accepted boundary could not be saved");
+                        view.shell_.open({.save = store.path(Slot::first), .horizon = 640, .nativeSave = true});
+                    }
+                    completed();
+                }
+            }
+            completed();
+            expect(name + "-expected", Value(journal));
+            if (const auto* recap = session.lifeResolution(); recap && recap->ready) {
+                require(view.document_->QuerySelector(".vassal-recap") != nullptr, "Resolved decision has no recap");
+                require(!recap->delve || control(".vassal-recap").GetInnerRML().find("Delve time") != std::string::npos,
+                    "Delve recap mixed Shop refresh with node completion");
+                if (recap->atlas && !recap->ended)
+                    require(view.lifeAtlas_, "Campaign or Crossroads recap lost the atlas");
+                present((name + "-recap").c_str());
+                click("[data-op=life-continue]");
+            }
+            if (const auto* successor = scenario.find("successor")) {
+                const auto count = session.actionCount();
+                const auto before = session.displayedDigest();
+                click("[data-op=life-candidate][data-id='0']");
+                require(view.candidateAtlas_ && view.lifeAtlas_ && view.map_.target_.zoom >= 1.75f && view.vassalMarker_ &&
+                    view.life_.candidates.front().art.find("legacy-") != std::string::npos &&
+                    control("#life-inspector").GetInnerRML().find("Signature") != std::string::npos,
+                    "Successor preview lacked the atlas, individual portrait, or Signature");
+                require(session.actionCount() == count && session.displayedDigest() == before, "Successor preview changed the journal or state");
+                present((name + "-successor-preview").c_str());
+                click("[data-op=life-appoint]");
+                click("#dialog-confirm");
+                idle();
+                journal.push_back(*successor);
+                expect(name + "-successor", Value(journal));
+            }
+            if (name == "final-tenure") {
+                waitFor(session, [&] { return view.shownOutcome_.has_value(); }, present);
+                require(control("#outcome-title").GetInnerRML() == "Dynasty complete", "Last tenure did not hand off to run outcome");
+            }
+        } catch (const std::exception& failure) {
+            throw std::runtime_error(name + ": " + failure.what());
+        }
+    }
+    std::printf("Vassal smoke passed: %zu browser exhibits, UI journals and authoritative replay, native save and resume\n", manifest.size());
+}
+
+void vassalDecisionSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store,
+                         const std::filesystem::path& fixtures)
+{
+    InteractionProbe{view, frame}.vassalDecisions(session, store, fixtures);
 }
 
 void InteractionProbe::run(Session& session, const SaveSlots& store)
@@ -1826,7 +2793,9 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
     if (!fullRun) click("#motion");
     if (pending) {
         click("#life-toggle");
-        click("[data-op=life-choice][data-id='0']");
+        waitFor(session, [&] { return session.liveSnapshot()->terminal && session.lifeResolution() &&
+            session.lifeResolution()->ready; }, present);
+        click("[data-op=life-continue]");
     } else {
         click("#run-advance");
         require(view.dialog_ && view.confirmedAdvance_ == end, "Live advance did not quote the outcome boundary");
@@ -1884,13 +2853,176 @@ void runSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveS
     InteractionProbe{view, frame}.run(session, store);
 }
 
+void InteractionProbe::timeInspection(Session& session)
+{
+    waitFor(session, [&] { return !session.opening(); }, present);
+    require(session.tenures().size() >= 2, "Time inspection needs the two-tenure fixture");
+    const auto live = session.liveSnapshot()->second;
+    const auto journal = session.journalDigest();
+    const auto verifySeek = [&](Second target) {
+        require(session.requested() == target, "Time control selected the wrong second");
+        waitFor(session, [&] { return session.previewReady(); }, [&](const char*) {
+            present(nullptr);
+            if (session.previewReady())
+                require(view.calendarShown_ == target && view.revision_ == session.viewRevision(),
+                    "A restored second was not reflected in the frame's calendar and map");
+        });
+        require(session.displayed()->second == target && session.displayedDigest() == session.replayDigest(target),
+            "Time inspection differs from authoritative replay");
+    };
+    const auto wheel = [&](const char* id, bool clockwise, bool touch) {
+        const auto at = center(control(id));
+        const auto radius = view.bounds(id + 1).w * .32f;
+        const SDL_FPoint top{at.x, at.y - radius};
+        const SDL_FPoint side{at.x + (clockwise ? radius : -radius), at.y};
+        const SDL_FPoint bottom{at.x, at.y + radius};
+        if (touch) {
+            finger(SDL_EVENT_FINGER_DOWN, 1, top);
+            finger(SDL_EVENT_FINGER_MOTION, 1, side);
+            finger(SDL_EVENT_FINGER_MOTION, 1, bottom);
+            finger(SDL_EVENT_FINGER_UP, 1, bottom);
+        } else {
+            pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, top);
+            pointer(SDL_EVENT_MOUSE_MOTION, side);
+            pointer(SDL_EVENT_MOUSE_BUTTON_UP, side);
+        }
+    };
+    const auto steps = session.calendarSteps();
+    const auto sunTarget = live + (steps[3] + 2) / 4;
+    wheel("#graph-sun", true, false);
+    verifySeek(sunTarget);
+    const auto moonTarget = sunTarget - steps[1] / 2;
+    wheel("#graph-moon", false, true);
+    verifySeek(moonTarget);
+    require(!session.playbackRate() && !session.followingForecast(), "Calendar scrub did not put transport on Hold");
+    const auto phaseTarget = moonTarget + steps[1] / moonPhases.size();
+    key(SDLK_RIGHT);
+    verifySeek(phaseTarget);
+    click("#graph-moon-reference");
+    require(view.moonReport_ && view.selectedPhase_ == view.activePhase_ &&
+        control("#graph-moon-reading").GetInnerRML().find("Current Moon") != std::string::npos,
+        "Moon reference did not open at the displayed phase");
+    click("#moon-death", true);
+    const auto death = control("#graph-moon-reading").GetInnerRML();
+    require(death.find("Food rotted") != std::string::npos && death.find("Previous Moon") != std::string::npos,
+        "Death reference did not show its totals");
+    present("n04s-01-moon-reference");
+    key(SDLK_ESCAPE);
+    click("#live");
+    require(session.journalDigest() == journal, "Read-only inspection wrote a journal entry");
+
+    click("#graph-choose-series");
+    click("#graph-people");
+    click("#graph-stock");
+    click("#graph-chaos");
+    const auto civilization = view.seriesChoices();
+    require(civilization.test(static_cast<std::size_t>(Series::strangers)) &&
+        civilization.test(static_cast<std::size_t>(Series::pressure)), "Series groups did not combine");
+    click("#graph-scope");
+    click("#graph-realm");
+    const auto local = view.seriesChoices();
+    require(local.test(static_cast<std::size_t>(Series::loyalShare)), "Local Territory series is missing");
+    const auto force = "#series-" + std::to_string(static_cast<std::size_t>(Series::force));
+    click(force.c_str());
+    require(view.seriesChoices() != local, "Individual series did not toggle");
+    const auto editedLocal = view.seriesChoices();
+    click("#graph-scope");
+    require(view.seriesChoices() == civilization, "Civilization choices were lost");
+    click("#graph-scope");
+    require(view.seriesChoices() == editedLocal, "Local choices were lost");
+    present("n04s-02-local-series");
+    click("#graph-choose-series");
+    click("#graph-key-next");
+    click("#graph-label-one", true);
+    require(view.legendPage_ == 1 && view.seriesHelp_, "Legend paging or help did not respond");
+    present("n04s-03-legend-help");
+    key(SDLK_ESCAPE);
+
+    click("#graph-tenure", true);
+    const auto current = session.tenures().back().id;
+    require(view.tenureId_ == current && view.graphWindow_.first == session.tenures().back().first,
+        "Graph did not focus the current Vassal tenure");
+    click("#graph-tenure-prev");
+    const auto& first = session.tenures().front();
+    verifySeek(first.first);
+    require(view.tenureId_ == first.id && !first.events.empty(), "Previous tenure or persisted events are missing");
+    const auto pin = first.events.front().second;
+    pointer(SDL_EVENT_MOUSE_MOTION, {view.xAt(pin), view.plot().y + 4});
+    present(nullptr);
+    require(view.currentReadout_.find(first.events.front().label) != std::string::npos,
+        "Focused tenure pin did not show the persisted event label");
+    present("n04s-04-tenure");
+    const auto area = view.plot();
+    const SDL_FPoint end{area.x + area.w - 2, area.y + area.h - 3};
+    const auto endSecond = view.secondAt(end.x);
+    pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, end);
+    pointer(SDL_EVENT_MOUSE_BUTTON_UP, end);
+    verifySeek(endSecond);
+    const SDL_FPoint event{view.xAt(pin), area.y + 4};
+    pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, event);
+    pointer(SDL_EVENT_MOUSE_BUTTON_UP, event);
+    verifySeek(pin);
+    click("#graph-tenure-next", true);
+    require(view.tenureId_ == current && session.displayed()->second == live && !session.previewing(),
+        "Next tenure did not return to the committed boundary");
+
+    const auto generation = session.generation();
+    wheel("#graph-sun", true, false); // Put a restore in flight, then cancel it via Back to Live.
+    click("#live");
+    const auto& choices = session.liveSnapshot()->choices;
+    const auto decision = std::ranges::find(choices, Decision::commission, &Choice::kind);
+    require(decision != choices.end() && session.choose(*decision), "Focused fixture could not select a Commission");
+    waitFor(session, [&] { return !session.busy() && session.generation() != generation &&
+        session.chart().through && *session.chart().through > live; }, present);
+    require(view.tenureId_ == current && !session.previewing() && session.displayed()->second == live &&
+        session.displayedDigest() == session.replayDigest(live) && session.journalDigest() != journal,
+        "A change of generation lost the focus, journal decision or committed snapshot");
+    key(SDLK_HOME);
+    click("#graph-tenure");
+    require(!view.tenureId_ && view.graphWindow_.first == session.chart().start, "Full timeline did not return");
+    present("n04s-05-timeline");
+    require(!view.audio_.enabled() && !view.audio_.available(), "Timeline audio must start off");
+    click("#graph-audio");
+    require(view.audio_.enabled() && view.audio_.available() && !view.audio_.playing(), "Audio should prepare silently on Hold");
+    click("#run-forward");
+    waitFor(session, [&] { return session.previewReady() && view.audio_.playing(); }, present);
+    auto soundEvent = SDL_Event{};
+    soundEvent.type = SDL_EVENT_AUDIO_DEVICE_REMOVED;
+    soundEvent.adevice.which = view.audio_.device();
+    require(view.input(soundEvent) && !view.audio_.playing() && !view.audio_.available(),
+        "Removing the audio device retained its stream");
+    soundEvent.type = SDL_EVENT_AUDIO_DEVICE_ADDED;
+    require(view.input(soundEvent) && view.audio_.available(), "Audio did not recover on device add");
+    click("#run-rewind");
+    waitFor(session, [&] { return view.audio_.playing() && session.playbackRate() == -1; }, present);
+    click("#run-hold");
+    require(!view.audio_.playing(), "Hold left timeline sound playing");
+    click("#run-forward");
+    waitFor(session, [&] { return session.previewReady() && view.audio_.playing(); }, present);
+    click("#save-game");
+    require(!view.audio_.playing() && view.shell_.screen() == Screen::save, "Menu did not silence timeline sound");
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    click("[data-op=resume]");
+    click("#graph-audio");
+    require(!view.audio_.enabled() && !view.audio_.available(), "Sound Off retained the device stream");
+    std::puts("Time inspection smoke passed: Sun/Moon drag, reverse and Hold, Moon totals, series and legend, tenure replay, audio lifecycle.");
+}
+
+void timeInspectionSmoke(Session& session, View& view, const SmokeFrame& frame)
+{
+    InteractionProbe{view, frame}.timeInspection(session);
+}
+
 void saveSmoke(const Launch& launch, const std::filesystem::path& directory)
 {
     SaveSlots store(directory);
     for (auto slot : slots) std::filesystem::remove(store.path(slot));
+    Diagnostics diagnostics;
+    diagnostics.start(directory);
     Session session;
     Selection selection;
-    Shell shell(session, selection, store);
+    Shell shell(session, selection, store, true, &diagnostics);
     shell.open(launch);
     smoke(session, selection, {});
     const auto digest = session.displayedDigest();
@@ -1900,6 +3032,7 @@ void saveSmoke(const Launch& launch, const std::filesystem::path& directory)
     require(session.scrub(live + 1), "Could not enter preview before saving");
     waitFor(session, [&] { return session.previewReady(); }, {});
     require(session.displayedDigest() != digest, "Save test requires a distinct preview");
+    const auto previewDigest = session.displayedDigest();
     shell.show(Screen::save);
     shell.selectSlot(Slot::first);
     require(shell.screen() == Screen::game, "Manual save failed");
@@ -1913,11 +3046,13 @@ void saveSmoke(const Launch& launch, const std::filesystem::path& directory)
         manual->year == session.liveSnapshot()->year && !manual->savedAt.empty() && !manual->version.empty(),
         "Manual metadata does not describe the live state");
     session.suspend();
-    require(session.suspended() && !session.coverage() && !session.previewing(), "Suspend left forecast or preview active");
+    require(session.suspended() && !session.coverage() && session.displayedDigest() == previewDigest,
+        "Suspend did not pause forecast or retain the held frame");
     require(shell.autosave(), "Background autosave failed");
     session.resume();
-    waitFor(session, [&] { return session.chart().through.has_value(); }, {});
-    require(session.generation() > generation && session.displayedDigest() == digest, "Resume changed the live state");
+    waitFor(session, [&] { return session.previewReady() && !session.previousPreview(); }, {});
+    require(session.generation() > generation && session.liveDigest() == digest && session.displayedDigest() == previewDigest,
+        "Resume changed the live or held state");
 
     const auto verifyReopened = [&] {
         waitFor(session, [&] { return session.liveSnapshot() && !session.opening(); }, {});
@@ -1933,8 +3068,73 @@ void saveSmoke(const Launch& launch, const std::filesystem::path& directory)
     shell.continueGame();
     verifyReopened();
 
-    const auto manualPath = store.path(Slot::first).u8string();
-    auto bytes = readAsset(reinterpret_cast<const char*>(manualPath.c_str()));
+    const auto contents = [](const std::filesystem::path& path) {
+        return readAsset(reinterpret_cast<const char*>(path.u8string().c_str()));
+    };
+    const auto manualPath = store.path(Slot::first);
+    const auto original = contents(manualPath);
+    const auto backup = directory / "private-n05f-backup.save";
+    shell.exportFile(backup.string());
+    require(shell.message() == "Backup exported." && std::filesystem::remove(manualPath),
+        "Could not export and delete the original slot");
+    require(shell.returnToTitle(), "Could not return to title for backup restore");
+    shell.show(Screen::load);
+    const auto import = [&](const auto& path) {
+        shell.importFile(path.string());
+        waitFor(session, [&] {
+            shell.update();
+            return shell.messageError() || shell.screen() == Screen::import;
+        }, {});
+    };
+    import(backup);
+    require(shell.screen() == Screen::import, "Could not validate the native backup");
+    shell.selectSlot(Slot::third);
+    require(shell.screen() == Screen::load && !std::filesystem::exists(manualPath),
+        "Could not restore to a different slot");
+    shell.selectSlot(Slot::third);
+    verifyReopened();
+    const auto portable = contents(backup);
+    require(portable.substr(portable.find('\n')) == original.substr(original.find('\n')),
+        "The backup did not preserve the complete journal and digest");
+    require(shell.returnToTitle(), "Could not return to title after backup restore");
+    shell.show(Screen::load);
+
+    const auto target = store.path(Slot::third);
+    const auto restored = contents(target);
+    const auto invalid = directory / "private-n05f-invalid.json";
+    auto wrongChecksum = restored;
+    constexpr std::string_view checksumField = "\"sha256\":\"";
+    const auto checksumStart = wrongChecksum.find(checksumField);
+    require(checksumStart != std::string::npos, "Save checksum is missing");
+    const auto checksum = checksumStart + checksumField.size();
+    wrongChecksum.at(checksum) = wrongChecksum.at(checksum) == '0' ? '1' : '0';
+    for (const auto& [data, expected] : {
+             std::pair{restored.substr(0, restored.size() / 2), "Corrupt save data"},
+             std::pair{wrongChecksum, "Corrupt save data"},
+             std::pair{std::string{}, "Save file is empty"},
+             std::pair{std::string{"{\"format\":\"some-other-game\"}"}, "Unrecognized save format"}}) {
+        std::ofstream(invalid, std::ios::binary) << data;
+        import(invalid);
+        require(shell.screen() == Screen::load && shell.message().find(expected) != std::string::npos,
+            "Invalid import did not give the expected message");
+        require(contents(target) == restored, "An invalid import changed the restored slot");
+    }
+#if defined(_WIN32)
+    import(backup);
+    require(shell.screen() == Screen::import, "Could not validate backup for read-only destination");
+    constexpr auto writeBits = std::filesystem::perms::owner_write | std::filesystem::perms::group_write |
+        std::filesystem::perms::others_write;
+    shell.selectSlot(Slot::third);
+    require(shell.overwrite() == Slot::third, "Could not confirm overwrite for a read-only slot");
+    std::filesystem::permissions(target, writeBits, std::filesystem::perm_options::remove);
+    shell.confirmOverwrite();
+    std::filesystem::permissions(target, writeBits, std::filesystem::perm_options::add);
+    require(shell.screen() == Screen::import && shell.messageError() &&
+        shell.message().starts_with("Could not write the imported save.") && contents(target) == restored,
+        "Failed import overwrite did not preserve the read-only slot");
+#endif
+
+    auto bytes = original;
     const auto version = bytes.find("\"saveVersion\":1");
     require(version != std::string::npos, "Save version stamp is missing");
     bytes[version + std::string_view("\"saveVersion\":").size()] = '2';
@@ -1952,18 +3152,37 @@ void saveSmoke(const Launch& launch, const std::filesystem::path& directory)
             shell.update();
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
-        require(shell.screen() == Screen::title && shell.message().find(expected) != std::string::npos &&
-            !session.liveSnapshot(), "Invalid save was not reported to the title screen");
+        require(shell.screen() == Screen::game && shell.openingFailed() &&
+            session.error().find(expected) != std::string::npos && !session.liveSnapshot(),
+            "Invalid save did not offer opening recovery");
     }
     shell.open(launch);
     waitFor(session, [&] { return !session.opening(); }, {});
-    Shell unableToSave(session, selection, SaveSlots(store.path(Slot::first)));
+    Shell unableToSave(session, selection, SaveSlots(target));
     unableToSave.show(Screen::save);
     unableToSave.selectSlot(Slot::first);
     if (unableToSave.overwrite()) unableToSave.confirmOverwrite();
     require(unableToSave.screen() == Screen::save && unableToSave.messageError() && session.liveSnapshot(),
         "Failed save lost the run or hid its error");
-    std::puts("Native save slots passed: live digest, overwrite, load, autosave, continue, suspend/resume, invalid files and write failure");
+    std::filesystem::path latestLog;
+    for (const auto& file : std::filesystem::directory_iterator(directory / "diagnostics")) {
+        if (file.path().extension() == ".log" && file.path() > latestLog) latestLog = file.path();
+    }
+    require(!latestLog.empty(), "Save diagnostics did not create a log");
+    std::ifstream logFile(latestLog, std::ios::binary);
+    const std::string log(std::istreambuf_iterator<char>{logFile}, {});
+    std::size_t importErrors{};
+    constexpr std::string_view importError = "Could not read or replay an imported save";
+    for (auto pos = log.find(importError); pos != std::string::npos; pos = log.find(importError, pos + importError.size()))
+        ++importErrors;
+    require(importErrors >= 4 && log.find("private-n05f") == std::string::npos &&
+        log.find(directory.string()) == std::string::npos, "Diagnostics omitted failures or exposed save paths");
+#if defined(_WIN32)
+    require(log.find("Could not write the imported save to <manual slot>") != std::string::npos,
+        "Diagnostics omitted the read-only destination failure");
+#endif
+    std::puts("Native save slots passed: live digest, overwrite, load, autosave, continue, suspend/resume, "
+        "backup restore, invalid files, write failure and path-free diagnostics");
 }
 
 }

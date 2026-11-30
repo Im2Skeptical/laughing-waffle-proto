@@ -3,6 +3,7 @@
 #include "core/sha256.hpp"
 #include "sdl_asset_file.hpp"
 #include "sim/content/compiled_content.hpp"
+#include "sim/territory/detail.hpp"
 #include "sim/world/generate.hpp"
 #include "sim/world/new_game.hpp"
 #include "sim/world/topology.hpp"
@@ -12,6 +13,7 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <ranges>
 
 namespace waffle::connected {
 namespace {
@@ -187,6 +189,7 @@ Snapshot snapshot(const RuntimeState& state, bool live)
     result.second = static_cast<Second>(state.hot.tSec);
     result.year = state.hot.year;
     result.prestige = state.hot.civilization.prestige.value_or(0);
+    if (state.hot.civilization.treasury) result.grossPrestige = state.hot.civilization.treasury->grossIncome;
     result.capital = state.name(state.hot.civilization.capitalRegionId);
     result.terminal = state.hot.runStatus && state.hot.runStatus->complete;
     if (result.terminal) {
@@ -198,13 +201,17 @@ Snapshot snapshot(const RuntimeState& state, bool live)
         cold(state, state.hot.persistentKnowledge).maxObservedCivilizationSurvivalYear.value_or(0));
     const auto seasons = state.tables.view(state.hot.seasons);
     if (const auto index = state.hot.currentSeasonIndex; index >= 0 && index < static_cast<double>(seasons.size())) {
+        result.seasonWheelTurns = (index + state.hot.seasonClockSec / std::max(1., state.hot.seasonDurationSec)) /
+            static_cast<double>(seasons.size());
         result.season = state.name(seasons[static_cast<std::size_t>(index)]);
         if (!result.season.empty())
             result.season.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(result.season.front())));
     }
     const auto regions = state.tables.view(state.hot.world.regions);
     std::vector<timegraph::SiteSummary> summaries(regions.size());
-    timegraph::summarize(state, summaries);
+    const auto totals = timegraph::summarize(state, summaries);
+    result.chaos = {state.hot.civilization.chaos.monsterPressure,
+        state.compiledContent->settings().monsterExpansionThreshold, totals.chaosPower, totals.chaosResistance};
     for (const auto& source : regions) {
         Region region;
         region.id = state.name(source.id);
@@ -236,6 +243,10 @@ Snapshot snapshot(const RuntimeState& state, bool live)
         }
         region.ruin = site.simulationMode == state.territory.ruin;
         region.detailed = site.simulationMode == state.territory.detailed && !site.neutral;
+        if (region.holder == Holder::player && region.detailed) {
+            ++result.settlementCount;
+            result.souls += region.population;
+        }
         if (!region.detailed) continue;
         const auto& board = site.detailedState.practiceSlots.slots;
         for (std::size_t i = 0; i < board.size(); ++i) {
@@ -272,7 +283,7 @@ void Session::open(const Launch& launch)
             if (launch.nativeSave) return readNativeSave(launch.save);
             if (!launch.save.empty()) return readBrowserSave(core::json::parse(
                 readAsset(reinterpret_cast<const char*>(launch.save.u8string().c_str()))));
-            auto wire = core::json::parse(readAsset(WAFFLE_OPENING_CONFIG));
+            auto wire = core::json::parse(readGameAsset("game/opening.json"));
             if (launch.longBenchmark) {
                 auto config = field(wire, "gameConfig");
                 auto settings = field(config, "settings");
@@ -295,7 +306,12 @@ void Session::open(const Launch& launch)
         run->journal = std::move(data.journal);
         run->geography = geometry(*run->live);
         run->snapshot = snapshot(*run->live, true);
+        run->tenures = readTenures(*run->live);
         run->horizon = launch.horizon;
+        if (launch.nativeSave) {
+            const auto* actor = currentVassal(*run->live);
+            run->resumeLife = actor && actor->lifeMap.pendingResolution && !run->snapshot.terminal;
+        }
         run->generation = forecast_.start(*run->base, run->journal, run->snapshot.second + run->horizon);
         return std::shared_ptr<const Run>(std::move(run));
     });
@@ -310,7 +326,10 @@ void Session::suspend()
         update();
     }
     if (run_) forecast_.cancel(run_->generation);
-    live();
+    // Keep the displayed preview while the same timeline is rebuilt.
+    clearTransferRecovery();
+    suspendedView_ = requested_;
+    restore_ = {};
     suspended_ = true;
 }
 
@@ -326,6 +345,13 @@ void Session::resume()
     chart_ = {};
     previousChart_ = {};
     projectedOutcome_.reset();
+    if (suspendedView_) {
+        requested_.reset();
+        if (preview_) {
+            requested_ = preview_->second;
+            requestedGeneration_ = previewGeneration_;
+        }
+    }
 }
 
 void Session::close()
@@ -336,6 +362,8 @@ void Session::close()
     previousChart_ = {};
     projectedOutcome_.reset();
     bestSurvivalYear_ = 0;
+    suspendedView_.reset();
+    live();
     suspended_ = false;
     opening_ = true;
     error_.clear();
@@ -345,6 +373,21 @@ bool Session::save(const SaveSlots& slots, Slot slot) const
 {
     if (!run_ || busy()) return false;
     slots.write(slot, *run_->base, run_->journal, *run_->live);
+    return true;
+}
+
+std::function<SaveMetadata()> Session::saveTask(SaveSlots slots, Slot slot) const
+{
+    if (!run_ || busy()) return {};
+    return [run = run_, slots = std::move(slots), slot] {
+        return slots.write(slot, *run->base, run->journal, *run->live);
+    };
+}
+
+bool Session::exportSave(std::string_view location) const
+{
+    if (!run_ || busy()) return false;
+    writePortableSave(location, *run_->base, run_->journal, *run_->live);
     return true;
 }
 
@@ -363,11 +406,38 @@ void Session::transact(std::vector<sim::Action> actions, bool resolve, std::opti
         }
         auto run = std::make_shared<Run>();
         run->journal = sim::ActionJournal::from_json(Value(std::move(journal)));
+        if (!resolve && !actions.empty() &&
+            (actions.back().kind == "vassalConfirmLifeNode" || actions.back().kind == "vassalRerollShop")) {
+            auto recap = readLifeResolution(*previous->live, *live, actions.back().kind);
+            const auto* actor = currentVassal(*live);
+            if (recap.ready || (actor && actor->lifeMap.pendingResolution)) run->recap = std::move(recap);
+        }
         auto advance = target;
         if (resolve) {
             const auto* actor = currentVassal(*live);
-            if (actor && actor->lifeMap.pendingResolution)
-                advance = static_cast<Second>(actor->lifeMap.pendingResolution->resolveSec);
+            if (actor && actor->lifeMap.pendingResolution) {
+                const auto pending = *actor->lifeMap.pendingResolution;
+                advance = static_cast<Second>(std::max(live->hot.tSec + 1, pending.resolveSec));
+                if (actions.empty()) run->recap = previous->recap;
+                if (actions.empty() && !run->recap) {
+                    // A native save contains the original browser actions. Rebuild
+                    // the boundary before its final confirmation for an exact recap.
+                    const auto& entries = run->journal.entries();
+                    const auto confirm = std::ranges::find_if(entries | std::views::reverse, [&](const auto& entry) {
+                        return entry.tSec == pending.startSec &&
+                            (entry.kind == "vassalConfirmLifeNode" || entry.kind == "vassalRerollShop");
+                    });
+                    if (confirm != (entries | std::views::reverse).end()) {
+                        auto prefix = run->journal.to_json().as_array();
+                        prefix.resize(static_cast<std::size_t>(confirm.base() - entries.begin() - 1));
+                        auto before = sim::rebuildStateAtSecond(*previous->base,
+                            sim::ActionJournal::from_json(Value(std::move(prefix))), pending.startSec);
+                        if (before.state && currentVassal(*before.state))
+                            run->recap = readLifeResolution(*before.state, *live, confirm->kind);
+                    }
+                    if (!run->recap) run->recap = readLifeResolution(*live, *live, {}, true);
+                }
+            }
         }
         if (advance) {
             sim::ReplayCursor replay(run->journal, live->hot.tSec, true);
@@ -375,12 +445,14 @@ void Session::transact(std::vector<sim::Action> actions, bool resolve, std::opti
                 if (auto result = replay.advance(*live); !result)
                     throw std::runtime_error("Advance failed: " + std::string(result.reason));
             }
+            if (run->recap) finishLifeResolution(*run->recap, *live);
         }
         run->live = std::move(live);
         run->base = previous->base;
         run->geography = previous->geography;
         run->horizon = previous->horizon;
         run->snapshot = snapshot(*run->live, true);
+        run->tenures = readTenures(*run->live);
         // Waiting for time without a decision preserves the forecast's branch.
         // An already computed terminal timeline remains usable immediately.
         if (target && projected && run->snapshot.outcome == projected) {
@@ -407,6 +479,12 @@ bool Session::submit(const LifeCommand& command)
     return true;
 }
 
+bool Session::lifePending() const
+{
+    const auto* actor = run_ && !run_->snapshot.terminal ? currentVassal(*run_->live) : nullptr;
+    return actor && actor->lifeMap.pendingResolution.has_value();
+}
+
 LifeReading Session::lifeMap(bool detail) const
 {
     if (!run_) return {};
@@ -423,9 +501,14 @@ std::string Session::checkout(const ShopDraft& draft, const LifeCommand& command
 {
     if (command.kind != "vassalConfirmLifeNode" && command.kind != "vassalRerollShop")
         return "Choose checkout or Delve to finish editing the shop.";
+    return commitLife(draft, command);
+}
+
+std::string Session::commitLife(const ShopDraft& draft, const LifeCommand& command)
+{
     if (previewing()) return "Return to Live to check out.";
-    if (!run_ || busy() || opening_ || suspended_) return "A decision is unavailable right now.";
-    if (!draft.belongsTo(run_->live)) return "Live has changed. Clear the draft to start from the current board.";
+    if (!run_ || run_->snapshot.terminal || busy() || opening_ || suspended_) return "A decision is unavailable right now.";
+    if (!draft.belongsTo(run_->live)) return "Live has changed. Choose again from the current decision.";
     std::vector<sim::Action> actions;
     actions.reserve(draft.commands().size() + 1);
     for (const auto& edit : draft.commands())
@@ -530,9 +613,16 @@ void Session::update()
         const auto start = Clock::now();
         readChart(*info);
         summaryMs_ = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-        if (info->completion != timegraph::Completion::running) {
-            if (info->completion == timegraph::Completion::failed) error_ = info->error;
-            if (chart_.through == info->publishedThrough) opening_ = false;
+        const bool chartComplete = info->completion != timegraph::Completion::running &&
+            chart_.through == info->publishedThrough;
+        if (info->completion == timegraph::Completion::failed) error_ = info->error;
+        if (chartComplete) opening_ = false;
+        // A finished worker can still have summaries waiting to enter the chart.
+        if (suspendedView_ && chart_.through &&
+            (*chart_.through >= *suspendedView_ || chartComplete)) {
+            const auto target = *suspendedView_;
+            suspendedView_.reset();
+            requestPreview(target, false);
         }
     }
 }
@@ -547,6 +637,10 @@ void Session::updatePreview()
         preview_ = snapshot(*previewState_, false);
         previewGeneration_ = result.generation;
         ++viewRevision_;
+#if WAFFLE_DEVELOPMENT
+        restoreMs_ = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - restoreRequestedAt_).count();
+#endif
     } else {
         live();
         error_ = result.error.empty() ? "That second is unavailable" : result.error;
@@ -626,11 +720,60 @@ std::array<Second, 4> Session::calendarSteps() const
     return {1, 6 * phase, season, season * std::max<Second>(1, run_->base->hot.seasons.size())};
 }
 
+PhaseTotals Session::moonPhase(std::size_t phase) const
+{
+    return readMoonPhase(previewState_ ? *previewState_ : *run_->live, phase);
+}
+
 bool Session::scrub(Second second)
 {
+    noteScrubInput();
     followingForecast_ = false;
     playbackRate_ = 0;
     return requestPreview(second, true);
+}
+
+void Session::noteScrubInput()
+{
+    transferInputAt_ = Clock::now();
+    clearTransferRecovery();
+}
+
+void Session::clearTransferRecovery()
+{
+    if (transferRestore_.valid()) {
+        forecast_.cancelBackgroundRestore();
+        transferRestore_ = {};
+    }
+    recoveredTransfers_.clear();
+    transferPreviewPrepared_ = false;
+    attemptedTransferRecovery_ = false;
+}
+
+void Session::updateTransferRecovery(bool dragging)
+{
+    if (!previewReady() || followingForecast_ || playbackRate_ || suspended_ || busy()) return;
+    // Even a slow foreground restore gets its own frame before recovery can start.
+    if (!transferPreviewPrepared_) {
+        transferPreviewPrepared_ = true;
+        return;
+    }
+    if (dragging) return;
+    const auto second = preview_->second;
+    if (ready(transferRestore_)) {
+        const auto result = transferRestore_.get();
+        if (result.state && result.generation == previewGeneration_ && result.second + 1 == second)
+            appendStockTransfers(*result.state, static_cast<double>(result.second), recoveredTransfers_);
+    }
+    if (attemptedTransferRecovery_ || second < 2 ||
+        Clock::now() - transferInputAt_ < std::chrono::milliseconds(150)) return;
+    attemptedTransferRecovery_ = true;
+    // Only a Stock batch at the displayed second can have overwritten
+    // the still-visible batch from the preceding one.
+    const auto& batch = previewState_->hot.civilization.practiceEvents.stockTransfers;
+    const auto& chart = previousPreview() ? previousChart_ : chart_;
+    if (batch && batch->tSec == second && second > chart.start)
+        transferRestore_ = forecast_.backgroundStateAtSecond(previewGeneration_, second - 1);
 }
 
 bool Session::requestPreview(Second second, bool allowComparison)
@@ -646,14 +789,20 @@ bool Session::requestPreview(Second second, bool allowComparison)
         second = std::clamp(second, chart_.start, *chart_.through);
     }
     if (requested_ == second && requestedGeneration_ == id) return false;
+    clearTransferRecovery();
     requested_ = second;
     requestedGeneration_ = id;
+#if WAFFLE_DEVELOPMENT
+    restoreRequestedAt_ = std::chrono::steady_clock::now();
+#endif
     restore_ = forecast_.stateAtSecond(id, second);
     return true;
 }
 
 void Session::live()
 {
+    clearTransferRecovery();
+    suspendedView_.reset();
     followingForecast_ = false;
     playbackRate_ = 0;
     requested_.reset();
@@ -668,6 +817,7 @@ bool Session::followForecast()
     if (!run_ || run_->snapshot.terminal || opening_ || busy() || suspended_ ||
         chart_.through <= run_->snapshot.second) return false;
     playbackRate_ = 0;
+    clearTransferRecovery();
     followingForecast_ = true;
     requestPreview(*chart_.through, false);
     return true;
@@ -678,9 +828,17 @@ bool Session::setPlayback(int rate)
     if (!run_ || opening_ || busy() || suspended_ || !browseThrough()) return false;
     followingForecast_ = false;
     playbackRate_ = rate;
+    if (rate) clearTransferRecovery();
     playbackSecond_ = static_cast<double>(requested_.value_or(displayed()->second));
     if (rate) requestPreview(static_cast<Second>(playbackSecond_), true);
     return true;
+}
+
+double Session::playbackTime() const
+{
+    const auto second = displayed()->second;
+    return playbackRate_ && static_cast<Second>(playbackSecond_) == second
+        ? playbackSecond_ : static_cast<double>(second);
 }
 
 void Session::updatePlayback(double elapsed)
@@ -730,6 +888,74 @@ SettlementReading Session::settlement(const Region& region, SettlementTab tab,
     std::optional<std::size_t> slot, std::string_view stockDetail) const
 {
     return readSettlement(previewState_ ? *previewState_ : *run_->live, region, tab, slot, stockDetail);
+}
+
+sim::vassal::ResearchProgression Session::research() const
+{
+    return sim::vassal::research_progression(previewState_ ? *previewState_ : *run_->live);
+}
+
+ResearchLibrary Session::researchLibrary() const
+{
+    return readResearchLibrary(previewState_ ? *previewState_ : *run_->live);
+}
+
+std::optional<CardReading> Session::card(std::string_view id, std::string_view tier) const
+{
+    return readCard(previewState_ ? *previewState_ : *run_->live, id, tier);
+}
+
+ChaosReading Session::chaos() const
+{
+    const auto& state = previewState_ ? *previewState_ : *run_->live;
+    const auto& civ = state.hot.civilization;
+    ChaosReading reading;
+    reading.practiceResistance = civ.phaseModifiers.faithResistance;
+    reading.populationResistance = std::max(0., displayed()->chaos.resistance - reading.practiceResistance);
+    reading.repelGain = sim::territory::repel_strength_gain;
+    if (civ.chaos.lastMoonIncome) {
+        const auto& moon = *civ.chaos.lastMoonIncome;
+        reading.pressure = {{"Primordial", moon.primordialPressure.value_or(0)}, {"Unrest", moon.unrestPressure},
+            {"Premature deaths", moon.prematureDeathPressure}, {"Old age", moon.oldAgeDeathPressure},
+            {"Emigration", moon.externalEmigrationPressure}, {"Internal migration", moon.internalMigrationPressure},
+            {"Mitigation applied", moon.prematureDeathMitigation}, {"Total Chaos gained", moon.totalIncome.value_or(0)}};
+    }
+    if (const auto& spawn = civ.chaos.lastMonsterSpawn) {
+        using sim::browser::SpawnOutcome;
+        reading.spawnSecond = static_cast<Second>(spawn->tSec);
+        const auto target = spawn->targetRegionId ?
+            std::string(state.topology->region_name(*spawn->targetRegionId)) : std::string{};
+        const auto source = spawn->sourceRegionId ?
+            std::string(state.topology->region_name(*spawn->sourceRegionId)) : std::string{};
+        switch (spawn->outcome) {
+        case SpawnOutcome::intercepted: reading.spawn = "Repelled"; break;
+        case SpawnOutcome::expanded: reading.spawn = "Region overrun"; break;
+        case SpawnOutcome::appeared: reading.spawn = "Monster appeared"; break;
+        case SpawnOutcome::strengthened: reading.spawn = "Monster strengthened"; break;
+        case SpawnOutcome::blocked: reading.spawn = "Spawn blocked"; break;
+        }
+        if (!target.empty()) reading.spawn += " · " + target;
+        if (!source.empty() && source != target) reading.spawn += " · from " + source;
+        if (spawn->strengthAfter) {
+            reading.spawn += " · Strength ";
+            if (spawn->strengthBefore && *spawn->strengthBefore != *spawn->strengthAfter)
+                reading.spawn += std::to_string(static_cast<int>(*spawn->strengthBefore)) + " to ";
+            reading.spawn += std::to_string(static_cast<int>(*spawn->strengthAfter));
+        }
+        reading.spawn += spawn->cause == sim::browser::SpawnCause::creep ? " · Creep" : " · Direct Spawn";
+    }
+    return reading;
+}
+
+std::string_view Session::lastActionKind() const
+{
+    const auto& actions = run_->journal.entries();
+    return actions.empty() ? std::string_view{} : std::string_view(actions.back().kind);
+}
+
+std::string Session::calendarCost(double seconds) const
+{
+    return connected::calendarCost(previewState_ ? *previewState_ : *run_->live, seconds);
 }
 
 std::vector<double> Session::benchmarkReconstruction(std::span<const Second> targets)

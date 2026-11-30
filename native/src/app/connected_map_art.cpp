@@ -1,4 +1,5 @@
 #include "connected_map_art.hpp"
+#include "connected_art_manifest.hpp"
 
 #include "core/json.hpp"
 #include "sdl_asset_file.hpp"
@@ -14,11 +15,11 @@ namespace waffle::connected {
 namespace {
 
 using core::json::Value;
-constexpr std::string_view directory = WAFFLE_ART_ROOT "images/dark-fantasy/map-generation-prototype/assets/runtime/";
+constexpr std::string_view directory = "images/dark-fantasy/map-generation-prototype/";
 
 std::string mapAsset(std::string_view name, std::string_view extension)
 {
-    return readAsset((std::string(directory) + std::string(name) + std::string(extension)).c_str());
+    return readGameAsset(std::string(directory) + "assets/runtime/" + std::string(name) + std::string(extension));
 }
 
 MapPixels decode(std::string_view name)
@@ -37,8 +38,7 @@ MapPixels decode(std::string_view name)
 
 MapPixels decodeCloud(std::string_view name, int columns)
 {
-    const auto source = readAsset((WAFFLE_ART_ROOT "images/dark-fantasy/map-generation-prototype/" +
-        std::string(name) + ".png").c_str());
+    const auto source = readGameAsset(std::string(directory) + std::string(name) + ".png");
     int sourceWidth{}, sourceHeight{};
     const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
         stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(source.data()), static_cast<int>(source.size()),
@@ -72,7 +72,7 @@ MapPixels decodeCloud(std::string_view name, int columns)
 
 MapRect rect(const Value& record, const MapPixels& pixels)
 {
-    const auto& values = record.find("rect")->as_array();
+    const auto& values = artField(record, "rect").as_array();
     const auto at = [&](int i) { return static_cast<int>(values.at(i).as_number()); };
     const MapRect box{at(0), at(1), at(2), at(3)};
     if (box.x < 0 || box.y < 0 || box.w < 1 || box.h < 1 ||
@@ -83,14 +83,14 @@ MapRect rect(const Value& record, const MapPixels& pixels)
 
 std::string key(const Value& record, std::string_view field)
 {
-    return record.find(field)->as_string();
+    return artField(record, field).as_string();
 }
 
 template<class Key>
-MapAtlas atlas(std::string_view image, const Value* records, Key name)
+MapAtlas atlas(std::string_view image, const Value& records, Key name)
 {
     MapAtlas result{decode(image), {}};
-    for (const auto& row : records->as_array()) {
+    for (const auto& row : records.as_array()) {
         // Cut illustrations never enter the browser's placement candidates.
         const auto* cuts = row.find("cutRuns");
         if (cuts && !cuts->as_object().empty()) continue;
@@ -202,13 +202,25 @@ std::shared_ptr<const MapArtwork> prepareMapArtwork()
     const auto landmarks = load("landmarks-v1");
 
     auto art = std::make_shared<MapArtwork>();
-    art->ground = atlas("terrain-kit-v1", kit.find("tiles"), kind);
-    art->banks = atlas("bank-profiles-v1", kit.find("profiles"), kind);
-    art->monster = atlas("monster-ground-v1", monster.find("tiles"), kind);
-    art->relief = atlas("relief-v1", relief.find("frames"), kind);
+    art->ground = atlas("terrain-kit-v1", artField(kit, "tiles"), kind);
+    art->banks = atlas("bank-profiles-v1", artField(kit, "profiles"), kind);
+    art->monster = atlas("monster-ground-v1", artField(monster, "tiles"), kind);
+    art->relief = atlas("relief-v1", artField(relief, "frames"), kind);
     art->clouds = {decodeCloud("cloud-banks-v2", 2), decodeCloud("cloud-banks-v3", 4), decodeCloud("cloud-cumulus-v1", 4)};
-    auto landmarkArt = atlas("landmarks-v1", landmarks.find("frames"), [](const Value& row) {
-        return key(row, "kind") + "/" + std::to_string(static_cast<int>(row.find("lod")->as_number()));
+    for (const auto& row : artField(cities, "frames").as_array()) {
+        const auto role = key(row, "role");
+        // Upper citadel tiers sit on architecture and never touch a road.
+        if (role == "citadelMiddle" || role == "citadelCrown" || role.starts_with("citadelPalace")) continue;
+        const auto* contacts = row.find("groundContacts");
+        if (!contacts) continue;
+        auto& points = art->crownContacts[role];
+        for (const auto& entry : contacts->as_array()) {
+            const auto& p = entry.as_array();
+            points.push_back({p.at(0).as_number(), p.at(1).as_number()});
+        }
+    }
+    auto landmarkArt = atlas("landmarks-v1", artField(landmarks, "frames"), [](const Value& row) {
+        return key(row, "kind") + "/" + std::to_string(static_cast<int>(artField(row, "lod").as_number()));
     });
     for (std::size_t i = 0; i < landmarkArt.pixels.rgba.size(); i += 4) {
         auto* pixel = landmarkArt.pixels.rgba.data() + i;
@@ -216,9 +228,9 @@ std::shared_ptr<const MapArtwork> prepareMapArtwork()
         for (int ch = 0; ch < 3; ++ch) pixel[ch] = std::min(255, ((pixel[ch] + 6) / 12) * 12);
     }
     art->towns = combine({
-        atlas("settlement-buildings-v1", settlements.find("frames"),
+        atlas("settlement-buildings-v1", artField(settlements, "frames"),
             [](const Value& row) { return key(row, "biome") + "/" + key(row, "role"); }),
-        atlas("crown-modular-v1", cities.find("frames"), [](const Value& row) { return key(row, "role"); }),
+        atlas("crown-modular-v1", artField(cities, "frames"), [](const Value& row) { return key(row, "role"); }),
         std::move(landmarkArt),
     }, art->relief, art->townLevels);
     return art;
