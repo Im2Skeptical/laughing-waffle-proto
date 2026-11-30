@@ -59,6 +59,10 @@ public:
 #if WAFFLE_DEVELOPMENT
     bool freshLaunch() const { return launch_.save.empty() && !launch_.nativeSave; }
 #endif
+#if WAFFLE_DEV_CASES
+    const CaseFile* caseFile() const { return launch_.caseFile.get(); }
+    void caseError(std::string error) { message(std::move(error), true); }
+#endif
     void updateAutosave(std::chrono::steady_clock::time_point now);
     void backFromSlots();
 

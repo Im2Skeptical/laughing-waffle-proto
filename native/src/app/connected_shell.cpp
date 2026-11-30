@@ -66,6 +66,12 @@ void Shell::message(std::string text, bool error)
 
 void Shell::show(Screen screen)
 {
+#if WAFFLE_DEV_CASES
+    if (screen == Screen::save && caseFile()) {
+        message("Case sessions do not write to save slots.", true);
+        return;
+    }
+#endif
     screen_ = screen;
     overwrite_.reset();
     if (screen == Screen::title || screen == Screen::save || screen == Screen::load || screen == Screen::import)
@@ -248,12 +254,21 @@ void Shell::retryOpening()
 
 bool Shell::hasUnsavedProgress() const
 {
+#if WAFFLE_DEV_CASES
+    if (caseFile()) return false;
+#endif
     const auto* live = session_.liveSnapshot();
     return live && savedFrontier_ != std::pair{live->second, session_.actionCount()};
 }
 
 bool Shell::save(Slot slot)
 {
+#if WAFFLE_DEV_CASES
+    if (caseFile()) {
+        message("Case sessions do not write to save slots.", true);
+        return false;
+    }
+#endif
     finishAutosave(true);
     auto task = session_.saveTask(slots_, slot);
     if (!task) return false;
@@ -396,6 +411,9 @@ void Shell::exportFile(std::string_view path)
 void Shell::savePreferences(const DevicePreferences& prefs)
 {
     preferences_ = prefs;
+#if WAFFLE_DEV_CASES
+    if (caseFile()) return;
+#endif
     try { prefs.write(slots_.preferencesPath()); }
     catch (const std::exception& error) {
         message("Could not store preferences. " + std::string(error.what()), true);

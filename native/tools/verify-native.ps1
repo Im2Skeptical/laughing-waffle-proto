@@ -322,7 +322,7 @@ try {
         $null = Invoke-Check $name 'ctest' 'ctest.exe' $ctest -Directory $native -TimeoutSeconds 900 -Blocked $blocked
         $game = Join-Path $native "build/$name/waffle_native_game.exe"
         Invoke-AppMatrix $name $game $sizes $cases $blocked
-        $releaseUsage = '^Usage: waffle_native_game(?!.*--(?:reload-smoke|force-startup-crash))'
+        $releaseUsage = '^Usage: waffle_native_game(?!.*--(?:reload-smoke|force-startup-crash|case\b|export-case|make-starter-cases))'
         $rejectMessage = 'Optimized build rejected the Development flag (exit 2).'
         $release = Invoke-Check $name 'reject-reload-smoke' $game @('--reload-smoke') -ExpectedExit 2 `
             -ExpectedMessage $releaseUsage -Success $rejectMessage -Blocked $blocked
@@ -330,6 +330,8 @@ try {
         $crashBlocked = if (!$release) { 'The executable did not confirm optimized CLI behavior.' }
         $null = Invoke-Check $name 'reject-force-startup-crash' $game @('--force-startup-crash') -ExpectedExit 2 `
             -ExpectedMessage $releaseUsage -Success $rejectMessage -Blocked $crashBlocked
+        $null = Invoke-Check $name 'reject-dev-case' $game @('--case', 'missing.waffle-case.json') -ExpectedExit 2 `
+            -ExpectedMessage $releaseUsage -Success $rejectMessage -Blocked $blocked
         $parity[$name] = Join-Path $native "build/$name/src/sim/waffle_parity.exe"
         $parityBlocked = if ($blocked) { $blocked } else { $corpusBlocked }
         $null = Invoke-Check $name 'step-parity' 'node.exe' @('native/reference/step-windows.mjs', $parity[$name]) -Blocked $parityBlocked
@@ -356,6 +358,9 @@ try {
             $null = Invoke-Check $name "reload-$suffix" $game (@('--reload-smoke', '--seed', '42', '--size') + $size) `
                 -TimeoutSeconds 300 -Blocked $blocked
         }
+        $null = Invoke-Check $name 'case-round-trips' 'node.exe' @('native/tools/check-dev-cases.mjs',
+            $game, (Join-Path $artifactRoot 'dev-cases'), (Join-Path $native "build/$($Preset[0])/waffle_native_game.exe")) `
+            -TimeoutSeconds 480 -Blocked $blocked
     }
     if ($Package) {
         foreach ($name in $Preset) {

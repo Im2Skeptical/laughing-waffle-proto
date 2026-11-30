@@ -388,6 +388,9 @@ void View::positionMarkers()
 void View::refresh()
 {
     refreshShell();
+#if WAFFLE_DEV_CASES
+    if (!caseRestored()) restoreCase();
+#endif
     if (dialogClosedAt_ && (reduced_ || now_ - dialogClosedAt_ >= 90)) {
         show(element("reform-dialog"), false);
         dialogClosedAt_ = 0;

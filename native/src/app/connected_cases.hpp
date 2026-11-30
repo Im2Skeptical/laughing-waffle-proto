@@ -1,0 +1,41 @@
+#pragma once
+
+#include "core/json.hpp"
+
+#include <filesystem>
+
+namespace waffle::connected {
+
+class Session;
+class View;
+
+enum class CasePanel { atlas, settlement, lifeMap, lifeDecision };
+
+struct CaseIntent {
+    CasePanel panel{CasePanel::atlas};
+    std::string region, site, node, tab;
+};
+
+struct CaseFile {
+    std::string label, note;
+    CaseIntent intent;
+    core::json::Value snapshot;
+};
+
+inline constexpr std::size_t maxCaseBytes = 8 * 1024 * 1024;
+struct Snapshot;
+struct LifeReading;
+enum class SettlementTab;
+
+CasePanel parseCasePanel(std::string_view name);
+std::string_view casePanelName(CasePanel panel);
+std::string_view caseTabName(SettlementTab tab);
+SettlementTab parseCaseTab(std::string_view name);
+CaseFile readCase(std::string_view path);
+CaseFile parseCase(std::string_view bytes);
+void writeCase(const std::filesystem::path& path, const CaseFile& file);
+void validateCaseIntent(const CaseIntent& intent, const Snapshot& view, const LifeReading& life);
+void makeStarterCases(const std::filesystem::path& directory);
+void checkCaseReplay(Session& session, View& view, const CaseFile& file);
+
+}
