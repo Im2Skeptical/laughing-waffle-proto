@@ -7713,7 +7713,16 @@ The candidate's recorded 117 and 115.
 The first full verifier attempt recorded a Vassal fixture timeout, an MSVC
 link blocked by a running capture and a clang configure timeout. The result
 is `artifacts/verify-native/20261130T075137819Z-5e9cfde2/summary.json`.
-The standalone MSVC rebuild and tests above ran after the capture exited.
+The clean rerun passed all 104 checks in 931.41 seconds with zero failures
+or skips. That includes 68 CTests per preset, the complete desktop and compact
+smoke matrix, step and replay windows on both compilers, and identical MSVC
+and clang forecasts for three seeds through second 32000. It used
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory <N05h corpus>`.
+The result is `artifacts/verify-native/20261130T082434206Z-a2d21d77/summary.json`.
+
+The regional Stock summary has five type slots, covering the five Practice
+sockets and the authored storefronts with at most four goods. A custom save
+with more than five distinct market types can exceed that presentation limit.
 
 The native chart retains zoomed envelopes for the fixed baskets and the
 existing forecast overview. It reads close zoom and hovered values from
