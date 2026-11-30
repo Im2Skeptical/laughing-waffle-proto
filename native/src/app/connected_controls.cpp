@@ -185,6 +185,7 @@ void View::confirm(Confirmation action, std::string_view title, std::string_view
     dialogOpener_ = focus ? focus->GetObserverPtr() : Rml::ObserverPtr<Rml::Element>{};
     const bool keyboard = focus && focus->IsPseudoClassSet("focus-visible");
     auto& dialog = element("reform-dialog");
+    dialog.SetClass("life-confirmation", action == Confirmation::life);
     dialog.SetClass("leave", false);
     dialog.SetClass("enter", true);
     show(element("modal-dimmer"), true);
@@ -269,8 +270,10 @@ bool View::back()
         if (recap && recap->ready && dismissedLifeRecap_ != session_.generation() && !session_.previewing())
             continueLife();
         else if (prestigeLedger_ || !inspectedHeirloom_.empty()) activateLife("life-close-inspection", {});
-        else if (candidateAtlas_ || founderDossier_) activateLife("life-candidate-back", {});
+        else if (life_.choosingFounder && (candidateAtlas_ || founderDossier_)) activateLife("life-candidate-back", {});
         else if (shopOpen_) activateLife("life-route", {});
+        else if (lifeModal_ == "decision" && lifeReadingChoice_) activateLife("life-close-choice-reading", {});
+        else if (!lifeModal_.empty()) activateLife("life-tableau-close", {});
         else setLifeOpen(false);
     }
     else if (backSettlement()) return true;
@@ -302,15 +305,19 @@ bool View::key(SDL_Event event)
         if (dialog_) {
             auto& other = element(focus == &element("dialog-back") ? "dialog-confirm" : "dialog-back");
             other.Focus(true);
-        } else if (helpPage_ != HelpPage::closed || cardOverlayOpen() || settlementReadingOpen_ || shopOpen_) {
+        } else if (helpPage_ != HelpPage::closed || cardOverlayOpen() || settlementReadingOpen_ ||
+            shopOpen_ || (shell_.screen() == Screen::game && !lifeModal_.empty())) {
             Rml::ElementList controls;
+            const bool lifeTableau = helpPage_ == HelpPage::closed && !cardOverlayOpen() &&
+                !settlementReadingOpen_ && !shopOpen_ && !lifeModal_.empty();
             element(helpPage_ != HelpPage::closed ? "help-pin-panel" :
                 inspectedCard_ ? "card-window" : libraryOpen_ ? "research-library" :
-                settlementReadingOpen_ ? "settlement-reading" : "shop-decision")
+                settlementReadingOpen_ ? "settlement-reading" : shopOpen_ ? "shop-decision" : "life-tableau")
                 .QuerySelectorAll(controls, "button, input, select");
-            if (shopOpen_ && helpPage_ == HelpPage::closed && !cardOverlayOpen() && dockActionSlot_)
+            if (lifeTableau && lifeModal_ == "world") controls.push_back(&element("map"));
+            if ((lifeTableau || (shopOpen_ && helpPage_ == HelpPage::closed && !cardOverlayOpen())) && dockActionSlot_)
                 controls.push_back(&element("dock-action"));
-            std::erase_if(controls, [](auto* item) { return item->HasAttribute("disabled"); });
+            std::erase_if(controls, [](auto* control) { return control->HasAttribute("disabled"); });
             if (!controls.empty()) {
                 const auto found = std::ranges::find(controls, focus);
                 const auto index = found == controls.end() ? controls.size() - 1 :
@@ -440,10 +447,20 @@ bool View::key(SDL_Event event)
     if (keySettlement(key, focus)) return true;
     if (keySeries(key, focus)) return true;
     if (focus == &element("map")) {
-        if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN) navigateMap(key);
+        const bool backward = key == SDLK_LEFT || key == SDLK_UP;
+        const bool forward = key == SDLK_RIGHT || key == SDLK_DOWN;
+        if (lifeModal_ == "world" && !lifeTargets_.empty() && (backward || forward || key == SDLK_RETURN)) {
+            const auto& regions = session_.displayed()->regions;
+            const auto target = std::ranges::find_if(lifeTargets_, [&](std::size_t index) {
+                return regions[index].id == lifeTarget_;
+            });
+            const auto count = lifeTargets_.size();
+            const auto index = target == lifeTargets_.end() ? 0 : static_cast<std::size_t>(target - lifeTargets_.begin());
+            const auto next = target == lifeTargets_.end() ? 0 : (index + (backward ? count - 1 : forward ? 1 : 0)) % count;
+            chooseLifeRegion(regions[lifeTargets_[next]].id);
+        } else if (!lifeOpen_ && (backward || forward)) navigateMap(key);
         if (!event.key.repeat && (key == SDLK_RETURN || key == SDLK_SPACE)) {
-            if (lifeAtlas_) chooseLifeRegion(selection_.region);
-            else if (!lifeOpen_ && selection_.selected(session_.displayed())) setSettlementScreen(true);
+            if (!lifeOpen_ && selection_.selected(session_.displayed())) setSettlementScreen(true);
         }
         if (key == SDLK_PLUS || key == SDLK_EQUALS || key == SDLK_MINUS) {
             const auto area = bounds("map");
@@ -563,6 +580,17 @@ void View::pointer(const SDL_Event& event)
                 auto& panel = element("help-pin-scroll");
                 panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
             }
+            if (drag_ == Drag::lifeTableau && moved_) {
+                const auto reading = lifeModal_ == "world" ? "life-world-reading" : "life-option-reading";
+                auto& panel = element(contains(bounds(reading), pressed_) ? reading : "life-tableau-body");
+                panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
+            }
+            if (drag_ == Drag::lifeRoute && moved_) {
+                const auto route = bounds("life-route");
+                lifeRoutePan_.x += (pointer_.x - last_.x) * 100.f / std::max(1.f, route.w);
+                lifeRoutePan_.y += (pointer_.y - last_.y) * 100.f / std::max(1.f, route.h);
+                syncLifeRouteCamera();
+            }
             if (drag_ == Drag::settlementReading && moved_) {
                 auto& panel = element("settlement-reading-scroll");
                 panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
@@ -606,7 +634,8 @@ void View::pointer(const SDL_Event& event)
                     std::abs(xAt(live->second) - pointer_.x) <= 5.f &&
                     pointer_.y >= area.y + area.h - std::min(13.f * density_, area.h * .25f)) graphPin_ = live->second;
                 if (!graphPin_) scrubAt(pointer_.x);
-            } else if (worldInput && dockActionSlot_ != DockActionSlot::lowerRight && !dialog_ && !overGraphInspector(pointer_) &&
+            } else if (worldInput && dockActionSlot_ != DockActionSlot::lowerRight &&
+                       !document_->IsClassSet("life-dock-covered") && !dialog_ && !overGraphInspector(pointer_) &&
                        !contains(bounds("graph-moon-reference"), pointer_) && beginCalendar(pointer_)) {
                 drag_ = Drag::wheel;
                 session_.noteScrubInput();
@@ -634,12 +663,20 @@ void View::pointer(const SDL_Event& event)
                         settlementDragScroll_ = settlementScrollTarget(context_.GetHoverElement()).GetObserverPtr();
                     }
                     if (game && lifeOpen_ && contains(bounds("life-inspector"), pointer_)) drag_ = Drag::lifePanel;
+                    if (game && !lifeModal_.empty() && (contains(bounds("life-tableau-body"), pointer_) ||
+                            (lifeModal_ == "world" && contains(bounds("life-world-reading"), pointer_)) ||
+                            (!lifeReadingMarkup_.empty() && contains(bounds("life-option-reading"), pointer_))))
+                        drag_ = Drag::lifeTableau;
                     if (game && shopOpen_ && contains(bounds("shop-composer"), pointer_))
                         drag_ = Drag::lifeOffers;
                     if (helpPage_ == HelpPage::closed && shell_.screen() != Screen::game &&
                         contains(bounds(slotBook(shell_.screen()) ? "slot-scroll" : "shell-panel"), pointer_)) drag_ = Drag::shell;
                 }
                 if (game && !touch_ && !overGraphInspector(pointer_) && beginShopDrag()) drag_ = Drag::shop;
+                if (game && !dialog_ && !shopOpen_ && lifeModal_.empty() && lifeRouteZoom_ > 1.f && drag_ == Drag::none &&
+                    contains(bounds("life-route"), pointer_) && !contains(bounds("life-route-tools"), pointer_) &&
+                    !(element("life-inspector").IsClassSet("shown") &&
+                        contains(bounds("life-inspector"), pointer_))) drag_ = Drag::lifeRoute;
                 context_.ProcessMouseButtonDown(0, 0);
             }
         } else if (pointerDown_) {

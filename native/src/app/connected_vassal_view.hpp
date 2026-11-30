@@ -5,11 +5,12 @@
 namespace waffle::connected {
 
 std::string vassalHud(const LifeReading&);
-std::string candidateCards(const LifeReading&, std::string_view selected, bool dossier);
-std::string candidateDetails(const LifeReading&, const LifeCandidate&, bool atlas, bool disabled);
+std::string candidateCards(const LifeReading&, std::string_view selected, bool dossier, bool disabled);
+std::string candidateDetails(const LifeReading&, const LifeCandidate&);
 std::string prestigeLedger(const VassalStatus&);
-std::string heirloomInventory(const VassalStatus&, std::string_view section);
+std::string heirloomInventory(const VassalStatus&, std::string_view section, bool nextPage);
 std::string nodeInspection(const LifeReading&, const LifeNode&);
-std::string lifeRecap(const LifeResolution&, Second year, Second season, bool terminal, bool continuingCampaign);
+std::string lifeRecap(const LifeResolution&, const std::array<Second, 4>& calendar);
+std::string_view crossroadsMode(const LifeChoice&);
 
 }

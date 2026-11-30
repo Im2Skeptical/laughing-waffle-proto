@@ -8078,6 +8078,200 @@ The final paired deltas stayed within the control spread. Loaded scrub
 presented in one frame at all three percentiles in every pair. The raw runs
 and aggregate are in `artifacts/n07e/bench-final/`.
 
+## N07d - Vassal and Life Map layout
+
+Branch `t3/native-layout-vassal-life` starts at v1.1.97 (`8badcbb4`).
+Choose Vassal shows the successor rail on the Atlas and opens the four-slot
+founder introduction and dossier in the common overlay. Closing the chooser
+restores the Atlas camera and graph context. The full-width route sits under
+the Chronicle band. Select a node, read its anchored inspection, and use the
+lower-right Enter control. The route also supports zoom and drag panning.
+
+General decisions share a framed tableau with a separate confirmation.
+Campaign and Crossroads use the Atlas inside the tableau. Minimize exposes the
+route and preserves the staged choice for reopening. Accepted Crossroads
+minimizes during time passage. Recaps, level-up, Commissions and Heirlooms use
+their own anchors in the same overlay.
+
+The Vassal smoke checks the drawer and overlay controls, route zoom and touch
+panning, keyboard entry and cancel, staged world-decision reopening, and the
+browser journal, live digest and authoritative replay. The Life smoke
+exercises the Shop hand-off from the dock through checkout.
+
+The successor drawer follows the frozen browser captures across the
+lower Atlas above the dock. See the
+[Vassal layout specification](docs/layout-parity.md#vassal-life-map-and-consequential-choices).
+
+### Reproduction
+
+Build and start the game from the repository root.
+
+```powershell
+. native/tools/env.ps1
+Push-Location native
+cmake --preset optimized
+cmake --build --preset optimized
+Pop-Location
+native/build/optimized/waffle_native_game.exe --seed 42
+```
+
+From the Atlas, open Choose Vassal and compare a founder's dossier before
+appointment. Open Life Map, select a reachable node and use Enter in the dock.
+In a Campaign or Crossroads decision, stage a legal target, minimize the
+tableau and reopen it from the active node. Inspect the Chronicle band's
+Heirlooms control and Prestige reading. On the route, use the zoom controls
+and drag the enlarged graph.
+
+Shared edits are limited to `connected_view.cpp/.hpp` for overlay state and
+map bounds, `connected_controls.cpp` for focus and gesture routing,
+`connected_map.hpp` for the Atlas camera hand-off, `connected_smoke.cpp` for
+the new anchors and test paths, `browser-art.txt` for approved artwork and the
+matching coverage inventory rows. The shell smoke dismisses the founder
+modal before returning to its Motion settings check.
+
+### Captures and frame timing
+
+The paired captures cover 12 scenes at 1120 × 640, 640 × 360 and 915 × 412.
+The two views for each scene compare the frozen browser to N07d and the
+native base to N07d. The source and graphics mode are recorded in
+`artifacts/n07d/sheet-index.json`. The ordinary browser source and artwork
+match the N07a archive. Fresh browser captures cover the successor rail
+after dismissing inheritance and the Life Map with an armed node. The
+native base capture executable adds named smoke frames. The benchmark
+uses the separate executable from the unmodified base.
+
+Seven alternating optimized MSVC D3D11 pairs on the RTX 3080 used
+`--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+The table reports medians of the per-run percentiles in milliseconds.
+Control spread is the median absolute difference between successive
+control runs.
+
+| Metric | Control p50 / p95 / p99 | N07d p50 / p95 / p99 | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Loaded frame | 3.583 / 4.512 / 5.252 | 3.457 / 4.472 / 5.021 | +0.053 / +0.223 / +0.294 | 0.634 / 0.969 / 1.233 |
+| Loaded scrub to present | 3.583 / 4.512 / 5.252 | 3.457 / 4.472 / 5.021 | +0.054 / +0.223 / +0.294 | 0.629 / 0.969 / 1.233 |
+
+Loaded scrubs presented in one frame at all three percentiles. An earlier
+five-pair batch during compilation had a +0.299 ms paired p50 frame delta
+against 0.078 ms control spread. All paired deltas in the quieter retest
+were within control spread. Raw runs and aggregates are in
+`artifacts/n07d/bench-final/` and `artifacts/n07d/bench-quiet/`.
+
+The benchmark exercises the shared native Atlas and timegraph path. The
+Life and Vassal smokes separately exercise the rebuilt overlays and the
+existing Shop hand-off. The frozen browser remains the placement reference.
+
+### Verification
+
+The 915 × 412 optimized Windows Life and Vassal smokes passed with mouse,
+keyboard and SDL touch input. The Vassal smoke matched 16 browser exhibits,
+action journals and authoritative replay. Physical Android checks remain
+part of the integration milestone.
+
+```powershell
+$reference = '../t3-31dfe884-5f6b6ff0453a1016/artifacts/verify-native/20261129T235838762Z-39dc2786/reference'
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $reference
+node native/src/tests/life_ui_fixture.mjs artifacts/n07d/fixtures/life
+node native/src/tests/vassal_ui_fixture.mjs artifacts/n07d/fixtures/vassal-next
+$env:SDL_VIDEODRIVER = 'dummy'
+native/build/optimized/waffle_native_game.exe --seed 42 --size 915 412 --life-smoke artifacts/n07d/fixtures/life
+native/build/optimized/waffle_native_game.exe --seed 42 --size 915 412 --vassal-smoke artifacts/n07d/fixtures/vassal-next
+npm run check:docs
+```
+
+The full verifier reuses the N07b browser reference corpus. The browser
+model, definitions and reference tool sources match from its baseline to
+this branch's base.
+
+The full verifier exited 0 at `f22f1166` with 104 checks passed, zero
+failures and zero skips. Both optimized presets passed 68 CTests and the
+full 1120 × 640 and 640 × 360 app matrix. Each matched 30 step windows and
+153 comparisons, and 34 replay journals with 252 browser checkpoints.
+The cross-compiler forecast comparison matched three seeds through
+second 32,000. The report is
+`artifacts/verify-native/20261130T082930332Z-c6c87b1d/summary.json`.
+
+### N07d review revisions
+
+The frozen browser captures govern the revised positions. The successor
+drawer sits at the bottom of the Atlas body. Three wide cards show the
+portrait at left, candidate particulars, stats, Signature and preview
+footer. The selected footer confirms the visible candidate.
+
+General choices use tall illustrated cards with Inspect and a separate
+cost tile beneath each card. A reading opens alongside the options and
+closes independently, including from Escape. Entering a node clears the
+entry toast. The resolution recap sits within the body band. Its solar
+and moon wheels precede Year, Moon and Phase tiles, then Age, Prestige
+and EXP changes and the lower-right continuation.
+
+Commission cards use an upper-left heading and aligned Accept controls.
+Level-up centres the heading and selected-stat action around three large
+stat tablets. Heirlooms keeps its tabs across the top of the illustrated
+board. Campaign and Crossroads put their choice cards left of the bounded
+map and the selected target's quote below it. Crossroads has Move, Build
+and Tour controls over the existing legal choices. The Campaign force
+reading is available in the target quote. The shared timeline occupies
+the dock in these decisions.
+
+The review handed off node Enter, decision Confirm, successor Confirm and
+recap Choose Vassal to the N07e dock integration below.
+
+The review touches `connected_controls.cpp` for reading focus and touch
+scroll, `connected_view.cpp/.hpp` for scoped feedback, world clipping
+and view state, and `connected_smoke.cpp` for the revised successor,
+inspection and world inputs. `browser-art.txt` stages the existing
+calendar wheel and tile art. The layout specification and coverage
+inventory record the drawer position.
+
+Verification used `native/tools/verify-native.ps1 -Quick -ReferenceDirectory
+$reference` with the frozen reference above. It passed 15 stages, including
+all 59 CTest cases. See `artifacts/verify-native/20261130T090359546Z-873f2d07/summary.json`.
+The seed 42 Life and Vassal smokes passed at 1120×640, 640×360 and 915×412
+using `artifacts/n07d/native-captures.ps1 -Build candidate -CaptureRoot review-verified`.
+The 72 refreshed comparison sheets and inputs are indexed in
+`artifacts/n07d/sheet-index.json`.
+
+### N07d dock integration
+
+Merged `t3/native-rebuild-planning` at `482f1436` with N07c, N07e, N07f and
+N07g. The shared right dock button enters armed nodes, reopens a minimized
+decision and confirms general, Campaign and Crossroads choices. Shop and
+Public Works own the right slot while their composer is visible. The left
+dock button confirms successors and offers Choose Vassal on a tenure recap.
+The selected successor footer remains a secondary action. Double-tapping
+the same candidate also confirms. Relic choices with distinct acquire or
+replace payloads keep their individual actions.
+
+The successor drawer is centred on the Atlas body. The recap keeps the
+larger calendar wheel and change tiles in the body with Continue inset
+above the lower frame edge.
+The Life tableau keeps the compass hidden while it covers its upper edge.
+This preserves pointer access to the founder dossier's appointment button
+at 1120×640. Recaps leave room for the compass in the dock.
+
+Merge conflicts were in `WORKPLAN.md`, `connected_controls.cpp`,
+`connected_life_view.cpp`, `connected_view.cpp` and `connected_view.hpp`.
+This workplan retains every N07 section. Shared controls combine Life
+navigation, route and reader input with Settlement scrolling, modal
+tab order and dock hit testing. Life keeps its route and decision overlay
+while mounting the incoming Shop composer. Shared view drawing and state
+retain bounded Life Atlas overlays, regional readings, shell and outcome
+composition and the common dock. `connected.rml`, `connected-frame.rcss`
+and the incoming asset lists merged automatically. The shared smoke and
+layout and coverage records also merged automatically before the dock
+updates in this pass.
+
+Run the integrated suite with the frozen reference above.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $reference
+```
+
+Use the optimized Windows build with `--seed 42 --size 1120 640 --bench 2400
+REPORT.json --long-benchmark` and alternate control and candidate across
+seven pairs. The control is `482f1436`.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

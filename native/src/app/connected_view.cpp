@@ -262,11 +262,13 @@ bool View::overMap(SDL_FPoint point) const
     if (!contains(bounds("map"), point) || (lifeOpen_ && !lifeAtlas_) || cardOverlayOpen() ||
         helpPage_ != HelpPage::closed ||
         (settlementReadingOpen_ && contains(bounds("settlement-reading"), point))) return false;
+    if (lifeModal_ == "world") return !overGraphInspector(point);
+    if (!lifeModal_.empty()) return false;
     return !contains(bounds("coming-dark"), point) && !contains(bounds("map-tools"), point) &&
         !contains(bounds("legend"), point) &&
         (!settlementScreen_ || garrisonChoosing_ || lifeOpen_) &&
         !(document_->IsClassSet("settlement-selected") && !lifeOpen_ && contains(bounds("panel"), point)) &&
-        !(lifeAtlas_ && contains(bounds("life-inspector"), point)) &&
+        !(lifeAtlas_ && document_->IsClassSet("life-choosing") && contains(bounds("life-candidate-rail"), point)) &&
         !(graphicsOpen_ && contains(bounds("map-graphics"), point)) &&
         !overGraphInspector(point);
 }
@@ -471,7 +473,7 @@ void View::refresh()
                     resetShopSelection();
                     shopError_.clear();
                 }
-                if (lifeOpen_ && session_.lifeResolution()) notify("");
+                if (lifeOpen_ && (session_.lifeResolution() || lifeFeedback_.starts_with("Entered "))) notify("");
                 else notify(lifeFeedback_ + ".");
             } else {
                 notify("Decision recorded.");
@@ -636,6 +638,7 @@ void View::drawFrame()
     const auto screen = shell_.screen();
     const bool game = screen == Screen::game;
     const bool showRun = game && !loadingVisible_;
+    const bool drawDockCalendar = dockActionSlot_ != DockActionSlot::lowerRight && !document_->IsClassSet("life-dock-covered");
     const auto frame = bounds("layout-frame");
     colour(renderer_, {23, 30, 30, 255});
     SDL_RenderFillRect(renderer_, &frame);
@@ -648,7 +651,15 @@ void View::drawFrame()
             overlayVisible_ && overlayTab_ == GraphTab::resources,
             session_.playbackRate() != 0 || session_.followingForecast()};
         const bool pressed = drag_ == Drag::map && !moved_ && pressedRegion_ == hoveredRegion_;
-        map_.draw(renderer_, bounds("map"), *snapshot, session_.shapes(), selection_.region, hoveredRegion_, pressed, display);
+        const bool worldDecision = lifeModal_ == "world";
+        const auto& selected = worldDecision ? lifeTarget_ : selection_.region;
+        const auto viewport = bounds("map");
+        map_.draw(renderer_, viewport, *snapshot, session_.shapes(), selected, hoveredRegion_, pressed, display);
+        if (worldDecision) {
+            const SDL_Rect clip{static_cast<int>(viewport.x), static_cast<int>(viewport.y),
+                static_cast<int>(viewport.w), static_cast<int>(viewport.h)};
+            SDL_SetRenderClipRect(renderer_, &clip);
+        }
         if (lifeAtlas_) drawLifeRoute(*snapshot);
         crests_.draw(renderer_, map_, *snapshot, session_.shapes(), hoveredRegion_, pressed,
             element("map").IsPseudoClassSet("focus-visible"), display, session_.recoveredTransfers());
@@ -656,6 +667,7 @@ void View::drawFrame()
         if (mapStart) mapDrawMs_ = static_cast<double>(SDL_GetTicksNS() - mapStart) / 1e6;
         for (const auto& [anchor, label] : markerLeaders_)
             line(renderer_, anchor, label, {199, 175, 120, 255});
+        if (worldDecision) SDL_SetRenderClipRect(renderer_, nullptr);
     }
     if (lifeOpen_ && !lifeAtlas_ && showRun)
         drawLifePaths();
@@ -667,7 +679,7 @@ void View::drawFrame()
         SDL_RenderFillRect(renderer_, &dock);
         bridge_.DrawTimegraphScroll(bounds("timegraph"));
         drawGraph();
-        if (dockActionSlot_ != DockActionSlot::lowerRight) drawCalendar();
+        if (drawDockCalendar) drawCalendar();
     }
     if (!showRun) {
         SDL_SetRenderClipRect(renderer_, nullptr);
@@ -680,7 +692,7 @@ void View::drawFrame()
     if (showRun && outcomeProjected_ && !dialog_ && helpPage_ == HelpPage::closed) drawOutcomeClock();
     if (showRun && !shownOutcome_ && !shopOpen_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
         drawGraph();
-        if (dockActionSlot_ != DockActionSlot::lowerRight) drawCalendar();
+        if (drawDockCalendar) drawCalendar();
     }
 #if WAFFLE_DEVELOPMENT
     development_->endRender();

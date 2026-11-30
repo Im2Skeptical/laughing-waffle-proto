@@ -1,1 +1,19 @@
-<div id="life-overlay" style="display:none"></div>
+<div id="life-overlay">
+  <div id="life-scrim"></div>
+  <div id="life-tableau" role="dialog" aria-labelledby="life-tableau-title">
+    <div class="life-frame-top"></div>
+    <div class="life-frame-bottom"></div>
+    <div class="life-frame-left"></div>
+    <div class="life-frame-right"></div>
+    <div class="life-frame-tl"></div>
+    <div class="life-frame-tr"></div>
+    <div class="life-frame-bl"></div>
+    <div class="life-frame-br"></div>
+    <h2 id="life-tableau-title"></h2>
+    <button id="life-tableau-close" class="button" data-op="life-tableau-close">Close</button>
+    <div id="life-tableau-body"></div>
+    <div id="life-option-reading" class="life-choice-reading"></div>
+    <div id="life-world-reading"></div>
+    <div id="life-tableau-actions"></div>
+  </div>
+</div>
