@@ -130,6 +130,19 @@ std::size_t Chart::Track::bytes() const
     return total;
 }
 
+void Chart::StockTrack::update(Second offset, const timegraph::StockAmounts& holders)
+{
+    const auto held = std::ranges::find(holders, type, &timegraph::StockAmount::type);
+    if (held != holders.end()) {
+        removal.reset();
+        amounts.set(offset, held->amount);
+    } else if (!amounts.entries.empty() && amounts.entries.back().band.last != 0) {
+        const auto block = offset / blockSeconds;
+        removal = Removal{offset, amounts.range(block, block)};
+        amounts.set(offset, 0);
+    }
+}
+
 void Chart::append(const timegraph::SummaryHeader& header, std::span<const timegraph::RegionChange> changes)
 {
     const auto second = static_cast<Second>(header.second);
@@ -146,7 +159,7 @@ void Chart::append(const timegraph::SummaryHeader& header, std::span<const timeg
         const auto values = plotValues(header, &site);
         for (std::size_t i = 0; i < localSeries.size(); ++i)
             tracks.fixed[i].set(offset, values[static_cast<std::size_t>(localSeries[i])]);
-        for (auto& stock : tracks.stocks) stock.amounts.set(offset, timegraph::stockAmount(site.stock, stock.type));
+        for (auto& stock : tracks.stocks) stock.update(offset, site.stock);
         for (const auto& amount : site.stock) {
             if (!amount.type) break;
             if (std::ranges::find(tracks.stocks, amount.type, &StockTrack::type) != tracks.stocks.end()) continue;
@@ -240,6 +253,21 @@ void Chart::stockColumns(timegraph::StockType type, std::size_t scope, Second fi
         return;
     }
     trackColumns(track->amounts, first, last, limit, out);
+    // Until the open leaf closes, trailing absence starts at the removal
+    // second. A comparison viewport can end earlier in that same leaf.
+    const auto& removal = track->removal;
+    const auto published = *through - start;
+    const auto block = (last - start) / blockSeconds;
+    if (removal && last - start < removal->offset && removal->offset / blockSeconds == block &&
+        published / blockSeconds == block && published % blockSeconds != blockSeconds - 1) {
+        auto& tail = out.back();
+        const auto begin = (tail.first - start) / blockSeconds;
+        if (begin == block) tail.band = removal->before;
+        else {
+            tail.band = track->amounts.range(begin, block - 1);
+            tail.band.append(removal->before);
+        }
+    }
 }
 
 void Chart::trackColumns(const Track& track, Second first, Second last, std::size_t limit,

@@ -132,6 +132,29 @@ void sparseRanges()
     }
 }
 
+void clippedStockRemoval()
+{
+    Chart chart;
+    chart.begin({.generation = 1, .start = 5, .target = 1500, .regions = 1});
+    RegionChange change{};
+    change.values.stock[0] = {1, 9};
+    SummaryHeader header;
+    std::vector<Column> columns;
+    for (Second offset = 0; offset <= 1071; ++offset) {
+        if (offset == 1061) change.values.stock = {};
+        header.second = static_cast<double>(chart.start + offset);
+        chart.append(header, std::span(&change, offset == 0 || offset == 1061 ? 1 : 0));
+        if (offset < 1061) continue;
+        for (auto limit : {1u, 200u}) {
+            chart.stockColumns(1, 1, chart.start, chart.start + 1060, limit, columns);
+            expect(columns.back().band.last == (offset == 1071 ? 0 : 9),
+                "Clipped Stock envelope showed the trailing absence before its removal");
+            chart.stockColumns(1, 1, chart.start, chart.start + offset, limit, columns);
+            expect(columns.back().band.last == 0, "Published Stock removal did not reach the chart");
+        }
+    }
+}
+
 void chronicle()
 {
     Chart chart;
@@ -185,6 +208,7 @@ int main(int argc, char** argv)
         if (mode == "envelopes") {
             envelopes();
             sparseRanges();
+            clippedStockRemoval();
         }
         else if (mode == "chronicle") chronicle();
         else throw std::invalid_argument("Unknown forecast chart test");

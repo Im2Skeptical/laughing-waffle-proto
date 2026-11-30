@@ -104,7 +104,13 @@ private:
         Band range(Second firstBlock, Second lastBlock) const;
         std::size_t bytes() const;
     };
-    struct StockTrack { timegraph::StockType type; Track amounts; };
+    struct StockTrack {
+        timegraph::StockType type;
+        Track amounts;
+        struct Removal { Second offset; Band before; };
+        std::optional<Removal> removal;
+        void update(Second offset, const timegraph::StockAmounts& holders);
+    };
     struct RegionTracks {
         std::array<Track, localSeries.size()> fixed;
         std::vector<StockTrack> stocks;
