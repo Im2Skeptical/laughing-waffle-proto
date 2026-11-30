@@ -433,7 +433,7 @@ void View::refresh()
                     resetShopSelection();
                     shopError_.clear();
                 }
-                if (lifeOpen_ && session_.lifeResolution()) notify("");
+                if (lifeOpen_ && (session_.lifeResolution() || lifeFeedback_.starts_with("Entered "))) notify("");
                 else notify(lifeFeedback_ + ".");
             } else {
                 notify("Decision recorded.");
@@ -595,8 +595,15 @@ void View::drawFrame()
             !session_.previewing() && drag_ != Drag::graph && screen == Screen::game && !shownOutcome_,
             graphics_, lifeAtlas_ ? lifeTargets_ : garrisonHighlights_};
         const bool pressed = drag_ == Drag::map && !moved_ && pressedRegion_ == hoveredRegion_;
-        const auto& selected = lifeModal_ == "world" ? lifeTarget_ : selection_.region;
-        map_.draw(renderer_, bounds("map"), *snapshot, session_.shapes(), selected, hoveredRegion_, pressed, display);
+        const bool worldDecision = lifeModal_ == "world";
+        const auto& selected = worldDecision ? lifeTarget_ : selection_.region;
+        const auto viewport = bounds("map");
+        map_.draw(renderer_, viewport, *snapshot, session_.shapes(), selected, hoveredRegion_, pressed, display);
+        if (worldDecision) {
+            const SDL_Rect clip{static_cast<int>(viewport.x), static_cast<int>(viewport.y),
+                static_cast<int>(viewport.w), static_cast<int>(viewport.h)};
+            SDL_SetRenderClipRect(renderer_, &clip);
+        }
         if (lifeAtlas_) drawLifeRoute(*snapshot);
         crests_.draw(renderer_, map_, *snapshot, session_.shapes(), hoveredRegion_, pressed,
             element("map").IsPseudoClassSet("focus-visible"), display, session_.recoveredTransfers());
@@ -604,6 +611,7 @@ void View::drawFrame()
         if (mapStart) mapDrawMs_ = static_cast<double>(SDL_GetTicksNS() - mapStart) / 1e6;
         for (const auto& [anchor, label] : markerLeaders_)
             line(renderer_, anchor, label, {199, 175, 120, 255});
+        if (worldDecision) SDL_SetRenderClipRect(renderer_, nullptr);
     }
     if (lifeOpen_ && !lifeAtlas_ && (screen == Screen::game || screen == Screen::pause || screen == Screen::save))
         drawLifePaths();

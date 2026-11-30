@@ -399,7 +399,8 @@ private:
     std::uint64_t lifeRevision_ = ~std::uint64_t{};
     LifeReading life_;
     std::string lifeChartMarkup_, lifeRouteMarkup_, lifeInspectorMarkup_, lifeHudMarkup_, lifeCandidateMarkup_;
-    std::string lifeModal_, lifeTitle_, lifeModalMarkup_, lifeActionsMarkup_;
+    std::string lifeModal_, lifeTitle_, lifeModalMarkup_, lifeActionsMarkup_, lifeWorldMarkup_, lifeReadingMarkup_;
+    std::optional<std::size_t> lifeReadingChoice_;
     Rml::ObserverPtr<Rml::Element> lifeModalOpener_;
     std::string lifeNode_, lifeFeedback_, shopNode_, shopError_;
     std::string candidateId_, inspectedHeirloom_, lifePinActor_;
@@ -426,6 +427,7 @@ private:
     ShopDraft lifeDraft_;
     std::optional<std::size_t> lifePick_;
     std::string lifeTarget_;
+    std::string lifeWorldFilter_;
     std::vector<std::size_t> lifeTargets_;
     std::vector<std::size_t> heirloomPicks_;
     std::optional<LifeCommand> lifeConfirm_;

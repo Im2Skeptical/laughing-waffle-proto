@@ -264,6 +264,7 @@ bool View::back()
             continueLife();
         else if (prestigeLedger_ || !inspectedHeirloom_.empty()) activateLife("life-close-inspection", {});
         else if (founderDossier_) activateLife("life-candidate-back", {});
+        else if (lifeModal_ == "decision" && lifeReadingChoice_) activateLife("life-close-choice-reading", {});
         else if (!lifeModal_.empty()) activateLife("life-tableau-close", {});
         else setLifeOpen(false);
     }
@@ -525,7 +526,8 @@ void View::pointer(const SDL_Event& event)
                 panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
             }
             if (drag_ == Drag::lifeTableau && moved_) {
-                auto& panel = element("life-tableau-body");
+                const auto reading = lifeModal_ == "world" ? "life-world-reading" : "life-option-reading";
+                auto& panel = element(contains(bounds(reading), pressed_) ? reading : "life-tableau-body");
                 panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
             }
             if (drag_ == Drag::lifeRoute && moved_) {
@@ -601,7 +603,9 @@ void View::pointer(const SDL_Event& event)
                     !(graphicsOpen_ && contains(bounds("map-graphics"), pointer_))) {
                     if (game && !lifeOpen_ && contains(bounds("settlement-scroll"), pointer_)) drag_ = Drag::panel;
                     if (game && lifeOpen_ && contains(bounds("life-inspector"), pointer_)) drag_ = Drag::lifePanel;
-                    if (game && !lifeModal_.empty() && contains(bounds("life-tableau-body"), pointer_))
+                    if (game && !lifeModal_.empty() && (contains(bounds("life-tableau-body"), pointer_) ||
+                            (lifeModal_ == "world" && contains(bounds("life-world-reading"), pointer_)) ||
+                            (!lifeReadingMarkup_.empty() && contains(bounds("life-option-reading"), pointer_))))
                         drag_ = Drag::lifeTableau;
                     if (game && lifeOpen_ && life_.shop && !lifeRoute_ && contains(bounds("life-chart"), pointer_))
                         drag_ = Drag::lifeOffers;

@@ -7673,8 +7673,8 @@ panning, keyboard entry and cancel, staged world-decision reopening, and the
 browser journal, live digest and authoritative replay. The Life smoke
 exercises the Shop hand-off from the dock through checkout.
 
-The successor drawer in the frozen browser uses `y=636` in its 1080-unit
-design space. Native follows the approved upper-Atlas position in the
+The successor drawer follows the frozen browser captures across the
+lower Atlas above the dock. See the
 [Vassal layout specification](docs/layout-parity.md#vassal-life-map-and-consequential-choices).
 
 ### Reproduction
@@ -7765,6 +7765,48 @@ full 1120 × 640 and 640 × 360 app matrix. Each matched 30 step windows and
 The cross-compiler forecast comparison matched three seeds through
 second 32,000. The report is
 `artifacts/verify-native/20261130T082930332Z-c6c87b1d/summary.json`.
+
+### N07d review revisions
+
+The frozen browser captures govern the revised positions. The successor
+drawer sits at the bottom of the Atlas body. Three wide cards show the
+portrait at left, candidate particulars, stats, Signature and preview
+footer. The selected footer confirms the visible candidate.
+
+General choices use tall illustrated cards with Inspect and a separate
+cost tile beneath each card. A reading opens alongside the options and
+closes independently, including from Escape. Entering a node clears the
+entry toast. The resolution recap sits within the body band. Its solar
+and moon wheels precede Year, Moon and Phase tiles, then Age, Prestige
+and EXP changes and the lower-right continuation.
+
+Commission cards use an upper-left heading and aligned Accept controls.
+Level-up centres the heading and selected-stat action around three large
+stat tablets. Heirlooms keeps its tabs across the top of the illustrated
+board. Campaign and Crossroads put their choice cards left of the bounded
+map and the selected target's quote below it. Crossroads has Move, Build
+and Tour controls over the existing legal choices. The Campaign force
+reading is available in the target quote. The shared timeline occupies
+the dock in these decisions.
+
+The shared dock actions for node Enter, decision Confirm, successor
+Confirm and recap Choose Vassal are pending N07e. The second combined
+compiler verification follows that adoption.
+
+The review touches `connected_controls.cpp` for reading focus and touch
+scroll, `connected_view.cpp/.hpp` for scoped feedback, world clipping
+and view state, and `connected_smoke.cpp` for the revised successor,
+inspection and world inputs. `browser-art.txt` stages the existing
+calendar wheel and tile art. The layout specification and coverage
+inventory record the drawer position.
+
+Verification used `native/tools/verify-native.ps1 -Quick -ReferenceDirectory
+$reference` with the frozen reference above. It passed 15 stages, including
+all 59 CTest cases. See `artifacts/verify-native/20261130T090359546Z-873f2d07/summary.json`.
+The seed 42 Life and Vassal smokes passed at 1120×640, 640×360 and 915×412
+using `artifacts/n07d/native-captures.ps1 -Build candidate -CaptureRoot review-verified`.
+The 72 refreshed comparison sheets and inputs are indexed in
+`artifacts/n07d/sheet-index.json`.
 
 ## N05 - Iteration and installed profiles (pending N04)
 

@@ -36,6 +36,11 @@ images/dark-fantasy/chronicle-illustrations-v1/development.png
 images/dark-fantasy/chronicle-illustrations-v1/legacy.png
 images/dark-fantasy/chronicle-illustrations-v1/patronage.png
 images/dark-fantasy/chronicle-illustrations-v1/travel.png
+images/dark-fantasy/resource-language-v1/solar-wheel.png
+images/dark-fantasy/resource-language-v1/moon-wheel.png
+images/dark-fantasy/resource-language-v1/year.png
+images/dark-fantasy/resource-language-v1/moon.png
+images/dark-fantasy/resource-language-v1/phase.png
 images/dark-fantasy/vassal-portraits-v1/legacy-01.png
 images/dark-fantasy/vassal-portraits-v1/legacy-01-elder.png
 images/dark-fantasy/vassal-portraits-v1/legacy-01-youth.png

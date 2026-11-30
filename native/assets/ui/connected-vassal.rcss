@@ -40,14 +40,17 @@
 .life-entry, .life-summary { font-size: 12dp; }
 .life-state { margin: 3dp 0 5dp; }
 
-/* Successor portraits live on the Atlas. Their position leaves the southern map visible. */
-#life-candidate-rail { display: none; position: absolute; top: 2%; left: 17.8%; right: 17.8%; height: 59%;
-  z-index: 3; padding: 5dp; box-sizing: border-box; pointer-events: auto; }
+/* The successor drawer sits across the lower Atlas, above its dock. */
+#life-candidate-rail { display: none; position: absolute; bottom: 0; left: 17.8%; right: 17.8%; height: 58%;
+  z-index: 3; padding: 5dp; box-sizing: border-box; pointer-events: auto;
+  background-color: #252922f8; border: 1dp #ac8e5d; border-radius: 5dp; }
 #life-screen.with-candidate-rail #life-candidate-rail { display: block; }
+#life-screen.founder-atlas-preview #life-candidate-rail { top: 2%; bottom: auto; height: auto; }
 .life-rail-head { display: flex; align-items: center; gap: 5dp; }
-.life-rail-head h2 { flex: 1; color: #f1d49a; }
+.life-rail-head h2 { flex: 1; color: #f1d49a; font-size: 16dp; }
+.life-rail-head button { min-height: 19dp; padding: 1dp 5dp; font-size: 11dp; }
 .life-candidates { display: flex; align-items: stretch; justify-content: center; gap: 6dp; height: 100%; }
-#life-candidate-rail .life-candidates { height: 84%; }
+#life-candidate-rail .life-candidates { position: absolute; top: 29dp; bottom: 5dp; left: 5dp; right: 5dp; height: auto; }
 .life-candidate { flex: 1; min-width: 0; padding: 5dp; text-align: center; white-space: normal;
   border-radius: 4dp; background-color: #292b22; border: 1dp #8d7852; overflow: hidden; }
 .life-candidate.chosen { border-color: #d7e1a1; background-color: #363e2a; }
@@ -55,10 +58,18 @@
 .life-portrait { width: 100%; height: 56%; margin: 0 auto 3dp; }
 .life-candidate h3 { font-size: 14dp; color: #f2d397; }
 .life-candidate p { font-size: 11dp; line-height: 1.14; margin-top: 2dp; }
-.life-candidate-action { display: flex; align-items: stretch; flex-direction: column; flex: 1; min-width: 0; gap: 3dp; }
-.life-candidate-action .life-candidate { width: 100%; box-sizing: border-box; }
-.life-candidate-action .life-portrait { height: 39%; }
-.life-candidate-action .primary { align-self: center; }
+.life-candidate-slot { position: relative; flex: 1; min-width: 0; overflow: hidden;
+  background-color: #35352d; border: 1dp #8f7850; border-radius: 4dp; }
+.life-candidate-slot.chosen { border-color: #c4d68b; background-color: #3d4832; }
+.successor-face { position: absolute; left: 0; right: 0; top: 0; bottom: 19dp;
+  padding: 4dp; border: 0; background-color: transparent; text-align: left; overflow-y: auto; white-space: normal; }
+.successor-face p { font-size: 11dp; line-height: 1.1; margin: 2dp 0; }
+.successor-face h3 { margin: 0; font-size: 13dp; color: #f1d398; }
+.successor-identity { display: flex; gap: 5dp; align-items: center; }
+.successor-identity .life-portrait { width: 42dp; height: 42dp; flex: 0 0 42dp; margin: 0; }
+.successor-footer { position: absolute; left: 0; right: 0; bottom: 0; height: 19dp; padding: 0 4dp;
+  box-sizing: border-box; line-height: 17dp; text-align: left; font-size: 10dp; color: #e9ce9b; }
+button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
 .candidate-signature { color: #eacb8c; }
 .life-candidate-stat { color: #dbe3bd; }
 
@@ -116,18 +127,29 @@
 #life-tableau-actions .life-confirm { min-width: 115dp; }
 #life-overlay.world #life-scrim { display: none; }
 #life-overlay.world #life-tableau { background-color: transparent; pointer-events: none; }
-#life-overlay.world #life-tableau-body { left: 59%; background-color: #22261efc; padding: 4dp 6dp; pointer-events: auto; }
+#life-overlay.world #life-tableau-body { left: 2%; right: 61%; bottom: 8dp;
+  background-color: #22261efc; padding: 4dp; pointer-events: auto; }
 #life-overlay.world #life-tableau-close { pointer-events: auto; }
+#life-world-reading { display: none; position: absolute; left: 40.5%; right: 21%; top: 82%; bottom: 4dp;
+  overflow-y: auto; overflow-x: hidden; background-color: #22261e; padding: 2dp 5dp; pointer-events: auto; }
+#life-overlay.world #life-world-reading { display: block; }
+#life-world-reading .vassal-preview { margin: 0; border: 0; padding: 0; }
 #map.life-atlas .marker.life-target { border: 2dp #cad698; color: #faf3cc; }
 #map.life-atlas .marker.life-target.selected { border-color: #ffda88; }
-#map.life-world { top: 19%; bottom: 22.9%; left: 3%; width: 54%; }
+#map.life-world { top: 23%; bottom: 34%; left: 40.5%; width: 56%; }
 #map.life-world #coming-dark, #map.life-world #legend, #map.life-world #region-return { display: none; }
-#life-overlay.founder #life-tableau-body, #life-overlay.recap #life-tableau-body,
+#life-overlay.founder #life-tableau-body,
 #life-overlay.ledger #life-tableau-body { bottom: 8dp; }
-#life-overlay.recap #life-tableau { left: 25.2%; right: 25.3%; top: 12%; bottom: 13%; }
+#life-overlay.recap #life-tableau { left: 25.25%; right: 25.25%; top: 12%; bottom: 24%; }
+#life-overlay.recap #life-tableau-title, #life-overlay.development #life-tableau-title {
+  left: 8%; right: 8%; top: 3dp; padding: 1dp 3dp; text-align: center; background-color: transparent; border: 0; }
+#life-overlay.recap #life-tableau-close { display: none; }
+#life-overlay.recap #life-tableau-body { top: 27dp; bottom: 34dp; }
 #life-overlay.development #life-tableau { left: 17.8%; right: 17.8%; top: 20%; bottom: 25%; }
 #life-overlay.commission #life-tableau { left: 13.6%; right: 13.6%; top: 24.1%; bottom: 23.1%; }
 #life-overlay.commission #life-tableau-body { bottom: 8dp; }
+#life-overlay.commission #life-tableau-title, #life-overlay.heirlooms #life-tableau-title {
+  left: 2%; top: 3dp; padding: 1dp 3dp; background-color: transparent; border: 0; }
 #life-overlay.heirlooms #life-tableau, #life-overlay.inventory #life-tableau {
   left: 6.2%; right: 6.2%; top: 14.6%; bottom: 23.2%; }
 #life-overlay.heirlooms #life-tableau-body { bottom: 8dp; }
@@ -149,6 +171,23 @@
 .founder-details { margin-left: 41%; }
 
 .life-choice-grid { display: flex; align-items: stretch; flex-wrap: wrap; gap: 5dp; }
+.life-choice-grid.illustrated { height: 100%; justify-content: center; }
+.life-choice-grid.illustrated.with-reading { width: 67%; justify-content: flex-end; }
+.illustrated-option { flex: 0 1 24%; min-width: 95dp; max-width: 190dp; min-height: 80dp;
+  display: flex; flex-direction: column; gap: 3dp; }
+.illustrated-option .life-choice { position: relative; width: 100%; height: 77%; overflow: hidden; flex: 1;
+  text-align: left; padding: 4dp; }
+.illustrated-option .life-choice-art { height: 69%; width: 100%; }
+.illustrated-option .life-choice > .card-cost { display: none; }
+.illustrated-footer { display: flex; flex-direction: column; gap: 2dp; align-items: stretch; }
+.illustrated-footer .inspect-choice { align-self: flex-start; padding: 1dp 4dp; font-size: 11dp; min-height: 17dp; }
+.illustrated-footer .card-cost { min-height: 19dp; margin: 0; padding: 2dp 3dp;
+  background-color: #2e352b; border: 1dp #8d7750; }
+.life-choice-reading { display: none; position: absolute; top: 47dp; bottom: 42dp; right: 2%; width: 29%; padding: 4dp 6dp;
+  box-sizing: border-box; overflow-y: auto; background-color: #252821; border: 1dp #a38857; }
+.life-choice-reading.shown { display: block; }
+.life-choice-reading .vassal-preview { border: 0; padding: 0; margin: 0; }
+.life-choice-reading button { min-height: 19dp; padding: 1dp 4dp; font-size: 11dp; }
 .life-choice { flex: 1 1 19%; box-sizing: border-box; min-width: 0; min-height: 52dp;
   white-space: normal; text-align: center; padding: 5dp; }
 .life-choice.chosen { border-color: #efcd83; background-color: #443e29; }
@@ -158,18 +197,39 @@
 .life-choice.primary { flex: 0 1 auto; color: #f2d397; }
 .commission-accept { color: #f5dcad; background-color: #605036; border: 1dp #9f8659; padding: 3dp; }
 #life-overlay.world .life-choice { flex-basis: 44%; }
-#life-overlay.development .life-choice { decorator: image(/images/dark-fantasy/chronicle-hud-frames-v1/stat-plaque.png fill); }
+.life-world-modes { display: flex; gap: 3dp; margin-bottom: 4dp; }
+.world-travel-art { height: 34dp;
+  decorator: image(/images/dark-fantasy/chronicle-illustrations-v1/travel.png cover); }
+#life-overlay.world .world-mode-card { flex: 1 1 28%; padding: 4dp; min-width: 0; white-space: normal; font-size: 12dp;
+  min-height: 46dp; background-color: #31382d; border-color: #8f7955; }
+#life-overlay.world .world-mode-card.chosen { background-color: #494936; border-color: #e3c080; }
+#life-overlay.world .life-choice-art { height: 34dp; }
+#life-overlay.development .life-choice, #life-overlay.commission .life-choice { flex: 1 1 24%; }
+#life-overlay.development .life-choice { min-height: 84dp; background-color: #303932; color: #efdaab; }
+#life-overlay.development .stat-exchange { justify-content: center; font-size: 22dp; padding: 4dp; }
+#life-overlay.development #life-tableau-actions { justify-content: center; }
+#life-overlay.commission .life-choice { position: relative; min-height: 110dp; text-align: left; padding: 7dp 6dp 25dp; }
+#life-overlay.commission .commission-accept { position: absolute; bottom: 3dp; left: 5dp; right: 5dp; text-align: center; }
 .vassal-preview, .vassal-recap { padding: 5dp; margin: 4dp 0; }
 .vassal-preview { background-color: #2c2c22; border: 1dp #837256; }
 .vassal-preview p, .vassal-recap p { margin: 3dp 0; }
-.vassal-recap .primary { margin-top: 5dp; }
-.recap-calendar { display: flex; gap: 4dp; margin: 5dp 0; }
-.recap-calendar div { flex: 1; min-width: 0; padding: 4dp; text-align: center;
-  background-color: #423722; border: 1dp #8f764f; }
-.recap-calendar strong { color: #f7dfac; }
+.recap-wheel { position: relative; width: 93dp; height: 93dp; margin: 0 auto 3dp;
+  decorator: image(/images/dark-fantasy/resource-language-v1/solar-wheel.png contain); }
+.recap-moon-wheel { position: absolute; left: 21%; right: 21%; top: 21%; bottom: 21%;
+  decorator: image(/images/dark-fantasy/resource-language-v1/moon-wheel.png contain); }
+.recap-calendar, .recap-changes { display: flex; gap: 4dp; margin: 3dp 0; }
+.recap-tile, .recap-change { flex: 1; min-width: 0; padding: 4dp; text-align: center;
+  background-color: #252921; border: 1dp #8f764f; }
+.recap-tile { display: flex; align-items: center; justify-content: center; gap: 4dp; }
+.recap-tile-icon { width: 19dp; height: 19dp; }
+.recap-tile strong, .recap-change strong { color: #f7dfac; }
+.recap-tile strong { font-size: 18dp; }
+.recap-change span { display: block; color: #c7bda7; font-size: 11dp; }
+.recap-result { text-align: center; }
 .vassal-risk { color: #f0c6ab; }
 .vassal-effect { display: flex; justify-content: space-between; gap: 5dp; border-top: 1dp #544d38; padding: 3dp 0; }
-.heirloom-grid { display: flex; flex-wrap: wrap; gap: 5dp; }
+.heirloom-grid { display: flex; flex-wrap: wrap; gap: 5dp; margin-top: 5dp; }
+.heirloom-tabs { padding: 3dp; background-color: #2c392d; }
 .heirloom-face { flex: 1 1 23%; border: 1dp #63573e; background-color: #262920; padding: 5dp; }
 .heirloom-face-art { width: 100%; height: 35dp; }
 .relic-rarity.Bronze { color: #d39d6d; }
@@ -196,5 +256,22 @@
   #life-tableau-body { top: 22dp; bottom: 34dp; }
   #life-tableau-actions { height: 25dp; bottom: 4dp; }
   .life-choice-art { height: 35dp; }
+  .life-choice-reading { top: 39dp; bottom: 34dp; }
+  .successor-identity .life-portrait { width: 28dp; height: 28dp; flex-basis: 28dp; }
+  .successor-face p, .successor-footer { font-size: 9dp; }
+  .successor-face h3 { font-size: 11dp; }
+  #life-candidate-rail .life-candidates { top: 24dp; }
+  .life-rail-head h2 { font-size: 13dp; }
+  .recap-wheel { width: 56dp; height: 56dp; }
+  .recap-tile, .recap-change { padding: 2dp; font-size: 11dp; }
+  .recap-tile strong { font-size: 13dp; }
+  .recap-tile-icon { width: 12dp; height: 12dp; }
+  #life-overlay.recap #life-tableau-body { top: 21dp; bottom: 28dp; }
+  #life-overlay.world .world-mode-card { font-size: 10dp; min-height: 32dp; padding: 2dp 3dp; }
+  .world-travel-art { height: 23dp; }
+  #life-world-reading { right: 24%; }
+  #life-overlay.development .life-choice { min-height: 62dp; }
+  #life-overlay.development .stat-exchange { font-size: 15dp; }
+  #life-overlay.commission .life-choice { min-height: 90dp; }
   #layout-overlay #reform-dialog.life-confirmation { left: 22%; right: 22%; }
 }

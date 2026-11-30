@@ -10,6 +10,7 @@ std::string candidateDetails(const LifeReading&, const LifeCandidate&);
 std::string prestigeLedger(const VassalStatus&);
 std::string heirloomInventory(const VassalStatus&, std::string_view section, bool nextPage);
 std::string nodeInspection(const LifeReading&, const LifeNode&);
-std::string lifeRecap(const LifeResolution&, Second year, Second season, bool terminal, bool continuingCampaign);
+std::string lifeRecap(const LifeResolution&, const std::array<Second, 4>& calendar);
+std::string_view crossroadsMode(const LifeChoice&);
 
 }

@@ -1,6 +1,7 @@
 #include "connected_smoke.hpp"
 #include "connected_markup.hpp"
 #include "connected_view.hpp"
+#include "connected_vassal_view.hpp"
 #include "core/sha256.hpp"
 #include "diagnostics.hpp"
 #include "frame_stats.hpp"
@@ -2130,7 +2131,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         require(view.life_.rerolls == 1, "Reroll count did not update");
     }
     click("[data-op=life-candidate][data-id='0']");
-    apply("[data-op=life-appoint]", true);
+    apply("[data-op=life-appoint]", view.life_.choosingFounder);
     require(!view.life_.actor.empty(), "Vassal appointment did not show its graph");
     const auto vassalRegion = session.displayed()->vassalRegion;
     click("#dock-vassal");
@@ -2219,7 +2220,13 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     apply("#life-dock-action", true);
     present("06a-crossroads");
     const auto optionCount = session.actionCount();
-    click(actionKind("vassalSelectLifeOption").c_str(), true);
+    if (!view.lifeTargets_.empty()) {
+        control("#map").Focus(true);
+        key(SDLK_RETURN);
+        present(nullptr);
+    }
+    if (std::ranges::none_of(view.life_.choices, &LifeChoice::selected))
+        click(actionKind("vassalSelectLifeOption").c_str(), true);
     require(session.actionCount() == optionCount, "Staging a life option entered the journal early");
     click(actionKind("vassalConfirmLifeNode").c_str());
     require(view.dialog_, "Node choice did not present confirmation");
@@ -2614,11 +2621,25 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                     if (name == "training") present("node-entry");
                     click("#dialog-confirm");
                     idle();
-                    if (name == "training") present("training-decision");
+                    if (name == "training") {
+                        present("training-decision");
+                        const auto beforeInspect = session.actionCount();
+                        const auto digest = session.liveDigest();
+                        click("[data-op=life-inspect-choice]", true);
+                        require(control("#life-option-reading").IsClassSet("shown"), "Training inspection did not open beside the card");
+                        present("training-inspection");
+                        key(SDLK_ESCAPE);
+                        present(nullptr);
+                        require(view.lifeModal_ == "decision" && !control("#life-option-reading").IsClassSet("shown") &&
+                            session.actionCount() == beforeInspect && session.liveDigest() == digest,
+                            "Closing Training inspection changed the decision or the journal");
+                    }
                 } else if (kind == "vassalSelectLifeOption") {
                     const auto index = choiceIndex(kind, payload);
                     const auto choice = view.life_.choices[index];
                     const auto count = session.actionCount(), digest = session.liveDigest();
+                    if (view.life_.decision == "Crossroads" && view.lifeWorldFilter_ != crossroadsMode(choice))
+                        click(("[data-op=life-world-mode][data-id='" + std::string(crossroadsMode(choice)) + "']").c_str());
                     if (view.lifeAtlas_ && !choice.target.empty()) {
                         const auto& regions = session.displayed()->regions;
                         const auto region = std::ranges::find(regions, choice.target, &Region::id);
@@ -2654,7 +2675,8 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                             preview->GetInnerRML().find("Defense") != std::string::npos, "Campaign preview omitted force");
                     if (view.lifeAtlas_)
                         waitFor(session, [&] { return view.terrainReady(); }, present);
-                    preview->ScrollIntoView(Rml::ScrollAlignment::Start);
+                    if (!view.lifeAtlas_ && view.lifeModal_ != "decision")
+                        preview->ScrollIntoView(Rml::ScrollAlignment::Nearest);
                     present((name + "-preview").c_str());
                 } else if (kind == "vassalConfirmHeirloomLoadout" || kind == "vassalResolveVaultOverflow") {
                     const auto ids = payload.as_object().front().value.as_array();
@@ -2725,7 +2747,6 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                 require(session.actionCount() == count && session.displayedDigest() == before, "Successor preview changed the journal or state");
                 present((name + "-successor-preview").c_str());
                 click("[data-op=life-appoint]");
-                click("#dialog-confirm");
                 idle();
                 journal.push_back(*successor);
                 expect(name + "-successor", Value(journal));

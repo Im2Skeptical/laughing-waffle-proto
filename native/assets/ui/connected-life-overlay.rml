@@ -12,6 +12,8 @@
     <h2 id="life-tableau-title"></h2>
     <button id="life-tableau-close" class="button" data-op="life-tableau-close">Close</button>
     <div id="life-tableau-body"></div>
+    <div id="life-option-reading" class="life-choice-reading"></div>
+    <div id="life-world-reading"></div>
     <div id="life-tableau-actions"></div>
   </div>
 </div>
