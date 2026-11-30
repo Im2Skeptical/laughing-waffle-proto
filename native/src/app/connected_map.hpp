@@ -18,6 +18,7 @@ public:
         bool reduced{}, live{};
         MapGraphics graphics{};
         std::span<const std::size_t> garrisonTargets{};
+        bool economic{}, playback{};
     };
     struct Hit {
         std::size_t region;

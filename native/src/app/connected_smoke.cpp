@@ -565,15 +565,14 @@ void InteractionProbe::forecast(Session& session)
 
     if (view.graphScope_ == civilizationScope) click("#graph-scope", true);
     click("#graph-chaos");
-    click("#graph-key-next");
-    require(control("#graph-label-one").GetInnerRML() == "Unrest left" &&
+    require(control("#graph-label-one").GetInnerRML().find("Monsters") != std::string::npos &&
         view.graphScope_ != civilizationScope && !view.graphColumns_[0].empty(),
-        "Regional Chaos tab did not draw its local threat series");
+        "Regional Chaos tab did not draw the shared Chaos series");
     present("n04i-02-settlement-chaos");
     click("#graph-scope");
     click("#graph-stock");
-    require(view.graphScope_ == civilizationScope && view.activeSeries_.size() == 4 &&
-        view.seriesChoices().test(static_cast<std::size_t>(Series::food)),
+    require(view.graphScope_ == civilizationScope &&
+        view.activeSeries_ == std::vector{GraphLine{Series::food}, GraphLine{Series::currency}},
         "Civilization Resources tab did not replace the Chaos preset");
 
     const auto boundsBefore = view.graphWindow();
@@ -2907,8 +2906,9 @@ void InteractionProbe::timeInspection(Session& session)
         waitFor(session, [&] { return session.previewReady(); }, [&](const char*) {
             present(nullptr);
             if (session.previewReady())
-                require(view.calendarShown_ == target && view.revision_ == session.viewRevision(),
-                    "A restored second was not reflected in the frame's calendar and map");
+                require(view.calendarShown_ == target && view.revision_ == session.viewRevision() &&
+                    (!view.overlayVisible_ || view.overlayRevision_ == session.viewRevision()),
+                    "A restored second did not reach the frame's calendar and atlas overlay");
         });
         require(session.displayed()->second == target && session.displayedDigest() == session.replayDigest(target),
             "Time inspection differs from authoritative replay");
@@ -2958,25 +2958,76 @@ void InteractionProbe::timeInspection(Session& session)
     if (view.graphScope_ != civilizationScope) click("#graph-scope");
     const auto selected = [&](const char* id) { return control(id).IsClassSet("on"); };
     for (const auto& [id, series, image] : {
-            std::tuple{"#graph-chaos", Series::pressure, "n07b-graph-chaos"},
-            std::tuple{"#graph-stock", Series::currency, "n07b-graph-resources"},
-            std::tuple{"#graph-people", Series::strangers, "n07b-graph-population"}}) {
+            std::tuple{"#graph-chaos", Series::pressure, "n07g-civilization-chaos"},
+            std::tuple{"#graph-stock", Series::currency, "n07g-civilization-resources"},
+            std::tuple{"#graph-people", Series::totalResidents, "n07g-civilization-population"}}) {
         click(id, true);
-        require(view.seriesChoices().test(static_cast<std::size_t>(series)) && selected(id) &&
+        require(std::ranges::find(view.activeSeries_, GraphLine{series}) != view.activeSeries_.end() && selected(id) &&
             selected("#graph-chaos") + selected("#graph-stock") + selected("#graph-people") == 1,
             "Graph tabs did not activate exactly one fixed basket");
         if (view.bounds("layout-frame").w <= 640)
-            require(control(id).GetBox().GetSize(Rml::BoxArea::Border).y >= 23,
-                "Graph tab touch target height is below 24 pixels");
+            require(control(id).GetBox().GetSize(Rml::BoxArea::Border).y >= 26,
+                "Graph tab touch target height is below 26 pixels");
         present(image);
     }
-    click("#graph-scope");
+    selectCapital(session, view.selection_);
+    present(nullptr);
     require(view.graphScope_ != civilizationScope && selected("#graph-people"), "Changing scope changed the selected tab");
-    click("#graph-key-next");
+    present("n07g-region-population");
+    const auto overlap = [&] {
+        const auto area = view.plot();
+        for (std::size_t i = 0; i < view.graphTraceCount_; ++i) {
+            const auto& points = view.graphTraces_[i].current;
+            for (std::size_t j = i + 1; j < view.graphTraceCount_; ++j) {
+                const auto& other = view.graphTraces_[j].current;
+                for (std::size_t p = 0; p < std::min(points.size(), other.size()); ++p) {
+                    const auto point = points[p];
+                    if (point.x < area.x + 10 || point.x >= area.x + area.w - 2 ||
+                        std::abs(point.x - view.xAt(live)) < 6 || view.eventAt(point) || view.lifeEventAt(point))
+                        continue;
+                    if (point.x == other[p].x && point.y == other[p].y) return std::optional(point);
+                }
+            }
+        }
+        return std::optional<SDL_FPoint>{};
+    }();
+    require(overlap.has_value(), "Population fixture has no visible overlapping lines");
+    pointer(SDL_EVENT_MOUSE_MOTION, *overlap);
+    present("n07g-key-hover");
+    require(!session.previewing() && view.readingLine_, "Line hover affected time or left the key blank");
+    const auto hoveredLine = view.readingLine_;
+    finger(SDL_EVENT_FINGER_DOWN, 1, *overlap);
+    finger(SDL_EVENT_FINGER_UP, 1, *overlap);
+    verifySeek(view.secondAt(overlap->x));
+    require(view.readingLine_ != hoveredLine, "Touch did not cycle the overlapping graph lines");
+    present("n07g-key-tap-and-scrub");
+    click("#live");
+    const auto reading = view.readingLine_;
+    control("#graph-label-one").Focus(true);
+    key(SDLK_RIGHT);
+    present(nullptr);
+    require(view.readingLine_ != reading && !session.previewing(), "Keyboard did not change the graph key independently of time");
     click("#graph-label-one", true);
-    require(view.legendPage_ == 1 && view.seriesHelp_, "Legend paging or help did not respond");
-    present("n04s-03-legend-help");
+    require(view.seriesHelp_ == view.readingLine_, "The selected key did not open its reading");
+    present("n07g-series-help");
     key(SDLK_ESCAPE);
+    const auto graphScope = view.graphScope_;
+    click("#graph-stock", true);
+    const auto& stock = session.displayed()->regions[graphScope - 1].stock;
+    require(view.graphScope_ == graphScope && std::ranges::all_of(view.activeSeries_,
+        [&](GraphLine line) { return line.stock && std::ranges::find(stock, line.stock, &timegraph::StockAmount::type) != stock.end(); }),
+        "Regional Resources did not show the installed Stock types");
+    PlotSample sample;
+    require(session.readPlot(session.generation(), graphScope, live, std::span(&sample, 1)) == 1,
+        "Could not read the live second's regional summary");
+    for (const auto& held : stock)
+        if (held.type) require(sample.value({Series::food, held.type}) == held.amount,
+            "Regional Stock summary disagreed with the live reading");
+    present("n07g-region-resources");
+    click("#graph-chaos");
+    require(view.graphScope_ == graphScope && view.activeSeries_.size() == 3, "Regional Chaos lost its fixed basket");
+    present("n07g-region-chaos");
+    click("#graph-people");
 
     click("#graph-tenure", true);
     const auto current = session.tenures().back().id;
