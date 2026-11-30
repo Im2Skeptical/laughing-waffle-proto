@@ -47,7 +47,12 @@ void envelopes()
         header.population = sec == 32063 ? 10000 : 123;
         sites[1].food = sec == 31997 ? 224 : 8;
         sites[1].stock[0] = sec >= 31993 && sec <= 31999 ? StockAmount{1, static_cast<float>(sites[1].food)} : StockAmount{};
-        chart.append(header, sites);
+        const std::array changes{RegionChange{0, sites[0]}, RegionChange{1, sites[1]}};
+        // Region zero stays constant after publication. Region one has an
+        // isolated spike and a Stock holder which appears and disappears.
+        chart.append(header, sec == chart.start ? std::span<const RegionChange>(changes) :
+            std::span<const RegionChange>(changes).subspan(1, sec == 31993 || sec == 31997 ||
+                sec == 31998 || sec == 32000 ? 1 : 0));
         if (sec >= 31997 && sec <= 32000) {
             // Inspect the same spike while its leaf is growing, when it
             // folds into a parent, and after the next leaf opens.
@@ -81,6 +86,73 @@ void envelopes()
         "Stock envelopes lost their late discovery, removal or spike");
     chart.stockColumns(1, 1, chart.start, chart.end, Chart::maxColumns, columns);
     expect(!columns.empty() && columns.front().band.high == 0, "Stock escaped its regional scope");
+    chart.stockColumns(1, 1, 300, 200, Chart::maxColumns, columns);
+    expect(columns.empty(), "An absent Stock line escaped a clipped comparison window");
+}
+
+void sparseRanges()
+{
+    Chart chart;
+    chart.begin({.generation = 1, .start = 7, .target = 4102, .regions = 1});
+    std::vector<float> exact;
+    std::vector<Column> columns;
+    RegionChange change{};
+    SummaryHeader header;
+    for (Second i = 0; i < 4096; ++i) {
+        // Dense changes, hundreds of unchanged blocks, then a returning holder.
+        const float amount = (i > 107 && i < 3001) ? 9.f : static_cast<float>((i * 13) % 51);
+        const bool installed = i < 789 || i > 1890;
+        change.values.stock[0] = installed ? StockAmount{2, amount} : StockAmount{};
+        change.values.food = installed ? amount : 0;
+        header.second = static_cast<double>(chart.start + i);
+        exact.push_back(static_cast<float>(change.values.food));
+        chart.append(header, std::span(&change, 1));
+
+        if (i % 131 && i != 4095) continue;
+        for (const auto first : {Second{0}, i / 3}) {
+            for (const auto last : {i / 2, i}) {
+                for (const auto limit : {1u, 5u, 79u}) {
+                    for (const bool stock : {false, true}) {
+                        if (stock) chart.stockColumns(2, 1, chart.start + first, chart.start + last, limit, columns);
+                        else chart.columns(Series::food, 1, chart.start + first, chart.start + last, limit, columns);
+                        expect(!columns.empty() && columns.back().last == chart.start + last, "Missing sparse range");
+                        for (const auto& col : columns) {
+                            const auto lo = col.first - chart.start;
+                            const auto hi = std::min(i, ((col.last - chart.start) / Chart::blockSeconds + 1) * Chart::blockSeconds - 1);
+                            const auto values = std::span(exact).subspan(lo, hi - lo + 1);
+                            const auto extrema = std::ranges::minmax(values);
+                            expect(col.band.first == values.front() && col.band.last == values.back() &&
+                                col.band.low == extrema.min && col.band.high == extrema.max,
+                                "Indexed regional band differs from dense samples");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+void clippedStockRemoval()
+{
+    Chart chart;
+    chart.begin({.generation = 1, .start = 5, .target = 1500, .regions = 1});
+    RegionChange change{};
+    change.values.stock[0] = {1, 9};
+    SummaryHeader header;
+    std::vector<Column> columns;
+    for (Second offset = 0; offset <= 1071; ++offset) {
+        if (offset == 1061) change.values.stock = {};
+        header.second = static_cast<double>(chart.start + offset);
+        chart.append(header, std::span(&change, offset == 0 || offset == 1061 ? 1 : 0));
+        if (offset < 1061) continue;
+        for (auto limit : {1u, 200u}) {
+            chart.stockColumns(1, 1, chart.start, chart.start + 1060, limit, columns);
+            expect(columns.back().band.last == (offset == 1071 ? 0 : 9),
+                "Clipped Stock envelope showed the trailing absence before its removal");
+            chart.stockColumns(1, 1, chart.start, chart.start + offset, limit, columns);
+            expect(columns.back().band.last == 0, "Published Stock removal did not reach the chart");
+        }
+    }
 }
 
 void chronicle()
@@ -133,7 +205,11 @@ int main(int argc, char** argv)
     try {
         if (argc != 2) throw std::invalid_argument("Usage: forecast_chart_test <envelopes|chronicle>");
         const std::string_view mode = argv[1];
-        if (mode == "envelopes") envelopes();
+        if (mode == "envelopes") {
+            envelopes();
+            sparseRanges();
+            clippedStockRemoval();
+        }
         else if (mode == "chronicle") chronicle();
         else throw std::invalid_argument("Unknown forecast chart test");
         return 0;
