@@ -155,6 +155,11 @@
 <!-- mount:opening -->
 </div>
 <div id="layout-overlay">
+<button id="dock-action" class="button" disabled="disabled">
+  <span class="dock-cap dock-cap-left"></span><span class="dock-cap dock-cap-right"></span>
+  <span id="dock-action-symbol" class="dock-symbol"><span class="symbol-head"></span><span class="symbol-body"></span><span class="symbol-link"></span></span>
+  <span id="dock-action-label" class="pad-caption"></span>
+</button>
 <!-- mount:outcome -->
 <!-- mount:settlement-overlay -->
 <!-- mount:life-overlay -->

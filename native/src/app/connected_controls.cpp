@@ -311,6 +311,8 @@ bool View::key(SDL_Event event)
             element(helpPage_ != HelpPage::closed ? "help-pin-panel" :
                 inspectedCard_ ? "card-window" : libraryOpen_ ? "research-library" : "shop-decision")
                 .QuerySelectorAll(controls, "button, input, select");
+            if (shopOpen_ && helpPage_ == HelpPage::closed && !cardOverlayOpen() && dockActionSlot_)
+                controls.push_back(&element("dock-action"));
             std::erase_if(controls, [](auto* item) { return item->HasAttribute("disabled"); });
             if (!controls.empty()) {
                 const auto found = std::ranges::find(controls, focus);
@@ -547,7 +549,7 @@ void View::pointer(const SDL_Event& event)
         event.button.button == SDL_BUTTON_LEFT) {
         pointer_ = {event.button.x, event.button.y};
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-            const bool worldInput = game && !(shopOpen_ && contains(bounds("shop-decision"), pointer_));
+            const bool worldInput = game && !overDockAction(pointer_) && !(shopOpen_ && contains(bounds("shop-decision"), pointer_));
             touch_ = event.button.which == SDL_TOUCH_MOUSEID;
             if (touch_ || !contains(plot(), pointer_)) hoverSecond_.reset();
             pointerDown_ = true;
@@ -572,7 +574,7 @@ void View::pointer(const SDL_Event& event)
                     std::abs(xAt(live->second) - pointer_.x) <= 5.f &&
                     pointer_.y >= area.y + area.h - std::min(13.f * density_, area.h * .25f)) graphPin_ = live->second;
                 if (!graphPin_) scrubAt(pointer_.x);
-            } else if (worldInput && !dialog_ && !overGraphInspector(pointer_) &&
+            } else if (worldInput && dockActionSlot_ != DockActionSlot::lowerRight && !dialog_ && !overGraphInspector(pointer_) &&
                        !contains(bounds("graph-moon-reference"), pointer_) && beginCalendar(pointer_)) {
                 drag_ = Drag::wheel;
                 session_.noteScrubInput();
@@ -664,7 +666,7 @@ void View::pointer(const SDL_Event& event)
     if (event.type == SDL_EVENT_MOUSE_WHEEL && drag_ == Drag::none && !dialog_) {
         const SDL_FPoint at{event.wheel.mouse_x, event.wheel.mouse_y};
         const auto area = bounds("map");
-        const bool worldInput = game && !(shopOpen_ && contains(bounds("shop-decision"), at));
+        const bool worldInput = game && !overDockAction(at) && !(shopOpen_ && contains(bounds("shop-decision"), at));
         if (worldInput && contains(plot(), at) && !session_.opening() && event.wheel.y != 0)
             zoomGraph(std::pow(1.65, -event.wheel.y), graphWindow_.at((at.x - plot().x) / plot().w));
         else if (worldInput && !session_.opening() && overMap(at))

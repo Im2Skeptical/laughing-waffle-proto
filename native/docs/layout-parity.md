@@ -223,6 +223,14 @@ registered fragments and loads their styles from [connected_layout.hpp](../src/a
 at startup and on Development reload. Each item has its own registered files.
 Add markup to the supplied fragment and styles to the corresponding stylesheet.
 
+Use the shared `#dock-action` for the primary action that replaces a dock
+control group. `View::setDockAction(slot, label, icon, op, enabled)` places it
+at `DockActionSlot::lowerLeft` over the navigation pads or
+`DockActionSlot::lowerRight` over the lever and compass. Pass a
+`DockActionIcon::check`, `enter` or `person` and the normal `activate()` op.
+The owning flow calls `clearDockAction()` when it releases the slot and
+restores its own focus. Shop and Public Works use the right slot.
+
 | Item | Markup and style entry points |
 | --- | --- |
 | Settlement | [connected-settlement.rml](../assets/ui/connected-settlement.rml) owns the body and [connected-settlement-overlay.rml](../assets/ui/connected-settlement-overlay.rml) owns its child of the common overlay. Use [connected-settlement.rcss](../assets/ui/connected-settlement.rcss). |

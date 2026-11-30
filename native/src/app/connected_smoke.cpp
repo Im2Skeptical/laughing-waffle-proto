@@ -2076,6 +2076,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
             for (const auto& option : view.life_.choices) message += " | " + option.label + " " + option.reason;
             throw std::runtime_error(message);
         }
+        if (view.shopOpen_ && found->command.kind == "vassalConfirmLifeNode") return std::string("#dock-action");
         const auto index = found - view.life_.choices.begin();
         return "[data-op=life-choice][data-id='" + std::to_string(index) + "']";
     };
@@ -2172,7 +2173,16 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         }), "Visible regional labels overlap");
         visibleLabels.push_back(box);
     }
-    click("#life-toggle");
+    view.setDockAction(View::DockActionSlot::lowerLeft, "Choose Vassal", View::DockActionIcon::person, "life-toggle", false);
+    present(nullptr);
+    auto& leftAction = control("#dock-action");
+    require(leftAction.IsClassSet("dock-left") && leftAction.HasAttribute("disabled") &&
+        view.document_->IsClassSet("has-left-dock-action"), "The shared left dock action did not cover the navigation pads");
+    view.setDockAction(View::DockActionSlot::lowerLeft, "Choose Vassal", View::DockActionIcon::person, "life-toggle", true);
+    present(nullptr);
+    click("#dock-action", true);
+    view.clearDockAction();
+    present(nullptr);
     require(view.life_.candidates.size() >= 2, "Opening candidates not displayed");
     present("02-vassal-candidates");
     apply("[data-op=life-reroll]", true);
@@ -2235,7 +2245,15 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     tap(shopControl("life-recover", oldPractice));
     tap(shopControl("life-slot", "2"));
     require(view.life_.shop->practices[2].id == oldPractice, "Discarded Practice did not recover");
-    click(actionKind("vassalConfirmLifeNode").c_str());
+    auto& dockAction = control("#dock-action");
+    require(dockAction.IsClassSet("dock-right") && view.document_->IsClassSet("has-right-dock-action"),
+        "Shop checkout did not replace the right dock transport");
+    dockAction.Focus(true);
+    key(SDLK_TAB);
+    key(SDLK_TAB, SDL_KMOD_SHIFT);
+    require(view.context_.GetFocusElement() == &dockAction, "Shop keyboard traversal skipped the dock action");
+    key(SDLK_RETURN);
+    present(nullptr);
     require(view.dialog_, "Checkout review is missing");
     key(SDLK_ESCAPE);
     present(nullptr);
@@ -2439,6 +2457,10 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     pick(practiceOffer);
     click(shopControl("life-insert-mode", "insert").c_str());
     drag(shopControl("life-offer", practiceOffer), slot(0));
+    require(control(shopControl("life-undo-purchase", practiceOffer).c_str()).GetParentNode()->IsClassSet("shop-ticket-actions"),
+        "The staged Practice has no inline undo under its offer");
+    view.element("shop-composer").SetScrollTop(0);
+    present("04d-reference-staged");
     exactCheckout(practices);
 
     const std::string structures = "action-structure-shop";
@@ -2466,6 +2488,8 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         return !piece.receipt.empty();
     });
     require(reserved != view.life_.shop->structures.end(), "Staged Structure is missing");
+    view.element("shop-composer").SetScrollTop(0);
+    present("15d-public-works-dock");
     const auto reservation = *reserved;
     drag(space(reservation.origin), space(5), "16-structure-drag");
     require(building(reservation.id).origin == 5, "Reserved Structure did not move");

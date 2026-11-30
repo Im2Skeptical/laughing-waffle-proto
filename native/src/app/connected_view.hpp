@@ -46,6 +46,10 @@ public:
         updatePreferenceControls();
     }
     bool liveMapTransitioning() const { return map_.transitioning(); }
+    enum class DockActionSlot { lowerLeft, lowerRight };
+    enum class DockActionIcon { check, enter, person };
+    void setDockAction(DockActionSlot slot, std::string_view label, DockActionIcon icon, std::string_view op, bool enabled);
+    void clearDockAction();
     void cancelInput();
     void silenceTimeline() { audio_.stop(); }
     void releaseTerrain() { map_.invalidateTerrain(); crests_.release(); }
@@ -68,6 +72,8 @@ private:
     SDL_FRect bounds(const char* id) const;
     static SDL_FRect bounds(Rml::Element& node);
     bool overMap(SDL_FPoint point) const;
+    bool overDockAction(SDL_FPoint point) const;
+    std::optional<DockActionSlot> dockActionSlot_;
     std::optional<std::string> hit(SDL_FPoint point) const;
     void hoverMap(SDL_FPoint point);
     void refreshMapCursor();
@@ -146,7 +152,6 @@ private:
     std::string shopOffers(bool disabled) const;
     std::string shopDetail(bool disabled) const;
     void refreshShopLayout(bool visible, bool disabled = false);
-    std::string shopChoices(bool disabled, bool checkout) const;
     std::string shopBoard(std::string_view op, bool disabled) const;
     std::string shopArt(std::string_view id, std::string_view fit = "fill") const;
     std::string shopPieceControl(std::string_view op, std::string id, std::string caption,
