@@ -7466,6 +7466,94 @@ commands and evidence limitations.
 No runtime code or rules changed. Next is a rebuild of the shared Atlas
 shell and transport with the same comparison scenes.
 
+## N07b - Atlas, HUD, dock and transport
+
+The Windows connected game fits the 2424 × 1080 playfield inside the SDL safe
+area. The shared frame carries the full-width atlas, slim HUD, left Coming Dark
+reader, right regional reader, round navigation pads and Present clock. The
+bottom centre uses the browser's parchment assembly and the right anchor holds
+the signed transport lever, concentric Sun/Moon compass and atlas camera tools.
+Selection picks regional graph scope, and the regional return restores
+Civilization. The current bases for Chaos, Resources and Population use native
+forecast series. N07g owns the final baskets, icon key, line selection and map
+overlays.
+
+The [layout contract](docs/layout-parity.md#layout-contract) records the fitted
+frame, body, rail, dock, overlay and independently registered fragments for the
+five following items. The existing Settlement, Life Map, Shop, Library, title,
+save and outcome flows use the shared frame. The work changes the application
+and UI readings. GameState, actions, RNG and authoritative replay are unchanged.
+
+From the repository root, dot-source `native/tools/env.ps1`, then build with
+`cmake --build --preset optimized` from `native/`. Open
+`native/build/optimized/waffle_native_game.exe --seed 42` from the repository
+root. Tap a crest and return with the region reader's close button. Tab through
+the graph controls, drag the rings and the graph, then use Present to return to
+committed time. The hourglass opens forecast follow, Motion and map graphics.
+
+The interaction smoke reaches Motion and forecast follow through the hourglass,
+uses the plot's keyboard zoom and checks the fixed graph presets. The time
+inspection smoke covers both concentric ring targets, all three compact tab
+targets, the key, focus, and Present after an in-flight restore. Crest verifies
+the map bounds and close-to-Civilization route. Stock recovery samples the open
+atlas, and territory cycling starts in the selected region's graph scope.
+
+### Pause handoff
+
+- The MSVC optimized build passed all 68 tests in the latest run. The targeted
+  Crest, interaction and territory retries passed at 1120 × 640 and 640 × 360.
+  The 915 × 412 dummy-renderer captures passed the standard, crest, Coming Dark
+  and time inspection flows. The Clang optimized build completed before the last
+  crest smoke adjustment, which waits for the camera to settle before sampling
+  hover coordinates.
+- An earlier MSVC full verification attempt passed 30 step windows / 153
+  comparisons and 34 journals / 252 checkpoints. That attempt caught a compact
+  Shop receipt overlapping the compass and smoke expectations tied to the old
+  layout. The interim Shop reader now scrolls above the compass, the territory
+  smoke starts in regional scope, and the Motion smoke compares exposed
+  atlas pixels. The final run cleared CTest and was stopped in the app matrix
+  at the pause request. Its log is `artifacts/n07b/verify-acceptance.log`.
+  The full two-compiler run and Windows ZIP pass remain the integration gate.
+- Android staging uses the same manifests. Staging copied all 21 UI files and
+  matched the browser scroll's SHA-256
+  `26BB13DA7DCCA16AB60B3382E90E0B2D7D04619DB1A197C5D3D0AB812EAA7DED`.
+  APK installation and physical Android validation remain separate checks.
+- Three-size comparison sheets and pane sources are in
+  `artifacts/n07b/sheets/` and `artifacts/n07b/sheet-index.json`. The primary
+  browser atlas uses seed 42 in full graphics. The pressed pad uses a prepared
+  seed-123 browser capture and the tenure uses its own prepared fixture. The
+  earlier native layout has no round-pad press frame.
+
+### Frame benchmark
+
+Seven alternating MSVC optimized D3D11 pairs at 1120 × 640 on the RTX 3080
+used `--seed 42 --size 1120 640 --bench 2400 REPORT.json --long-benchmark`.
+The control was compiled from `97cc39a5`. Values are per-run percentile
+medians in milliseconds. The deltas are medians across matched pairs, and
+spread is the median absolute difference between successive control runs.
+
+| Metric | Control p50 / p95 / p99 | Candidate p50 / p95 / p99 | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Loaded frame | 2.901 / 3.689 / 4.237 | 2.789 / 3.600 / 4.285 | +0.217 / +0.022 / +0.423 | 0.799 / 1.450 / 1.420 |
+| Loaded scrub to present | 2.901 / 3.689 / 4.237 | 2.810 / 3.600 / 4.369 | +0.239 / +0.022 / +0.611 | 0.802 / 1.450 / 1.420 |
+
+Both metrics stayed within the measured control spread. Loaded scrub p50, p95
+and p99 each presented in one frame in both builds. Raw runs and the aggregate
+are in `artifacts/n07b/bench/`. The compact plot's event hit bands now scale with
+its height so the central scrub lane stays available to touch. Keep that
+distinction in compact browser graph work that changes marker targets.
+
+### Resume
+
+Finish the full verifier from the repository root. The reference corpus was
+baked on this branch while the browser simulation sources matched `97cc39a5`.
+The command builds both optimized presets and verifies their installed ZIPs.
+Require exit 0 and add its `summary.json` path before integration.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Package -ReferenceDirectory artifacts/verify-native/20261129T235838762Z-39dc2786/reference
+```
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
