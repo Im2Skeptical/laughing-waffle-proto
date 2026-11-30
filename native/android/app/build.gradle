@@ -54,6 +54,18 @@ android {
         }
     }
 
+    flavorDimensions += "audience"
+    productFlavors {
+        player {
+            dimension "audience"
+        }
+        dev {
+            dimension "audience"
+            applicationIdSuffix ".dev"
+            externalNativeBuild.cmake.arguments "-DWAFFLE_ANDROID_DEV=ON"
+        }
+    }
+
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
@@ -64,6 +76,7 @@ android {
     sourceSets.main {
         java.srcDirs += [sdlJava]
     }
+    sourceSets.dev.assets.srcDir(layout.buildDirectory.dir("generated/dev-case-assets"))
 
     androidResources {
         noCompress += ["ttf", "rml", "rcss", "txt"]

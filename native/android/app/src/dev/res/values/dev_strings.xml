@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dev_app_name">Laughing Waffle Dev</string>
+    <string name="seeded_opening">Seeded opening</string>
+    <string name="capital_census">Capital Census</string>
+    <string name="life_decision">Practice Reform decision</string>
+</resources>

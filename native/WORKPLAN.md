@@ -7653,6 +7653,24 @@ and the extracted ZIP's version and launch checks. See
 ADB listed no attached device. The remaining check is Cam's physical Pixel
 download, installation and first launch after integration.
 
+## N08b - Native developer cases
+
+The implementation branch is `t3/native-dev-cases`, based on `8badcbb4`.
+Windows Development can capture the displayed state with F6, export from a
+seed or existing browser save, and reopen cases paused through the ordinary
+snapshot loader. Case v1 carries an exact build identity, GameState schema,
+seed, second, RNG, two digests and a stable Atlas, Settlement or Life Map
+intent. The case starts a fresh replay base and disables save-slot writes.
+Simulation rules, the order of RNG draws and the GameState and save schemas
+are unchanged.
+
+The Android developer APK has a separate application ID. Its launcher
+shortcuts open the same three generated cases offline. The LAN install
+server lists both APKs and supplies direct phone links over the page's
+private IPv4 address. See [Native cases](README.md#native-cases) for the run
+commands and reporting recipe. The in-game entry follows N07f integration.
+Physical Pixel validation is Cam's after integration.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

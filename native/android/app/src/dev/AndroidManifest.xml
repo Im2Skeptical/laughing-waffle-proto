@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:label="@string/dev_app_name"
+        android:icon="@drawable/dev_icon"
+        android:usesCleartextTraffic="true"
+        tools:replace="android:icon,android:label">
+        <activity android:name=".WaffleActivity" tools:node="remove" />
+        <activity
+            android:name=".DevWaffleActivity"
+            android:label="@string/dev_app_name"
+            android:alwaysRetainTaskState="true"
+            android:launchMode="singleInstance"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:preferMinimalPostProcessing="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="waffle-dev" android:host="case" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/dev_shortcuts" />
+        </activity>
+    </application>
+</manifest>

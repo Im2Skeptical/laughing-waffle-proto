@@ -329,6 +329,45 @@ command. It installs the update with `adb install -r` and opens the game.
 Add `-Serial <serial>` to select your phone if several devices are connected.
 See [Android's ADB setup guide](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi).
 
+## Native cases
+
+A case captures the displayed GameState and the Atlas, Settlement tab or
+Life Map node that was open. It carries the source version and commit, second,
+seed, RNG, and content and snapshot digests. Reopening creates a paused,
+disposable run with save-slot writes disabled. Use a Development executable
+or APK built from the case's source revision.
+
+On Windows, build with the `dev` preset. Press **F6** in the game to capture
+the displayed moment, including a loaded forecast second. The capture appears
+in `artifacts/native-cases/`. To export from a seed or compatible browser
+`--load` JSON, or reopen and capture evidence in a fresh process, run from
+the repository root:
+
+```powershell
+$game = 'native/build/dev/waffle_native_game.exe'
+& $game --make-starter-cases artifacts/native-cases
+& $game --seed 42 --export-case artifacts/native-cases/forecast.waffle-case.json --case-second 6 --case-panel settlement --case-tab census --case-label 'Capital Census'
+& $game --case artifacts/native-cases/forecast.waffle-case.json
+& $game --case artifacts/native-cases/forecast.waffle-case.json --case-check --capture artifacts/case-reopen
+```
+
+The export panel names are `atlas`, `settlement`, `life-map` and
+`life-decision`. Use `--case-region ID` for a specific region and
+`--case-node ID` for a specific Life Map node. Settlement defaults to the
+capital and Overview. The generator ships seed 42 Atlas, Capital Census
+and the founder's open Practice Reform.
+
+Run `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone-build.ps1 -Dev`
+to serve both APKs and the case list. Install **Laughing Waffle Dev** alongside
+the player app, then tap **Open on phone** on the private LAN address printed
+by the script. Case links point to the IP and port that served the install
+page. To open a bundled case offline, touch and hold the Dev app icon and
+choose one of the three shortcuts.
+
+When reporting a native case, include its file path, the LAN page link, the
+expected authoritative second and panel, and a screenshot from a fresh reopen.
+Use a case filename ending in `.waffle-case.json` to list it on the LAN page.
+
 ## Android Full game debug package
 
 From the repository root in PowerShell:
