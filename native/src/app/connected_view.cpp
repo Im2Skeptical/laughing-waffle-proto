@@ -170,6 +170,51 @@ SDL_FRect View::bounds(Rml::Element& node)
 
 SDL_FRect View::plot() const { return bounds(*graphPlot_); }
 
+void View::setDockAction(DockActionSlot slot, std::string_view label, DockActionIcon icon, std::string_view op, bool enabled)
+{
+    auto& action = element("dock-action");
+    if (dockActionSlot_ != slot) {
+        dockActionSlot_ = slot;
+        const bool left = slot == DockActionSlot::lowerLeft;
+        action.SetClass("dock-left", left);
+        action.SetClass("dock-right", !left);
+        document_->SetClass("has-left-dock-action", left);
+        document_->SetClass("has-right-dock-action", !left);
+        action.SetClass("dock-action-open", true);
+    }
+    if (action.GetAttribute<Rml::String>("data-op", "") != op) action.SetAttribute("data-op", std::string(op));
+    if (action.GetAttribute<Rml::String>("aria-label", "") != label) {
+        action.SetAttribute("aria-label", std::string(label));
+        element("dock-action-label").SetInnerRML(markup::escape(label));
+    }
+    auto& symbol = element("dock-action-symbol");
+    symbol.SetClass("dock-check", icon == DockActionIcon::check);
+    symbol.SetClass("dock-enter", icon == DockActionIcon::enter);
+    symbol.SetClass("dock-person", icon == DockActionIcon::person);
+    if (action.HasAttribute("disabled") == enabled) {
+        if (enabled) action.RemoveAttribute("disabled");
+        else action.SetAttribute("disabled", "disabled");
+    }
+}
+
+void View::clearDockAction()
+{
+    if (!dockActionSlot_) return;
+    dockActionSlot_.reset();
+    auto& action = element("dock-action");
+    action.SetClass("dock-action-open", false);
+    action.RemoveAttribute("data-op");
+    document_->SetClass("has-left-dock-action", false);
+    document_->SetClass("has-right-dock-action", false);
+}
+
+bool View::overDockAction(SDL_FPoint point) const
+{
+    if (!dockActionSlot_) return false;
+    const auto area = bounds("dock-action");
+    return SDL_PointInRectFloat(&point, &area);
+}
+
 void View::syncWindow()
 {
     int width = 0, height = 0;
@@ -529,7 +574,7 @@ void View::prepareFrame()
         const auto screen = shell_.screen();
         const bool settlementInspection = (inspectedCard_ && element("card-window").IsClassSet("settlement-anchored")) ||
             (settlementReadingOpen_ && helpPage_ != HelpPage::closed);
-        const bool backdrop = screen == Screen::game && (shownOutcome_ || settlementInspection) &&
+        const bool backdrop = screen == Screen::game && (shownOutcome_ || settlementInspection || shopOpen_) &&
             !loadingVisible_ && session_.displayed();
         if (timelineBackdrop_ != backdrop) {
             timelineBackdrop_ = backdrop;
@@ -622,7 +667,7 @@ void View::drawFrame()
         SDL_RenderFillRect(renderer_, &dock);
         bridge_.DrawTimegraphScroll(bounds("timegraph"));
         drawGraph();
-        drawCalendar();
+        if (dockActionSlot_ != DockActionSlot::lowerRight) drawCalendar();
     }
     if (!showRun) {
         SDL_SetRenderClipRect(renderer_, nullptr);
@@ -633,9 +678,9 @@ void View::drawFrame()
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
     SDL_SetRenderClipRect(renderer_, nullptr);
     if (showRun && outcomeProjected_ && !dialog_ && helpPage_ == HelpPage::closed) drawOutcomeClock();
-    if (showRun && !shownOutcome_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
+    if (showRun && !shownOutcome_ && !shopOpen_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
         drawGraph();
-        drawCalendar();
+        if (dockActionSlot_ != DockActionSlot::lowerRight) drawCalendar();
     }
 #if WAFFLE_DEVELOPMENT
     development_->endRender();

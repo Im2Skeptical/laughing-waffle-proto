@@ -7981,6 +7981,103 @@ Shell and interaction also passed at 915 × 412.
 The revision updates `connected_smoke.cpp`, the layout parity spec and the
 coverage inventory in addition to the shell view, stylesheet and this entry.
 
+## N07e - Shop, Research Library and card inspector
+
+The Shop and Public Works use the shared decision overlay over the Life Map.
+The composer puts tall illustrated offers on the left and the Practice row,
+construction strip and recovery well on the right. Each page shows up to
+three offers, with a quote under each card and Undo under a staged offer.
+The title, region and Prestige quote sit at the upper left. Undo last edit
+sits below the offers, and Clear draft is in the heading. Placement,
+replacement, Delve, recovery and per-order revision use the existing
+detached draft. Minimize keeps the draft in the active node. The shared
+Confirm pad replaces the lever and compass and opens the existing
+confirmation. Checkout dispatches one validated batch.
+
+The Research HUD opens the Library sheet with fixed filters and a scrollable
+illustrated catalogue grouped by unlock tier. Clear restores the lineage
+default. Hover, keyboard focus and touch hold give a quick card reading.
+Opening the inspector anchors the expanded reading beside the origin. A linked
+effect has its own scrolling reader. Closing each layer restores its opener
+and the reading beneath it. The pause menu retains the Effect glossary.
+
+The work is presentation and input within `native/`. The Shop draft,
+authoritative actions, simulation state, RNG, schema and replay are
+unchanged. `View::openCard(CardReading, std::string)` and
+`View::openSettlementCard()` still serve the Settlement item. `refreshLife`
+controls `#shop-layer` through `life_.shop` and `lifeRoute_`, with the Life Map
+route still mounted behind it.
+
+Use the existing `--life-smoke` and `--research-smoke` entry points with
+`--seed 42 --size W H --capture DIR`. The Life smoke covers both pointer
+and keyboard staging, touch placement, draft minimize and return, undo,
+checkout rejection, browser-journal parity and replay. The Research smoke
+covers touch scrolling, filter reset, nested definitions and preservation of
+focus and scroll on return.
+
+### Captures and Windows checks
+
+The MSVC `optimized` Life and Research smokes passed at 1120 × 640, 640 × 360
+and 915 × 412 on the final layout. Their input probes use mouse, keyboard and
+SDL finger events. The Life smoke confirms the staged Shop opens and closes
+over the route, and compares checkout to four browser journals. Research
+checks the Library's filter, scroll and focus on return and the independent
+definition reader. Run the app with `--seed 42`, open a Shop from Life Map,
+or use Research in the top HUD to exercise the layout directly.
+
+The 18 browser/native comparisons and native before/after sheets are in
+`artifacts/n07e/sheets/`. The index is `artifacts/n07e/sheet-index.json`.
+The browser panes use the pinned v1.1.94 audit build at `ba97ca82`. The base
+native `8badcbb4` smoke captured the Shop, checkout, filtered Library and
+inspector. The sheets mark the missing base panes for the scrolled Library
+and nested definition. These are Windows and Chromium landscape captures.
+
+The full verifier ran against `83cb933c` with the existing N07b browser
+reference corpus and exited 0. Report
+`artifacts/verify-native/20261130T082403952Z-1b4fb600/summary.json` records
+104 passed, 0 failed and 0 skipped. Each compiler passed all 68 CTests, the
+entire app matrix at 1120 × 640 and 640 × 360, 30 step windows with 153
+comparisons and zero masks, and 34 journals with 252 replay checkpoints.
+The two compilers matched three forecast seeds through second 32,000.
+
+```powershell
+$referenceCorpus = Join-Path (Split-Path (Get-Location) -Parent) `
+    't3-31dfe884-5f6b6ff0453a1016/artifacts/verify-native/20261129T235838762Z-39dc2786/reference'
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $referenceCorpus
+```
+
+The Shop review refreshed `shop-staged-undo.png` and
+`public-works-checkout.png` in the browser/native and native before/after
+sheets at 1120 × 640, 640 × 360 and 915 × 412. The review index at
+`artifacts/n07e-review/sheet-index.json` also points to the comparison with
+the prior Shop layout. MSVC Life smokes on `437184ba` passed at all three
+sizes, including the dock action's keyboard path and the left slot's
+disabled and enabled activation. Quick passed with 15 checks. Its summary
+is `artifacts/verify-native/20261130T091016328Z-3a80deba/summary.json`.
+Full verification of the shared dock action passed 104 checks, including
+both 68-test CTest runs, the two-size app matrix, 252 replay checkpoints per
+compiler and three forecast seeds. The MSVC full matrix used `5a960388`.
+The Clang matrix, final MSVC Quick run and three standalone MSVC Life
+smokes used `437184ba`, which includes the compact placement-label tweak.
+The full summary is
+`artifacts/verify-native/20261130T090233952Z-607791fb/summary.json`.
+
+### Frame benchmark
+
+Seven alternating MSVC `optimized` D3D11 pairs compared `83cb933c` with
+`8badcbb4` using `--seed 42 --size 1120 640 --bench 2400 REPORT.json
+--long-benchmark`. Values are milliseconds at p50 / p95 / p99. Spread is the
+median absolute difference between successive control runs.
+
+| Metric | Control | Candidate | Paired median delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 5.088 / 5.998 / 6.790 | 4.881 / 6.096 / 6.692 | −0.421 / +0.386 / +0.482 | 0.520 / 0.631 / 0.612 |
+| Loaded scrub to present | 5.092 / 5.998 / 6.848 | 4.904 / 6.130 / 6.877 | −0.434 / +0.421 / +0.092 | 0.518 / 0.674 / 0.594 |
+
+The final paired deltas stayed within the control spread. Loaded scrub
+presented in one frame at all three percentiles in every pair. The raw runs
+and aggregate are in `artifacts/n07e/bench-final/`.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

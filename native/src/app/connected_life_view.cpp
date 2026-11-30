@@ -24,6 +24,7 @@ void View::setLifeOpen(bool open)
     if (lifeOpen_ != open) runHudKey_.reset();
     if (open) closeSettlementReading();
     lifeOpen_ = open;
+    if (!open) refreshShopLayout(false);
     lifeDirty_ = markersDirty_ = true;
     lifeNode_.clear();
     heirloomPicks_.clear();
@@ -33,6 +34,7 @@ void View::setLifeOpen(bool open)
     resetShopSelection();
     shopDraft_ = {};
     shopNode_.clear();
+    shopPage_ = 0;
     lifeRoute_ = false;
     lifeChartOverview_ = false;
     syncLifeAtlas(false);
@@ -222,6 +224,7 @@ void View::refreshLife(const Snapshot& snapshot)
             if (shopDraft_.empty() || shopNode_ != life_.current || !session_.currentDraft(shopDraft_)) {
                 shopDraft_ = session_.shopDraft();
                 shopNode_ = life_.current;
+                shopPage_ = 0;
                 shopError_.clear();
                 shopConstruction_ = life_.shop && std::ranges::any_of(life_.shop->offers, [](const ShopItem& item) {
                     return item.kind == "structure";
@@ -277,13 +280,12 @@ void View::refreshLife(const Snapshot& snapshot)
     const auto focusId = focus ? focus->GetAttribute<Rml::String>("data-id", "") : "";
     const bool restoreFocus = focusOp.starts_with("life-") && focus->IsPseudoClassSet("focus-visible") && !dialog_;
 
-    const bool showShop = life_.shop && !lifeRoute_ && !choosing;
+    const bool showShop = life_.shop && !lifeRoute_ && !choosing && !showRecap;
     chart.SetClass("candidates", choosing);
-    chart.SetClass("shop-floor", showShop);
+    refreshShopLayout(showShop, disabled);
     std::string graph = "<h2 class=\"life-chart-title\">" + std::string(!choosing ? "Life Map" :
         !life_.choosingFounder ? "Choose Next Vassal" : founderDossier_ ? "Founder dossier" : "Who will lead your people?") + "</h2>";
-    if (showShop) graph = shopOffers(disabled);
-    else if (choosing) {
+    if (choosing) {
         graph += candidateCards(life_, candidateId_, founderDossier_);
     } else {
         for (const auto& node : life_.nodes) {
@@ -335,8 +337,7 @@ void View::refreshLife(const Snapshot& snapshot)
             html += "</div>";
         }
         const auto node = std::ranges::find(life_.nodes, lifeNode_, &LifeNode::id);
-        if (showShop) html += shopDetail(disabled);
-        else if (!choosing && !lifeAtlas_ && node != life_.nodes.end() && node->status != NodeStatus::current) {
+        if (!showShop && !choosing && !lifeAtlas_ && node != life_.nodes.end() && node->status != NodeStatus::current) {
             html += nodeInspection(life_, *node);
             if (node->status == NodeStatus::available) {
                 html += button("life-enter", node->id, "Enter " + node->label, "decision primary", {}, disabled);
@@ -413,7 +414,7 @@ void View::refreshLife(const Snapshot& snapshot)
     }
     if (restoreFocus) {
         Rml::ElementList controls;
-        element("life-screen").QuerySelectorAll(controls, "button");
+        element(showShop ? "shop-decision" : "life-screen").QuerySelectorAll(controls, "button");
         Rml::Element* next = nullptr;
         for (auto* control : controls) {
             if (control->HasAttribute("disabled")) continue;
@@ -423,11 +424,13 @@ void View::refreshLife(const Snapshot& snapshot)
                 break;
             }
         }
+        if (!next && showShop && focusOp == "life-shop-page")
+            next = element("shop-composer").QuerySelector("[data-op=life-shop-page]:not([disabled])");
         if (next && context_.GetFocusElement() != next) next->Focus(true);
     }
     if (shopFocusBoard_ && !dialog_) {
         shopFocusBoard_ = false;
-        if (auto* target = chart.QuerySelector(".valid-target:not(.chosen)")) {
+        if (auto* target = element("shop-composer").QuerySelector(".valid-target:not(.chosen)")) {
             target->Focus(true);
             target->ScrollIntoView(Rml::ScrollAlignment::Nearest);
         }
@@ -436,7 +439,7 @@ void View::refreshLife(const Snapshot& snapshot)
 
 void View::drawLifePaths()
 {
-    if (element("life-chart").IsClassSet("candidates") || (life_.shop && !lifeRoute_)) return;
+    if (element("life-chart").IsClassSet("candidates")) return;
     const auto area = bounds("life-chart");
     SDL_SetRenderDrawColor(renderer_, 28, 33, 25, 255);
     SDL_RenderFillRect(renderer_, &area);

@@ -433,7 +433,15 @@ void View::activateHelp(std::string_view op, Rml::Element& control)
         helpFromGlossary_ = op == "help-glossary";
         helpTitle_.clear();
         helpBody_.clear();
-        show(element("help-overlay"), true);
+        helpGlossaryScroll_ = 0;
+        auto& layer = element("help-overlay");
+        layer.SetClass("card-linked", inspectedCard_.has_value());
+        if (inspectedCard_) {
+            const auto frame = bounds("layout-frame");
+            const auto card = bounds("card-window");
+            layer.SetClass("definition-left", card.x + card.w * .5f > frame.x + frame.w * .5f);
+        }
+        show(layer, true);
     }
     if (op == "help-pin") {
         helpTitle_ = control.GetAttribute<Rml::String>("data-id", "Help");
@@ -441,6 +449,7 @@ void View::activateHelp(std::string_view op, Rml::Element& control)
         if (inspectedCard_) helpBody_ = inspectedCard_->rule.empty() ? helpBody_ : inspectedCard_->rule;
         helpPage_ = HelpPage::topic;
     } else if (op == "help-term") {
+        if (helpPage_ == HelpPage::glossary) helpGlossaryScroll_ = element("help-pin-scroll").GetScrollTop();
         helpTerm_ = control.GetAttribute<Rml::String>("data-id", "");
         helpPage_ = HelpPage::term;
     } else if (op == "help-glossary") helpPage_ = HelpPage::glossary;
@@ -454,7 +463,7 @@ void View::activateHelp(std::string_view op, Rml::Element& control)
         }
     }
     renderHelpPage();
-    element("help-pin-scroll").SetScrollTop(0);
+    element("help-pin-scroll").SetScrollTop(helpPage_ == HelpPage::glossary && op == "help-back" ? helpGlossaryScroll_ : 0);
     element("help-pin-close").Focus(true);
 }
 
@@ -470,7 +479,8 @@ void View::renderHelpPage()
         body.SetInnerRML((helpTitle_.empty() ? "" : button("help-back", {}, "‹ " + helpTitle_)) + cardGlossary());
     } else {
         title.SetInnerRML(escape(helpTerm_));
-        body.SetInnerRML(button("help-back", {}, "‹ Glossary") + cardGlossary(helpTerm_));
+        body.SetInnerRML(button("help-back", {}, helpFromGlossary_ || !helpTitle_.empty() ? "‹ Glossary" :
+            inspectedCard_ ? "‹ Card" : "Back") + cardGlossary(helpTerm_));
     }
 }
 

@@ -107,7 +107,8 @@ std::string View::cardFace(const CardReading& card) const
     const auto research = std::ranges::find(card.figures, "research", &CardFigure::icon);
     const auto output = stock != card.figures.end() ? stock : research;
     if (output != card.figures.end()) html += "<span class=\"face-symbol\">" + cardIcon(output->icon) + "</span>";
-    html += "</div><p class=\"library-card-type\">" + title(card.pool) + " · " + title(card.type) + "</p>";
+    html += "</div><p class=\"library-card-type\">" + (card.pool == "common" ? "Generic" : title(card.pool)) +
+        " · " + title(card.type) + "</p>";
     return html;
 }
 
@@ -207,6 +208,9 @@ void View::refreshResearch()
     researchRevision_ = session_.viewRevision();
     const auto progression = session_.research();
     if (!force && progression == research_) return;
+    bool accessChanged = force;
+    for (std::size_t i = 0; i < progression.tiers.size(); ++i)
+        accessChanged |= progression.tiers[i].unlocked != research_.tiers[i].unlocked;
     research_ = progression;
     const auto current = title(research_.tiers[research_.tier].id);
     const auto total = number(research_.total, research_.total != std::floor(research_.total) ? 1 : 0);
@@ -234,7 +238,7 @@ void View::refreshResearch()
                 "% offer chance" : "Locked · 0% offers") + "</p></div>";
     }
     element("research-progress").SetInnerRML(html + "</div>");
-    refreshLibraryCards();
+    if (accessChanged) refreshLibraryCards();
 }
 
 void View::refreshLibraryCards()
@@ -247,12 +251,16 @@ void View::refreshLibraryCards()
         for (const auto& card : library_.cards) {
             if (card.tier != tier.id || !matching(card)) continue;
             ++count;
-            group += "<button class=\"button library-card " + card.tier + (tier.unlocked ? "" : " tier-locked") +
+            group += "<button class=\"button library-card " + card.kind + " " + card.tier + (tier.unlocked ? "" : " tier-locked") +
                 "\" data-op=\"cards-card\" data-id=\"" + escape(card.id) + "\" aria-label=\"Inspect " + escape(card.name) +
-                "\" data-help=\"" + escape(card.rule) + "\">" + cardFace(card) + "</button>";
+                "\" data-card-quick=\"true\" data-help=\"" + escape(card.rule) + "\">" + cardFace(card) + "</button>";
         }
-        if (!group.empty()) html += "<h3>" + title(tier.id) + (tier.unlocked ? "" : " · Locked") +
-            "</h3><div class=\"library-grid\">" + group + "</div>";
+        if (!group.empty()) {
+            const auto unlock = tier.threshold ? number(tier.threshold) + " Research" : "Starting tier";
+            html += "<div class=\"library-tier " + std::string(tier.id) + "\"><h3>" + title(tier.id) +
+                "</h3><span>" + unlock + (tier.unlocked ? " · Unlocked" : " · Locked") + "</span></div>" +
+                "<div class=\"library-grid\">" + group + "</div>";
+        }
     }
     element("research-results").SetInnerRML(std::to_string(count) + " of " + std::to_string(library_.cards.size()) +
         " cards <span class=\"quiet\">· Natural Practice offer chances</span>");
@@ -276,18 +284,76 @@ void View::changeLibraryFilter(Rml::Element& control)
     refreshLibraryCards();
 }
 
+void View::renderLibraryFilters()
+{
+    const std::vector<Option> pools{{"", "All pools"}, {"common", "Generic"}, {"scholar", "Scholar"},
+        {"warrior", "Warrior"}, {"scholar+common", "Scholar + Generic"}, {"warrior+common", "Warrior + Generic"}};
+    std::set<std::string> traits;
+    for (const auto& card : library_.cards) traits.insert(card.traits.begin(), card.traits.end());
+    std::vector<Option> traitOptions{{"", "All traits"}};
+    for (const auto& trait : traits) traitOptions.emplace_back(trait, trait);
+    const Option kinds[] = {{"", "All cards"}, {"practice", "Practices"}, {"structure", "Structures"},
+        {"cycle", "Cycle Practices"}, {"charge", "Charge Practices"}};
+    const Option access[] = {{"", "All tiers"}, {"unlocked", "Unlocked"}, {"locked", "Locked"}};
+    const auto labeled = [](std::string_view label, std::string field) {
+        return "<div class=\"research-filter\"><span>" + std::string(label) + "</span>" + std::move(field) + "</div>";
+    };
+    element("research-filters").SetInnerRML(labeled("Search", "<input type=\"text\" id=\"research-search\" "
+        "data-filter=\"search\" aria-label=\"Search Library\" placeholder=\"Search cards\" maxlength=\"100\"/>") +
+        labeled("Pool", select("pool", "Pool", pools, researchFilters_.pool)) +
+        labeled("Kind", select("type", "Kind", kinds, researchFilters_.type)) +
+        labeled("Availability", select("availability", "Availability", access, researchFilters_.availability)) +
+        labeled("Trait", select("trait", "Trait", traitOptions, researchFilters_.trait)) +
+        button("cards-clear", {}, "Clear", "research-clear", "Reset the Library filters."));
+}
+
+void View::placeCardInspector(Rml::Element& origin)
+{
+    const auto area = bounds("layout-frame");
+    if (area.w <= 0) return;
+    const auto box = origin.GetBox().GetSize(Rml::BoxArea::Border);
+    const auto at = origin.GetAbsoluteOffset(Rml::BoxArea::Border);
+    const auto left = 100 * (at.x - area.x) / area.w;
+    const auto right = left + 100 * box.x / area.w;
+    constexpr float width = 40;
+    constexpr float gap = 1;
+    auto& panel = element("card-window");
+    const bool placeRight = 100 - right >= left;
+    const auto x = placeRight ? right + gap : left - width - gap;
+    panel.SetProperty("left", number(std::clamp(x, gap, 100 - width - gap), 2) + "%");
+}
+
 void View::openCard(CardReading card, std::string detail)
 {
-    if (auto* focus = context_.GetFocusElement()) cardOpener_ = focus->GetObserverPtr();
+    if (auto* focus = context_.GetFocusElement()) {
+        cardOpener_ = focus->GetObserverPtr();
+        placeCardInspector(*focus);
+    }
     inspectedCard_ = std::move(card);
     show(element("cards-layer"), true);
     show(element("card-window"), true);
-    element("research-library").SetClass("card-covered", libraryOpen_);
+    show(element("card-scrim"), true);
     element("card-window-title").SetInnerRML(escape(inspectedCard_->name));
     auto& body = element("card-window-scroll");
-    body.SetInnerRML(button("help-pin", inspectedCard_->name, "Pin card help", "card-help-link",
-        "Read this card's rule and open definitions for its effects.") +
-        cardInspector(*inspectedCard_) + std::move(detail) + "<h3>Glossary</h3>" + cardGlossary());
+    const auto& reading = *inspectedCard_;
+    const bool usesStock = !reading.inputs.empty() || std::ranges::any_of(reading.figures,
+        [](const auto& figure) { return figure.icon.starts_with("stock"); });
+    const auto linked = [&](std::string_view term) {
+        if (term == "Activation") return reading.kind == "practice";
+        if (term == "Construction cycle") return reading.kind == "structure";
+        if (term == "Charge & Discharge") return reading.chargeThreshold > 0;
+        if (term == "Stock & Trait" || term == "Output & Capacity") return usesStock;
+        if (term == "Research") return std::ranges::find(reading.figures, "research", &CardFigure::icon) != reading.figures.end();
+        return reading.rule.find(term) != std::string::npos || std::ranges::any_of(reading.tags,
+            [term](const auto& tag) { return tag.find(term) != std::string::npos; });
+    };
+    std::string links;
+    for (const auto& [term, definition] : glossary_)
+        if (linked(term)) links += button("help-term", term, term, "help-term", definition);
+    body.SetInnerRML(cardInspector(reading) + std::move(detail) +
+        button("help-pin", reading.name, "Pin card help", "card-help-link",
+            "Read this card's rule and open definitions for its effects.") +
+        "<h3>Linked effects</h3><div class=\"card-glossary\">" + links + "</div>");
     body.SetScrollTop(0);
     element("card-close").Focus(true);
 }
@@ -298,6 +364,7 @@ bool View::backCards()
         inspectedCard_.reset();
         auto& window = element("card-window");
         show(window, false);
+        show(element("card-scrim"), false);
         if (window.IsClassSet("settlement-anchored")) {
             window.SetClass("settlement-anchored", false);
             selection_.card.reset();
@@ -313,6 +380,7 @@ bool View::backCards()
     } else if (libraryOpen_) {
         libraryOpen_ = false;
         show(element("research-library"), false);
+        show(element("research-scrim"), false);
         if (auto* opener = libraryOpener_.get()) opener->Focus(true);
         libraryOpener_.reset();
     } else return false;
@@ -320,13 +388,33 @@ bool View::backCards()
     return true;
 }
 
-void View::activateCards(std::string_view op, const std::string& id)
+void View::activateCards(std::string_view op, const std::string& id, Rml::Element& control)
 {
     if (op == "cards-close") backCards();
-    else if (op == "cards-settlement") openSettlementCard();
+    else if (op == "cards-clear" && libraryOpen_) {
+        researchFilters_ = {.pool = library_.lineagePool.empty() ? "common" : library_.lineagePool + "+common"};
+        renderLibraryFilters();
+        refreshLibraryCards();
+        element("research-scroll").SetScrollTop(0);
+        element("research-search").Focus(true);
+    }
+    else if (op == "cards-settlement") {
+        openSettlementCard();
+        if (!inspectedCard_) return;
+        cardOpener_ = control.GetObserverPtr();
+        if (selection_.card) {
+            if (auto* board = document_->GetElementById("board")) {
+                if (auto* origin = board->GetChild(static_cast<int>(*selection_.card))) placeCardInspector(*origin);
+            }
+        }
+    }
     else if (op == "cards-card") {
         const auto found = std::ranges::find(library_.cards, id, &CardReading::id);
-        if (found != library_.cards.end()) openCard(*found);
+        if (found != library_.cards.end()) {
+            openCard(*found);
+            cardOpener_ = control.GetObserverPtr();
+            placeCardInspector(control);
+        }
     } else if (op == "cards-shop") {
         const auto* shop = life_.shop ? &*life_.shop : nullptr;
         if (!shop) return;
@@ -335,6 +423,7 @@ void View::activateCards(std::string_view op, const std::string& id)
             if (auto card = session_.card(offer->art, offer->tier)) openCard(std::move(*card),
                 costMarkup(offer->price, !offer->reason.empty()) + (offer->reason.empty() ? "" :
                     "<p class=\"blocked-reason\">" + escape(offer->reason) + "</p>"));
+            if (inspectedCard_) placeCardInspector(*control.GetParentNode());
         } else {
             for (const auto* board : {&shop->practices, &shop->structures, &shop->discarded, &shop->demolished}) {
                 const auto piece = std::ranges::find(*board, id, &ShopPiece::id);
@@ -348,20 +437,9 @@ void View::activateCards(std::string_view op, const std::string& id)
         library_ = session_.researchLibrary();
         libraryOpen_ = true;
         researchFilters_ = {.pool = library_.lineagePool.empty() ? "common" : library_.lineagePool + "+common"};
-        std::vector<Option> pools{{"", "All pools"}, {"common", "Common"}, {"scholar", "Scholar"}, {"warrior", "Warrior"},
-            {"scholar+common", "Scholar + Common"}, {"warrior+common", "Warrior + Common"}};
-        std::set<std::string> traits;
-        for (const auto& card : library_.cards) traits.insert(card.traits.begin(), card.traits.end());
-        std::vector<Option> traitOptions{{"", "All Traits"}};
-        for (const auto& trait : traits) traitOptions.emplace_back(trait, trait);
-        const Option types[] = {{"", "All types"}, {"practice", "Practices"}, {"cycle", "Cycle"},
-            {"charge", "Charge"}, {"structure", "Structures"}};
-        const Option access[] = {{"", "All tiers"}, {"unlocked", "Unlocked"}, {"locked", "Locked"}};
-        element("research-filters").SetInnerRML("<input type=\"text\" id=\"research-search\" data-filter=\"search\" "
-            "aria-label=\"Search Library\" placeholder=\"Search cards\" maxlength=\"100\"/>" +
-            select("pool", "Class pool", pools, researchFilters_.pool) + select("type", "Card type", types, {}) +
-            select("trait", "Trait", traitOptions, {}) + select("availability", "Availability", access, {}));
+        renderLibraryFilters();
         show(element("cards-layer"), true);
+        show(element("research-scrim"), true);
         show(element("research-library"), true);
         researchRevision_ = ~std::uint64_t{};
         refreshResearch();

@@ -46,6 +46,10 @@ public:
         updatePreferenceControls();
     }
     bool liveMapTransitioning() const { return map_.transitioning(); }
+    enum class DockActionSlot { lowerLeft, lowerRight };
+    enum class DockActionIcon { check, enter, person };
+    void setDockAction(DockActionSlot slot, std::string_view label, DockActionIcon icon, std::string_view op, bool enabled);
+    void clearDockAction();
     void cancelInput();
     void silenceTimeline() { audio_.stop(); }
     void releaseTerrain();
@@ -68,6 +72,8 @@ private:
     SDL_FRect bounds(const char* id) const;
     static SDL_FRect bounds(Rml::Element& node);
     bool overMap(SDL_FPoint point) const;
+    bool overDockAction(SDL_FPoint point) const;
+    std::optional<DockActionSlot> dockActionSlot_;
     std::optional<std::string> hit(SDL_FPoint point) const;
     void hoverMap(SDL_FPoint point);
     void refreshMapCursor();
@@ -94,9 +100,11 @@ private:
     Rml::Element& settlementScrollTarget(Rml::Element* target) const;
     bool cardOverlayOpen() const { return libraryOpen_ || inspectedCard_.has_value(); }
     bool backCards();
-    void activateCards(std::string_view op, const std::string& id);
+    void activateCards(std::string_view op, const std::string& id, Rml::Element& control);
     void refreshResearch();
     void refreshLibraryCards();
+    void renderLibraryFilters();
+    void placeCardInspector(Rml::Element& origin);
     void changeLibraryFilter(Rml::Element& control);
     void openCard(CardReading card, std::string detail = {});
     void openSettlementCard(Rml::Element* opener = nullptr);
@@ -111,7 +119,7 @@ private:
     std::string multiplierLedger(std::span<const Reading>) const;
     std::string costMarkup(const ShopCost&, bool blocked = false) const;
     std::string supportMarkup(std::span<const SupportChange>) const;
-    void refreshShopSupport();
+    void refreshShopSupport(bool pointerMoved = false);
     void syncOverview(const Region& region, const SettlementOverview& reading, bool comparable);
     void activateSettlement(std::string_view op, const std::string& id, Rml::Element& control);
     void cycleSettlement(bool next);
@@ -147,6 +155,7 @@ private:
     };
     std::string shopOffers(bool disabled) const;
     std::string shopDetail(bool disabled) const;
+    void refreshShopLayout(bool visible, bool disabled = false);
     std::string shopBoard(std::string_view op, bool disabled) const;
     std::string shopArt(std::string_view id, std::string_view fit = "fill") const;
     std::string shopPieceControl(std::string_view op, std::string id, std::string caption,
@@ -327,6 +336,7 @@ private:
     bool menuBusy_{};
     enum class HelpPage { closed, topic, glossary, term };
     HelpPage helpPage_{HelpPage::closed};
+    float helpGlossaryScroll_{};
     bool helpFromGlossary_{};
     bool openingTour_{}, toured_{};
     double openingElapsed_{};
@@ -446,6 +456,9 @@ private:
     std::optional<ShopControl> shopPressed_;
     Rml::ObserverPtr<Rml::Element> shopHoveredTarget_;
     bool shopDragStarted_{}, shopConstruction_{}, shopInsert_{}, shopFocusBoard_{};
+    bool shopOpen_{};
+    std::size_t shopPage_{};
+    std::string shopHeadingMarkup_, shopComposerMarkup_, shopCheckoutMarkup_;
     bool lifeRoute_{};
     bool lifeAtlas_{}, lifeChartOverview_{};
     timegraph::GenerationId lifeAdvanceAttempt_{}, lifePendingSeen_{}, dismissedLifeRecap_{};
