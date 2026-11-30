@@ -2,7 +2,7 @@
 
 ## Handoff
 
-- **Layout rebuild (v1.1.95–v1.1.98, 30 Nov 2026).** Cam flagged that native had
+- **Layout rebuild (v1.1.95–v1.1.99, 30 Nov 2026).** Cam flagged that native had
   drifted into a generic desktop layout. Native layout now follows the
   browser's arrangement (root `AGENTS.md`).
   - N07a audited 33 screens at three sizes. The spec and rebuild plan are in
@@ -80,8 +80,22 @@
       p99 3.16 vs 2.79 (control spread .05/.03/.12). Loaded scrubs still
       present in one frame. Summary transfer p95 rose from 0.14 to 0.44 ms and
       chart bytes from 8.05 to 9.86 MB, both from N07g's region summaries.
-      Evidence: `artifacts/int-v198/bench/`. N07h recovers this next.
+      Recovered in v1.1.99 (N07h, below).
+      Evidence: `artifacts/int-v198/bench/`.
     - Pending for Cam: physical Pixel install of the player and dev APKs.
+  - **v1.1.99 integrated N07h** (`69223151`, astra worker, supervisor-audited).
+    The chart reads only regions whose page record changed and keeps sparse
+    16-second envelopes for wide views. Close zoom and exact readouts still
+    use the per-second store, and population badges update their count text
+    only. Worker's quiet pairs: frame p50/p95/p99 2.10/2.44/2.63 ms against
+    v1.1.97's 2.22/2.55/2.95, and summary transfer p95 0.086 against 0.143.
+    Chart bytes fell from 9.86 MB (v1.1.98) to 1.58 MB. All loaded scrubs
+    presented in one frame. Supervisor re-ran full `verify-native -Dev
+    -Package` (126/126). Its seven pairs against v1.1.97 ran while another
+    application loaded the machine; both builds degraded alike, the
+    candidate stayed at or below control, transfer p50 halved and chart
+    bytes matched. Repeat the quiet supervisor pairs when the machine is
+    free (`artifacts/int-n07h/bench/` holds the noisy set).
 - **Wave 9 (v1.1.94, 29 Nov 2026)** reduces cutover risk.
   - **Standard pre-integration check:**
     `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
