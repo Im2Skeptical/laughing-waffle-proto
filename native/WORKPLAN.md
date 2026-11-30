@@ -7718,6 +7718,22 @@ $referenceCorpus = Join-Path (Split-Path (Get-Location) -Parent) `
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $referenceCorpus
 ```
 
+The Shop review refreshed `shop-staged-undo.png` and
+`public-works-checkout.png` in the browser/native and native before/after
+sheets at 1120 × 640, 640 × 360 and 915 × 412. The review index at
+`artifacts/n07e-review/sheet-index.json` also points to the comparison with
+the prior Shop layout. MSVC Life smokes on `437184ba` passed at all three
+sizes, including the dock action's keyboard path and the left slot's
+disabled and enabled activation. Quick passed with 15 checks. Its summary
+is `artifacts/verify-native/20261130T091016328Z-3a80deba/summary.json`.
+Full verification of the shared dock action passed 104 checks, including
+both 68-test CTest runs, the two-size app matrix, 252 replay checkpoints per
+compiler and three forecast seeds. The MSVC full matrix used `5a960388`.
+The Clang matrix, final MSVC Quick run and three standalone MSVC Life
+smokes used `437184ba`, which includes the compact placement-label tweak.
+The full summary is
+`artifacts/verify-native/20261130T090233952Z-607791fb/summary.json`.
+
 ### Frame benchmark
 
 Seven alternating MSVC `optimized` D3D11 pairs compared `83cb933c` with
