@@ -14,6 +14,10 @@ Lanes for the dev app (auto picks whichever are stale on the phone):
   art   Shared artwork changed: push only the changed files.
 Other actions:
   full    Build and install the full app (archived under artifacts/phone/apks).
+  publish Build the dev app and publish code, UI and art to the desktop store
+          (%LOCALAPPDATA%\WaffleDev) as slot -Slot (default: the branch). The
+          Waffle Dev app pulls it from dev-update-server.mjs over Tailscale or
+          the LAN. Needs no phone.
   launch  Restart the dev app and capture its log.
   logs    Capture the current log without restarting.
   status  Compare local inputs with the phone's deploy record. Changes nothing.
@@ -29,7 +33,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Conn
 #>
 [CmdletBinding()]
 param(
-	[ValidateSet('auto', 'code', 'ui', 'art', 'full', 'launch', 'logs', 'status')]
+	[ValidateSet('auto', 'code', 'ui', 'art', 'full', 'launch', 'logs', 'status', 'publish')]
 	[string]$Lane = 'auto',
 	[string]$Serial = $env:ANDROID_SERIAL,
 	# Wireless debugging: host:port shown under Developer options > Wireless debugging.
@@ -40,6 +44,8 @@ param(
 	# Redeploy the selected lanes even when the phone's record matches.
 	[switch]$Force,
 	[switch]$NoLaunch,
+	# Publish slot name; defaults to the branch. Letters, digits, '.', '_' and '-'.
+	[string]$Slot,
 	# adb executable; defaults to the project SDK's platform-tools.
 	[string]$Adb
 )
@@ -61,6 +67,70 @@ $clock = [Diagnostics.Stopwatch]::StartNew()
 
 function Write-Step([string]$Message) {
 	Write-Host ("[{0,6:0.0}s] {1}" -f $clock.Elapsed.TotalSeconds, $Message)
+}
+
+# ---- Desktop update store (shared with dev-update-server.mjs) --------------
+
+$store = Join-Path $env:LOCALAPPDATA 'WaffleDev'
+$updatePort = 5190
+
+function Get-UpdateKey {
+	$path = Join-Path $store 'key.txt'
+	if (-not (Test-Path -LiteralPath $path)) {
+		New-Item -ItemType Directory -Force -Path $store | Out-Null
+		$bytes = New-Object byte[] 24
+		[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+		[IO.File]::WriteAllText($path, (-join ($bytes | ForEach-Object { $_.ToString('x2') })))
+	}
+	return (Get-Content -LiteralPath $path -Raw).Trim()
+}
+
+# Tailscale first (works away from home), then the LAN address of the default route.
+function Get-UpdateUrls {
+	$urls = @()
+	$tailscale = Get-Command tailscale -ErrorAction SilentlyContinue
+	$fallback = 'C:\Program Files\Tailscale\tailscale.exe'
+	if (-not $tailscale -and (Test-Path -LiteralPath $fallback)) { $tailscale = Get-Command $fallback }
+	if ($tailscale) {
+		$previous = $ErrorActionPreference
+		$ErrorActionPreference = 'Continue'
+		try { $ip = "$(& $tailscale.Source ip -4 2>$null | Select-Object -First 1)".Trim() } finally { $ErrorActionPreference = $previous }
+		if ($ip -match '^\d+\.\d+\.\d+\.\d+$') { $urls += "http://${ip}:$updatePort" }
+	}
+	$route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue |
+		Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
+	if ($route) {
+		$lan = Get-NetIPAddress -InterfaceIndex $route.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1
+		if ($lan) { $urls += "http://$($lan.IPAddress):$updatePort" }
+	}
+	return ,$urls
+}
+
+function Get-SlotName {
+	$name = if ($Slot) { $Slot } else { Get-GitText @('rev-parse', '--abbrev-ref', 'HEAD') }
+	$name = ($name -replace '[^A-Za-z0-9._-]', '-').Trim('-')
+	if (-not $name) { $name = 'default' }
+	return $name
+}
+
+# Baked into the dev APK as assets/dev/update.json. The code hash lets the app
+# tell whether a published build needs a new APK.
+function Write-DevConfig([string]$CodeHash) {
+	$directory = Join-Path $native 'build\android-assets\devconfig\dev'
+	New-Item -ItemType Directory -Force -Path $directory | Out-Null
+	$config = [ordered]@{
+		format   = 'waffle-dev-config'
+		version  = 1
+		urls     = Get-UpdateUrls
+		key      = Get-UpdateKey
+		codeHash = $CodeHash
+		slot     = Get-SlotName
+	}
+	$path = Join-Path $directory 'update.json'
+	$text = $config | ConvertTo-Json -Depth 4
+	if (-not (Test-Path -LiteralPath $path) -or [IO.File]::ReadAllText($path) -ne $text) {
+		[IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding $false))
+	}
 }
 
 # ---- Toolchain -------------------------------------------------------------
@@ -234,7 +304,8 @@ function Invoke-Gradle([string]$Task) {
 function Install-Apk([string]$Apk) {
 	$mb = [math]::Round((Get-Item -LiteralPath $Apk).Length / 1MB, 1)
 	Write-Step "adb install $([IO.Path]::GetFileName($Apk)) ($mb MB)"
-	$result = Invoke-AdbRaw install -r $Apk
+	# -d: the dev app has a fixed versionCode, and older installs used the release one.
+	$result = Invoke-AdbRaw install -r -d $Apk
 	if ($result.Code -ne 0 -or $result.Text -notmatch 'Success') {
 		if ($result.Text -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') {
 			throw "The installed app has a different signing key. Uninstalling deletes its saves, so do it by hand if intended:`n  adb uninstall <package>`n$($result.Text)"
@@ -277,8 +348,10 @@ function Save-DeviceRecord($Lanes) {
 		format     = 'waffle-phone-deploy'
 		version    = 1
 		appVersion = (Get-Content -LiteralPath (Join-Path $repo 'package.json') -Raw | ConvertFrom-Json).version
+		slot       = Get-SlotName
 		branch     = Get-GitText @('rev-parse', '--abbrev-ref', 'HEAD')
 		revision   = (Get-GitText @('rev-parse', '--short', 'HEAD')) + $(if ($dirty) { '+dirty' } else { '' })
+		source     = 'adb'
 		deployedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 		lanes      = $Lanes
 	}
@@ -286,8 +359,9 @@ function Save-DeviceRecord($Lanes) {
 	[IO.File]::WriteAllText($path, ($record | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
 	Invoke-Adb push $path "$overlay/deploy.json" | Out-Null
 	# Folders adb creates are shell:ext_data_rw 2770 and the app is not in that
-	# group, so it could not enter them (seen on a Pixel 6 Pro, API 37).
-	Invoke-Adb shell find $overlay -type d -exec chmod 0771 '{}' + | Out-Null
+	# group, so it could not enter them (seen on a Pixel 6 Pro, API 37). The
+	# in-app updater also writes here. Folders the app made belong to it.
+	Invoke-Adb shell "find $overlay -type d -user shell -exec chmod 0777 {} + 2>/dev/null; true" | Out-Null
 }
 
 function Start-App([string]$Package) {
@@ -312,7 +386,17 @@ function Save-Log([string]$Package, [int]$Wait) {
 	[IO.File]::WriteAllLines($full, [string[]]$all)
 	$relevant = @($all | Where-Object { $_ -match "SDL|N04E|AndroidRuntime|DEBUG|libc|waffle|$([regex]::Escape($Package))" })
 	[IO.File]::WriteAllLines($filtered, [string[]]$relevant)
-	$crash = @($relevant | Where-Object { $_ -match 'FATAL EXCEPTION|Fatal signal|Abort message|Could not read|terminate called|Exception' })
+	# Only the app's own processes count; system_server also logs warnings
+	# that name the package, for example when the old window closes.
+	$packagePattern = [regex]::Escape($Package)
+	$pids = @($all | ForEach-Object { if ($_ -match "Start proc (\d+):$packagePattern[/ ]") { $Matches[1] } })
+	if ($running) { $pids += $running -split '\s+' }
+	$crash = @($relevant | Where-Object {
+		$_ -match 'FATAL EXCEPTION|Fatal signal|Abort message' -or
+		($_ -match '^\S+\s+\S+\s+(\d+)\s+\d+\s+(\w)\s+(\S+)' -and $Matches[1] -in $pids -and
+			($Matches[2] -eq 'F' -or ($Matches[2] -eq 'E' -and $Matches[3] -like 'SDL*') -or
+				$_ -match 'Could not read|terminate called|Exception'))
+	})
 	if ($crash.Count) {
 		Write-Host "PROBLEM: $Package logged errors. First lines:" -ForegroundColor Red
 		$crash | Select-Object -First 8 | Write-Host
@@ -326,7 +410,7 @@ function Save-Log([string]$Package, [int]$Wait) {
 
 $exitCode = 0
 Initialize-Toolchain
-Select-Device
+if ($Lane -ne 'publish') { Select-Device }
 
 if ($Lane -eq 'logs') { Save-Log $packages.dev 0; exit $exitCode }
 if ($Lane -eq 'launch') { Start-App $packages.dev; exit $exitCode }
@@ -341,6 +425,64 @@ if ($hashCacheDirty) {
 	[IO.File]::WriteAllText($hashCachePath, ($hashCache | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
 }
 Write-Step ('local code {0} - ui {1} - art {2}' -f $local.code.hash.Substring(0, 7), $local.ui.hash.Substring(0, 7), $local.art.hash.Substring(0, 7))
+
+if ($Lane -eq 'publish') {
+	$slotName = Get-SlotName
+	Write-DevConfig $local.code.hash
+	Invoke-Gradle ':app:assembleDevDebug'
+	$apk = Join-Path $android 'app\build\outputs\apk\dev\debug\app-dev-debug.apk'
+	$objects = Join-Path $store 'objects'
+	$slots = Join-Path $store 'slots'
+	New-Item -ItemType Directory -Force -Path $objects, $slots | Out-Null
+	$sizes = [ordered]@{}
+	$added = 0
+	$addObject = {
+		param([string]$Path, [string]$Hash)
+		$target = Join-Path $objects $Hash
+		if (-not (Test-Path -LiteralPath $target)) {
+			Copy-Item -LiteralPath $Path -Destination "$target.tmp" -Force
+			Move-Item -LiteralPath "$target.tmp" -Destination $target -Force
+			$script:added++
+		}
+		$sizes[$Hash] = (Get-Item -LiteralPath $target).Length
+	}
+	# Not $lane: PowerShell names are case-insensitive, and -Lane has a ValidateSet.
+	foreach ($tree in @(@{ Name = 'ui'; Root = $staged.Base }, @{ Name = 'art'; Root = $staged.Art })) {
+		foreach ($relative in @($local[$tree.Name].files.Keys)) {
+			& $addObject (Join-Path $tree.Root $relative.Replace('/', '\')) $local[$tree.Name].files[$relative]
+		}
+	}
+	$apkHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $apk).Hash.ToLowerInvariant()
+	& $addObject $apk $apkHash
+	$dirty = (& git -C $repo status --porcelain 2>$null | Select-Object -First 1)
+	$manifest = [ordered]@{
+		format      = 'waffle-dev-slot'
+		version     = 1
+		slot        = $slotName
+		branch      = Get-GitText @('rev-parse', '--abbrev-ref', 'HEAD')
+		revision    = (Get-GitText @('rev-parse', '--short', 'HEAD')) + $(if ($dirty) { '+dirty' } else { '' })
+		appVersion  = (Get-Content -LiteralPath (Join-Path $repo 'package.json') -Raw | ConvertFrom-Json).version
+		publishedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+		apk         = [ordered]@{ sha = $apkHash; size = $sizes[$apkHash] }
+		lanes       = [ordered]@{
+			code = [ordered]@{ hash = $local.code.hash }
+			ui   = [ordered]@{ hash = $local.ui.hash; files = $local.ui.files }
+			art  = [ordered]@{ hash = $local.art.hash; files = $local.art.files }
+		}
+		sizes       = $sizes
+	}
+	$slotPath = Join-Path $slots "$slotName.json"
+	[IO.File]::WriteAllText("$slotPath.tmp", ($manifest | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding $false))
+	Move-Item -LiteralPath "$slotPath.tmp" -Destination $slotPath -Force
+	Write-Step "published slot '$slotName' ($added new objects, APK $([math]::Round($sizes[$apkHash] / 1MB, 1)) MB) to $store"
+	try {
+		$null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "http://127.0.0.1:$updatePort/health"
+		Write-Step 'update server is running; Waffle Dev offers this build when it next comes to the front'
+	} catch {
+		Write-Host "The update server is not running. Start it with:`n  powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Install" -ForegroundColor Yellow
+	}
+	exit 0
+}
 
 if ($Lane -eq 'full') {
 	Invoke-Gradle ':app:assembleFullDebug'
@@ -391,6 +533,7 @@ if (-not @($selected).Count) {
 	Write-Step "deploying: $(@($selected) -join ', ')"
 	$now = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 	if ('code' -in $selected) {
+		Write-DevConfig $local.code.hash
 		Invoke-Gradle ':app:assembleDevDebug'
 		Install-Apk (Join-Path $android 'app\build\outputs\apk\dev\debug\app-dev-debug.apk')
 		$lanes.code = [ordered]@{ hash = $local.code.hash; at = $now }

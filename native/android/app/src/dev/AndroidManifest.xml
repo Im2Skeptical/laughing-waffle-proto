@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dev flavor only: desktop updates (native/tools/dev-update-server.mjs). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- The desktop serves plain HTTP inside the tailnet or LAN, behind a shared key. -->
+    <application android:usesCleartextTraffic="true">
+        <activity android:name=".WaffleActivity">
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/dev_shortcuts" />
+        </activity>
+        <!-- Exported so the launcher shortcut and adb can open it. -->
+        <activity
+            android:name=".DevUpdateActivity"
+            android:label="@string/dev_builds_long"
+            android:process=":updater"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:taskAffinity="org.waffle.nativedemo.updater"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar" />
+    </application>
+</manifest>

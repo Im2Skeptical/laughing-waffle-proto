@@ -298,3 +298,27 @@ body { width: 100%; height: 100%; margin: 0; }
   .shop-cell .shop-art { width: 25dp; height: 22dp; }
   .shop-cell p { font-size: 11dp; }
 }
+/* Landscape phones are about 410dp tall, so the front door uses the whole
+   screen. On desktop this matches only windows under about 375px. Keep this
+   block last so it overrides the rules above. RmlUi rejects comments inside
+   @media. The timegraph grows from 24% (19dp for two series labels) and the
+   Life Map candidate cards, about 156dp tall, get a shorter portrait. */
+@media (max-height: 480dp) {
+  #shell-panel { top: 3%; bottom: 3%; left: 4%; right: 4%; }
+  #shell-panel.slot-book { top: 4%; max-height: 92%; }
+  .title-menu { padding: 18dp 24dp 12dp; }
+  .title-menu h1 { font-size: 36dp; margin-top: 0; }
+  .title-motto { margin-top: 4dp; }
+  .title-rule { margin: 11dp 0; }
+  .continue-note { margin: 3dp 0 6dp; }
+  .seed-row { margin: 2dp 0 6dp; }
+  .build-badge { margin-top: 8dp; }
+  #map, #panel, #play #life-screen, #notice { bottom: 31%; }
+  #modal-dimmer { bottom: 29%; }
+  #timegraph { top: 71%; }
+  #graph-labels { top: 44dp; bottom: 26dp; }
+  .life-candidates { top: 28dp; gap: 6dp; }
+  .life-candidate { padding: 4dp; }
+  .life-portrait { height: 34%; margin-bottom: 2dp; }
+  .life-candidate h2 { font-size: 16dp; }
+}

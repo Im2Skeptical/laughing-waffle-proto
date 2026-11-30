@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Waffle Dev</string>
+    <string name="dev_builds_short">Builds</string>
+    <string name="dev_builds_long">Waffle Dev builds</string>
 </resources>

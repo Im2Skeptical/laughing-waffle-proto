@@ -8,7 +8,8 @@ file("${rootDir}/local.properties").withInputStream { localTools.load(it) }
 def toolsDir = localTools.getProperty('waffle.tools.dir', "${rootDir}/../.tools")
 def sdlJava = file("${toolsDir}/src/SDL3-3.4.20/android-project/app/src/main/java")
 def debugStore = file("${toolsDir}/android-debug.keystore")
-// android-stage.ps1 output. base/ goes into every APK, art/ only into full.
+// android-stage.ps1 output. base/ goes into every APK, art/ only into full,
+// devconfig/ (written by phone.ps1) only into dev.
 def stagedAssets = file("${rootDir}/../build/android-assets")
 // The app version follows the root package.json: 1.1.86 -> versionCode 1001086.
 def appVersion = new groovy.json.JsonSlurper().parse(file("${rootDir}/../../package.json")).version
@@ -61,6 +62,9 @@ android {
             dimension "channel"
             applicationIdSuffix ".dev"
             versionNameSuffix "-dev"
+            // Fixed so switching to an older branch's build is never a downgrade,
+            // which an in-app install cannot do. versionName still shows the version.
+            versionCode 1
             externalNativeBuild { cmake { arguments "-DWAFFLE_BUILD_CHANNEL=dev", "-DWAFFLE_ASSET_OVERLAY=ON" } }
         }
     }
@@ -79,6 +83,10 @@ android {
         }
         full {
             assets.srcDirs += [file("${stagedAssets}/art")]
+        }
+        dev {
+            // dev/update.json: desktop addresses, key and code hash (phone.ps1).
+            assets.srcDirs += [file("${stagedAssets}/devconfig")]
         }
     }
 

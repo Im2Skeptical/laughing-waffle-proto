@@ -33,6 +33,15 @@ std::string deployDetail(const std::string& root)
 	try {
 		const auto record = core::json::parse(readAsset(path.c_str()));
 		std::string detail = text(record.find("branch"));
+		// Slots default to the branch name (with '/' as '-'); show custom ones.
+		const std::string slot = text(record.find("slot"));
+		std::string slug = detail;
+		for (char& c : slug) {
+			const bool plain = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+				c == '.' || c == '_' || c == '-';
+			if (!plain) c = '-';
+		}
+		if (!slot.empty() && slot != slug) detail = slot + (detail.empty() ? "" : " (" + detail + ")");
 		const Value* lanes = record.find("lanes");
 		for (const std::string_view lane : {"code", "ui", "art"}) {
 			const Value* entry = lanes ? lanes->find(lane) : nullptr;

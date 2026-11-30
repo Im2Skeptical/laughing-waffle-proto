@@ -130,8 +130,10 @@ touch, background/resume and graphics resource recovery.
 
 ### Phone iteration
 
-Two variants install side by side. Their versionName and versionCode follow
-the root `package.json` (1.1.87 becomes versionCode 1001087):
+Two variants install side by side. Their versionName follows the root
+`package.json`. The full app's versionCode does too (1.1.87 becomes 1001087).
+The dev app's versionCode is fixed at 1, so switching to an older branch's
+build is never a downgrade:
 
 | Variant | Package | Launcher name | Assets |
 |---|---|---|---|
@@ -178,8 +180,51 @@ Uninstalling either app deletes its saves, so the script never uninstalls.
 Stop Huawei HiSuite before using adb; it holds the interface.
 
 Wireless debugging works only while the phone is on Wi-Fi. Over Tailscale, use
-the phone's tailnet address with `-Connect`. On mobile data use the planned
-in-app updater (N02d), not adb.
+the phone's tailnet address with `-Connect`. On mobile data use the desktop
+updates below, not adb.
+
+Screen fit: Android reports only the display cutout as unsafe
+(`WaffleSurface`); SDL's default also counted the gesture edges and system bars.
+A landscape phone is about 410dp tall, so `connected-layout.rcss` ends with a
+`@media (max-height: 480dp)` block. Each change of window size or safe area is
+logged as `Viewport <w>x<h> px, <ratio> px/dp, safe ...`.
+
+### Desktop updates (no cable)
+
+Waffle Dev can also pull builds from the always-on desktop over Tailscale (or
+the LAN at home):
+
+```powershell
+# Build the dev APK and publish code, UI and art for this branch.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Lane publish
+# One time: serve %LOCALAPPDATA%\WaffleDev on port 5190 from a logon task.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Install
+# Task state, health and published slots. -Remove unregisters the task.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Status
+```
+
+Each branch publishes to its own slot (`-Slot` overrides the name). Files and
+APKs are stored once by SHA-256 under `objects/`, so slots share unchanged art.
+The server gzips downloads when that helps. Every request needs the random key
+in `key.txt`. `phone.ps1` bakes the key, the desktop's Tailscale and LAN
+addresses and the code hash into dev APKs as `assets/dev/update.json`.
+
+When Waffle Dev comes to the front (at most every 30 s), it compares its slot
+with the desktop and offers an update:
+
+- UI and art: downloaded into the overlay (SHA-256 checked), then the game
+  restarts. About a second end to end.
+- Code: downloads the APK and installs it through Android's package installer.
+  The app restarts by itself afterwards. On Cam's Pixel each code update needs
+  Android's "Update this app?" confirmation, and Google Play Protect flags the
+  self-update ("Install anyway" or "Install without scanning", which asks for
+  the fingerprint). adb installs skip both, so prefer `phone.ps1` for code when
+  the phone is reachable.
+
+"Not now" hides that exact build until something newer is published.
+Long-press the Waffle Dev icon and choose **Builds** to switch to another
+branch's slot. In-app and adb deploys share `overlay/deploy.json`, so they can
+be mixed. The badge on the title screen shows what is loaded.
 
 ## What we own
 

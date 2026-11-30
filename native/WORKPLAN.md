@@ -3,10 +3,10 @@
 ## Handoff
 
 - **30 Nov 2026, v1.1.87:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-device-verified)
-  is on `t3/mobile-build-iteration`. All lanes deploy and run on Cam's Pixel 6
-  Pro, and the badge was checked on the device. [N02d](#n02d---in-app-dev-updater-over-tailscale-planned)
-  (in-app updater over Tailscale) is next. This does not resume the paused
-  wave below.
+  and [N02d desktop updates](#n02d---in-app-dev-updater-over-tailscale-device-verified)
+  are on `t3/mobile-build-iteration` (PR #110), with the landscape-phone screen
+  fit from N02b. All three ran on Cam's Pixel 6 Pro. This does not resume the
+  paused wave below.
 - **Paused 26 Nov 2026** at main v1.1.85 (`4e5bb119`). Don't resume or
   integrate until Cam says so. Wave-4 branches from `4e5bb119`, not merged:
   - N04q Vassal decision and succession: `t3/vassal-succession-sequence`
@@ -428,6 +428,29 @@ scripted adb install/run/log-capture helper may be prepared beforehand.
 N02c provides it: run `native/tools/phone.ps1 -Lane full` for this item's
 measurements, and the default dev lanes while fixing what the device finds.
 
+Screen fit, done 30 Nov 2026 on the Pixel 6 Pro (3120x1440, 3.5 px/dp, about
+891x411dp):
+
+- The game was inset on every side because SDL's safe area includes gesture
+  edges and system bars. `WaffleSurface` now reports only the cutout (145px on
+  the left).
+- The title card overflowed the 7%/15% shell box. The `820px` width rules
+  never match on a phone, because RmlUi compares physical pixels. A last-in-file
+  `@media (max-height: 480dp)` block now:
+  - widens the shell panel and tightens the title spacing;
+  - grows the timegraph so its two series labels no longer overlap;
+  - shortens the Life Map candidate portraits so the stat lines show.
+- Checked on the device: title (no scroll), Regional Map, settlement panel and
+  Life Map candidates.
+
+Desktop is unchanged except windows under about 375px tall. Dev CTest
+connected and headless: 15/15 pass on the final run. However,
+`connected_interaction_smoke` took 59.3 s of its 60 s limit. Earlier runs timed
+out at 60 s (one with the committed stylesheet), and a manual run with the
+same software renderer took 70 s. So it is close to the limit on this machine,
+and this change did not cause that. Still open for N02b: touch input across screens, pause/resume, frame tails,
+memory and thermals.
+
 ## N02c - Phone iteration lanes (device-verified)
 
 Owner: Claude session on `t3/mobile-build-iteration` (Cam asked for it on
@@ -535,16 +558,84 @@ Next ready action: N02b on the device with `phone.ps1`. Start with
 filling the 20:9 viewport and the title fit, then touch, pause/resume and frame
 tails. N02d (in-app updater) waits for Cam.
 
-## N02d - In-app dev updater over Tailscale (planned)
+## N02d - In-app dev updater over Tailscale (device-verified)
 
-Waffle Dev fetches a build list and file manifest from the always-on desktop
-over the tailnet. It downloads changed `ui`/`art` files into the same overlay
-and writes the same `deploy.json`. For a changed `code` lane it downloads the
-dev APK and opens the Android installer, and it can do the same for the full
-app. It uploads crash logs to the desktop. The server listens only on the
-tailnet, and the app checks SHA-256 against the manifest. Needs `INTERNET` and
-`REQUEST_INSTALL_PACKAGES` in the dev flavor only. Mobile data then works
-without adb.
+Owner: Claude session on `t3/mobile-build-iteration` (Cam asked for it on
+30 Nov 2026, with the screen fit). Objective: Waffle Dev pulls builds from the
+always-on desktop without a cable.
+
+What exists (see [README desktop updates](README.md#desktop-updates-no-cable)):
+
+- `phone.ps1 -Lane publish [-Slot name]` builds the dev APK and publishes the
+  branch's code, UI and art to `%LOCALAPPDATA%\WaffleDev`. It needs no phone.
+  Files and APKs are stored once by SHA-256 under `objects/`, and each slot is a
+  JSON manifest under `slots/`. Before any dev build, `phone.ps1` writes
+  `assets/dev/update.json` into the dev APK: the desktop's Tailscale and LAN
+  URLs, the shared key and the code hash.
+- `tools/dev-update-server.mjs` (Node built-ins only) serves the slots and
+  objects on port 5190. It checks the `X-Waffle-Key` header and gzips downloads
+  when that saves at least 10%. `dev-update-server.ps1 -Install` registers
+  the per-user logon task "Waffle Dev update server" (headless `conhost`).
+  `-Status` and `-Remove` are also available.
+- Dev flavor only (`native/android/app/src/dev`): `DevHooks` runs a check
+  when the game resumes, at most every 30 s. `DevUpdateActivity`, in its own `:updater` process, offers
+  the update, applies it and restarts the game. There is also a launcher
+  shortcut, **Builds**, for picking another slot. `DevUpdates` handles the
+  manifests, the SHA-256-checked downloads, the overlay and `deploy.json`
+  (shared with adb deploys), and the PackageInstaller self-update. The full
+  flavor gets an empty `DevHooks`. The dev versionCode is fixed at 1, so
+  switching to an older build is never a downgrade.
+- `phone.ps1`: dev installs use `adb install -r -d`, and the overlay folders
+  adb creates are `0777` so the app can write there too. The deploy record
+  carries `slot` and `source`.
+
+Impact: dev tooling and the dev flavor only. No simulation, RNG, schema,
+save-format or replay change. The full app gains only the empty hook.
+
+Device run, 30 Nov 2026, Pixel 6 Pro (API 37), phone Tailscale off, so it used
+the LAN address:
+
+- Code update in-app:
+  - the prompt showed `t3/mobile-build-iteration`, "Changed: code";
+  - the 13.3 MB APK downloaded in 0.6 s (gzip);
+  - the one-time "Install unknown apps" permission was needed;
+  - then Android's "Update this app?", then Google Play Protect: "Harmful app
+    blocked", passed with "Install anyway" after Cam agreed.
+  - After the install, the updater received the result and restarted the game
+    on the new code. The installer of record became the app itself, and
+    `deploy.json` took the new code hash.
+- UI update in-app (an RCSS change): the game was back in front 0.6 s after
+  the tap, first frame in 877 ms. `phone.ps1 -Lane status` then reported all
+  lanes ok.
+- Second code update: Android's confirmation still appears
+  (`USER_ACTION_NOT_REQUIRED` does not apply to this self-update). Play Protect
+  then showed "App scan recommended". "Install without scanning" asked for
+  Cam's fingerprint. After that it installed and the game restarted by itself.
+  So, on this phone, each in-app code update takes Update, the Android
+  confirmation, a Play Protect override and the fingerprint. UI and art take
+  one tap.
+- Slot switching: with a temporary slot `switch-test` (same code, gold badge),
+  Builds -> switch-test brought the game back in 0.6 s with the gold badge.
+  Switching back restored `t3-mobile-build-iteration`, and `phone.ps1 -Lane
+  status` reported all lanes ok. The test slot was then deleted.
+- Fixed during the device run:
+  - Android re-creates the update screen after a self-update, and it then sat
+    on top of the game as a stale picker. In prompt mode with nothing stale it
+    now closes, and `onNewIntent` reloads a screen that is already open.
+  - Each new process waited out the unreachable tailnet address (2.5 s). The
+    app now tries the last address that answered first, and the connect
+    timeout is 2 s.
+  - Picker rows and the title badge name a custom slot, for example
+    `switch-test (t3/mobile-build-iteration)`.
+
+Not verified: the Tailscale path from the phone (Tailscale was off; the
+desktop side answers on 100.105.63.49), long-pressing the launcher icon for
+the Builds shortcut (adb opened the same screen), two real branches, and pulls
+over mobile data.
+
+Next ready action: with phone Tailscale on and Wi-Fi off, publish a UI change
+and confirm that the prompt and the download arrive. Then N02b. Code updates
+on the phone go more smoothly through `phone.ps1` (no Play Protect).
 
 ## N03a - Core foundations (done)
 
