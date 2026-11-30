@@ -538,7 +538,7 @@ void View::developmentSmoke(const fs::path& temporary)
         return appliedAfter;
     };
     pollDevelopment(); // Baseline timestamps before writing to the temporary copy.
-    const auto css = fixture / "connected-layout.rcss";
+    const auto css = fixture / "connected-frame.rcss";
     const Rml::Colourb expected(12, 34, 56, 255);
     const auto applied = [&] {
         return element("header").GetProperty("background-color")->Get<Rml::Colourb>() == expected;
@@ -551,7 +551,7 @@ void View::developmentSmoke(const fs::path& temporary)
     auto document = std::ifstream(rml, std::ios::binary);
     std::string edited{std::istreambuf_iterator<char>(document), std::istreambuf_iterator<char>()};
     document.close();
-    const auto location = edited.find("<div id=\"header\">");
+    const auto location = edited.find("<div id=\"header\"");
     require(location != std::string::npos, "Reload test could not find the layout insertion point");
     edited.insert(location, "<div id=\"dev-smoke-layout\">Edited RML</div>");
     std::ofstream(rml, std::ios::binary) << edited;

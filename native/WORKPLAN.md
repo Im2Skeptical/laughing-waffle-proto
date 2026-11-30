@@ -7671,6 +7671,42 @@ private IPv4 address. See [Native cases](README.md#native-cases) for the run
 commands and reporting recipe. The in-game entry follows N07f integration.
 Physical Pixel validation is Cam's after integration.
 
+Windows round trips at 1120 × 640 and 640 × 360 verified paused opening,
+Capital Census and staged Practice Reform at second 0. The separate CLI
+forecast export reopened in Settlement at second 6 and replayed through
+second 7. Each reopen matched the snapshot digest, content digest and RNG.
+The starter cases advanced to seconds 1, 1 and 148 with the same authoritative
+replay digest. All four occupied save files kept their original hashes.
+Wrong build, schema, content digest, RNG, panel, region and oversized input
+were rejected. Evidence is in `artifacts/n08b/windows-staged/`. The F6
+input also captured Live and forecast views. The latter reopened at second
+5634 in `artifacts/n08b/f6/forecast-reopen/`.
+
+The API 34 x86_64 emulator installed both application IDs, opened all
+three bundled cases via launcher shortcuts with networking disabled, and
+opened Capital Census from the LAN page in Chrome. Both applications kept
+their save hashes. The player APK did not resolve the case intent, and the
+developer app rejected a public case URL. The LAN endpoint at
+`http://192.168.1.103:5268/` served both APKs and the case list during the
+test. Captures and package inspection logs are in `artifacts/n08b/`.
+
+The Development reload smoke now edits the N07b frame stylesheet and
+finds the HUD's stable ID in the new markup. The previous stylesheet probe
+was overridden by the frame.
+
+Eight alternating optimized D3D11 runs per build used seed 42 at 1120 × 640
+with `--bench 2400 REPORT.json --long-benchmark`. Values are p50/p95/p99 in
+milliseconds. Spread is the median absolute gap between adjacent control runs.
+
+| Metric | Control | Candidate | Paired delta | Control spread |
+| --- | --- | --- | --- | --- |
+| Frame | 3.589 / 4.508 / 4.847 | 3.523 / 4.380 / 4.546 | +0.015 / +0.019 / −0.344 | 0.183 / 0.085 / 0.651 |
+| Loaded scrub to present | 3.599 / 4.508 / 4.847 | 3.537 / 4.380 / 4.546 | +0.025 / +0.019 / −0.344 | 0.183 / 0.267 / 0.651 |
+
+Both paired deltas stayed within the control spread. Loaded scrubs presented
+in one frame at all three percentiles for both builds. Raw reports and the
+aggregate are in `artifacts/n08b/bench/`.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
