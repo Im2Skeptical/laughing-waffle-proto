@@ -91,11 +91,11 @@
     v1.1.97's 2.22/2.55/2.95, and summary transfer p95 0.086 against 0.143.
     Chart bytes fell from 9.86 MB (v1.1.98) to 1.58 MB. All loaded scrubs
     presented in one frame. Supervisor re-ran full `verify-native -Dev
-    -Package` (126/126). Its seven pairs against v1.1.97 ran while another
-    application loaded the machine; both builds degraded alike, the
-    candidate stayed at or below control, transfer p50 halved and chart
-    bytes matched. Repeat the quiet supervisor pairs when the machine is
-    free (`artifacts/int-n07h/bench/` holds the noisy set).
+    -Package` (126/126). A first supervisor set ran under external load and
+    was discarded. The quiet re-run (seven pairs against v1.1.97, in
+    `artifacts/int-n07h/bench/`): frame p50/p95/p99 2.37/3.06/3.48 ms against
+    2.43/3.10/3.69 (spread .04/.04/.35), summary transfer p50 0.049 against
+    0.117, chart bytes 1.58 against 8.05 MB, one-frame loaded scrubs.
 - **Wave 9 (v1.1.94, 29 Nov 2026)** reduces cutover risk.
   - **Standard pre-integration check:**
     `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
