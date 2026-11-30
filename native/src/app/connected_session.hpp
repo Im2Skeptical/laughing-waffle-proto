@@ -159,7 +159,7 @@ private:
     double playbackSecond_{};
     int playbackRate_{};
     bool followingForecast_{};
-    std::array<timegraph::SummaryHeader, 64> headers_;
+    timegraph::SummaryChanges changes_;
     std::vector<timegraph::SiteSummary> sites_;
     std::string error_;
     std::uint64_t viewRevision_{};

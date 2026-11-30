@@ -704,15 +704,17 @@ void Session::readChart(const timegraph::Coverage& info)
 {
     if (chart_.generation != info.generation) chart_.begin(info);
     if (!info.publishedThrough || chart_.through == info.publishedThrough) return;
-    sites_.resize(headers_.size() * info.regions);
     auto next = chart_.through ? *chart_.through + 1 : info.start;
     // Leave layout, drawing and input a predictable share of every frame.
     for (int page = 0; page < 8 && next <= *info.publishedThrough; ++page) {
-        const auto count = forecast_.readSummaries(info.generation, next, headers_, sites_);
+        const auto count = forecast_.readChanges(info.generation, next, changes_);
         if (!count) break;
+        std::size_t begin = 0;
         for (std::size_t i = 0; i < count; ++i) {
-            const auto& header = headers_[i];
-            chart_.append(header, std::span(sites_).subspan(i * info.regions, info.regions));
+            const auto& header = changes_.headers[i];
+            const auto end = changes_.ends[i];
+            chart_.append(header, std::span(changes_.regions).subspan(begin, end - begin));
+            begin = end;
             if (header.terminal) {
                 projectedOutcome_ = RunOutcome{*header.terminal, static_cast<Second>(header.lossSecond),
                     static_cast<Second>(header.lossYear)};
@@ -731,15 +733,16 @@ std::size_t Session::readPlot(timegraph::GenerationId id, std::size_t scope, Sec
     const auto regions = run_->snapshot.regions.size();
     if (scope > regions) return 0;
     const auto limit = std::min<std::size_t>(values.size(), *source.through - first + 1);
-    sites_.resize(headers_.size() * regions);
+    auto& headers = changes_.headers;
+    sites_.resize(headers.size() * regions);
     std::size_t read = 0;
     while (read < limit) {
         const auto count = forecast_.readSummaries(id, first + read,
-            std::span(headers_).first(std::min(headers_.size(), limit - read)), sites_);
+            std::span(headers).first(std::min(headers.size(), limit - read)), sites_);
         if (!count) break;
         for (std::size_t i = 0; i < count; ++i) {
             const auto* site = scope ? &sites_[i * regions + scope - 1] : nullptr;
-            values[read + i] = {plotValues(headers_[i], site), site ? site->stock : timegraph::StockAmounts{}};
+            values[read + i] = {plotValues(headers[i], site), site ? site->stock : timegraph::StockAmounts{}};
         }
         read += count;
     }

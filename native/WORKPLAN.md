@@ -2,17 +2,17 @@
 
 ## Handoff
 
-- **30 Nov 2026, v1.1.99:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-device-verified)
+- **1 Dec 2026, v1.1.100:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-device-verified)
   and [N02d desktop updates](#n02d---in-app-dev-updater-over-tailscale-device-verified)
   are on `t3/mobile-build-iteration` (PR #110), with the landscape-phone screen
-  fit from N02b. The branch includes main v1.1.98 (layout rebuild and N08b
-  developer cases). N08b's dev flavor and N02c/N02d's dev flavor are now one
+  fit from N02b. The branch includes main v1.1.99 (layout rebuild, N08b
+  developer cases and N07h). N08b's dev flavor and N02c/N02d's dev flavor are now one
   app, "Laughing Waffle Dev": case links, starter shortcuts, overlay, updater
   and the Builds shortcut. Both APKs pack all art. Laughing Waffle (player)
   updates from the dev app's Builds screen, downloading only changed APK
   entries. Still to settle with Cam: N05h's LAN install page
   (`phone-build.ps1`) and the desktop update server overlap.
-- **Layout rebuild (v1.1.95–v1.1.98, 30 Nov 2026).** Cam flagged that native had
+- **Layout rebuild (v1.1.95–v1.1.99, 30 Nov 2026).** Cam flagged that native had
   drifted into a generic desktop layout. Native layout now follows the
   browser's arrangement (root `AGENTS.md`).
   - N07a audited 33 screens at three sizes. The spec and rebuild plan are in
@@ -90,8 +90,22 @@
       p99 3.16 vs 2.79 (control spread .05/.03/.12). Loaded scrubs still
       present in one frame. Summary transfer p95 rose from 0.14 to 0.44 ms and
       chart bytes from 8.05 to 9.86 MB, both from N07g's region summaries.
-      Evidence: `artifacts/int-v198/bench/`. N07h recovers this next.
+      Recovered in v1.1.99 (N07h, below).
+      Evidence: `artifacts/int-v198/bench/`.
     - Pending for Cam: physical Pixel install of the player and dev APKs.
+  - **v1.1.99 integrated N07h** (`69223151`, astra worker, supervisor-audited).
+    The chart reads only regions whose page record changed and keeps sparse
+    16-second envelopes for wide views. Close zoom and exact readouts still
+    use the per-second store, and population badges update their count text
+    only. Worker's quiet pairs: frame p50/p95/p99 2.10/2.44/2.63 ms against
+    v1.1.97's 2.22/2.55/2.95, and summary transfer p95 0.086 against 0.143.
+    Chart bytes fell from 9.86 MB (v1.1.98) to 1.58 MB. All loaded scrubs
+    presented in one frame. Supervisor re-ran full `verify-native -Dev
+    -Package` (126/126). Its seven pairs against v1.1.97 ran while another
+    application loaded the machine; both builds degraded alike, the
+    candidate stayed at or below control, transfer p50 halved and chart
+    bytes matched. Repeat the quiet supervisor pairs when the machine is
+    free (`artifacts/int-n07h/bench/` holds the noisy set).
 - **Wave 9 (v1.1.94, 29 Nov 2026)** reduces cutover risk.
   - **Standard pre-integration check:**
     `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
@@ -758,7 +772,7 @@ Screen fit, done 30 Nov 2026 on the Pixel 6 Pro (3120x1440, 3.5 px/dp, about
   - shortens the Life Map candidate portraits so the stat lines show.
 - Checked on the device: title (no scroll), Regional Map, settlement panel and
   Life Map candidates.
-- v1.1.99: the `@media (max-height: 480dp)` block was dropped when main's
+- v1.1.100: the `@media (max-height: 480dp)` block was dropped when main's
   layout rebuild (v1.1.98) was merged. The rebuild replaced the title markup it
   targeted and has its own short-screen rules, and native layout now follows
   the browser. `WaffleSurface` stays. Recheck the fit on the phone with the
@@ -962,9 +976,9 @@ Over Tailscale, 30 Nov 2026, after merging main v1.1.96 into the branch
   code 190eb8e · ui 02c8fa8 · art ca1fdd7` (Cam's screenshot). The commit is
   the pre-merge HEAD, because the build ran before the merge was committed.
 - The full app (Laughing Waffle) was not covered by the updater then. It stayed
-  at the v1.1.87 build that adb installed. v1.1.99 adds it (below).
+  at the v1.1.87 build that adb installed. v1.1.100 adds it (below).
 
-v1.1.99, 30 Nov 2026: merged main v1.1.98, which brought N08b's own dev flavor
+v1.1.100, 1 Dec 2026: merged main v1.1.98 and v1.1.99. v1.1.98 brought N08b's own dev flavor
 in the same package. They are now one dev app:
 
 - Flavors are main's `player` and `dev`. The dev app is "Laughing Waffle Dev"
@@ -982,7 +996,7 @@ in the same package. They are now one dev app:
   The phone (`DevApks`) rebuilds an APK from entries in either installed app
   and the overlay, downloads the rest, and checks each piece and the whole
   file. A code change is about 13 MB (`libmain.so`) instead of 75 MB. The whole
-  dev APK is also stored, for dev apps from before v1.1.99. Publish removes
+  dev APK is also stored, for dev apps from before v1.1.100. Publish removes
   objects that no slot lists after an hour.
 - The Builds screen lists each slot with "Load in Dev" and "Install/Update
   Laughing Waffle" (or "installed", or "older than installed": Android cannot
@@ -8684,6 +8698,149 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.p
 Use the optimized Windows build with `--seed 42 --size 1120 640 --bench 2400
 REPORT.json --long-benchmark` and alternate control and candidate across
 seven pairs. The control is `482f1436`.
+
+## N07h - Native chart transfer and loaded scrub frame time
+
+The chart now consumes the forecast page's region changes in order. The first
+second in each page supplies all regions. Later seconds carry the exact header
+and the regional records whose page indices changed. Close zoom and exact
+readouts still use the original per-second store. Store admission and the restore
+schedule are independent of the selected tab.
+
+Regional Food, Currency, population, required force, Unrest and Stock lines
+record a 16-second envelope only when the value changes. A gap inherits the
+preceding last value.
+Pairs of completed entries fold into indexed extrema for wide views. The most
+recent entry remains readable while it grows. Civilization totals use the
+existing time-indexed pyramid. The Population overlay keeps the count's text
+node across scrubs and skips badge updates when the count and owner match.
+
+The browser performance handoff is the published-coverage and per-second
+restore contract in the timegraph guardrails. The native implementation uses
+its page record indices to avoid copying repeated regional rows across the
+worker boundary. The chart's sparse envelopes are presentation data. The
+worker retains a summary and a restorable state at every published second.
+
+### Attribution
+
+The supervisor's original seven pairs isolated a +0.3061 ms median paired
+change in summary-transfer p95 from v1.1.97 to v1.1.98. Render/present p95
+rose 0.1143 ms. Sampling graph columns fell 0.0036 ms, loaded map drawing
+rose 0.0104 ms and the crest read model rose 0.0006 ms. These percentiles
+come from different samples and do not add up to total frame time.
+
+Diagnostic binaries timed calls during the replacement forecast. Each entry
+is the median of three run means, in milliseconds per loaded frame. Context
+updates include layout and can run again when a restore arrives. Timers on
+nested calls overlap. The acceptance binaries omit these probes.
+
+| Boundary | v1.1.98 | N07h |
+| --- | ---: | ---: |
+| Forecast row copy under the page lock | 0.03234 | 0.01148 |
+| Chart accumulation and chronicle processing | 0.19133 | 0.03307 |
+| Regional overlay content refresh | 0.04771 | 0.00488 |
+| Regional overlay positioning | 0.00004 | 0.00004 |
+| Series and key refresh | 0.00017 | 0.00026 |
+| Settlement panel refresh including its read model | 0.05125 | 0.04818 |
+| Dock refresh | 0.00238 | 0.00218 |
+| RmlUi context update including layout | 0.85019 | 1.02416 |
+| RmlUi context render | 0.38018 | 0.35945 |
+
+The context ran 2.49 updates per loaded frame in the control and 2.98 in the
+candidate. That increase is consistent with the early poll finding more
+restores pending after the shorter transfer. The existing late poll still
+presents those results in the same frame. Key refresh and overlay positioning
+were small in both profiles.
+
+Three alternating v1.1.98 pairs isolated the changed-region transfer with
+the old envelope storage. Summary-transfer p95 fell from 0.4614 to 0.2985 ms.
+Three more pairs with change-indexed envelopes reduced it from 0.3967 to
+0.0811 ms. The chart fell from 9,861,024 to 1,576,000 bytes. Measurements
+cover the chart's allocated containers. Preserving the clipped Stock tail in
+the final build adds 2,240 bytes. The forecast worker's separate
+charged budget was 216,299,387 bytes in both v1.1.98 and N07h.
+
+### Controlled benchmark
+
+Windows x64, MSVC Release, Direct3D 11 on the RTX 3080. Controls were
+v1.1.97 (`8badcbb4`) and this checkout's v1.1.98 (`fc31b86b`). Each had
+seven 1120 × 640 pairs with alternating first runner, seed 42 and the same
+32,192-second endpoint. The table gives the median run percentile, in ms.
+Loaded latency spans input through the first present of the restored second.
+
+| Metric | v1.1.97 | N07h paired with .97 | v1.1.98 | N07h paired with .98 |
+| --- | ---: | ---: | ---: | ---: |
+| Frame p50 / p95 / p99 | 2.215 / 2.546 / 2.952 | 2.103 / 2.440 / 2.630 | 2.239 / 2.637 / 2.943 | 2.154 / 2.398 / 2.753 |
+| Loaded scrub to present p50 / p95 / p99 | 2.215 / 2.546 / 2.952 | 2.107 / 2.440 / 2.630 | 2.253 / 2.637 / 2.943 | 2.155 / 2.398 / 2.753 |
+| Summary transfer and chart ingestion p50 / p95 / p99 | 0.097 / 0.143 / 0.181 | 0.040 / 0.086 / 0.133 | 0.186 / 0.375 / 0.595 | 0.040 / 0.081 / 0.122 |
+| Render and present p50 / p95 / p99 | 2.104 / 2.426 / 2.846 | 2.057 / 2.392 / 2.583 | 2.029 / 2.455 / 2.736 | 2.099 / 2.329 / 2.605 |
+| Largest loaded scrub (frames) | 1 | 1 | 1 | 1 |
+| Chart bytes | 8,054,128 | 1,578,240 | 9,861,024 | 1,578,240 |
+
+All 1,874 loaded candidate scrubs presented in one frame.
+The v1.1.97 control's p50 / p95 / p99 ranges (max minus min) were 0.108 / 0.298 / 1.074 ms. The median paired candidate deltas were -0.108 / -0.095 / -0.327 ms.
+The v1.1.98 control's p50 / p95 / p99 ranges (max minus min) were 0.199 / 0.360 / 0.470 ms. The median paired candidate deltas were -0.099 / -0.256 / -0.074 ms.
+
+The raw files are `artifacts/n07h/bench/confirmed-*.json`. The
+`candidate-probe-*` and `probe-*` series record independent diagnostic runs.
+`artifacts/n07h/confirmed-results.json` includes sample counts and spreads.
+The earlier `final-*` series predates the clipped Stock edge regression
+test. Every loaded scrub in that series also presented in the requesting frame.
+
+Run the workload from the executable's own directory.
+
+```powershell
+.\waffle_native_game.exe --seed 42 --size 1120 640 --bench 2400 <absolute-report.json> --long-benchmark
+```
+
+### Behavior and verification
+
+The sparse-reader test resumes at second 17 and compares reconstructed
+regions with the dense API across multiple pages and the retained cutoff at
+217. The chart tests compare first, last, minimum and maximum against dense
+samples, including a growing block, a holder disappearing and reappearing,
+zero Stock, and a viewport that ends just before removal. A separate
+differential harness compared 219,240 column queries against the unmodified
+v1.1.98 chart on the same synthetic stream. All column times and the four
+envelope values per column matched. The harness is
+`artifacts/n07h/differential.py` with results in
+`artifacts/n07h/differential.log`.
+
+The seed-42 time-inspection smoke exercises the three tabs, both scopes,
+mouse hover, tap overlap cycling, keyboard selection and the overlay on the
+restored frame. Desktop before and after captures are in
+`artifacts/n07h/before/` and `artifacts/n07h/verified-1120/`.
+`artifacts/n07h/tab-scope-comparison.png` pairs all six views. The compact
+captures are in `artifacts/n07h/verified-640/` and
+`artifacts/n07h/verified-915/`. All three region-scope image pairs match
+pixel for pixel. The commands below reproduce the desktop case from the root.
+
+```powershell
+node native/reference/time-inspection-fixture.mjs <fixture.json>
+native/build/optimized/waffle_native_game.exe --time-inspection-smoke --load <fixture.json> --seed 42 --size 1120 640 --capture <empty-directory>
+```
+
+Both verification commands ran from the checkout root and exited 0.
+
+```powershell
+$ref = 'C:/Users/User/.t3/worktrees/laughing-waffle-proto/t3-c1945048-5dd17d9d1dd01251/artifacts/native-reference'
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick -ReferenceDirectory $ref
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $ref
+```
+
+The quick run passed 16 checks. Its report is
+`artifacts/verify-native/20261130T115056714Z-07471f03/summary.json`.
+The full run passed all 106 checks in 1,059 seconds, with zero failures or
+skips. Its report is
+`artifacts/verify-native/20261130T115243450Z-bbef49f8/summary.json`.
+Both compilers passed 68 CTests, 153 step comparisons with zero masks and
+252 replay checkpoints across 34 journals. Forecasts for seeds 42, 1867
+and 7 matched through second 32,000. An earlier full run was stopped when
+the clipped Stock comparison exposed a difference. The recorded full run
+covers the correction.
+
+The v1.1.98 control build was removed after measurement. Physical-phone
+frame time remains for the phone testing milestone.
 
 ## N05 - Iteration and installed profiles (pending N04)
 

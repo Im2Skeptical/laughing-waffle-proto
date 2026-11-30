@@ -42,6 +42,19 @@ struct Storage {
     }
 };
 
+struct RegionChange {
+    std::size_t region;
+    SiteSummary values;
+};
+
+// Sequential chart reader. Each header's regional changes end at ends[row].
+// The first row of each storage page refreshes every region.
+struct SummaryChanges {
+    std::array<SummaryHeader, sim::replay_anchor_stride> headers;
+    std::array<std::size_t, sim::replay_anchor_stride> ends;
+    std::vector<RegionChange> regions;
+};
+
 class Forecast {
 public:
     // A lower limit is useful for smaller devices and pressure tests.
@@ -66,6 +79,7 @@ public:
     // Sites are in dense time-major region order.
     std::size_t readSummaries(GenerationId generation, Second first, std::span<SummaryHeader> headers,
                               std::span<SiteSummary> sites) const;
+    std::size_t readChanges(GenerationId generation, Second first, SummaryChanges& out) const;
     // At most one pending target is queued. Every reply carries the generation
     // to let the caller reject a result delivered before a later edit.
     std::future<Restore> stateAtSecond(GenerationId generation, Second second);

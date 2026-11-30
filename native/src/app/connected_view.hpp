@@ -408,6 +408,12 @@ private:
     struct GraphBadge {
         Rml::Element* element{};
         std::string content, compact, detail;
+        struct Population {
+            double count;
+            Holder holder;
+            bool operator==(const Population&) const = default;
+        };
+        std::optional<Population> population;
         int x{-1}, y{-1};
         float width{}, height{}, detailHeight{}, shownWidth{};
         SDL_FRect box{};

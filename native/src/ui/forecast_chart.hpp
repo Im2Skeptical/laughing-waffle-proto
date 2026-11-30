@@ -66,7 +66,7 @@ public:
     static constexpr std::size_t maxColumns = 224;
 
     void begin(const timegraph::Coverage& info);
-    void append(const timegraph::SummaryHeader& header, std::span<const timegraph::SiteSummary> sites);
+    void append(const timegraph::SummaryHeader& header, std::span<const timegraph::RegionChange> changes);
     void columns(Series series, std::size_t scope, Second first, Second last, std::size_t limit,
                  std::vector<Column>& out) const;
     void stockColumns(timegraph::StockType type, std::size_t scope, Second first, Second last,
@@ -83,37 +83,42 @@ public:
 
 private:
     static constexpr std::array civSeries{Series::population, Series::food, Series::currency,
-        Series::totalResidents, Series::crownResidents, Series::playerResidents, Series::monsters,
+        Series::totalResidents, Series::crownResidents, Series::monsters,
         Series::pressure, Series::resistance};
     static constexpr std::array localSeries{Series::population, Series::food, Series::currency,
-        Series::requiredForce, Series::unrest, Series::totalResidents, Series::crownResidents,
+        Series::requiredForce, Series::unrest, Series::crownResidents,
         Series::playerResidents};
     using CivBands = std::array<Band, civSeries.size()>;
-    using LocalBands = std::array<Band, localSeries.size()>;
-    struct Level {
-        std::vector<CivBands> civilization;
-        // Block-major region indices. Consecutive identical envelopes for a
-        // settlement share a record, including at coarser resolutions.
-        std::vector<std::size_t> indices;
-        static constexpr std::size_t pageSize = 128;
-        std::vector<std::vector<LocalBands>> pages;
-        const LocalBands& record(std::size_t index) const { return pages[index / pageSize][index % pageSize]; }
-        void appendLocal(const LocalBands& bands, std::size_t regionCount);
-    };
-    std::vector<Level> levels_;
-    struct StockTrack {
-        timegraph::StockType type{};
-        std::vector<std::vector<Band>> levels;
-        Band current;
-        Second next{};
-        void append(Second index, float amount);
-        void finish(Second block);
-    };
-    std::vector<std::vector<StockTrack>> stockTracks_;
+    std::vector<std::vector<CivBands>> levels_;
     CivBands currentCiv_{};
-    std::vector<LocalBands> currentSites_;
+
+    // Only blocks with a value change need a regional envelope. Gaps hold
+    // the preceding block's last value. The latest block can still grow.
+    struct Track {
+        struct Entry { Second block; Band band; };
+        std::vector<Entry> entries;
+        // Completed pairs, groups of four, etc., indexed by entry ordinal.
+        // Even a dense, rapidly changing custom series has logarithmic lookup.
+        std::vector<std::vector<Band>> groups;
+        void set(Second offset, float value);
+        Band range(Second firstBlock, Second lastBlock) const;
+        std::size_t bytes() const;
+    };
+    struct StockTrack {
+        timegraph::StockType type;
+        Track amounts;
+        struct Removal { Second offset; Band before; };
+        std::optional<Removal> removal;
+        void update(Second offset, const timegraph::StockAmounts& holders);
+    };
+    struct RegionTracks {
+        std::array<Track, localSeries.size()> fixed;
+        std::vector<StockTrack> stocks;
+    };
+    std::vector<RegionTracks> regions_;
+    void trackColumns(const Track& track, Second first, Second last, std::size_t limit,
+                      std::vector<Column>& out) const;
     void finishBlock();
-    std::vector<timegraph::SiteSummary> previousSites_;
     timegraph::SummaryHeader previous_{};
 };
 

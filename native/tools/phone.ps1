@@ -517,7 +517,7 @@ if ($Lane -eq 'publish') {
 	}
 	$devApk = Join-Path $android 'app\build\outputs\apk\dev\debug\app-dev-debug.apk'
 	$apkInfo = & $publishApk $devApk
-	# The whole dev APK too: dev apps from before v1.1.99 download it instead of a recipe.
+	# The whole dev APK too: dev apps from before v1.1.100 download it instead of a recipe.
 	& $addObject $devApk $apkInfo.sha
 	$playerInfo = $null
 	if (-not $SkipPlayer) {
