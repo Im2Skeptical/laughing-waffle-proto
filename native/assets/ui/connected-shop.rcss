@@ -91,12 +91,14 @@
     #shop-composer { padding-top: 3dp; }
     .shop-offer-name { height: 18px; padding: 0 1dp; font-size: 11dp; line-height: 9px; }
     .shop-offer-face { height: 11.5vw; }
-    .shop-offer-quote { min-height: 26px; padding: 2dp; line-height: 9px; }
+    .shop-offer-quote { position: relative; min-height: 26px; padding: 2dp; line-height: 9px; }
     .shop-offer-quote .card-price { line-height: 9px; }
     .shop-offer-quote .card-cost, .shop-unlock .card-cost { font-size: 10dp; }
     .shop-offer-quote .card-icon, .shop-unlock .card-icon { width: 10dp; height: 10dp; }
     .shop-cell-label, .shop-slot-mark { font-size: 10dp; line-height: 10dp; }
     .shop-pending-mark, .shop-receipt-placement { font-size: 9dp; }
+    .shop-receipt-placement { position: absolute; top: -14dp; left: 7%; right: 7%;
+        padding: 1dp; background-color: #171b16e5; pointer-events: none; }
     .shop-construction { margin-top: 1.65vw; }
     .shop-ticket-actions button, .shop-rail-tools button { font-size: 11dp; min-height: 20px; }
 }
