@@ -7739,11 +7739,38 @@ maximum. Raw results are in `artifacts/n07c/bench-final/`.
 
 ### Verification
 
+From the repository root, the full verifier exited 0 with 104 checks passed,
+zero failures and zero skips. It used the N07b browser corpus from
+`20261129T235838762Z-39dc2786`. The browser and reference sources match the
+corpus revision. Both optimized profiles passed all 68 CTests and the desktop
+application matrix. Forecast compiler parity matched three seeds through
+second 32,000. The run report is
+`artifacts/verify-native/20261130T083432155Z-bb56ed78/summary.json`.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $reference
+```
+
+Here `$reference` is the N07b run's `reference` directory with `traces` and
+`windows`. The 915×412 capture run used these commands from the repository
+root with `SDL_VIDEODRIVER=dummy` and a fresh output directory per command.
+
+```powershell
+$game = 'native/build/optimized/waffle_native_game.exe'
+& $game --settlement-smoke --seed 42 --size 915 412 --capture $settlementCapture
+& $game --territory-smoke artifacts/n07c/fixtures/territory.json --seed 42 --size 915 412 --capture $territoryCapture
+& $game --life-smoke artifacts/n07c/fixtures/life --seed 42 --size 915 412 --capture $lifeCapture
+```
+
 From `native/`, `ctest --preset optimized --output-on-failure --parallel 1`
 exited 0 with 68 tests passed. The MSVC step replay covered 30 windows and
 153 comparisons. The action replay matched 34 journals and 252 checkpoints.
 Separate Vassal smokes at 1120×640 and 640×360 passed all 15 browser exhibits
 after restoring the portrait shortcut to the Atlas.
+
+`npm run check:docs` and `git diff --check` passed. The capture server was
+stopped and the detached control build was removed. Physical phone testing
+remains in the integration pass.
 
 ## N05 - Iteration and installed profiles (pending N04)
 
