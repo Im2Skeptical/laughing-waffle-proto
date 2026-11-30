@@ -1,1 +1,20 @@
-<div id="shell" class="shell-overlay"><div id="shell-panel"></div></div>
+<div id="shell">
+  <div id="shell-shade"></div>
+  <div id="shell-content">
+    <div id="shell-intro">
+      <p class="title-eyebrow">A chronicle of lives &amp; lost futures</p>
+      <h1>Civilization<br />Survivor</h1>
+      <p class="title-motto">Guide a fragile realm. Turn back the years. Rewrite its fate.</p>
+    </div>
+    <div id="shell-panel"></div>
+    <div id="opening" role="dialog" aria-labelledby="loading-title">
+      <h2 id="loading-title">Preparing your chronicle</h2>
+      <p id="loading-status" class="quiet" role="status">{{status}}</p>
+      <div class="progress" role="progressbar"><div class="progress-fill" data-style-width="progress"></div></div>
+      <div class="shell-actions">
+        <button id="opening-retry" class="button primary" data-op="opening-retry">Retry</button>
+        <button id="opening-cancel" class="button" data-op="opening-cancel">Back</button>
+      </div>
+    </div>
+  </div>
+</div>

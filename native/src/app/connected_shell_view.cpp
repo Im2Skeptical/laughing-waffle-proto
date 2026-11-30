@@ -51,26 +51,23 @@ void View::refreshShell()
         openingElapsed_ = 0.;
         openingGoal_.reset();
         show(element("opening-tour"), false);
-        setOpeningGuide(false);
         notify("");
     }
 
     const auto screen = shell_.screen();
     const bool game = screen == Screen::game;
-    const bool inRun = game || screen == Screen::pause || screen == Screen::save;
-    auto& overlay = element("shell");
     auto& panel = element("shell-panel");
     if (shownScreen_ != screen) {
-        if (screen == Screen::pause && shownScreen_ == Screen::game && context_.GetFocusElement())
+        const auto previousScreen = shownScreen_;
+        if ((screen == Screen::pause || screen == Screen::newGame) && shownScreen_ == Screen::game && context_.GetFocusElement())
             pauseFocus_ = context_.GetFocusElement()->GetObserverPtr();
-        if (!inRun) {
+        if (screen == Screen::title) {
             if (graphicsOpen_) showGraphics(false);
             showMoonReference(false);
             showSeriesHelp({});
             if (shownScreen_ == Screen::game || shownScreen_ == Screen::pause || shownScreen_ == Screen::save)
                 Rml::ReleaseTextures(&bridge_);
         }
-        if (shownScreen_ == Screen::title) Rml::ReleaseTexture("connected-title", &bridge_);
         if (dialogClosedAt_) {
             show(element("reform-dialog"), false);
             dialogClosedAt_ = 0;
@@ -79,82 +76,69 @@ void View::refreshShell()
         hoveredRegion_.clear();
         refreshMapCursor();
         shownScreen_ = screen;
-        show(overlay, !game);
-        show(element("play"), inRun);
-        overlay.SetClass("over-game", inRun);
-        panel.SetClass("front-door", screen == Screen::title);
-        panel.SetClass("pause-menu", screen == Screen::pause);
-        panel.SetClass("slot-book", screen == Screen::load || screen == Screen::save || screen == Screen::import);
-        panel.SetClass("panel", !game);
+        syncShellVisibility();
+        panel.SetClass("slot-book", slotBook(screen));
         const auto* focus = context_.GetFocusElement();
         const bool keyboard = focus && focus != document_ && focus->IsPseudoClassSet("focus-visible");
 
         std::string html;
         if (screen == Screen::title) {
-            html = "<div class=\"title-mural\"><div class=\"mural-border\"></div></div>"
-                "<div class=\"title-menu enter\"><h1>Laughing Waffle</h1>"
-                "<p class=\"title-motto\">The empire fell. What will you build?</p>"
-                "<div class=\"title-rule\"></div>";
-
+            html = "<div class=\"shell-home\">";
             if (const auto latest = shell_.latest()) {
                 const auto& meta = *shell_.list().at(static_cast<std::size_t>(*latest)).metadata;
-                html += button("continue", {}, "Continue", "primary menu-choice", "Resume the most recent save.");
-                html += "<p class=\"continue-note quiet\">" + std::string(*latest == Slot::autosave ? "Autosave" :
-                    "Slot " + std::to_string(static_cast<int>(*latest))) + " · Year " + number(meta.year) +
+                const auto label = *latest == Slot::autosave ? "Autosave" : "Slot " + std::to_string(static_cast<int>(*latest));
+                html += button("continue", {}, "Continue", "primary menu-choice", "Resume the most recent save.") +
+                    "<p class=\"continue-note quiet\">" + label + " · Year " + number(meta.year) +
                     " · " + std::to_string(meta.second) + " s</p>";
-            } else {
-                html += button("continue", {}, "Continue", "menu-choice", {}, true);
-                html += "<p class=\"continue-note quiet\">No saved run yet</p>";
             }
-            html += "<div class=\"seed-row\"><label for=\"seed\">World seed</label>"
+            html += button("start", {}, "New game", shell_.latest() ? "menu-choice" : "primary menu-choice") +
+                button("load", {}, "Load game", "menu-choice") +
+                // N08a phase 1b mounts the Development-only Developer tools entry here.
+                "<div class=\"seed-row\"><label for=\"seed\">World seed</label>"
                 "<input id=\"seed\" type=\"text\" maxlength=\"10\" placeholder=\"Random\" "
                 "data-help=\"Leave blank to start with a random world seed.\" value=\"" +
-                escape(shell_.seedInput()) + "\" /></div><div class=\"shell-actions\">";
-            html += button("start", {}, "New Game", shell_.latest() ? "menu-choice" : "primary menu-choice",
-                        "Start a new world with the seed above.") +
-                button("load", {}, "Load", "menu-choice", "Browse Autosave and the manual slots.") + "</div>"
-                "<p class=\"title-build quiet\" title=\"" + buildCommit + "\">v" + gameVersion +
-                " · " + shortBuildCommit + "</p>";
+                escape(shell_.seedInput()) + "\" /></div>";
             if (shell_.diagnosticsAvailable()) {
-                html += "<div class=\"shell-actions diagnostics-actions\">" + button("copy-diagnostics", {}, "Copy diagnostics", "slot-action");
+                html += "<div class=\"shell-actions\">" + button("copy-diagnostics", {}, "Copy diagnostics", "slot-action");
 #if defined(_WIN32)
                 html += button("open-diagnostics", {}, "Open diagnostics folder", "slot-action");
 #endif
-                html += "</div><p class=\"continue-note quiet\">ZIP includes logs, crash reports and device preferences.</p>";
+                html += "</div>";
             }
-            html += "<p id=\"shell-status\" class=\"toast\" role=\"status\"></p></div>";
+            html += std::string("<p class=\"title-build quiet\" title=\"") + buildCommit + "\">v" +
+                gameVersion + " · " + shortBuildCommit + "</p></div>";
         } else if (screen == Screen::pause) {
-            html = "<div class=\"slot-page enter\"><div class=\"slot-head\"><h2>Paused</h2>" +
-                button("resume", {}, "Continue", "slot-action primary") + "</div>"
+            html = "<div class=\"shell-home\">" + button("resume", {}, "Continue", "primary menu-choice") +
+                button("start", {}, "New game", "menu-choice") + button("load", {}, "Load game", "menu-choice") +
                 "<p id=\"pause-reason\" class=\"gold\"></p><p id=\"last-save\" class=\"quiet\"></p>"
+                "<div id=\"shell-recovery\" class=\"shell-recovery\"></div>"
                 "<div class=\"shell-actions\">"
                 "<button id=\"save-game\" class=\"button\" data-op=\"save\">Save to slot</button>"
                 "<button id=\"export-game\" class=\"button\" data-op=\"export\">Export backup</button>"
-                "<button id=\"title-game\" class=\"button\" data-op=\"title\">Title screen</button></div>"
-                "<div id=\"shell-recovery\" class=\"shell-recovery\"></div>"
-                "<h3>Field guide</h3><div class=\"shell-actions\">" +
-                button("opening-founder", {}, "Founder introduction") +
-                button("opening-moon", {}, "Moon reference") + button("help-glossary", {}, "Effect glossary") +
-                "</div><p id=\"shell-status\" class=\"toast\" role=\"status\"></p></div>";
-        } else if (!game) {
+                "<button id=\"title-game\" class=\"button\" data-op=\"title\">Title screen</button></div>";
+            if (!loadingVisible_ && !openingTour_) {
+                html += "<div class=\"shell-actions\" role=\"group\" aria-label=\"Field guide\">" +
+                    button("opening-founder", {}, "Founder introduction") +
+                    button("opening-moon", {}, "Moon reference") + button("help-glossary", {}, "Effect glossary") + "</div>";
+            }
+            html += "</div>";
+        } else if (slotBook(screen)) {
             const bool saving = screen == Screen::save;
-            const bool importing = screen == Screen::import;
-            html = "<div class=\"slot-page enter\"><div class=\"slot-head\"><h2>" +
-                std::string(saving ? "Save Game" : importing ? "Import to a slot" : "Load Game") + "</h2>"
-                "<div class=\"shell-actions\">" +
-                (screen == Screen::load ? button("import", {}, "Import save", "slot-action") : "") +
-                button("back-slots", {}, "Back", "slot-action") + "</div></div><div class=\"slot-list\">";
-            for (const auto& row : shell_.list()) {
+            const bool loading = screen == Screen::load;
+            const auto heading = saving ? "Save game" : loading ? "Load game" : screen == Screen::import ? "Import to a slot" : "New game";
+            html = "<div class=\"slot-head\"><h2>" + std::string(heading) + "</h2>" +
+                (loading ? button("import", {}, "Import save file", "slot-action") : "") +
+                "</div><div id=\"slot-scroll\" class=\"slot-list\" tabindex=\"0\" role=\"group\" aria-label=\"Save slots\">";
+            const auto appendSlot = [&](const SlotInfo& row) {
                 const auto index = static_cast<int>(row.slot);
-                if ((saving || importing) && row.slot == Slot::autosave) continue;
                 const auto name = index ? "Slot " + std::to_string(index) : "Autosave";
-                const bool unavailable = screen == Screen::load && !row.metadata;
-                const bool recent = screen == Screen::load && shell_.latest() == row.slot;
-                const std::string label = screen == Screen::load ? "Load" : row.metadata || !row.error.empty() ?
-                    "Replace" : importing ? "Import" : "Save";
+                const bool unavailable = loading && !row.metadata;
+                const bool recent = loading && shell_.latest() == row.slot;
+                const std::string label = loading ? "Continue" : row.metadata || !row.error.empty() ?
+                    "Replace" : saving ? "Save" : screen == Screen::import ? "Import" : "Start here";
                 html += "<div class=\"slot " + std::string(recent ? "latest-slot" : "") +
-                    "\"><div class=\"slot-info\"><div class=\"slot-name\">" + name +
-                    (recent ? " <span class=\"quiet gold\">· Most recent</span>" : "") + "</div>";
+                    "\"><div class=\"slot-info\"><h3 class=\"slot-name\">" + name +
+                    (recent ? " <span class=\"quiet gold\">· Most recent</span>" : "") + "</h3>";
                 if (const auto& meta = row.metadata) {
                     html += "<p class=\"quiet\">Year " + number(meta->year) + " · " + std::to_string(meta->second) +
                         " s · " + std::to_string(meta->regions) + " regions</p><p class=\"quiet\">" +
@@ -163,11 +147,15 @@ void View::refreshShell()
                     "<p class=\"error\">" + escape(row.error) + "</p>";
                 html += "</div>" + button("slot", std::to_string(index), label, "slot-action",
                     unavailable ? "" : label + " " + name + ".", unavailable) + "</div>";
-            }
-            html += "</div>";
+            };
+            for (const auto& row : shell_.list()) if (row.slot != Slot::autosave) appendSlot(row);
+            if (loading && shell_.list().front().metadata) appendSlot(shell_.list().front());
+            html += "</div><div class=\"slot-footer\">";
             if (saving) html += "<div id=\"shell-recovery\" class=\"shell-recovery\"></div>";
-            html += "<p id=\"shell-status\" class=\"toast\" role=\"status\"></p></div>";
+            html += "<div class=\"slot-head\">" + button("back-slots", {}, "Back", "slot-action") +
+                "<span id=\"slot-scroll-cue\" class=\"quiet\">Scroll for more slots</span></div></div>";
         }
+        if (!game) html += "<p id=\"shell-status\" class=\"toast\" role=\"status\"></p>";
         panel.SetInnerRML(html);
         panel.SetScrollTop(0);
         if (game) {
@@ -176,9 +164,17 @@ void View::refreshShell()
             else document_->Focus(false);
             pauseFocus_.reset();
         }
-        else if (auto* first = panel.QuerySelector(screen == Screen::title ?
-            (shell_.latest() ? "[data-op=continue]" : "[data-op=start]") : ".slot-head button"))
-            first->Focus(keyboard);
+        else {
+            const char* focusTarget = slotBook(screen) ? "#slot-scroll" : "button";
+            if (screen == Screen::pause || screen == Screen::title) {
+                if (previousScreen == Screen::newGame) focusTarget = "[data-op=start]";
+                if (previousScreen == Screen::load) focusTarget = "[data-op=load]";
+                if (previousScreen == Screen::save) focusTarget = "#save-game";
+            } else if (screen == Screen::load && previousScreen == Screen::import) {
+                focusTarget = "[data-op=import]";
+            }
+            if (auto* first = panel.QuerySelector(focusTarget)) first->Focus(keyboard);
+        }
         markersDirty_ = true;
     }
 
@@ -276,10 +272,33 @@ void View::recoverDisplay(std::string reason)
     }
 }
 
-void View::setOpeningGuide(bool visible)
+void View::syncShellVisibility()
 {
-    openingGuide_ = visible;
-    show(element("opening-guide"), visible);
+    const bool game = shell_.screen() == Screen::game;
+    const bool covered = !game || loadingVisible_;
+    show(element("shell"), covered);
+    element("shell-panel").SetProperty("display", game ? "none" : slotBook(shell_.screen()) ? "flex" : "block");
+    show(element("opening"), game && loadingVisible_);
+    // The renderer uploads prepared terrain through the map before the shell
+    // reveals it. Keep the game geometry available behind the loading screen.
+    show(element("play"), game);
+    element("layout-frame").SetClass("shell-cover", covered);
+}
+
+void View::drawShellGate()
+{
+    if (!shellGate_) {
+        Rml::Vector2i size;
+        shellGate_ = bridge_.LoadTexture(size, "/images/sprite-sheets/chronicle-gate.png");
+    }
+    bridge_.DrawTextureCover(*shellGate_, bounds("safe-content"));
+}
+
+void View::scrollSlotBook(float delta)
+{
+    if (!slotBook(shell_.screen())) return;
+    auto& book = element("slot-scroll");
+    book.SetScrollTop(book.GetScrollTop() + delta);
 }
 
 void View::refreshOpening()
@@ -287,9 +306,10 @@ void View::refreshOpening()
     const bool preparingAtlas = shell_.guidedOpening() && !toured_ && !terrainReady();
     const bool load = session_.opening() || shell_.openingFailed() || !session_.displayed() || preparingAtlas;
     if (load != loadingVisible_) {
-        show(element("opening"), load);
-        if (!load) map_.reveal(now_);
         loadingVisible_ = load;
+        syncShellVisibility();
+        if (load && shell_.screen() == Screen::game) element("opening-cancel").Focus(false);
+        if (!load) map_.reveal(now_);
     }
     if (load) {
         const bool failed = shell_.openingFailed();
@@ -328,8 +348,7 @@ void View::finishOpeningTour()
     openingTour_ = false;
     toured_ = true;
     show(element("opening-tour"), false);
-    setOpeningGuide(true);
-    element("opening-founder").Focus(false);
+    element("live").Focus(false);
 }
 
 namespace {

@@ -122,11 +122,20 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
 
 View::~View()
 {
+    if (shellGate_) bridge_.ReleaseTexture(*shellGate_);
     if (mapCursor_) SDL_SetCursor(SDL_GetDefaultCursor());
     document_->RemoveEventListener(Rml::EventId::Click, this);
     document_->RemoveEventListener(Rml::EventId::Change, this);
     document_->Close();
     context_.RemoveDataModel("connected");
+}
+
+void View::releaseTerrain()
+{
+    map_.invalidateTerrain();
+    crests_.release();
+    if (shellGate_) bridge_.ReleaseTexture(*shellGate_);
+    shellGate_.reset();
 }
 
 Rml::Element& View::element(const char* id) const
@@ -210,7 +219,7 @@ bool View::overMap(SDL_FPoint point) const
         !(document_->IsClassSet("settlement-selected") && !lifeOpen_ && contains(bounds("panel"), point)) &&
         !(lifeAtlas_ && contains(bounds("life-inspector"), point)) &&
         !(graphicsOpen_ && contains(bounds("map-graphics"), point)) &&
-        !(openingGuide_ && contains(bounds("opening-guide"), point)) && !overGraphInspector(point);
+        !overGraphInspector(point);
 }
 
 std::optional<std::string> View::hit(SDL_FPoint point) const
@@ -392,7 +401,7 @@ void View::refresh()
         show(element("reform-dialog"), false);
         dialogClosedAt_ = 0;
     }
-    if (shell_.screen() == Screen::title || shell_.screen() == Screen::load || shell_.screen() == Screen::import) {
+    if (shell_.screen() == Screen::title || (slotBook(shell_.screen()) && shell_.screen() != Screen::save)) {
         return;
     }
     if (!session_.previewing()) refreshLifeFlow();
@@ -529,8 +538,7 @@ void View::prepareFrame()
             refreshReadout();
         }
         const auto screen = shell_.screen();
-        const bool backdrop = (screen == Screen::pause || screen == Screen::save || shownOutcome_) &&
-            !loadingVisible_ && session_.displayed();
+        const bool backdrop = screen == Screen::game && shownOutcome_ && !loadingVisible_ && session_.displayed();
         if (timelineBackdrop_ != backdrop) {
             timelineBackdrop_ = backdrop;
             element("timegraph").SetClass("timeline-backdrop", backdrop);
@@ -538,6 +546,12 @@ void View::prepareFrame()
         }
         refreshHelp();
         updateLayout();
+        if (slotBook(screen)) {
+            auto& book = element("slot-scroll");
+            auto& cue = element("slot-scroll-cue");
+            const bool overflowing = book.GetScrollHeight() > book.GetClientHeight() + 1.f;
+            if (cue.IsClassSet("overflowing") != overflowing) cue.SetClass("overflowing", overflowing);
+        }
     };
     refreshLabels();
     // Last chance before drawing: a restore that finished during layout is
@@ -583,14 +597,16 @@ void View::drawFrame()
     colour(renderer_, {12, 16, 17, 255});
     SDL_RenderClear(renderer_);
     const auto screen = shell_.screen();
+    const bool game = screen == Screen::game;
+    const bool showRun = game && !loadingVisible_;
     const auto frame = bounds("layout-frame");
     colour(renderer_, {23, 30, 30, 255});
     SDL_RenderFillRect(renderer_, &frame);
     if (const auto* snapshot = session_.displayed(); (!lifeOpen_ || lifeAtlas_) && snapshot && !session_.opening() &&
-        (screen == Screen::game || screen == Screen::pause || screen == Screen::save)) {
+        game) {
         const auto mapStart = measureMapDraw_ ? SDL_GetTicksNS() : 0;
         const RegionalMap::Display display{now_, session_.viewRevision(), reduced_,
-            !session_.previewing() && drag_ != Drag::graph && screen == Screen::game && !shownOutcome_,
+            !session_.previewing() && drag_ != Drag::graph && !shownOutcome_,
             graphics_, lifeAtlas_ ? lifeTargets_ : garrisonHighlights_};
         const bool pressed = drag_ == Drag::map && !moved_ && pressedRegion_ == hoveredRegion_;
         map_.draw(renderer_, bounds("map"), *snapshot, session_.shapes(), selection_.region, hoveredRegion_, pressed, display);
@@ -602,7 +618,7 @@ void View::drawFrame()
         for (const auto& [anchor, label] : markerLeaders_)
             line(renderer_, anchor, label, {199, 175, 120, 255});
     }
-    if (lifeOpen_ && !lifeAtlas_ && (screen == Screen::game || screen == Screen::pause || screen == Screen::save))
+    if (lifeOpen_ && !lifeAtlas_ && showRun)
         drawLifePaths();
     if (timelineBackdrop_) {
         // The RmlUi dimmer and dialog composite over these drawing layers.
@@ -614,13 +630,18 @@ void View::drawFrame()
         drawGraph();
         drawCalendar();
     }
+    if (!showRun) {
+        SDL_SetRenderClipRect(renderer_, nullptr);
+        drawShellGate();
+    }
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
     context_.Render();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
     SDL_SetRenderClipRect(renderer_, nullptr);
-    if (screen == Screen::game && !shownOutcome_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
+    if (showRun && outcomeProjected_ && !dialog_ && helpPage_ == HelpPage::closed) drawOutcomeClock();
+    if (showRun && !shownOutcome_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
         drawGraph();
-        if (!loadingVisible_) drawCalendar();
+        drawCalendar();
     }
 #if WAFFLE_DEVELOPMENT
     development_->endRender();
