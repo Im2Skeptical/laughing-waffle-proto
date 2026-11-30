@@ -71,8 +71,6 @@ private:
     std::optional<std::string> hit(SDL_FPoint point) const;
     void hoverMap(SDL_FPoint point);
     void refreshMapCursor();
-    std::optional<std::size_t> cardAt(SDL_FPoint point) const;
-    bool canStage(const Snapshot& snapshot, const Region* site) const;
     void refreshShell();
     void refreshUtility(const Snapshot* snapshot);
     void refreshOpening();
@@ -91,6 +89,7 @@ private:
     void refreshSettlementTime();
     bool backSettlement();
     bool keySettlement(SDL_Keycode key, Rml::Element* focus);
+    Rml::Element& settlementScrollTarget(Rml::Element* target) const;
     bool cardOverlayOpen() const { return libraryOpen_ || inspectedCard_.has_value(); }
     bool backCards();
     void activateCards(std::string_view op, const std::string& id);
@@ -98,7 +97,10 @@ private:
     void refreshLibraryCards();
     void changeLibraryFilter(Rml::Element& control);
     void openCard(CardReading card, std::string detail = {});
-    void openSettlementCard();
+    void openSettlementCard(Rml::Element* opener = nullptr);
+    void showSettlementReading(std::string title, std::string body, Rml::Element* opener);
+    void closeSettlementReading();
+    void placeSettlementReading(Rml::Element& reader, Rml::Element* opener) const;
     std::string cardIcon(std::string_view icon) const;
     std::string cardFace(const CardReading&) const;
     std::string cardInspector(const CardReading&) const;
@@ -109,11 +111,11 @@ private:
     std::string supportMarkup(std::span<const SupportChange>) const;
     void refreshShopSupport();
     void syncOverview(const Region& region, const SettlementOverview& reading, bool comparable);
-    void activateSettlement(std::string_view op, const std::string& id);
+    void activateSettlement(std::string_view op, const std::string& id, Rml::Element& control);
     void cycleSettlement(bool next);
     bool chooseGarrison(const std::string& id);
     void confirmGarrison();
-    std::string practiceBoard(const Snapshot& snapshot, const Region& site, bool editable) const;
+    std::string practiceBoard(const Snapshot& snapshot, const Region& site) const;
     std::string structureBoard(const StructureReading* structures);
     void refreshLife(const Snapshot& snapshot);
     std::string decisionCard(std::size_t index, const LifeChoice&, bool selected, bool disabled) const;
@@ -202,8 +204,7 @@ private:
     void selectRegion(std::string region);
     void setSettlementScreen(bool open);
     void navigateMap(SDL_Keycode key);
-    void reviewReform();
-    enum class Confirmation { reform, overwrite, title, life, shop, advanceRun, newRun, garrison };
+    enum class Confirmation { overwrite, title, life, shop, advanceRun, newRun, garrison };
     void confirm(Confirmation action, std::string_view title, std::string_view copy,
         std::string_view detail, std::string_view label);
     void closeConfirmation();
@@ -277,13 +278,14 @@ private:
     Rml::ObserverPtr<Rml::Element> libraryOpener_, cardOpener_;
     std::string notice_, lastError_, pendingAction_, hoveredRegion_;
     std::string settlementHeader_, settlementTime_;
-    std::string overviewBoards_;
+    std::string overviewBoards_, settlementPracticeMarkup_, settlementConstructionMarkup_;
+    Rml::ObserverPtr<Rml::Element> settlementReadingOpener_, settlementDragScroll_;
+    bool settlementReadingOpen_{}, keyboardHelp_{};
     std::optional<Second> settlementFaceSecond_;
     SettlementTab settlementTab_{SettlementTab::overview};
     SettlementTab renderedSettlementTab_{SettlementTab::overview};
     std::optional<std::size_t> building_;
-    std::string stockDisclosure_, garrisonEntry_;
-    float stockScroll_{};
+    std::string garrisonEntry_;
     bool garrisonChoosing_{};
     std::optional<std::string> garrisonTarget_;
     std::vector<std::size_t> garrisonHighlights_;
@@ -322,10 +324,10 @@ private:
     std::optional<std::pair<std::size_t, double>> atlasTotals_;
     MapGraphics graphics_;
     bool graphicsOpen_{};
-    Confirmation confirmation_ = Confirmation::reform;
+    Confirmation confirmation_ = Confirmation::life;
     Rml::ObserverPtr<Rml::Element> dialogOpener_;
     std::string selectedRegion_;
-    std::optional<std::size_t> selectedCard_, staged_, dropTarget_;
+    std::optional<std::size_t> selectedCard_, staged_;
     std::optional<Second> hoverSecond_;
     int readoutLeft_ = -1;
     struct ExactPlot {
@@ -430,10 +432,9 @@ private:
     double mapDrawMs_{};
     bool measureMapDraw_{};
     SDL_FPoint pointer_{}, last_{}, pressed_{};
-    enum class Drag { none, map, graph, wheel, overview, card, panel, shell, help, lifePanel, lifeOffers, shop, cards, chaos, pinch };
+    enum class Drag { none, map, graph, wheel, overview, panel, shell, help, lifePanel, lifeOffers, shop, cards, chaos, settlementReading, pinch };
     float density_ = 1;
     Drag drag_ = Drag::none;
-    std::size_t draggedCard_{};
     bool moved_{};
     struct Finger { SDL_FingerID id; SDL_FPoint point; };
     std::optional<Finger> primary_, secondary_;

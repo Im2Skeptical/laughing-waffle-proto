@@ -6,3 +6,10 @@
   <button id="dialog-back" class="button decision" data-op="back">Back</button>
   <button id="dialog-confirm" class="button decision primary" data-op="confirm">Spend time and reform</button>
 </div>
+
+<div id="settlement-reading" class="panel" role="dialog" aria-labelledby="settlement-reading-title">
+  <div class="card-window-head"><h2 id="settlement-reading-title"></h2>
+    <button id="settlement-reading-close" class="button" data-op="settlement-reading-close">Close</button>
+  </div>
+  <div id="settlement-reading-scroll" class="card-window-scroll"></div>
+</div>

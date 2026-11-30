@@ -204,9 +204,12 @@ void View::syncWindow()
 
 bool View::overMap(SDL_FPoint point) const
 {
-    if (!contains(bounds("map"), point) || (lifeOpen_ && !lifeAtlas_)) return false;
+    if (!contains(bounds("map"), point) || (lifeOpen_ && !lifeAtlas_) || cardOverlayOpen() ||
+        helpPage_ != HelpPage::closed ||
+        (settlementReadingOpen_ && contains(bounds("settlement-reading"), point))) return false;
     return !contains(bounds("coming-dark"), point) && !contains(bounds("map-tools"), point) &&
         !contains(bounds("legend"), point) &&
+        (!settlementScreen_ || garrisonChoosing_ || lifeOpen_) &&
         !(document_->IsClassSet("settlement-selected") && !lifeOpen_ && contains(bounds("panel"), point)) &&
         !(lifeAtlas_ && contains(bounds("life-inspector"), point)) &&
         !(graphicsOpen_ && contains(bounds("map-graphics"), point)) &&
@@ -223,26 +226,6 @@ std::optional<std::string> View::hit(SDL_FPoint point) const
         if (index < view->regions.size() && contains(label, point)) return view->regions[index].id;
     if (const auto target = map_.hit(point, map, *view, session_.shapes())) return view->regions[target->region].id;
     return {};
-}
-
-std::optional<std::size_t> View::cardAt(SDL_FPoint point) const
-{
-    const auto* board = document_->GetElementById("board");
-    if (!board || !contains(bounds("settlement-scroll"), point)) return {};
-    for (int i = 0; i < board->GetNumChildren(); ++i) {
-        auto* card = board->GetChild(i);
-        const auto offset = card->GetAbsoluteOffset(Rml::BoxArea::Border);
-        const auto size = card->GetBox().GetSize(Rml::BoxArea::Border);
-        if (contains({offset.x, offset.y, size.x, size.y}, point)) return static_cast<std::size_t>(i);
-    }
-    return {};
-}
-
-bool View::canStage(const Snapshot& snapshot, const Region* site) const
-{
-    return !session_.previewing() && !session_.busy() && site && site->holder == Holder::player &&
-        site->id == snapshot.vassalRegion &&
-        std::ranges::any_of(snapshot.choices, [](const auto& choice) { return choice.kind == Decision::reorder; });
 }
 
 namespace {
@@ -417,13 +400,7 @@ void View::refresh()
     }
     if (!pendingAction_.empty() && !session_.busy()) {
         if (session_.generation() != pendingGeneration_) {
-            if (pendingAction_ == "reform") {
-                selection_.card.reset();
-                selection_.destination.reset();
-                show(element("reform-dialog"), false);
-                dialogClosedAt_ = 0;
-                notify("Practice Reform complete. Updating the forecast.");
-            } else if (pendingAction_ == "garrison") {
+            if (pendingAction_ == "garrison") {
                 notify("Garrison support updated.");
             } else if (pendingAction_ == "life" || pendingAction_ == "shop") {
                 if (pendingAction_ == "shop") {
@@ -479,7 +456,7 @@ void View::refresh()
         }
     }
     if (snapshot && lifeOpen_) refreshLife(*snapshot);
-    if ((!lifeOpen_ || lifeAtlas_) && (map_.animate(now_, reduced_) || markersDirty_)) {
+    if (((!lifeOpen_ && (!settlementScreen_ || garrisonChoosing_)) || lifeAtlas_) && (map_.animate(now_, reduced_) || markersDirty_)) {
         positionMarkers();
         markersDirty_ = false;
     }
@@ -529,7 +506,9 @@ void View::prepareFrame()
             refreshReadout();
         }
         const auto screen = shell_.screen();
-        const bool backdrop = (screen == Screen::pause || screen == Screen::save || shownOutcome_) &&
+        const bool settlementInspection = (inspectedCard_ && element("card-window").IsClassSet("settlement-anchored")) ||
+            (settlementReadingOpen_ && helpPage_ != HelpPage::closed);
+        const bool backdrop = (screen == Screen::pause || screen == Screen::save || shownOutcome_ || settlementInspection) &&
             !loadingVisible_ && session_.displayed();
         if (timelineBackdrop_ != backdrop) {
             timelineBackdrop_ = backdrop;
@@ -586,7 +565,7 @@ void View::drawFrame()
     const auto frame = bounds("layout-frame");
     colour(renderer_, {23, 30, 30, 255});
     SDL_RenderFillRect(renderer_, &frame);
-    if (const auto* snapshot = session_.displayed(); (!lifeOpen_ || lifeAtlas_) && snapshot && !session_.opening() &&
+    if (const auto* snapshot = session_.displayed(); ((!lifeOpen_ && (!settlementScreen_ || garrisonChoosing_)) || lifeAtlas_) && snapshot && !session_.opening() &&
         (screen == Screen::game || screen == Screen::pause || screen == Screen::save)) {
         const auto mapStart = measureMapDraw_ ? SDL_GetTicksNS() : 0;
         const RegionalMap::Display display{now_, session_.viewRevision(), reduced_,
