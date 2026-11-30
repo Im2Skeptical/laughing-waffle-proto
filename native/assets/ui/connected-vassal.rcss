@@ -17,6 +17,7 @@
 #life-inspector.shown { display: block; }
 .life-reader-title { display: flex; align-items: baseline; justify-content: space-between; gap: 3dp; }
 .life-reader-title .life-reader-close { min-height: 18dp; padding: 0 4dp; }
+.life-dock-covered #graph-calendar, .life-dock-covered #graph-moon-reference { display: none; }
 .life-legend { position: absolute; bottom: 4dp; left: 8dp; right: 8dp;
   font-size: 11dp; color: #d5c5a7; white-space: nowrap; pointer-events: none; }
 .life-node { position: absolute; width: 29dp; height: 29dp; margin: -14.5dp 0 0 -14.5dp;

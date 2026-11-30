@@ -2114,7 +2114,8 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         click(selector, true);
         if (confirm) click("#dialog-confirm");
         idle();
-        require(session.generation() > old, "Life Map action did not replace the forecast");
+        if (session.generation() <= old)
+            throw std::runtime_error(std::string("Life Map action did not replace the forecast: ") + selector);
     };
     const auto actionControl = [&](const auto& choice) {
         const auto found = std::ranges::find_if(view.life_.choices, choice);
@@ -2694,8 +2695,10 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                     present("founder-dossier");
                     require(session.actionCount() == count && session.displayedDigest() == digest, "Founder dossier changed the journal or state");
                     click("[data-op=life-appoint]");
+                    require(view.dialog_, "Founder appointment did not open its confirmation");
                     click("#dialog-confirm");
                     idle();
+                    require(!view.life_.actor.empty(), "Confirming the founder did not appoint the actor");
                     require(!view.document_->QuerySelector("#life-hud .progress"), "Starting Vassal showed an empty EXP bar");
                     const auto planned = std::ranges::find_if(view.life_.nodes, [&](const LifeNode& node) {
                         const auto i = static_cast<std::size_t>(&node - view.life_.nodes.data());

@@ -634,7 +634,8 @@ void View::pointer(const SDL_Event& event)
                     std::abs(xAt(live->second) - pointer_.x) <= 5.f &&
                     pointer_.y >= area.y + area.h - std::min(13.f * density_, area.h * .25f)) graphPin_ = live->second;
                 if (!graphPin_) scrubAt(pointer_.x);
-            } else if (worldInput && dockActionSlot_ != DockActionSlot::lowerRight && !dialog_ && !overGraphInspector(pointer_) &&
+            } else if (worldInput && dockActionSlot_ != DockActionSlot::lowerRight &&
+                       !document_->IsClassSet("life-dock-covered") && !dialog_ && !overGraphInspector(pointer_) &&
                        !contains(bounds("graph-moon-reference"), pointer_) && beginCalendar(pointer_)) {
                 drag_ = Drag::wheel;
                 session_.noteScrubInput();

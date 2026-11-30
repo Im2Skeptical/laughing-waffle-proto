@@ -8246,6 +8246,9 @@ replace payloads keep their individual actions.
 The successor drawer is centred on the Atlas body. The recap keeps the
 larger calendar wheel and change tiles in the body with Continue inset
 above the lower frame edge.
+The Life tableau keeps the compass hidden while it covers its upper edge.
+This preserves pointer access to the founder dossier's appointment button
+at 1120×640. Recaps leave room for the compass in the dock.
 
 Merge conflicts were in `WORKPLAN.md`, `connected_controls.cpp`,
 `connected_life_view.cpp`, `connected_view.cpp` and `connected_view.hpp`.
@@ -8258,6 +8261,16 @@ composition and the common dock. `connected.rml`, `connected-frame.rcss`
 and the incoming asset lists merged automatically. The shared smoke and
 layout and coverage records also merged automatically before the dock
 updates in this pass.
+
+Run the integrated suite with the frozen reference above.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -ReferenceDirectory $reference
+```
+
+Use the optimized Windows build with `--seed 42 --size 1120 640 --bench 2400
+REPORT.json --long-benchmark` and alternate control and candidate across
+seven pairs. The control is `482f1436`.
 
 ## N05 - Iteration and installed profiles (pending N04)
 

@@ -53,6 +53,7 @@ void View::setLifeOpen(bool open)
     element("map").SetProperty("display", open ? "none" : "block");
     document_->SetClass("life-open", open);
     document_->SetClass("life-choosing", false);
+    document_->SetClass("life-dock-covered", false);
     lifeModal_.clear();
     lifeReadingChoice_.reset();
     lifeWorldFilter_.clear();
@@ -522,6 +523,7 @@ void View::refreshLife(const Snapshot& snapshot)
     const bool opened = lifeModal_.empty() && !mode.empty();
     const bool closed = mode.empty() && !lifeModal_.empty();
     const bool enteringRecap = mode == "recap" && lifeModal_ != "recap";
+    document_->SetClass("life-dock-covered", !mode.empty() && mode != "recap");
     if (rail) {
         setDockAction(DockActionSlot::lowerLeft, "Confirm", DockActionIcon::check, "life-appoint",
             !disabled && selectedCandidate != life_.candidates.end());

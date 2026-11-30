@@ -638,6 +638,7 @@ void View::drawFrame()
     const auto screen = shell_.screen();
     const bool game = screen == Screen::game;
     const bool showRun = game && !loadingVisible_;
+    const bool drawDockCalendar = dockActionSlot_ != DockActionSlot::lowerRight && !document_->IsClassSet("life-dock-covered");
     const auto frame = bounds("layout-frame");
     colour(renderer_, {23, 30, 30, 255});
     SDL_RenderFillRect(renderer_, &frame);
@@ -678,7 +679,7 @@ void View::drawFrame()
         SDL_RenderFillRect(renderer_, &dock);
         bridge_.DrawTimegraphScroll(bounds("timegraph"));
         drawGraph();
-        if (dockActionSlot_ != DockActionSlot::lowerRight) drawCalendar();
+        if (drawDockCalendar) drawCalendar();
     }
     if (!showRun) {
         SDL_SetRenderClipRect(renderer_, nullptr);
@@ -691,7 +692,7 @@ void View::drawFrame()
     if (showRun && outcomeProjected_ && !dialog_ && helpPage_ == HelpPage::closed) drawOutcomeClock();
     if (showRun && !shownOutcome_ && !shopOpen_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
         drawGraph();
-        if (!loadingVisible_ && dockActionSlot_ != DockActionSlot::lowerRight) drawCalendar();
+        if (drawDockCalendar) drawCalendar();
     }
 #if WAFFLE_DEVELOPMENT
     development_->endRender();
