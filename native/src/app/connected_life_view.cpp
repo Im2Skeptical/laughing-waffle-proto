@@ -23,17 +23,21 @@ void line(SDL_Renderer* renderer, SDL_FPoint a, SDL_FPoint b, Colour ink)
 void View::setLifeOpen(bool open)
 {
     if (lifeOpen_ != open) runHudKey_.reset();
+    if (open) closeSettlementReading();
     lifeOpen_ = open;
+    if (!open) refreshShopLayout(false);
     lifeDirty_ = markersDirty_ = true;
     lifeNode_.clear();
     heirloomPicks_.clear();
     candidateId_.clear();
+    candidateTap_.reset();
     inspectedHeirloom_.clear();
     founderDossier_ = candidateAtlas_ = prestigeLedger_ = false;
     heirloomNextPage_ = false;
     resetShopSelection();
     shopDraft_ = {};
     shopNode_.clear();
+    shopPage_ = 0;
     lifeRoute_ = false;
     lifeRouteZoom_ = 1.f;
     lifeRoutePan_ = {};
@@ -49,13 +53,12 @@ void View::setLifeOpen(bool open)
     element("map").SetProperty("display", open ? "none" : "block");
     document_->SetClass("life-open", open);
     document_->SetClass("life-choosing", false);
-    document_->SetClass("life-dock-covered", false);
     lifeModal_.clear();
     lifeReadingChoice_.reset();
     lifeWorldFilter_.clear();
     element("life-overlay").SetClassNames("");
     element("map").SetClass("life-world", false);
-    element("life-dock-action").SetClass("shown", false);
+    clearDockAction();
     lifeModalOpener_.reset();
     refreshDock(session_.displayed());
     if (!open) element("life-toggle").Focus();
@@ -65,6 +68,8 @@ void View::setSettlementScreen(bool open)
 {
     if (settlementScreen_ == open) return;
     settlementScreen_ = open;
+    closeSettlementReading();
+    settlementDirty_ = markersDirty_ = true;
     document_->SetClass("settlement-screen", open);
     refreshDock(session_.displayed());
 }
@@ -233,6 +238,7 @@ void View::refreshLife(const Snapshot& snapshot)
             if (shopDraft_.empty() || shopNode_ != life_.current || !session_.currentDraft(shopDraft_)) {
                 shopDraft_ = session_.shopDraft();
                 shopNode_ = life_.current;
+                shopPage_ = 0;
                 shopError_.clear();
                 shopConstruction_ = life_.shop && std::ranges::any_of(life_.shop->offers, [](const ShopItem& item) {
                     return item.kind == "structure";
@@ -271,8 +277,11 @@ void View::refreshLife(const Snapshot& snapshot)
     const bool showRecap = !readOnly && recap && recap->ready && dismissedLifeRecap_ != session_.generation();
     const bool choosing = !life_.candidates.empty() && !showRecap && life_.decision != "Heirloom vault overflow";
     const auto selectedCandidate = std::ranges::find(life_.candidates, candidateId_, &LifeCandidate::id);
-    if (!choosing || selectedCandidate == life_.candidates.end()) candidateAtlas_ = founderDossier_ = false;
-    const bool showShop = life_.shop && !lifeRoute_ && !choosing;
+    if (!choosing || selectedCandidate == life_.candidates.end()) {
+        candidateAtlas_ = founderDossier_ = false;
+        candidateTap_.reset();
+    }
+    const bool showShop = life_.shop && !lifeRoute_ && !choosing && !showRecap;
     const bool founder = choosing && life_.choosingFounder;
     const bool rail = choosing && !founder;
     const bool inspecting = life_.status && (prestigeLedger_ || !inspectedHeirloom_.empty());
@@ -292,14 +301,16 @@ void View::refreshLife(const Snapshot& snapshot)
     document_->SetClass("life-choosing", choosing);
 
     auto& screen = element("life-screen");
-    auto& chart = element("life-chart");
     auto& inspector = element("life-inspector");
     auto& overlay = element("life-overlay");
+    auto& dockAction = element("dock-action");
     auto* focus = context_.GetFocusElement();
     const auto opener = focus ? focus->GetObserverPtr() : Rml::ObserverPtr<Rml::Element>{};
     const auto focusOp = focus ? focus->GetAttribute<Rml::String>("data-op", "") : "";
     const auto focusId = focus ? focus->GetAttribute<Rml::String>("data-id", "") : "";
     const bool keyboard = focus && focus->IsPseudoClassSet("focus-visible");
+    const bool hadDockFocus = focus == &dockAction;
+    refreshShopLayout(showShop, disabled);
     const auto updateMarkup = [](Rml::Element& target, std::string& cache, std::string next) {
         if (next == cache) return;
         const auto scroll = target.GetScrollTop();
@@ -309,19 +320,16 @@ void View::refreshLife(const Snapshot& snapshot)
 
     const auto hud = choosing ? std::string{} : vassalHud(life_);
     screen.SetClass("with-hud", !hud.empty());
-    screen.SetClass("with-shop", showShop);
     screen.SetClass("choosing", choosing);
     screen.SetClass("with-candidate-rail", rail || (founder && candidateAtlas_));
     screen.SetClass("founder-atlas-preview", founder && candidateAtlas_);
-    chart.SetClass("shop-floor", showShop);
     updateMarkup(element("life-hud"), lifeHudMarkup_, hud);
 
     const auto node = std::ranges::find(life_.nodes, lifeNode_, &LifeNode::id);
-    const bool showGraph = !choosing && !showShop;
+    const bool showGraph = !choosing;
     screen.SetClass("with-route", showGraph);
     std::string graph;
-    if (showShop) graph = shopOffers(disabled);
-    else if (showGraph) {
+    if (showGraph) {
         for (const auto& entry : life_.nodes) {
             const bool pinned = std::ranges::find(lifePins_, entry.id) != lifePins_.end();
             const bool chosen = entry.id == lifeNode_;
@@ -337,11 +345,7 @@ void View::refreshLife(const Snapshot& snapshot)
             "<span class=\"gold\">Current</span> · <span style=\"color:#9fbfcf;\">Completed</span> · Locked" +
             std::string(lifePins_.empty() ? "" : " · <span class=\"life-pin-legend\">Planned route</span>") + "</p>";
     }
-    if (showShop) updateMarkup(chart, lifeChartMarkup_, std::move(graph));
-    else {
-        updateMarkup(chart, lifeChartMarkup_, {});
-        updateMarkup(element("life-route-plane"), lifeRouteMarkup_, std::move(graph));
-    }
+    updateMarkup(element("life-route-plane"), lifeRouteMarkup_, std::move(graph));
 
     std::string candidates;
     if (rail) {
@@ -360,21 +364,11 @@ void View::refreshLife(const Snapshot& snapshot)
     const bool armed = life_.decision.empty() && node != life_.nodes.end() && node->status == NodeStatus::available;
     const bool canReopen = (node != life_.nodes.end() && node->status == NodeStatus::current) ||
         (!life_.decision.empty() && life_.current.empty());
-    auto& dockAction = element("life-dock-action");
-    const bool showDock = showGraph && !showRecap && !showDecision && !inspecting &&
+    const bool showRouteAction = showGraph && !showShop && !showRecap && !showDecision && !inspecting &&
         (armed || (canReopen && !life_.progress));
-    dockAction.SetClass("shown", showDock);
-    const std::string dockLabel = armed ? "Enter" : life_.shop ? "Return to Shop" : "Open decision";
-    if (showDock) {
-        if (dockAction.GetInnerRML() != dockLabel) dockAction.SetInnerRML(dockLabel);
-        dockAction.SetAttribute("aria-label", armed ? "Enter " + node->label : dockLabel);
-        if (disabled) dockAction.SetAttribute("disabled", "");
-        else dockAction.RemoveAttribute("disabled");
-    }
 
     std::string reading;
-    if (showShop) reading = shopDetail(disabled);
-    else if (showGraph && node != life_.nodes.end() && !showDecision && !showRecap && !inspecting) {
+    if (showGraph && !showShop && node != life_.nodes.end() && !showDecision && !showRecap && !inspecting) {
         reading = nodeInspection(life_, *node);
         if (!readOnly && (std::ranges::find(lifePins_, node->id) != lifePins_.end() ||
                 plannedLifeRoute(life_, {static_cast<std::size_t>(node - life_.nodes.begin())}))) {
@@ -399,21 +393,18 @@ void View::refreshLife(const Snapshot& snapshot)
                 "<div class=\"progress-fill\" style=\"width:" + number(100 * fraction) + "%;\"></div></div>";
         } else if (busy) reading += "<p class=\"pending\">Applying decision…</p>";
     }
-    if (showShop) {
-        inspector.RemoveProperty("left");
-        inspector.RemoveProperty("top");
-        inspector.RemoveAttribute("data-anchor");
-    }
     inspector.SetClass("shown", !reading.empty());
     updateMarkup(inspector, lifeInspectorMarkup_, std::move(reading));
 
     std::string mode, title, html, actions, worldReading, optionReading;
+    const bool recapChoosesVassal = showRecap && recap->ended && !snapshot.terminal;
+    bool showConfirm = false, canConfirm = false;
     if (showRecap) {
         mode = "recap";
         title = recap->ended ? "Tenure ended" : recap->delve ? "Delve resolved" : "Turning point resolved";
         html = lifeRecap(*recap, session_.calendarSteps());
-        const auto next = snapshot.terminal ? "View run outcome" : recap->ended ? "Choose Vassal" : "Continue";
-        actions = button("life-continue", {}, next, "decision primary");
+        if (!recapChoosesVassal)
+            actions = button("life-continue", {}, snapshot.terminal ? "View run outcome" : "Continue", "decision primary");
     } else if (inspecting) {
         mode = prestigeLedger_ ? "ledger" : "heirlooms";
         title = prestigeLedger_ ? "Prestige ledger" : "Heirlooms";
@@ -467,6 +458,8 @@ void View::refreshLife(const Snapshot& snapshot)
         const auto confirmationCount = std::ranges::count_if(life_.choices, [](const LifeChoice& choice) {
             return choice.command.kind == "vassalConfirmLifeNode";
         });
+        showConfirm = confirmationCount == 1 || (confirmationCount == 0 &&
+            (world || (illustrated && hasChoice("vassalSelectLifeOption"))));
         const LifePreview* preview = nullptr;
         html += std::string("<div class=\"life-choice-grid") + (illustrated ? " illustrated" : "") +
             (illustrated && lifeReadingChoice_ ? " with-reading" : "") + "\">";
@@ -480,8 +473,7 @@ void View::refreshLife(const Snapshot& snapshot)
                     return option.selected && crossroadsMode(option) == lifeWorldFilter_;
                 })) continue;
                 if (confirmationCount > 1) html += decisionCard(i, choice, false, disabled);
-                else actions += button("life-choice", std::to_string(i), "Confirm", "decision primary life-confirm",
-                    choice.reason.empty() ? choice.label : choice.reason, disabled || !choice.reason.empty());
+                else canConfirm = choice.reason.empty() && !disabled;
                 if (!preview && choice.preview) preview = &*choice.preview;
                 continue;
             }
@@ -529,7 +521,19 @@ void View::refreshLife(const Snapshot& snapshot)
 
     const bool opened = lifeModal_.empty() && !mode.empty();
     const bool closed = mode.empty() && !lifeModal_.empty();
-    document_->SetClass("life-dock-covered", showDock || !mode.empty());
+    const bool enteringRecap = mode == "recap" && lifeModal_ != "recap";
+    if (rail) {
+        setDockAction(DockActionSlot::lowerLeft, "Confirm", DockActionIcon::check, "life-appoint",
+            !disabled && selectedCandidate != life_.candidates.end());
+    } else if (recapChoosesVassal) {
+        setDockAction(DockActionSlot::lowerLeft, "Choose Vassal", DockActionIcon::person, "life-continue", !busy);
+    } else if (showConfirm) {
+        setDockAction(DockActionSlot::lowerRight, "Confirm", DockActionIcon::check, "life-confirm-choice", canConfirm);
+    } else if (showRouteAction) {
+        const auto label = armed ? "Enter" : life_.shop ? "Return to Shop" : "Open decision";
+        setDockAction(DockActionSlot::lowerRight, label, DockActionIcon::enter,
+            armed ? "life-enter-armed" : "life-open-decision", !disabled);
+    } else if (!showShop) clearDockAction();
     if (mode != lifeModal_) {
         element("map").SetClass("life-world", world);
         overlay.SetClassNames(mode.empty() ? "" : "shown " + mode);
@@ -547,27 +551,33 @@ void View::refreshLife(const Snapshot& snapshot)
     updateMarkup(element("life-option-reading"), lifeReadingMarkup_, std::move(optionReading));
     updateMarkup(element("life-world-reading"), lifeWorldMarkup_, std::move(worldReading));
     updateMarkup(element("life-tableau-actions"), lifeActionsMarkup_, std::move(actions));
+    overlay.SetClass("recap-dock-next", recapChoosesVassal);
     if (!dialog_) {
-        if (lifeModal_ == "recap" && (opened || !focusOp.starts_with("life-"))) {
-            if (auto* next = element("life-tableau-actions").QuerySelector("button")) next->Focus(keyboard);
+        if (enteringRecap) {
+            if (recapChoosesVassal) dockAction.Focus(keyboard);
+            else if (auto* next = element("life-tableau-actions").QuerySelector("button")) next->Focus(keyboard);
         } else if (opened) {
             lifeModalOpener_ = opener;
             element("life-tableau-close").Focus(keyboard);
         } else if (closed) {
-            if (showDock) dockAction.Focus(keyboard);
+            if (dockActionSlot_ && !dockAction.HasAttribute("disabled")) dockAction.Focus(keyboard);
             else if (auto* opener = lifeModalOpener_.get()) opener->Focus(keyboard);
             lifeModalOpener_.reset();
-        } else if (keyboard && focusOp.starts_with("life-")) {
+        } else if (keyboard && focusOp.starts_with("life-") && !hadDockFocus) {
             const auto selector = "[data-op=\"" + focusOp + "\"]" +
                 (focusId.empty() ? "" : "[data-id=\"" + escape(focusId) + "\"]");
-            auto* root = lifeModal_.empty() ? &screen : &overlay;
-            if (auto* next = root->QuerySelector(selector); next && !next->HasAttribute("disabled") &&
-                context_.GetFocusElement() != next) next->Focus(true);
+            auto& root = showShop ? element("shop-decision") : lifeModal_.empty() ? screen : overlay;
+            auto* next = root.QuerySelector(selector);
+            if (showShop && focusOp == "life-shop-page" && (!next || next->HasAttribute("disabled")))
+                next = element("shop-composer").QuerySelector("[data-op=life-shop-page]:not([disabled])");
+            if (next && !next->HasAttribute("disabled") && context_.GetFocusElement() != next) next->Focus(true);
+        } else if (keyboard && hadDockFocus && !dockActionSlot_) {
+            if (auto* next = element("life-route-plane").QuerySelector(".life-node.chosen")) next->Focus(true);
         }
     }
     if (shopFocusBoard_ && !dialog_) {
         shopFocusBoard_ = false;
-        if (auto* target = chart.QuerySelector(".valid-target:not(.chosen)")) {
+        if (auto* target = element("shop-composer").QuerySelector(".valid-target:not(.chosen)")) {
             target->Focus(true);
             target->ScrollIntoView(Rml::ScrollAlignment::Nearest);
         }
@@ -576,7 +586,6 @@ void View::refreshLife(const Snapshot& snapshot)
 
 void View::positionLifeReader()
 {
-    if (element("life-screen").IsClassSet("with-shop")) return;
     const auto node = std::ranges::find(life_.nodes, lifeNode_, &LifeNode::id);
     if (node == life_.nodes.end()) return;
     const auto x = 50 + lifeRoutePan_.x + (nodeX(*node) - 50) * lifeRouteZoom_;
@@ -606,7 +615,7 @@ void View::syncLifeRouteCamera()
 
 void View::drawLifePaths()
 {
-    if (document_->IsClassSet("life-choosing") || (life_.shop && !lifeRoute_)) return;
+    if (document_->IsClassSet("life-choosing")) return;
     const auto area = bounds("life-route");
     const auto plane = bounds("life-route-plane");
     const SDL_Rect clip{static_cast<int>(area.x + 1), static_cast<int>(area.y + 1),
@@ -693,8 +702,9 @@ void View::activateLife(std::string_view op, const std::string& id)
             const auto& destination = op == "life-location" ? snapshot->vassalRegion :
                 previous.empty() ? snapshot->capital : previous;
             focusVassalRegion(destination);
-            setSettlementScreen(true);
-            element("dock-atlas").Focus();
+            const bool settlement = op == "life-settlement";
+            setSettlementScreen(settlement);
+            element(settlement ? "dock-atlas" : "map").Focus();
         }
         return;
     }
@@ -718,12 +728,12 @@ void View::activateLife(std::string_view op, const std::string& id)
         }
         return;
     }
-    if (op == "life-dock-action") {
-        const auto node = std::ranges::find(life_.nodes, lifeNode_, &LifeNode::id);
-        if (life_.decision.empty() && node != life_.nodes.end() && node->status == NodeStatus::available)
-            activateLife("life-enter", node->id);
-        else if (life_.shop)
-            activateLife("life-route", {});
+    if (op == "life-enter-armed") {
+        activateLife("life-enter", lifeNode_);
+        return;
+    }
+    if (op == "life-open-decision") {
+        if (life_.shop) activateLife("life-route", {});
         else {
             lifeChartOverview_ = false;
             lifeDirty_ = true;
@@ -767,6 +777,7 @@ void View::activateLife(std::string_view op, const std::string& id)
     }
     if (op == "life-candidate" || op == "life-candidate-focus" || op == "life-candidate-back") {
         if (op == "life-candidate-back") {
+            candidateTap_.reset();
             if (candidateAtlas_) candidateAtlas_ = false;
             else {
                 founderDossier_ = false;
@@ -775,7 +786,18 @@ void View::activateLife(std::string_view op, const std::string& id)
         } else if (op == "life-candidate") {
             const auto index = std::stoul(id);
             if (index >= life_.candidates.size()) return;
-            candidateId_ = life_.candidates[index].id;
+            const auto& id = life_.candidates[index].id;
+            const auto now = SDL_GetTicks();
+            const auto* focus = context_.GetFocusElement();
+            const bool pointer = !focus || !focus->IsPseudoClassSet("focus-visible");
+            if (!life_.choosingFounder && pointer && candidateId_ == id && candidateTap_ && now - *candidateTap_ <= 450) {
+                candidateTap_.reset();
+                activateLife("life-appoint", {});
+                return;
+            }
+            if (!life_.choosingFounder && pointer) candidateTap_ = now;
+            else candidateTap_.reset();
+            candidateId_ = id;
             founderDossier_ = life_.choosingFounder;
             candidateAtlas_ = !founderDossier_;
         } else candidateAtlas_ = true;
@@ -792,6 +814,13 @@ void View::activateLife(std::string_view op, const std::string& id)
     }
     if (op == "life-continue") {
         continueLife();
+        return;
+    }
+    if (op == "life-confirm-choice") {
+        const auto choice = std::ranges::find_if(life_.choices, [](const LifeChoice& entry) {
+            return entry.command.kind == "vassalConfirmLifeNode";
+        });
+        if (choice != life_.choices.end()) activateLife("life-choice", std::to_string(choice - life_.choices.begin()));
         return;
     }
     if (op == "life-all-targets") {
@@ -841,6 +870,7 @@ void View::activateLife(std::string_view op, const std::string& id)
         if (const auto* view = session_.liveSnapshot(); view && !view->vassalRegion.empty()) selectRegion(view->vassalRegion);
         setLifeOpen(false);
     } else if (op == "life-reroll") {
+        candidateTap_.reset();
         lifeConfirm_ = LifeCommand{"settlementRerollVassals", {}, "New candidates have arrived"};
         confirm(Confirmation::life, "Reroll candidates?", "The current candidates will leave.", "Free · unlimited", "Reroll");
     } else if (op == "life-appoint") {

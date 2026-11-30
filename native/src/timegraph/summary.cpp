@@ -99,19 +99,27 @@ std::array<double, 2> assigned_by_residency(const RuntimeState& state, const Sit
     return assigned;
 }
 
-void read_local_resources(const RuntimeState& state, const Site& site, SiteSummary& row)
+void read_local_resources(const RuntimeState& state, const Site& site, SiteSummary& row, const StockCatalog* catalog)
 {
     const auto& vocabulary = state.practiceVocabulary;
-    const auto addStock = [&](auto traits, double amount) {
+    const auto addStock = [&](auto traits, double amount, StockType type) {
         const auto stock = std::max(0.0, amount);
         if (has(traits, vocabulary.edible)) row.food += stock;
         if (has(traits, vocabulary.currency)) row.currency += stock;
+        if (!type) return;
+        const auto at = std::ranges::find_if(row.stock, [type](const auto& held) {
+            return !held.type || held.type == type;
+        });
+        if (at != row.stock.end()) {
+            at->type = type;
+            at->amount += static_cast<float>(stock);
+        }
     };
     if (site.neutral) {
         const auto& market = state.tables.at(*site.neutral);
         row.housing = market.housing;
         for (const auto& stock : state.tables.view(market.stocks))
-            addStock(state.tables.view(stock.traits), stock.stock);
+            addStock(state.tables.view(stock.traits), stock.stock, catalog ? catalog->market(stock.traits) : 0);
         return;
     }
     const auto& detail = site.detailedState;
@@ -120,7 +128,7 @@ void read_local_resources(const RuntimeState& state, const Site& site, SiteSumma
         if (!slot) continue;
         const auto& stock = stockRows[slot.value];
         addStock(state.compiledContent->tables.view(definition(state, stock.practiceId).stockTraits),
-                 state.practiceStock[slot.value].value_or(0));
+                 state.practiceStock[slot.value].value_or(0), catalog ? catalog->practice(stock.practiceId) : 0);
     }
     const auto& housing = state.content->migration.structureHousing;
     for (const auto& cell : state.tables.view(detail.structureSlots.origins)) {
@@ -148,7 +156,56 @@ void read_vassal_markers(const RuntimeState& state, SummaryHeader& row)
 
 }
 
-SummaryHeader summarize(const sim::RuntimeState& state, std::span<SiteSummary> regions)
+StockCatalog::StockCatalog(const sim::RuntimeState& state)
+{
+    names_.emplace_back(); // zero represents a holder with no Stock traits
+    const auto add = [&](std::span<const TraitId> traits) -> StockType {
+        if (traits.empty()) return 0;
+        std::vector<std::string> names;
+        for (const auto trait : traits) names.emplace_back(state.name(trait));
+        std::ranges::sort(names);
+        names.erase(std::ranges::unique(names).begin(), names.end());
+        const auto at = std::ranges::find(names_, names);
+        if (at != names_.end()) return static_cast<StockType>(at - names_.begin());
+        names_.push_back(std::move(names));
+        return static_cast<StockType>(names_.size() - 1);
+    };
+    const auto& content = *state.compiledContent;
+    practices_.resize(content.practices().size());
+    for (const auto& entry : content.practices())
+        practices_[entry.key.value] = add(content.tables.view(entry.value.stockTraits));
+    for (const auto& row : state.tables.rows<NeutralStock>()) {
+        if (row.traits.size() && std::ranges::find(markets_, row.traits.begin, &decltype(markets_)::value_type::first) == markets_.end())
+            markets_.emplace_back(row.traits.begin, add(state.tables.view(row.traits)));
+    }
+    std::ranges::sort(markets_);
+}
+
+StockType StockCatalog::market(Range<TraitId> traits) const
+{
+    if (!traits.size()) return 0;
+    const auto at = std::ranges::lower_bound(markets_, traits.begin, {}, &decltype(markets_)::value_type::first);
+    return at == markets_.end() || at->first != traits.begin ? 0 : at->second;
+}
+
+std::size_t StockCatalog::bytes() const
+{
+    auto size = sizeof(*this) + practices_.capacity() * sizeof(practices_.front()) +
+        markets_.capacity() * sizeof(markets_.front()) + names_.capacity() * sizeof(names_.front());
+    for (const auto& traits : names_) {
+        size += traits.capacity() * sizeof(traits.front());
+        for (const auto& trait : traits) size += trait.capacity() + 1;
+    }
+    return size;
+}
+
+float stockAmount(const StockAmounts& held, StockType type)
+{
+    const auto at = std::ranges::find(held, type, &StockAmount::type);
+    return at == held.end() ? 0 : at->amount;
+}
+
+SummaryHeader summarize(const sim::RuntimeState& state, std::span<SiteSummary> regions, const StockCatalog* catalog)
 {
     if (regions.size() != state.hot.world.regions.size())
         throw std::invalid_argument("summary span must match the world region count");
@@ -190,13 +247,15 @@ SummaryHeader summarize(const sim::RuntimeState& state, std::span<SiteSummary> r
         const auto controller = region.controller;
         const auto player = controller == state.practiceVocabulary.player;
         auto& local = regions[site.regionId.value];
+        local.player = player;
+        local.crown = controller == state.practiceVocabulary.external;
         const auto& detail = site.detailedState;
         if (detail.history && detail.history->lastDeathSec == row.second)
             deaths += detail.history->lastDeathCount.value_or(0);
         if (detail.lastDefense && detail.lastDefense->tSec == row.second && region.lostAtSec != row.second &&
             chronicle.raids < 65535)
             ++chronicle.raids;
-        read_local_resources(state, site, local);
+        read_local_resources(state, site, local, catalog);
         const auto assigned = assigned_by_residency(state, site);
         const auto& totals = state.indexes.sites[id.value].byResidency;
         for (std::size_t i = 0; i < residencies.size(); ++i) {
@@ -231,6 +290,8 @@ SummaryHeader summarize(const sim::RuntimeState& state, std::span<SiteSummary> r
             if (control && control->unrest) local.unrestYears = std::max(0.0, control->unrest->untilSec - row.second) /
                 (4 * settings.seasonDurationSec);
         }
+        row.totalResidents += local.population;
+        if (local.crown) row.crownResidents += local.population;
         if (player) {
             row.population += local.population;
             row.food += local.food;

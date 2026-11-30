@@ -97,7 +97,7 @@ std::string candidateCards(const LifeReading& life, std::string_view selected, b
                 html += "<p class=\"candidate-signature\">" + escape(candidate.signature) + "</p><p>" +
                     escape(candidate.signatureDetail) + "</p>";
             html += "</button>";
-            html += chosen ? button("life-appoint", {}, "Selected · Confirm", "successor-footer", {}, disabled) :
+            html += chosen ? button("life-appoint", {}, "Selected · Double-tap to confirm", "successor-footer", {}, disabled) :
                 "<p class=\"successor-footer\">Tap to preview</p>";
             html += "</div>";
             continue;

@@ -9,7 +9,5 @@
       <button class="button" data-op="life-zoom" data-id="reset">Fit</button>
     </div>
   </div>
-  <div id="life-chart"></div>
   <div id="life-inspector" class="panel"></div>
 </div>
-<button id="life-dock-action" class="button primary" data-op="life-dock-action"></button>

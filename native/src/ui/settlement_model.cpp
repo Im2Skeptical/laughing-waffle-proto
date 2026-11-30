@@ -211,11 +211,17 @@ SettlementOverview overview(const RuntimeState& state, const Region& region, con
     std::string offers;
     double market = 0;
     const auto detailTraits = stockDetail.starts_with("stock-") ? stockDetail.substr(6) : std::string_view{};
-    const auto addProvider = [&](StockGroup& group, RegionId host, PracticeId practice, double amount) {
+    const auto addProvider = [&](StockGroup& group, RegionId host, Index<PracticeSlot> index, double amount) {
         if (group.traits != detailTraits) return;
         if (!group.sources.empty()) group.sources += '\n';
-        group.sources += practiceName(state, practice) + " · " + std::string(state.topology->region_name(host)) +
+        const auto& slot = state.tables.at(index);
+        group.sources += practiceName(state, slot.practiceId) + " · " + std::string(state.topology->region_name(host)) +
             " · " + units(amount);
+        if (const auto* provider = sim::territory::site_at_region(state, host)) {
+            const auto scholar = stock::workers(state, *provider)[slot.slot].scholar;
+            group.sources += " / " + units(stock::stock_capacity(state, *provider, index, scholar));
+        }
+        group.sources += " stored";
     };
     for (const auto& source : stock::stock_sources(state, site, false)) {
         if (source.traits.empty()) continue;
@@ -234,14 +240,14 @@ SettlementOverview overview(const RuntimeState& state, const Region& region, con
         auto& group = groupFor(source.traits);
         if (source.region == site.regionId) group.local += source.remaining;
         else group.linked += source.remaining;
-        addProvider(group, source.region, state.tables.at(source.practice).practiceId, source.remaining);
+        addProvider(group, source.region, source.practice, source.remaining);
     }
     for (const auto index : local.practiceSlots.slots) {
         if (!index || state.practiceStock[index.value].value_or(0) > 0) continue;
         const auto practice = state.tables.at(index).practiceId;
         const auto& def = stock::definition(state, practice);
         const auto traits = state.compiledContent->tables.view(def.stockTraits);
-        if (!traits.empty()) addProvider(groupFor(traits), site.regionId, practice, 0.);
+        if (!traits.empty()) addProvider(groupFor(traits), site.regionId, index, 0.);
     }
     std::ranges::sort(groups, {}, &StockGroup::traits);
     for (auto& group : groups) {
@@ -402,6 +408,12 @@ Demographics demographics(const RuntimeState& state, const Region& region, const
         {"Unaffiliated", "population", "unaffiliated"}};
     else result.factions = {{"Allegiance unrecorded", "population", "unaffiliated"}};
 
+    if (local.lastMeal) {
+        const auto& meal = state.tables.at(*local.lastMeal);
+        result.meal = MealReading{static_cast<Second>(meal.tSec), meal.demand, meal.consumed,
+            meal.ratio, meal.byClass.villager.ratio, meal.byClass.stranger.ratio};
+    }
+
     constexpr std::array birthLabels{"Villagers", "Strangers"};
     const std::array birthRates{settings.birthRateBronze, settings.birthRateSilver, settings.birthRateGold, settings.birthRateDiamond};
     const std::array faithDivisors{settings.bronzeChaosResistancePopulation, settings.silverChaosResistancePopulation,
@@ -411,6 +423,7 @@ Demographics demographics(const RuntimeState& state, const Region& region, const
     for (const auto residency : {Residency::villager, Residency::stranger}) {
         const auto index = static_cast<std::size_t>(residency);
         const auto& people = population_class(population, residency);
+        result.residency[index] = totals[index].total();
         const auto tier = std::ranges::find(state.faithStage.faith, people.faith.tier) - state.faithStage.faith.begin();
         const auto rate = std::clamp(birthRates[tier < 4 ? tier : 0], 0., 1.);
         if (totals[index].total() > 0) {
@@ -848,10 +861,15 @@ SettlementReading readSettlement(const RuntimeState& state, const Region& region
     if (!detailed) return result;
     const auto& site = *detailed;
     if (site.neutral) {
-        result.storefront = storefront(state, state.tables.at(*site.neutral));
+        if (tab == SettlementTab::census) result.demographics = demographics(state, region, site);
+        else result.storefront = storefront(state, state.tables.at(*site.neutral));
         return result;
     }
     switch (tab) {
+        case SettlementTab::board:
+            result.faces = practiceFaces(state, site, region);
+            result.structures = readSettlementStructures(state, site);
+            [[fallthrough]];
         case SettlementTab::overview: {
             result.overview = overview(state, region, site, stockDetail);
             const auto& board = site.detailedState.structureSlots;

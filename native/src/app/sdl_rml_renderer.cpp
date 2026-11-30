@@ -42,6 +42,21 @@ void SdlRmlRenderer::DrawTimegraphScroll(const SDL_FRect& area) {
 	if (scroll_texture_ && !SDL_RenderTexture(renderer_, scroll_texture_, &sprite, &area)) error_ = SDL_GetError();
 }
 
+void SdlRmlRenderer::DrawTextureCover(Rml::TextureHandle texture, const SDL_FRect& area) {
+	if (!texture || area.w <= 0 || area.h <= 0) return;
+	auto* image = reinterpret_cast<const Texture*>(texture)->handle;
+	float width{}, height{};
+	if (!SDL_GetTextureSize(image, &width, &height)) {
+		error_ = SDL_GetError();
+		return;
+	}
+	const float scale = std::max(area.w / width, area.h / height);
+	const float visibleWidth = std::min(width, area.w / scale);
+	const float visibleHeight = std::min(height, area.h / scale);
+	const SDL_FRect source{(width - visibleWidth) / 2, (height - visibleHeight) / 2, visibleWidth, visibleHeight};
+	if (!SDL_RenderTexture(renderer_, image, &source, &area)) error_ = SDL_GetError();
+}
+
 Rml::CompiledGeometryHandle SdlRmlRenderer::CompileGeometry(Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int> indices) {
 	auto mesh = std::make_unique<Mesh>();
 	mesh->vertices.reserve(vertices.size());

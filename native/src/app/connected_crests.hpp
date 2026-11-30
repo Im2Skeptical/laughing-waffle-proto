@@ -13,6 +13,7 @@ struct CrestArtwork {
 };
 
 std::shared_ptr<const CrestArtwork> prepareCrestArtwork();
+bool fitsRegion(const RegionalMap& map, const RegionShape& shape, SDL_FRect area, SDL_FRect box);
 
 class CrestLayer {
 public:
@@ -33,12 +34,13 @@ public:
     bool needsLayout(const Snapshot& snapshot, std::string_view selected);
     void position(const RegionalMap& map, SDL_FRect area, const Snapshot& snapshot,
         std::span<const RegionShape> shapes, std::string_view selected, std::string_view hovered,
-        float density, std::vector<SDL_FRect>& occupied);
+        float density, std::vector<SDL_FRect>& occupied, bool economic, bool unrestOverlay);
     void draw(SDL_Renderer* renderer, const RegionalMap& map, const Snapshot& snapshot,
         std::span<const RegionShape> shapes, std::string_view hovered, bool pressed, bool focused,
         RegionalMap::Display display, std::span<const TransferReading> recovered);
     const Target* hit(SDL_FPoint point) const;
     const Target* focus() const;
+    std::optional<SDL_FRect> bounds(std::size_t region) const;
     std::string help(const Snapshot& snapshot, const Target& target) const;
 
 private:
@@ -59,7 +61,7 @@ private:
     void crest(const Placement& placement, const CrestReading& row, const Values& values,
         const Region& region, bool hovered, bool pressed, bool focused, float repelAlpha);
     void packets(const RegionalMap& map, std::span<const TransferReading> transfers, std::span<const RegionShape> shapes,
-        double second);
+        double second, bool stockOnly);
     void quad(SDL_FRect box, SDL_FColor color, MapRect frame = {1, 1, 0, 0});
     void polygon(std::span<const SDL_FPoint> points, SDL_FColor color);
     void text(std::string_view value, SDL_FPoint center, float size, float maxWidth, SDL_FColor color);

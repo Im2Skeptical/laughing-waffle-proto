@@ -137,7 +137,7 @@ struct InteractionProbe {
 
     void touchHelp()
     {
-        auto& card = control("[data-op=card][data-id='1']");
+        auto& card = control("[data-op=settlement-practice][data-id='1']");
         card.ScrollIntoView(Rml::ScrollAlignment::Nearest);
         present(nullptr);
         const auto at = center(card);
@@ -192,67 +192,7 @@ struct InteractionProbe {
     void mapScrub(Session& session);
     void mapGraphics(Session& session);
 
-    void reform(Session& session, Selection& selection)
-    {
-        const auto actions = session.actionCount();
-        const auto second = session.liveSnapshot()->second;
-        selection.destination.reset();
-        present(nullptr);
-        control("#board").ScrollIntoView(Rml::ScrollAlignment::Nearest);
-        present(nullptr);
-        const auto from = center(*control("#board").GetChild(0));
-        const auto locked = center(*control("#board").GetChild(4));
-        require(control("#board").GetChild(4)->GetAttribute<bool>("data-locked", false), "Smoke requires a locked Practice slot");
-        pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, from);
-        pointer(SDL_EVENT_MOUSE_MOTION, locked);
-        pointer(SDL_EVENT_MOUSE_BUTTON_UP, locked);
-        present(nullptr);
-        require(!selection.destination && view.noticeError_ && view.notice_.find("locked") != std::string::npos,
-            "Locked drop was not rejected with a reason");
-        require(session.actionCount() == actions && session.liveSnapshot()->second == second, "Rejected drop changed Live");
-        key(SDLK_ESCAPE);
-        require(view.notice_.empty(), "Escape did not clear the rejection notice");
 
-        control("[data-op=stage][data-id='1']").Focus(true);
-        key(SDLK_RETURN);
-        present(nullptr);
-        require(selection.destination == 1 && view.context_.GetFocusElement() == &control("[data-op=review]"),
-            "Keyboard staging did not move focus to Review");
-        key(SDLK_ESCAPE);
-        present(nullptr);
-        require(!selection.destination, "Escape did not undo the staged order");
-
-        const auto touchFrom = center(*control("#board").GetChild(0));
-        const auto to = center(*control("#board").GetChild(1));
-        pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, touchFrom, true);
-        pointer(SDL_EVENT_MOUSE_MOTION, to, true);
-        present(nullptr);
-        if (!control("#board").GetChild(1)->IsClassSet("drop")) {
-            const auto area = view.bounds("panel");
-            std::fprintf(stderr, "Touch drag: from %.0f,%.0f to %.0f,%.0f in panel %.0f,%.0f %.0fx%.0f. Drag %d, target %d.\n",
-                touchFrom.x, touchFrom.y, to.x, to.y, area.x, area.y, area.w, area.h, static_cast<int>(view.drag_),
-                view.dropTarget_ ? static_cast<int>(*view.dropTarget_) : -1);
-            throw std::runtime_error("Touch drag did not show its destination");
-        }
-        pointer(SDL_EVENT_MOUSE_BUTTON_UP, to, true);
-        present("04-reform-staged");
-        require(selection.destination == 1 && session.actionCount() == actions, "Touch staging committed an action");
-        click("[data-op=review]");
-        require(view.dialog_ && session.actionCount() == actions && session.liveSnapshot()->second == second,
-            "Review consumed the Practice cost before confirmation");
-        require(control("#dialog-cost").GetInnerRML().find(session.calendarCost(*session.liveSnapshot()->shopSeconds)) != std::string::npos &&
-            control("#dialog-cost").QuerySelector(".card-icon"), "Confirmation omitted the calendar time cost or hourglass");
-        present("05-reform-confirm");
-        key(SDLK_ESCAPE);
-        present(nullptr);
-        require(!view.dialog_ && selection.destination == 1 && session.actionCount() == actions,
-            "Escape did not return to the staged order");
-        click("[data-op=review]");
-        key(SDLK_TAB);
-        require(view.context_.GetFocusElement() == &control("#dialog-confirm"), "Confirmation did not retain keyboard focus");
-        key(SDLK_RETURN);
-        require(!view.dialog_ && session.busy(), "Keyboard confirmation did not submit the Practice Reform");
-    }
 };
 
 namespace {
@@ -566,15 +506,14 @@ void InteractionProbe::forecast(Session& session)
 
     if (view.graphScope_ == civilizationScope) click("#graph-scope", true);
     click("#graph-chaos");
-    click("#graph-key-next");
-    require(control("#graph-label-one").GetInnerRML() == "Unrest left" &&
+    require(control("#graph-label-one").GetInnerRML().find("Monsters") != std::string::npos &&
         view.graphScope_ != civilizationScope && !view.graphColumns_[0].empty(),
-        "Regional Chaos tab did not draw its local threat series");
+        "Regional Chaos tab did not draw the shared Chaos series");
     present("n04i-02-settlement-chaos");
     click("#graph-scope");
     click("#graph-stock");
-    require(view.graphScope_ == civilizationScope && view.activeSeries_.size() == 4 &&
-        view.seriesChoices().test(static_cast<std::size_t>(Series::food)),
+    require(view.graphScope_ == civilizationScope &&
+        view.activeSeries_ == std::vector{GraphLine{Series::food}, GraphLine{Series::currency}},
         "Civilization Resources tab did not replace the Chaos preset");
 
     const auto boundsBefore = view.graphWindow();
@@ -670,8 +609,10 @@ void profileStartup(Session& session, Selection& selection, Shell& shell, View& 
     const auto start = probe.center(probe.control("[data-op=start]"));
     probe.pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, start);
     probe.pointer(SDL_EVENT_MOUSE_BUTTON_UP, start);
-    require(shell.screen() == Screen::game, "The first title frame did not accept New Game input");
+    require(shell.screen() == Screen::newGame, "The first title frame did not open the slot book");
     sample("title_interactive");
+    frame(nullptr);
+    probe.click("[data-op=slot][data-id='1']");
     waitFor(session, [&] { return !session.opening() && view.terrainReady(); }, frame);
     sample("atlas");
     probe.selectCapital(session, selection);
@@ -720,14 +661,15 @@ void smoke(Session& session, Selection& selection, const SmokeFrame& frame, View
         frame("02-settlement");
         if (view) {
             InteractionProbe probe{*view, frame};
-            probe.click("[data-op=settlement-tab][data-id='3']");
-            probe.click("[data-op=card][data-id='0']");
-            require(selection.card == 0, "Card click did not open Practice inspection");
             probe.touchHelp();
-            require(selection.card == 0, "Releasing touch help activated the Practice");
+            require(!selection.card, "Releasing touch help pinned the Practice");
+            probe.click("[data-op=settlement-practice][data-id='0']");
+            require(selection.card == 0, "Card click did not pin Practice inspection");
+            frame("03-practice-inspection");
+            probe.key(SDLK_ESCAPE);
             probe.pointer(SDL_EVENT_MOUSE_MOTION, {5, 5});
         } else require(selection.inspect(session.displayed(), 0), "Opening inspection failed");
-        frame("03-practice-inspection");
+        if (!view) frame("03-practice-inspection");
     }
     preparePracticeShop(session, selection, frame);
     waitFor(session, [&] {
@@ -744,13 +686,12 @@ void smoke(Session& session, Selection& selection, const SmokeFrame& frame, View
     const auto before = session.displayed()->second;
     const auto duration = session.displayed()->shopSeconds;
     require(duration.has_value(), "Practice decision did not quote its time cost");
-    if (view) InteractionProbe{*view, frame}.reform(session, selection);
-    else {
-        if (frame) frame("04-reform-staged");
-        require(session.reorder(selection.region, *selection.card, *selection.destination), "Board change rejected");
-        selection.destination.reset();
-        selection.card.reset();
-    }
+    // The Life Map smoke owns player-facing Reform. Apply the prepared action here to
+    // retain this smoke's forecast-replacement, exact replay and map-transition fixture.
+    if (frame) frame("04-forecast-edit");
+    require(session.reorder(selection.region, *selection.card, *selection.destination), "Board change rejected");
+    selection.destination.reset();
+    selection.card.reset();
     if (view) {
         waitFor(session, [&] { return !session.busy(); }, frame);
         require(view->liveMapTransitioning(), "Committed time did not start a Live map transition");
@@ -865,6 +806,8 @@ void InteractionProbe::settlement(Session& session)
 
     waitFor(session, [&] { return !session.opening(); }, present);
     selectCapital(session, view.selection_);
+    present(nullptr);
+    click("#dock-settlement");
     present("01-overview-live");
     const auto capital = view.selection_.region;
     const auto live = session.displayed()->second;
@@ -872,34 +815,38 @@ void InteractionProbe::settlement(Session& session)
     const auto journal = session.journalDigest();
     const auto openingRegion = *view.selection_.selected(session.displayed());
     checkOverview(session.replayStateForTest(live));
-    require(control("#overview-boards").GetInnerRML().find("Structures") != std::string::npos,
-        "Overview did not show both local boards");
-    click(tab(4).c_str(), true);
-    require(view.settlementReading_.demographics.has_value(), "Census tab did not resolve its read model");
-    const auto& counts = *view.settlementReading_.demographics;
-    require(counts.ages.total() == view.selection_.selected(session.displayed())->population &&
-        !counts.factions.empty() && !counts.labour.empty(), "Census cross-breakdown or labour is missing");
-    present("n04w-01-census");
-    control(".census-grid").ScrollIntoView(Rml::ScrollAlignment::Start);
-    present("n04w-02-allegiance");
-    click(tab(0).c_str());
+    require(view.settlementScreen_ && view.bounds("panel").w >= view.bounds("layout-frame").w * .95f &&
+        control("#board").GetNumChildren() == 5 && !view.document_->QuerySelector("[data-op=stage]"),
+        "Full-width Overview omitted its board or exposed standalone Reform");
+    require(view.bounds("panel").y + view.bounds("panel").h < view.bounds("timegraph").y + 4,
+        "Settlement body obscured the dock");
+    click("#settlement-labour", true);
+    require(view.settlementReadingOpen_ && control("#settlement-reading-scroll").GetInnerRML().find("Assigned labour") != std::string::npos,
+        "Construction strip did not show its Elder Order and labour reading");
+    key(SDLK_ESCAPE);
 
-    auto& overviewBody = view.element("settlement-scroll");
-    overviewBody.Focus(true);
-    key(SDLK_PAGEDOWN);
-    present(nullptr);
-    require(view.context_.GetFocusElement() == &overviewBody && overviewBody.IsPseudoClassSet("focus-visible"),
-        "Overview scroll area did not retain keyboard focus");
-    require(overviewBody.GetScrollHeight() <= overviewBody.GetClientHeight() || overviewBody.GetScrollTop() > 0,
-        "Keyboard could not scroll the Overview");
-    control(tab(1).c_str()).Focus(true);
-    auto* structureTab = &control(tab(2).c_str());
+    control(tab(0).c_str()).Focus(true);
     key(SDLK_RIGHT);
-    present("01b-tab-focus");
-    require(view.settlementTab_ == SettlementTab::structures &&
-        view.context_.GetFocusElement() == structureTab && structureTab->IsPseudoClassSet("focus-visible") &&
-        structureTab->GetAttribute<Rml::String>("aria-selected", "") == "true",
-        "Keyboard did not select Structures and keep its tab focused");
+    present("n04w-01-census");
+    const auto& census = view.settlementReading_.demographics;
+    require(view.settlementTab_ == SettlementTab::census && census && census->ages.total() == openingRegion.population &&
+        !census->factions.empty() && !census->labour.empty() &&
+        view.context_.GetFocusElement() == &control(tab(1).c_str()) &&
+        control(tab(1).c_str()).GetAttribute<Rml::String>("aria-selected", "") == "true",
+        "Keyboard did not enter the Demographics census or retain tab focus");
+    click(".census-faction .census-measure");
+    require(view.settlementReadingOpen_, "Cohort did not open its detail");
+    click("#settlement-reading-scroll .term", true);
+    require(view.helpPage_ != View::HelpPage::closed, "Cohort term did not open its linked detail");
+    key(SDLK_ESCAPE);
+    require(view.settlementReadingOpen_, "Closing a linked term closed the census reader");
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(!view.settlementReadingOpen_ && view.settlementTab_ == SettlementTab::census,
+        "Closing census detail changed the active tab");
+    present("n04w-02-allegiance");
+    click(tab(0).c_str(), true);
+
     const auto& board = *view.settlementReading_.structures;
     require(board.capacity > 0 && board.occupied > 0 && !board.buildings.empty(), "Capital construction board is empty");
     const auto underway = std::ranges::find_if(board.buildings, [](const auto& row) { return row.completedCycles.has_value(); });
@@ -910,8 +857,8 @@ void InteractionProbe::settlement(Session& session)
     finger(SDL_EVENT_FINGER_DOWN, 1, at);
     finger(SDL_EVENT_FINGER_UP, 1, at);
     present("02-structure-inspection");
-    require(view.building_.has_value() && !control("#structure-inspector").GetInnerRML().empty(),
-        "Touch did not inspect a structure");
+    require(view.building_ == origin && view.inspectedCard_ && view.inspectedCard_->kind == "structure",
+        "Touch did not pin a Structure");
     if (hasUnderway) {
         control(".construction-comparison").ScrollIntoView(Rml::ScrollAlignment::Start);
         present("n04w-03-site-comparison");
@@ -920,30 +867,29 @@ void InteractionProbe::settlement(Session& session)
     }
     key(SDLK_ESCAPE);
     present(nullptr);
-    require(!view.building_ && view.settlementTab_ == SettlementTab::structures, "Escape did not close structure inspection");
-    view.element("map").Focus(true);
-    for (const auto direction : {SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN}) {
-        key(direction);
-        present(nullptr);
-        if (view.selection_.region != capital) break;
-    }
-    require(view.selection_.region != capital && view.settlementTab_ == SettlementTab::structures,
-        "Selecting another region did not preserve the settlement tab");
-    view.selectRegion(capital);
-    present(nullptr);
-    click(tab(3).c_str());
-    click("[data-op=card][data-id='0']");
-    pointer(SDL_EVENT_MOUSE_MOTION, {5, 5});
+    require(!view.building_ && view.settlementTab_ == SettlementTab::overview &&
+        view.context_.GetFocusElement() == &control(building.c_str()),
+        "Escape did not close Structure reading and restore focus");
+
+    const auto* card = "[data-op=settlement-practice][data-id='0']";
+    const auto point = center(control(card));
+    pointer(SDL_EVENT_MOUSE_MOTION, point);
+    SDL_Delay(460);
     present("03-practice-board");
-    require(view.document_->QuerySelector(".board-activation .card-icon"), "Practice board omitted Activation symbols");
-    require(view.settlementReading_.practice.has_value(), "Practice details missing");
-    control("#inspector h3").ScrollIntoView(Rml::ScrollAlignment::Start);
+    require(!view.inspectedCard_ && view.currentHelp_.find(openingRegion.cards[0].name) != std::string::npos,
+        "Mouse hover did not open a quick Practice rule");
+    touchHelp();
+    require(!view.inspectedCard_, "Releasing a Practice long press pinned its quick read");
+    click(card);
     present("04-practice-inspection");
+    require(view.inspectedCard_ && view.inspectedCard_->id == openingRegion.cards[0].id &&
+        view.document_->QuerySelector(".board-activation .card-icon"),
+        "Pinned Practice or its Board face is missing");
     key(SDLK_ESCAPE);
     present(nullptr);
-    require(!view.selection_.card && view.settlementTab_ == SettlementTab::practices, "Escape did not close Practice inspection");
+    require(!view.inspectedCard_ && view.settlementTab_ == SettlementTab::overview &&
+        view.context_.GetFocusElement() == &control(card), "Escape did not restore the originating Practice");
 
-    click(tab(0).c_str());
     const auto target = std::min<Second>(live + 108, *session.chart().through);
     require(target > live, "Settlement smoke lacks future coverage");
     scrub(target, SDL_EVENT_FINGER_DOWN);
@@ -955,60 +901,58 @@ void InteractionProbe::settlement(Session& session)
     const auto local = checkOverview(replay);
     require(view.document_->QuerySelector(".reading-changed"), "Scrubbed values did not highlight changes");
     present("05-overview-preview");
-    view.element("settlement-scroll").SetScrollTop(view.element("settlement-scroll").GetScrollHeight());
-    present("05b-overview-ledgers");
-    click(tab(4).c_str());
-    require(view.settlementReading_.demographics && !view.settlementReading_.demographics->lastMoon.empty(),
-        "Census omitted the retained local Moon");
-    control("#settlement-scroll").SetScrollTop(control("#settlement-scroll").GetScrollHeight());
-    present("n04w-04-labour-and-last-moon");
     click(tab(1).c_str());
-    const auto& moon = view.settlementReading_.moon;
-    require(moon && moon->phases.size() == 6, "Moon preview lacks the six phase readings");
+    require(view.settlementReading_.demographics && !view.settlementReading_.demographics->lastMoon.empty(),
+        "Demographics omitted the retained local Moon");
+    click("[data-op=settlement-census-moon]");
+    present("n04w-04-labour-and-last-moon");
+    key(SDLK_ESCAPE);
+    click(tab(0).c_str());
+    click("[data-op=settlement-moon]");
+    const auto moon = session.settlement(*view.selection_.selected(session.displayed()), SettlementTab::moon, {}).moon;
+    require(moon && moon->phases.size() == 6 && view.settlementReadingOpen_,
+        "Moon preview lacks the six phase readings");
     const auto& civilization = replay.hot.civilization;
     const auto& expectedMoon = civilization.currentMoonTurn ? civilization.currentMoonTurn : civilization.lastMoonTurn;
     require(expectedMoon && moon->index == expectedMoon->moonIndex && moon->started == expectedMoon->startedSec,
         "Displayed Moon differs from replay");
     present("06-moon-report");
-    view.element("settlement-scroll").SetScrollTop(view.element("settlement-scroll").GetScrollHeight());
-    present("06b-moon-later-phases");
-    click(tab(3).c_str());
-    click("[data-op=card][data-id='0']");
-    const auto& practice = view.settlementReading_.practice;
+    key(SDLK_ESCAPE);
+    click(card);
+    const auto practice = session.settlement(*view.selection_.selected(session.displayed()), SettlementTab::practices, 0).practice;
     const auto slot = local.practiceSlots.slots[0].value;
-    require(practice && practice->stock == replay.practiceStock[slot] &&
+    require(view.inspectedCard_ && practice && practice->stock == replay.practiceStock[slot] &&
         (!practice->chargeMode || practice->charge == replay.practiceCharge[slot]), "Practice Stock or Charge differs from replay");
     require(!view.document_->QuerySelector("[data-op=stage]"), "Preview exposed a Practice Reform command");
-    control("#inspector h3").ScrollIntoView(Rml::ScrollAlignment::Start);
     present("07-practice-preview");
+    key(SDLK_ESCAPE);
     const auto& regions = session.displayed()->regions;
     const auto charged = std::ranges::find_if(regions, [](const auto& region) {
         return std::ranges::any_of(region.cards, [](const auto& card) { return card.mode == "Charge"; });
     });
     if (charged != regions.end()) {
-        const auto card = std::ranges::find(charged->cards, "Charge", &Card::mode) - charged->cards.begin();
+        const auto index = std::ranges::find(charged->cards, "Charge", &Card::mode) - charged->cards.begin();
         view.selectRegion(charged->id);
         present(nullptr);
-        click(("[data-op=card][data-id='" + std::to_string(card) + "']").c_str());
-        const auto& charge = view.settlementReading_.practice;
+        click(("[data-op=settlement-practice][data-id='" + std::to_string(index) + "']").c_str());
+        const auto charge = session.settlement(*charged, SettlementTab::practices, index).practice;
         const auto regionId = replay.find_id<sim::runtime::RegionId>(charged->id);
         const auto sites = replay.tables.view(replay.hot.world.sites);
         const auto site = std::ranges::find(sites, regionId, &sim::runtime::Site::regionId);
         require(site != sites.end(), "Charge Practice has no settlement in replay");
-        const auto chargeSlot = site->detailedState.practiceSlots.slots[card].value;
-        require(charge && charge->threshold >= 1 && charge->charge == replay.practiceCharge[chargeSlot],
+        const auto chargeSlot = site->detailedState.practiceSlots.slots[index].value;
+        require(view.inspectedCard_ && charge && charge->threshold >= 1 && charge->charge == replay.practiceCharge[chargeSlot],
             "Charge inspector omitted the threshold or disagrees with the preview");
-        control("#inspector h3").ScrollIntoView(Rml::ScrollAlignment::Start);
         present("08-charge-inspection");
         control("[data-reading=practice-charge]").ScrollIntoView(Rml::ScrollAlignment::Start);
         present("08b-charge-meter");
+        key(SDLK_ESCAPE);
     }
     key(SDLK_ESCAPE);
     present(nullptr);
     require(!session.previewing() && session.displayed()->second == live, "Escape did not return to Live");
     view.selectRegion(capital);
     present(nullptr);
-    click(tab(3).c_str());
     std::optional<Second> activation;
     for (auto s = live + 2; s < live + 32 && s < *session.chart().through; ++s) {
         const auto sample = readSettlement(session.replayStateForTest(s), openingRegion, SettlementTab::practices);
@@ -1028,7 +972,7 @@ void InteractionProbe::settlement(Session& session)
     click("#live");
     require(session.liveDigest() == liveDigest && session.journalDigest() == journal,
         "Settlement inspection modified authoritative state or journal");
-    std::printf("Settlement smoke passed: five tabs, touch and keyboard, structure and Practice inspection, authoritative residents, meal, Moon and Stock at s %llu.\n",
+    std::printf("Settlement smoke passed: full-width Overview and Demographics, cards, touch and keyboard, structure and Practice inspection, authoritative residents, meal, Moon and Stock at s %llu.\n",
         static_cast<unsigned long long>(target));
 }
 
@@ -1182,20 +1126,53 @@ void InteractionProbe::research(Session& session)
     present("04-library-inspector");
     require(view.inspectedCard_ && view.inspectedCard_->id == "granary" &&
         view.element("card-window-scroll").QuerySelector(".card-glossary"), "Library card did not use the shared inspector");
-    if (view.bounds("safe-content").w <= 820)
-        require(std::abs(control("#card-window").GetBox().GetSize(Rml::BoxArea::Border).x -
-            control("#layout-frame").GetBox().GetSize(Rml::BoxArea::Border).x) < 2,
-            "Compact inspector did not fill the safe width");
+    const auto cardAnchor = center(control("[data-op=cards-card][data-id=granary]"));
+    const auto inspectorBounds = view.bounds("card-window");
+    require(!SDL_PointInRectFloat(&cardAnchor, &inspectorBounds), "Inspector covered the originating card");
+    click("#card-window [data-op=help-term]");
+    present("04a-nested-glossary");
+    require(view.inspectedCard_ && view.helpPage_ == View::HelpPage::term, "Linked effect did not open above the card");
+    const auto readingPosition = view.element("card-window-scroll").GetScrollTop();
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(view.inspectedCard_ && view.helpPage_ == View::HelpPage::closed &&
+        view.element("card-window-scroll").GetScrollTop() == readingPosition, "Closing a definition lost the card reading position");
     key(SDLK_ESCAPE);
     present(nullptr);
     require(view.libraryOpen_ && !view.inspectedCard_ && view.researchFilters_.search == "granary",
         "Closing the inspector lost the Library filters");
     apply("#research-availability", "locked");
     require(view.element("research-scroll").QuerySelector(".empty-reading"), "Locked filter included a Bronze card");
+    click("[data-op=cards-clear]");
+    apply("#research-type", "practice");
+    auto& viewport = view.element("research-scroll");
+    const auto clip = view.bounds("research-scroll");
+    const SDL_FPoint swipeFrom{clip.x + clip.w / 2, clip.y + clip.h * .82f};
+    const SDL_FPoint swipeTo{swipeFrom.x, clip.y + clip.h * .22f};
+    finger(SDL_EVENT_FINGER_DOWN, 1, swipeFrom);
+    finger(SDL_EVENT_FINGER_MOTION, 1, swipeTo);
+    finger(SDL_EVENT_FINGER_UP, 1, swipeTo);
+    present("04b-library-scrolled");
+    require(viewport.GetScrollTop() > 0 && !view.inspectedCard_, "Library swipe did not scroll the cards");
+    cards.clear();
+    viewport.QuerySelectorAll(cards, ".library-card");
+    const auto visible = std::ranges::find_if(cards, [&](auto* item) {
+        const auto at = center(*item);
+        return SDL_PointInRectFloat(&at, &clip);
+    });
+    require(visible != cards.end(), "Scrolled Library has no visible card");
+    const auto opener = (*visible)->GetObserverPtr();
+    const auto libraryPosition = viewport.GetScrollTop();
+    (*visible)->Focus(true);
+    key(SDLK_RETURN);
+    present(nullptr);
+    require(view.inspectedCard_.has_value(), "Keyboard did not open a card in the scrolled Library");
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(view.researchFilters_.type == "practice" && viewport.GetScrollTop() == libraryPosition &&
+        view.context_.GetFocusElement() == opener.get(), "Returning from a card lost the filter, scroll or focus");
     click("#library-close");
-    click("[data-op=settlement-tab][data-id='3']");
-    click("[data-op=card][data-id='0']");
-    click("[data-op=cards-settlement]");
+    click("[data-op=settlement-practice][data-id='0']");
     present("05-settlement-inspector");
     require(view.inspectedCard_ && view.element("card-window-scroll").QuerySelector(".multiplier-pair"),
         "Settlement inspector omitted the paired multipliers");
@@ -1274,7 +1251,9 @@ void InteractionProbe::territory(Session& session, const SaveSlots& store, const
     require(named.find("Central Plains") != std::string::npos && named.find('\n') != std::string::npos,
         "Hosted Stock omitted the named provider breakdown");
     present("01a-hosted-providers");
-    click("[data-op=settlement-stock-back]");
+    click("#settlement-reading-close");
+    require(!view.settlementReadingOpen_ && view.selection_.region == "R12",
+        "Closing Stock sources changed the selected region");
     click("[data-op=settlement-stock][data-id='market-stock']");
     require(control("#stock-drilldown .stock-source-list").GetInnerRML().find("Currency / unit") != std::string::npos,
         "Stock disclosure did not show named offers");
@@ -1285,7 +1264,10 @@ void InteractionProbe::territory(Session& session, const SaveSlots& store, const
         market->offers.front().value.find('/') != std::string::npos &&
         market->offers.front().detail.find("each Food phase") != std::string::npos,
         "Neutral storefront omitted its identity, capacity or replenishment");
+    click("#dock-settlement");
     present("02-neutral-storefront");
+    require(view.settlementScreen_ && !view.document_->QuerySelector("#board"), "Neutral destination exposed an active board");
+    click("#dock-atlas");
 
     pick("R16");
     restore(1584);
@@ -1314,16 +1296,19 @@ void InteractionProbe::territory(Session& session, const SaveSlots& store, const
     click("#live");
 
     pick("R16");
-    click("[data-op=settlement-tab][data-id='3']");
+    click("#dock-settlement");
+    click("[data-op=settlement-tab][data-id='1']");
     const auto oldScope = view.localGraph_;
     tap("[data-op=settlement-cycle][data-id=next]");
-    require(view.selection_.region == "R09" && view.settlementTab_ == SettlementTab::practices &&
+    require(view.selection_.region == "R09" && view.settlementTab_ == SettlementTab::census &&
         oldScope && view.localGraph_ && view.graphScopeLabel_ == view.selection_.selected(session.displayed())->name,
         "Touch settlement cycle lost world order, tab or plot scope");
+    present("06-next-settlement");
     key(SDLK_LEFTBRACKET);
     present(nullptr);
-    require(view.selection_.region == "R16" && view.settlementTab_ == SettlementTab::practices,
+    require(view.selection_.region == "R16" && view.settlementTab_ == SettlementTab::census,
         "Keyboard settlement cycle did not wrap in reverse");
+    present("07-previous-settlement");
     click("[data-op=settlement-cycle][data-id=next]");
     require(view.selection_.region == "R09", "Mouse settlement cycle did not select the next holding");
     key(SDLK_LEFTBRACKET);
@@ -1387,7 +1372,8 @@ void InteractionProbe::territory(Session& session, const SaveSlots& store, const
             !assigned.value()), "The restored garrison disagrees with its journal");
     };
     verifyAssignment(startingActions + 1, "R09");
-    require(view.map_.garrisonTargets_.empty() && view.settlementReading_.overview->garrison->supported != "Local",
+    require(!view.garrisonChoosing_ && view.garrisonHighlights_.empty() &&
+        view.settlementReading_.overview->garrison->supported != "Local",
         "Committed assignment left highlights or failed to update the Overview");
     present("08-support-assigned");
     click("[data-op=settlement-garrison]");
@@ -1397,6 +1383,8 @@ void InteractionProbe::territory(Session& session, const SaveSlots& store, const
     idle();
     verifyAssignment(startingActions + 2, nullptr);
     require(view.settlementReading_.overview->garrison->supported == "Local", "Local support label did not return");
+    click("#dock-atlas");
+    require(view.map_.garrisonTargets_.empty(), "Atlas displayed stale garrison highlights after returning");
     std::puts("Territory smoke passed: s 1584 ruin, restored settlement, market and Stock, cycling, disabled and legal support, local recall and replay.");
 }
 
@@ -1806,15 +1794,20 @@ void InteractionProbe::shell(Session& session, const SaveSlots& store)
     text.text.text = "42";
     view.input(text);
     key(SDLK_RETURN);
+    require(shell.screen() == Screen::newGame, "New Game did not open the slot book");
+    present(nullptr);
+    click("[data-op=slot][data-id='2']");
+    require(view.dialog_ && shell.overwrite() == Slot::second, "New Game did not confirm replacement");
+    click("#dialog-confirm");
     require(session.opening(), "New Game did not start a fresh run");
     waitFor(session, [&] { return !session.opening(); }, present);
+    shell.update();
     require(shell.seedInput() == "42" && session.actionCount() == 0 && view.selection_.region.empty(),
         "New Game did not use the entered seed or clear the previous run");
     click("#title-game");
-    click("#dialog-confirm");
-    const auto autosaved = store.inspect(Slot::autosave).metadata;
-    require(shell.screen() == Screen::title && autosaved && autosaved->second == 0,
-        "Confirming title did not autosave the new run");
+    const auto started = store.inspect(Slot::second).metadata;
+    require(shell.screen() == Screen::title && started && started->second == 0,
+        "Starting the new run did not save to its selected slot");
     std::puts("Connected shell passed: title, seed entry, save and overwrite, load, Continue and autosave confirmation");
 }
 
@@ -1828,7 +1821,44 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     auto& shell = view.shell_;
     const auto pump = [&](auto done) { waitFor(session, done, present); };
     const auto ready = [&] { pump([&] { return !session.opening() && !session.busy(); }); };
+    const auto blocked = store.path(Slot::autosave);
+    require(std::filesystem::create_directories(blocked), "Could not make the autosave failure fixture");
     ready();
+    shell.show(Screen::title);
+    present("n07f-01-title-no-save");
+    require(!view.document_->QuerySelector("[data-op=continue]"), "Continue appears without a readable save");
+    click("[data-op=start]", true);
+    present("n07f-02-new");
+    const auto safe = view.bounds("safe-content");
+    const auto checkEmptyBook = [&] {
+        auto& book = control("#slot-scroll");
+        auto& back = control("[data-op=back-slots]");
+        const auto backAt = center(back);
+        const auto bookArea = view.bounds(book);
+        const auto first = center(control("[data-op=slot][data-id='1']"));
+        const auto second = center(control("[data-op=slot][data-id='2']"));
+        const auto third = center(control("[data-op=slot][data-id='3']"));
+        require(first.x < second.x && second.x < third.x &&
+            std::abs(first.y - third.y) <= 1.f && SDL_PointInRectFloat(&third, &bookArea) &&
+            !control("#slot-scroll-cue").IsClassSet("overflowing"), "Empty slots do not fit in one visible row");
+        for (const auto* selector : {"[data-op=slot][data-id='1']", "[data-op=slot][data-id='2']", "[data-op=slot][data-id='3']"}) {
+            auto& action = control(selector);
+            const auto status = view.bounds(*action.GetParentNode()->GetChild(0)->GetChild(1));
+            require(status.h > 0 && status.y + status.h <= view.bounds(action).y,
+                "Slot status overlaps its action");
+        }
+        require(SDL_PointInRectFloat(&backAt, &safe) &&
+            back.GetBox().GetSize(Rml::BoxArea::Border).x >= bookArea.w - 1.f,
+            "Back does not fill the slot book width inside the safe area");
+    };
+    checkEmptyBook();
+    click("[data-op=back-slots]", true);
+    click("[data-op=load]");
+    present("n07f-04-load");
+    checkEmptyBook();
+    key(SDLK_ESCAPE);
+    shell.show(Screen::game);
+    present(nullptr);
     require(session.choose(session.liveSnapshot()->choices.front()), "Could not commit the founder for the save test");
     ready();
     const auto digest = session.liveDigest();
@@ -1886,8 +1916,6 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     require(view.helpPage_ == View::HelpPage::closed && view.selection_.region == selected,
         "Closing help changed the selected settlement");
 
-    const auto blocked = store.path(Slot::autosave);
-    require(std::filesystem::create_directories(blocked), "Could not make the autosave failure fixture");
     shell.updateAutosave(std::chrono::steady_clock::now() + std::chrono::seconds(21));
     pump([&] { return !shell.saveFailure().empty(); });
     click("#game-menu");
@@ -1907,6 +1935,51 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
         "Live play has no last-successful-save time");
 
     click("#title-game");
+    present("n07f-05-title-with-save");
+    if (safe.h <= 550) {
+        // A compatible save can carry a verbose timestamp in its display header.
+        // Extend only that string, leaving the replay payload and checksum intact.
+        const auto path = blocked.u8string();
+        auto save = readAsset(reinterpret_cast<const char*>(path.c_str()));
+        const auto timestamp = core::json::stringify(core::json::Value(store.inspect(Slot::autosave).metadata->savedAt));
+        const auto at = save.find(timestamp);
+        require(at < save.find('\n'), "Could not find the save header timestamp");
+        save.replace(at, timestamp.size(),
+            "\"Saved on Monday, 30 November 2026 at 07:25:00 UTC. The chronicle was archived at the end of the autumn season. "
+            "This backup was exported from the previous device after recording several run notes. "
+            "The original local time is available in the portable archive.\"");
+        const auto occupied = store.path(Slot::third);
+        std::ofstream(occupied, std::ios::binary) << save;
+        require(store.inspect(Slot::third).metadata.has_value(), "Tall occupied slot fixture is unreadable");
+        click("[data-op=load]");
+        present("n07f-09-load-overflow");
+        auto& book = control("#slot-scroll");
+        const auto back = center(control("[data-op=back-slots]"));
+        require(control("#slot-scroll-cue").IsClassSet("overflowing") && SDL_PointInRectFloat(&back, &safe),
+            "Occupied compact book hid its overflow cue or Back");
+        key(SDLK_END);
+        require(book.GetScrollTop() > 0, "End did not scroll the slot book");
+        key(SDLK_HOME);
+        const auto point = center(book);
+        SDL_Event wheel{};
+        wheel.type = SDL_EVENT_MOUSE_WHEEL;
+        wheel.wheel.y = -3;
+        SDL_RenderCoordinatesToWindow(view.renderer_, point.x, point.y, &wheel.wheel.mouse_x, &wheel.wheel.mouse_y);
+        pointer(SDL_EVENT_MOUSE_MOTION, point);
+        require(view.input(wheel) && book.GetScrollTop() > 0, "Mouse wheel did not scroll the slot book");
+        key(SDLK_HOME);
+        finger(SDL_EVENT_FINGER_DOWN, 1, point);
+        finger(SDL_EVENT_FINGER_MOTION, 1, {point.x, point.y - 35});
+        finger(SDL_EVENT_FINGER_UP, 1, {point.x, point.y - 35});
+        require(book.GetScrollTop() > 0 && shell.screen() == Screen::load,
+            "Touch drag did not scroll the slot book without selecting a slot");
+        key(SDLK_END);
+        present("n07f-10-load-scrolled");
+        const auto scrolledBack = center(control("[data-op=back-slots]"));
+        require(scrolledBack.x == back.x && scrolledBack.y == back.y, "Back moved when the slot book scrolled");
+        click("[data-op=back-slots]", true);
+        require(std::filesystem::remove(occupied), "Could not clear the tall occupied slot fixture");
+    }
     click("[data-op=load]");
     const auto invalid = blocked.parent_path() / "invalid.json";
     std::ofstream(invalid, std::ios::binary) << "{\"timeline\":{},\"meta\":{\"schemaVersion\":32}}";
@@ -1977,11 +2050,20 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     present(nullptr);
     click("#opening-cancel", true);
     pump([&] { return shell.screen() == Screen::title; });
-    shell.start("42");
+    click("[data-op=start]");
+    click("[data-op=slot][data-id='2']", true);
+    present("n07f-06-loading");
     pump([&] { return view.openingTour_ && session.previewReady(); });
     require(session.displayed()->second < *session.chart().through, "Opening skipped the animated reveal");
     present("n04v-08-opening-tour");
-    pump([&] { return view.openingGuide_ && session.previewReady(); });
+    click("#game-menu", true);
+    const auto elapsed = view.openingElapsed_;
+    SDL_Delay(50);
+    present("n07f-07-opening-pause");
+    require(shell.screen() == Screen::pause && view.openingTour_ && view.openingElapsed_ == elapsed,
+        "Pause advanced the opening reveal");
+    click("[data-op=resume]", true);
+    pump([&] { return view.shownOutcome_ && view.outcomeProjected_ && session.previewReady(); });
     const auto outcome = session.projectedOutcome();
     require(session.liveSnapshot()->second == 0 && !session.actionCount() &&
         session.displayed()->second == *session.chart().through &&
@@ -1992,12 +2074,10 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     require(control("#atlas-settlements").GetInnerRML() == std::to_string(settlements),
         "Atlas headline did not use the viewed holdings at the outcome");
     present("n04v-09-opening-outcome");
-    click("#opening-moon", true);
-    require(view.moonReport_, "Opening Moon pointer did not open the phase reference");
-    key(SDLK_ESCAPE);
-    click("#game-menu");
-    click("#shell-panel [data-op=opening-founder]", true);
-    require(view.lifeOpen_ && !session.previewing(), "Founder pointer did not open the actual introduction");
+    click("#live", true);
+    require(!view.shownOutcome_ && !session.previewing(), "Present did not dismiss the foreseen ending");
+    click("#life-toggle", true);
+    require(view.lifeOpen_, "The dock did not open the founder introduction from Present");
     present("n04v-10-founder");
     click("#life-tableau-close");
     settingsClick("#motion");
@@ -2043,6 +2123,8 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
             for (const auto& option : view.life_.choices) message += " | " + option.label + " " + option.reason;
             throw std::runtime_error(message);
         }
+        if (found->command.kind == "vassalConfirmLifeNode" && view.dockActionSlot_ == View::DockActionSlot::lowerRight)
+            return std::string("#dock-action");
         const auto index = found - view.life_.choices.begin();
         return "[data-op=life-choice][data-id='" + std::to_string(index) + "']";
     };
@@ -2056,12 +2138,28 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         if (view.lifeOpen_ && view.document_->QuerySelector("[data-op=life-continue]"))
             click("[data-op=life-continue]", true);
     };
-    const auto pickOffer = [&](const ShopItem& offer) {
-        click(("[data-op=life-offer][data-id='" + offer.id + "']").c_str());
-    };
     const auto shopControl = [](std::string_view op, std::string_view id) {
         return "[data-op='" + std::string(op) + "'][data-id='" + std::string(id) + "']";
     };
+    const auto locateOffer = [&](std::string_view id) {
+        const auto selector = shopControl("life-offer", id);
+        const auto previous = shopControl("life-shop-page", "previous");
+        while (view.shopPage_ > 0 && !view.document_->QuerySelector(selector)) {
+            const auto page = view.shopPage_;
+            click(previous.c_str());
+            require(view.shopPage_ < page, "The previous offer button did not change page");
+        }
+        const auto next = shopControl("life-shop-page", "next");
+        while (!view.document_->QuerySelector(selector)) {
+            const auto* forward = view.document_->QuerySelector(next);
+            if (!forward || forward->HasAttribute("disabled")) break;
+            const auto page = view.shopPage_;
+            click(next.c_str());
+            require(view.shopPage_ > page, "The next offer button did not change page");
+        }
+        return selector;
+    };
+    const auto pickOffer = [&](const ShopItem& offer) { click(locateOffer(offer.id).c_str()); };
     const auto tap = [&](const std::string& selector) {
         auto& button = control(selector.c_str());
         button.ScrollIntoView(Rml::ScrollAlignment::Nearest);
@@ -2093,8 +2191,11 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     require(control("#dock-atlas").IsClassSet("on") && control("#dock-vassal").HasAttribute("disabled"),
         "Atlas dock did not reflect the opening view");
     click("#dock-settlement", true);
-    require(view.selection_.region == session.displayed()->capital && control("#dock-settlement").IsClassSet("on"),
+    require(view.settlementScreen_ && view.selection_.region == session.displayed()->capital &&
+        control("#dock-settlement").IsClassSet("on"),
         "Settlement shortcut did not open the capital");
+    click("#dock-atlas");
+    selectCapital(session, view.selection_);
     present(nullptr);
     const auto atlas = view.bounds("map");
     for (const auto& shape : session.shapes()) {
@@ -2123,7 +2224,16 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         }), "Visible regional labels overlap");
         visibleLabels.push_back(box);
     }
-    click("#life-toggle");
+    view.setDockAction(View::DockActionSlot::lowerLeft, "Choose Vassal", View::DockActionIcon::person, "life-toggle", false);
+    present(nullptr);
+    auto& leftAction = control("#dock-action");
+    require(leftAction.IsClassSet("dock-left") && leftAction.HasAttribute("disabled") &&
+        view.document_->IsClassSet("has-left-dock-action"), "The shared left dock action did not cover the navigation pads");
+    view.setDockAction(View::DockActionSlot::lowerLeft, "Choose Vassal", View::DockActionIcon::person, "life-toggle", true);
+    present(nullptr);
+    click("#dock-action", true);
+    view.clearDockAction();
+    present(nullptr);
     require(view.life_.candidates.size() >= 2, "Opening candidates not displayed");
     present("02-vassal-candidates");
     if (!view.life_.choosingFounder) {
@@ -2131,7 +2241,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         require(view.life_.rerolls == 1, "Reroll count did not update");
     }
     click("[data-op=life-candidate][data-id='0']");
-    apply("[data-op=life-appoint]", view.life_.choosingFounder);
+    apply(view.life_.choosingFounder ? "[data-op=life-appoint]" : "#dock-action[data-op=life-appoint]", view.life_.choosingFounder);
     require(!view.life_.actor.empty(), "Vassal appointment did not show its graph");
     const auto vassalRegion = session.displayed()->vassalRegion;
     click("#dock-vassal");
@@ -2142,7 +2252,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     require(firstNode != view.life_.nodes.end(), "Opening route has no available node");
     click(("[data-op=life-node][data-id='" + firstNode->id + "']").c_str());
     present("03-life-route");
-    apply("#life-dock-action", true);
+    apply("#dock-action[data-op=life-enter-armed]", true);
     present("04-specialty");
     const auto beforeSpecialty = session.actionCount();
     const auto beforeShopDigest = session.displayedDigest();
@@ -2155,7 +2265,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     require(practice != view.life_.shop->offers.end(), "Seed 42 Shop has no Practice offer");
     const auto practiceId = practice->piece;
     const auto firstPractice = view.life_.shop->practices.front().id;
-    control(shopControl("life-offer", practice->id).c_str()).Focus(true);
+    control(locateOffer(practice->id).c_str()).Focus(true);
     key(SDLK_RETURN);
     present(nullptr);
     require(view.context_.GetFocusElement() == &control("[data-op=life-slot][data-id='0']"),
@@ -2165,12 +2275,19 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     require(view.life_.shop->practices.front().art == practiceId &&
         std::ranges::find(view.life_.shop->discarded, firstPractice, &ShopPiece::id) != view.life_.shop->discarded.end(),
         "Practice replacement did not show both cards");
+    click("#shop-decision [data-op=life-route]", true);
+    require(view.lifeOpen_ && !view.shopOpen_ && view.life_.shop->staged.size() == 1,
+        "Minimizing the Shop lost its draft or the Life Map");
+    click("#dock-action[data-op=life-open-decision]", true);
+    require(view.shopOpen_ && view.life_.shop->practices.front().art == practiceId && session.actionCount() == beforeSpecialty,
+        "Returning to the Shop lost the staged Practice or wrote to the journal");
     const auto receipt = view.life_.shop->staged.front().id;
     click(shopControl("life-receipt", receipt).c_str());
     tap(shopControl("life-slot", "1"));
     require(view.life_.shop->practices[1].art == practiceId, "The staged Practice did not reorder");
     click("[data-op=life-revert]");
     require(view.life_.shop->practices.front().art == practiceId, "Undo did not restore the staged order");
+    present("04c-staged-undo");
     const auto oldPractice = view.life_.shop->practices[1].id;
     drag(shopControl("life-slot", "1"), shopControl("life-slot", "4"));
     require(view.life_.shop->practices[1].id == oldPractice && view.shopError_ == actionReason("invalidPurchaseOrder"),
@@ -2184,7 +2301,15 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     tap(shopControl("life-recover", oldPractice));
     tap(shopControl("life-slot", "2"));
     require(view.life_.shop->practices[2].id == oldPractice, "Discarded Practice did not recover");
-    click(actionKind("vassalConfirmLifeNode").c_str());
+    auto& dockAction = control("#dock-action");
+    require(dockAction.IsClassSet("dock-right") && view.document_->IsClassSet("has-right-dock-action"),
+        "Shop checkout did not replace the right dock transport");
+    dockAction.Focus(true);
+    key(SDLK_TAB);
+    key(SDLK_TAB, SDL_KMOD_SHIFT);
+    require(view.context_.GetFocusElement() == &dockAction, "Shop keyboard traversal skipped the dock action");
+    key(SDLK_RETURN);
+    present(nullptr);
     require(view.dialog_, "Checkout review is missing");
     key(SDLK_ESCAPE);
     present(nullptr);
@@ -2217,7 +2342,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     });
     require(crossroads != view.life_.nodes.end(), "Seed 42 has no reachable Crossroads");
     click(("[data-op=life-node][data-id='" + crossroads->id + "']").c_str());
-    apply("#life-dock-action", true);
+    apply("#dock-action[data-op=life-enter-armed]", true);
     present("06a-crossroads");
     const auto optionCount = session.actionCount();
     if (!view.lifeTargets_.empty()) {
@@ -2374,7 +2499,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         finishResolution();
     };
     const auto pick = [&](std::string_view id) {
-        click(shopControl("life-offer", id).c_str());
+        click(locateOffer(id).c_str());
     };
     const auto slot = [&](std::size_t index) { return shopControl("life-slot", std::to_string(index)); };
     const auto space = [&](std::size_t index) { return shopControl("life-origin", std::to_string(index)); };
@@ -2394,6 +2519,10 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     pick(practiceOffer);
     click(shopControl("life-insert-mode", "insert").c_str());
     drag(shopControl("life-offer", practiceOffer), slot(0));
+    require(control(shopControl("life-undo-purchase", practiceOffer).c_str()).GetParentNode()->IsClassSet("shop-ticket-actions"),
+        "The staged Practice has no inline undo under its offer");
+    view.element("shop-composer").SetScrollTop(0);
+    present("04d-reference-staged");
     exactCheckout(practices);
 
     const std::string structures = "action-structure-shop";
@@ -2401,12 +2530,15 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     const auto shopDigest = session.liveDigest();
     const auto shopJournal = session.journalDigest();
     pick("life-d02-r01:r0:structure:0");
-    click("[data-op=cards-shop]");
+    click(shopControl("cards-shop", "life-d02-r01:r0:structure:0").c_str());
     present("15b-shop-card-inspector");
     require(view.inspectedCard_ && view.inspectedCard_->kind == "structure", "Shop did not open the shared inspector");
     click("#card-close");
     const auto supportOrigin = building("structure:R12:support").origin;
-    pointer(SDL_EVENT_MOUSE_MOTION, center(control(space(supportOrigin).c_str())));
+    auto& supportSpace = control(space(supportOrigin).c_str());
+    supportSpace.ScrollIntoView(Rml::ScrollAlignment::Nearest);
+    present(nullptr);
+    pointer(SDL_EVENT_MOUSE_MOTION, center(supportSpace));
     control("#shop-support").ScrollIntoView(Rml::ScrollAlignment::Start);
     present("15c-hover-consequences");
     require(control("#shop-support").GetInnerRML().find("Fallow Fields") != std::string::npos &&
@@ -2418,6 +2550,8 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         return !piece.receipt.empty();
     });
     require(reserved != view.life_.shop->structures.end(), "Staged Structure is missing");
+    view.element("shop-composer").SetScrollTop(0);
+    present("15d-public-works-dock");
     const auto reservation = *reserved;
     drag(space(reservation.origin), space(5), "16-structure-drag");
     require(building(reservation.id).origin == 5, "Reserved Structure did not move");
@@ -2509,6 +2643,11 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
         return static_cast<std::size_t>(selected - view.life_.choices.begin());
     };
     const auto pick = [&](std::size_t index) {
+        if (view.life_.choices[index].command.kind == "vassalConfirmLifeNode" &&
+            view.dockActionSlot_ == View::DockActionSlot::lowerRight) {
+            click("#dock-action", true);
+            return;
+        }
         click(("[data-op=life-choice][data-id='" + std::to_string(index) + "']").c_str(), true);
     };
     const auto expect = [&](const std::string& exhibit, const Value& journal) {
@@ -2609,14 +2748,14 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                         finger(SDL_EVENT_FINGER_UP, 1, {start.x + 18.f, start.y + 10.f});
                         require(view.lifeRoutePan_.x > 0.f, "Life Map did not pan on touch");
                         click("[data-op=life-zoom][data-id='reset']");
-                        control("#life-dock-action").Focus(true);
+                        control("#dock-action[data-op=life-enter-armed]").Focus(true);
                         key(SDLK_RETURN);
                         require(view.dialog_, "Keyboard Enter did not open node entry");
                         key(SDLK_ESCAPE);
                         require(!view.dialog_ && session.liveDigest() == revision,
                             "Canceling node entry changed the active Life Map");
                     }
-                    click("#life-dock-action");
+                    click("#dock-action[data-op=life-enter-armed]");
                     require(view.dialog_, "Armed Life Map node did not open its entry confirmation");
                     if (name == "training") present("node-entry");
                     click("#dialog-confirm");
@@ -2664,7 +2803,7 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                     if (name == "campaign-attack" || name == "crossroads-travel") {
                         click("#life-tableau-close");
                         require(!view.lifeAtlas_ && view.lifeModal_.empty(), "Minimize did not reveal the Life Map");
-                        click("#life-dock-action", true);
+                        click("#dock-action[data-op=life-open-decision]", true);
                         require(view.lifeAtlas_ && view.lifeModal_ == "world" &&
                             view.life_.choices[choiceIndex(kind, payload)].selected, "Reopen lost the staged world choice");
                     }
@@ -2732,8 +2871,20 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                     "Delve recap mixed Shop refresh with node completion");
                 if (recap->atlas && !recap->ended)
                     require(view.lifeModal_ == "recap", "World decision did not open its centred recap");
+                const bool choosesVassal = recap->ended && !session.liveSnapshot()->terminal;
+                const auto panel = view.bounds("life-tableau");
+                const auto dock = view.bounds("layout-dock");
+                require(panel.y + panel.h <= dock.y + 1.f, "Resolution recap extends over the dock");
+                if (choosesVassal) {
+                    require(view.dockActionSlot_ == View::DockActionSlot::lowerLeft &&
+                        control("#dock-action").GetAttribute<Rml::String>("aria-label", "") == "Choose Vassal",
+                        "Tenure recap did not offer Choose Vassal in the left dock slot");
+                } else {
+                    const auto next = view.bounds("life-tableau-actions");
+                    require(next.y + next.h <= panel.y + panel.h - 1.f, "Recap continuation extends beyond the panel");
+                }
                 present((name + "-recap").c_str());
-                click("[data-op=life-continue]");
+                click(choosesVassal ? "#dock-action[data-op=life-continue]" : "#life-tableau-actions [data-op=life-continue]");
             }
             if (const auto* successor = scenario.find("successor")) {
                 const auto count = session.actionCount();
@@ -2744,16 +2895,23 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                     view.life_.candidates.front().art.find("legacy-") != std::string::npos &&
                     control("#life-candidate-rail").GetInnerRML().find("candidate-signature") != std::string::npos,
                     "Successor preview lacked the atlas, individual portrait, or Signature");
+                const auto map = view.bounds("map");
+                const auto rail = view.bounds("life-candidate-rail");
+                require(std::abs((map.x + map.w / 2.f) - (rail.x + rail.w / 2.f)) <= 1.5f,
+                    "Successor drawer is not centred over the map body");
+                require(view.dockActionSlot_ == View::DockActionSlot::lowerLeft &&
+                    !control("#dock-action[data-op=life-appoint]").HasAttribute("disabled"),
+                    "Previewing a successor did not enable the left dock confirmation");
                 require(session.actionCount() == count && session.displayedDigest() == before, "Successor preview changed the journal or state");
                 present((name + "-successor-preview").c_str());
-                click("[data-op=life-appoint]");
+                click("#dock-action[data-op=life-appoint]");
                 idle();
                 journal.push_back(*successor);
                 expect(name + "-successor", Value(journal));
             }
             if (name == "final-tenure") {
                 waitFor(session, [&] { return view.shownOutcome_.has_value(); }, present);
-                require(control("#outcome-title").GetInnerRML() == "Dynasty complete", "Last tenure did not hand off to run outcome");
+                require(control("#outcome-title").GetInnerRML() == "Dynasty Complete", "Last tenure did not hand off to run outcome");
             }
         } catch (const std::exception& failure) {
             throw std::runtime_error(name + ": " + failure.what());
@@ -2857,11 +3015,14 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
         require(!session.followingForecast(), "Keyboard scrub did not detach from forecast follow");
     }
 
+    const auto beforeDetails = session.displayed()->second;
     click("#run-outcome");
     require(view.shownOutcome_ == projected && view.outcomeProjected_ &&
-        control("#outcome-title").GetInnerRML() == "Foreseen extinction", "Projected outcome details were missing");
+        control("#outcome-title").GetInnerRML() == "Foreseen extinction" &&
+        control("#outcome-clock-year").GetInnerRML() == std::to_string(projected->year),
+        "Projected outcome or forecast clock was missing");
     key(SDLK_ESCAPE);
-    readyAt(end);
+    readyAt(beforeDetails);
     click("#live");
     require(!session.previewing() && !session.followingForecast() && session.liveDigest() == baseLive &&
         session.journalDigest() == baseJournal && fileDigest(Slot::first) == baseSave &&
@@ -2877,7 +3038,8 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
             session.liveDigest() == session.replayDigest(session.liveSnapshot()->second),
             "Forecast or replay did not change correctly after the action");
         present("n04n-03-revised");
-        view.shell_.open(Launch{.save = store.path(Slot::first), .nativeSave = true});
+        view.shell_.show(Screen::load);
+        view.shell_.selectSlot(Slot::first);
         waitFor(session, [&] { return !session.opening(); }, present);
         view.shell_.update();
     }
@@ -2899,7 +3061,7 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
         session.replayDigest(end) == endingDigest && session.journalDigest() == baseJournal &&
         view.shell_.hasUnsavedProgress(), "Confirmed outcome differs from the forecast or authoritative replay");
     require(control("#outcome-title").GetInnerRML() ==
-        (projected->reason == RunEndReason::tenuresExhausted ? "Dynasty complete" : "Game over"),
+        (projected->reason == RunEndReason::tenuresExhausted ? "Dynasty Complete" : "Game Over"),
         "Confirmed outcome had the wrong title");
     require(control("#outcome-dialog").IsClassSet("emphasis") != reduced(),
         "Outcome emphasis did not respect Motion");
@@ -2931,10 +3093,24 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
     click("#outcome-new");
     control("#dialog-confirm").Focus(true);
     key(SDLK_RETURN);
+    present("n07f-08-restart-slots");
+    require(view.shell_.screen() == Screen::newGame && session.liveDigest() == endingDigest,
+        "Restart left the ended run before a slot was chosen");
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(view.shownOutcome_ && view.shell_.screen() == Screen::game,
+        "Back did not return to the ended run");
+    click("#outcome-new");
+    click("#dialog-confirm");
+    click("[data-op=slot][data-id='2']", true);
     waitFor(session, [&] { return !session.opening() && session.liveSnapshot() && !session.liveSnapshot()->terminal; }, present);
+    view.shell_.update();
     require(!view.shownOutcome_ && !session.previewing() && session.liveSnapshot()->second == 0 &&
-        session.liveSnapshot()->tenuresRemaining == 10 && !session.actionCount() &&
-        fileDigest(Slot::first) == baseSave, "Confirmed New Game did not create a fresh run");
+        session.liveSnapshot()->tenuresRemaining == 10 && !session.actionCount(),
+        "Confirmed New Game did not create a fresh run");
+    require(sim::state_digest(readNativeSave(store.path(Slot::first)).live) == endingDigest &&
+        sim::state_digest(readNativeSave(store.path(Slot::second)).live) == session.liveDigest(),
+        "Restart did not preserve the ending and the new run in their selected slots");
     std::printf("Run smoke passed: %s, year %llu, second %llu, replay/save/journal checks, confirmed restart.\n",
         terminalText(projected->reason), static_cast<unsigned long long>(projected->year),
         static_cast<unsigned long long>(end));
@@ -2969,8 +3145,9 @@ void InteractionProbe::timeInspection(Session& session)
         waitFor(session, [&] { return session.previewReady(); }, [&](const char*) {
             present(nullptr);
             if (session.previewReady())
-                require(view.calendarShown_ == target && view.revision_ == session.viewRevision(),
-                    "A restored second was not reflected in the frame's calendar and map");
+                require(view.calendarShown_ == target && view.revision_ == session.viewRevision() &&
+                    (!view.overlayVisible_ || view.overlayRevision_ == session.viewRevision()),
+                    "A restored second did not reach the frame's calendar and atlas overlay");
         });
         require(session.displayed()->second == target && session.displayedDigest() == session.replayDigest(target),
             "Time inspection differs from authoritative replay");
@@ -3020,25 +3197,76 @@ void InteractionProbe::timeInspection(Session& session)
     if (view.graphScope_ != civilizationScope) click("#graph-scope");
     const auto selected = [&](const char* id) { return control(id).IsClassSet("on"); };
     for (const auto& [id, series, image] : {
-            std::tuple{"#graph-chaos", Series::pressure, "n07b-graph-chaos"},
-            std::tuple{"#graph-stock", Series::currency, "n07b-graph-resources"},
-            std::tuple{"#graph-people", Series::strangers, "n07b-graph-population"}}) {
+            std::tuple{"#graph-chaos", Series::pressure, "n07g-civilization-chaos"},
+            std::tuple{"#graph-stock", Series::currency, "n07g-civilization-resources"},
+            std::tuple{"#graph-people", Series::totalResidents, "n07g-civilization-population"}}) {
         click(id, true);
-        require(view.seriesChoices().test(static_cast<std::size_t>(series)) && selected(id) &&
+        require(std::ranges::find(view.activeSeries_, GraphLine{series}) != view.activeSeries_.end() && selected(id) &&
             selected("#graph-chaos") + selected("#graph-stock") + selected("#graph-people") == 1,
             "Graph tabs did not activate exactly one fixed basket");
         if (view.bounds("layout-frame").w <= 640)
-            require(control(id).GetBox().GetSize(Rml::BoxArea::Border).y >= 23,
-                "Graph tab touch target height is below 24 pixels");
+            require(control(id).GetBox().GetSize(Rml::BoxArea::Border).y >= 26,
+                "Graph tab touch target height is below 26 pixels");
         present(image);
     }
-    click("#graph-scope");
+    selectCapital(session, view.selection_);
+    present(nullptr);
     require(view.graphScope_ != civilizationScope && selected("#graph-people"), "Changing scope changed the selected tab");
-    click("#graph-key-next");
+    present("n07g-region-population");
+    const auto overlap = [&] {
+        const auto area = view.plot();
+        for (std::size_t i = 0; i < view.graphTraceCount_; ++i) {
+            const auto& points = view.graphTraces_[i].current;
+            for (std::size_t j = i + 1; j < view.graphTraceCount_; ++j) {
+                const auto& other = view.graphTraces_[j].current;
+                for (std::size_t p = 0; p < std::min(points.size(), other.size()); ++p) {
+                    const auto point = points[p];
+                    if (point.x < area.x + 10 || point.x >= area.x + area.w - 2 ||
+                        std::abs(point.x - view.xAt(live)) < 6 || view.eventAt(point) || view.lifeEventAt(point))
+                        continue;
+                    if (point.x == other[p].x && point.y == other[p].y) return std::optional(point);
+                }
+            }
+        }
+        return std::optional<SDL_FPoint>{};
+    }();
+    require(overlap.has_value(), "Population fixture has no visible overlapping lines");
+    pointer(SDL_EVENT_MOUSE_MOTION, *overlap);
+    present("n07g-key-hover");
+    require(!session.previewing() && view.readingLine_, "Line hover affected time or left the key blank");
+    const auto hoveredLine = view.readingLine_;
+    finger(SDL_EVENT_FINGER_DOWN, 1, *overlap);
+    finger(SDL_EVENT_FINGER_UP, 1, *overlap);
+    verifySeek(view.secondAt(overlap->x));
+    require(view.readingLine_ != hoveredLine, "Touch did not cycle the overlapping graph lines");
+    present("n07g-key-tap-and-scrub");
+    click("#live");
+    const auto reading = view.readingLine_;
+    control("#graph-label-one").Focus(true);
+    key(SDLK_RIGHT);
+    present(nullptr);
+    require(view.readingLine_ != reading && !session.previewing(), "Keyboard did not change the graph key independently of time");
     click("#graph-label-one", true);
-    require(view.legendPage_ == 1 && view.seriesHelp_, "Legend paging or help did not respond");
-    present("n04s-03-legend-help");
+    require(view.seriesHelp_ == view.readingLine_, "The selected key did not open its reading");
+    present("n07g-series-help");
     key(SDLK_ESCAPE);
+    const auto graphScope = view.graphScope_;
+    click("#graph-stock", true);
+    const auto& stock = session.displayed()->regions[graphScope - 1].stock;
+    require(view.graphScope_ == graphScope && std::ranges::all_of(view.activeSeries_,
+        [&](GraphLine line) { return line.stock && std::ranges::find(stock, line.stock, &timegraph::StockAmount::type) != stock.end(); }),
+        "Regional Resources did not show the installed Stock types");
+    PlotSample sample;
+    require(session.readPlot(session.generation(), graphScope, live, std::span(&sample, 1)) == 1,
+        "Could not read the live second's regional summary");
+    for (const auto& held : stock)
+        if (held.type) require(sample.value({Series::food, held.type}) == held.amount,
+            "Regional Stock summary disagreed with the live reading");
+    present("n07g-region-resources");
+    click("#graph-chaos");
+    require(view.graphScope_ == graphScope && view.activeSeries_.size() == 3, "Regional Chaos lost its fixed basket");
+    present("n07g-region-chaos");
+    click("#graph-people");
 
     click("#graph-tenure", true);
     const auto current = session.tenures().back().id;
@@ -3159,6 +3387,8 @@ void saveSmoke(const Launch& launch, const std::filesystem::path& directory)
 
     const auto verifyReopened = [&] {
         waitFor(session, [&] { return session.liveSnapshot() && !session.opening(); }, {});
+        shell.update();
+        require(!shell.hasUnsavedProgress(), "The reopened save was marked unsaved");
         require(session.liveSnapshot()->second == live && session.actionCount() == count &&
             session.displayedDigest() == digest && session.replayDigest(live) == digest, "Loaded state differs from live digest");
         require(session.chart().through && *session.chart().through > live, "Load did not restart the forecast");

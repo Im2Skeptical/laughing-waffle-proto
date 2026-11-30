@@ -9,9 +9,23 @@ using timegraph::Second;
 enum class Series {
     population, food, currency, faith, happiness, housing, villagers, strangers,
     villagerWorkers, strangerWorkers, loyalShare, force, requiredForce, unrest,
+    totalResidents, crownResidents, playerResidents,
     prestige, regions, chaos, monsters, pressure, resistance, count
 };
 using SeriesValues = std::array<float, static_cast<std::size_t>(Series::count)>;
+struct GraphLine {
+    Series series{};
+    timegraph::StockType stock{};
+    friend bool operator==(const GraphLine&, const GraphLine&) = default;
+};
+struct PlotSample {
+    SeriesValues series;
+    timegraph::StockAmounts stock;
+    float value(GraphLine line) const
+    {
+        return line.stock ? timegraph::stockAmount(stock, line.stock) : series[static_cast<std::size_t>(line.series)];
+    }
+};
 inline constexpr std::size_t civilizationScope = 0; // Region ordinal + 1 for a settlement.
 inline constexpr std::size_t localSeriesCount = static_cast<std::size_t>(Series::prestige);
 SeriesValues plotValues(const timegraph::SummaryHeader& header, const timegraph::SiteSummary* site = nullptr);
@@ -55,6 +69,8 @@ public:
     void append(const timegraph::SummaryHeader& header, std::span<const timegraph::SiteSummary> sites);
     void columns(Series series, std::size_t scope, Second first, Second last, std::size_t limit,
                  std::vector<Column>& out) const;
+    void stockColumns(timegraph::StockType type, std::size_t scope, Second first, Second last,
+                      std::size_t limit, std::vector<Column>& out) const;
     std::size_t bytes() const;
 
     timegraph::GenerationId generation{};
@@ -66,10 +82,14 @@ public:
     std::vector<Second> tenureEnds;
 
 private:
-    static constexpr std::size_t localCols = localSeriesCount;
-    static constexpr std::size_t civCols = std::tuple_size_v<SeriesValues>;
-    using CivBands = std::array<Band, civCols>;
-    using LocalBands = std::array<Band, localCols>;
+    static constexpr std::array civSeries{Series::population, Series::food, Series::currency,
+        Series::totalResidents, Series::crownResidents, Series::playerResidents, Series::monsters,
+        Series::pressure, Series::resistance};
+    static constexpr std::array localSeries{Series::population, Series::food, Series::currency,
+        Series::requiredForce, Series::unrest, Series::totalResidents, Series::crownResidents,
+        Series::playerResidents};
+    using CivBands = std::array<Band, civSeries.size()>;
+    using LocalBands = std::array<Band, localSeries.size()>;
     struct Level {
         std::vector<CivBands> civilization;
         // Block-major region indices. Consecutive identical envelopes for a
@@ -81,6 +101,15 @@ private:
         void appendLocal(const LocalBands& bands, std::size_t regionCount);
     };
     std::vector<Level> levels_;
+    struct StockTrack {
+        timegraph::StockType type{};
+        std::vector<std::vector<Band>> levels;
+        Band current;
+        Second next{};
+        void append(Second index, float amount);
+        void finish(Second block);
+    };
+    std::vector<std::vector<StockTrack>> stockTracks_;
     CivBands currentCiv_{};
     std::vector<LocalBands> currentSites_;
     void finishBlock();

@@ -46,9 +46,13 @@ public:
         updatePreferenceControls();
     }
     bool liveMapTransitioning() const { return map_.transitioning(); }
+    enum class DockActionSlot { lowerLeft, lowerRight };
+    enum class DockActionIcon { check, enter, person };
+    void setDockAction(DockActionSlot slot, std::string_view label, DockActionIcon icon, std::string_view op, bool enabled);
+    void clearDockAction();
     void cancelInput();
     void silenceTimeline() { audio_.stop(); }
-    void releaseTerrain() { map_.invalidateTerrain(); crests_.release(); }
+    void releaseTerrain();
     void recoverDisplay(std::string reason);
     void setRenderer(SDL_Renderer* renderer) { renderer_ = renderer; syncWindow(); }
     void syncWindow();
@@ -68,12 +72,15 @@ private:
     SDL_FRect bounds(const char* id) const;
     static SDL_FRect bounds(Rml::Element& node);
     bool overMap(SDL_FPoint point) const;
+    bool overDockAction(SDL_FPoint point) const;
+    std::optional<DockActionSlot> dockActionSlot_;
     std::optional<std::string> hit(SDL_FPoint point) const;
     void hoverMap(SDL_FPoint point);
     void refreshMapCursor();
-    std::optional<std::size_t> cardAt(SDL_FPoint point) const;
-    bool canStage(const Snapshot& snapshot, const Region* site) const;
     void refreshShell();
+    void syncShellVisibility();
+    void drawShellGate();
+    void scrollSlotBook(float delta);
     void refreshUtility(const Snapshot* snapshot);
     void refreshOpening();
     void finishOpeningTour();
@@ -85,20 +92,25 @@ private:
     void renderHelpPage();
     void closeHelp();
     std::string cardGlossary(std::string_view term = {}) const;
-    void setOpeningGuide(bool visible);
     void refresh();
     void refreshPanel(const Snapshot* snapshot);
     void refreshSettlementTime();
     bool backSettlement();
     bool keySettlement(SDL_Keycode key, Rml::Element* focus);
+    Rml::Element& settlementScrollTarget(Rml::Element* target) const;
     bool cardOverlayOpen() const { return libraryOpen_ || inspectedCard_.has_value(); }
     bool backCards();
-    void activateCards(std::string_view op, const std::string& id);
+    void activateCards(std::string_view op, const std::string& id, Rml::Element& control);
     void refreshResearch();
     void refreshLibraryCards();
+    void renderLibraryFilters();
+    void placeCardInspector(Rml::Element& origin);
     void changeLibraryFilter(Rml::Element& control);
     void openCard(CardReading card, std::string detail = {});
-    void openSettlementCard();
+    void openSettlementCard(Rml::Element* opener = nullptr);
+    void showSettlementReading(std::string title, std::string body, Rml::Element* opener);
+    void closeSettlementReading();
+    void placeSettlementReading(Rml::Element& reader, Rml::Element* opener) const;
     std::string cardIcon(std::string_view icon) const;
     std::string cardFace(const CardReading&) const;
     std::string cardInspector(const CardReading&) const;
@@ -107,13 +119,13 @@ private:
     std::string multiplierLedger(std::span<const Reading>) const;
     std::string costMarkup(const ShopCost&, bool blocked = false) const;
     std::string supportMarkup(std::span<const SupportChange>) const;
-    void refreshShopSupport();
+    void refreshShopSupport(bool pointerMoved = false);
     void syncOverview(const Region& region, const SettlementOverview& reading, bool comparable);
-    void activateSettlement(std::string_view op, const std::string& id);
+    void activateSettlement(std::string_view op, const std::string& id, Rml::Element& control);
     void cycleSettlement(bool next);
     bool chooseGarrison(const std::string& id);
     void confirmGarrison();
-    std::string practiceBoard(const Snapshot& snapshot, const Region& site, bool editable) const;
+    std::string practiceBoard(const Snapshot& snapshot, const Region& site) const;
     std::string structureBoard(const StructureReading* structures);
     void refreshLife(const Snapshot& snapshot);
     void positionLifeReader();
@@ -145,6 +157,7 @@ private:
     };
     std::string shopOffers(bool disabled) const;
     std::string shopDetail(bool disabled) const;
+    void refreshShopLayout(bool visible, bool disabled = false);
     std::string shopBoard(std::string_view op, bool disabled) const;
     std::string shopArt(std::string_view id, std::string_view fit = "fill") const;
     std::string shopPieceControl(std::string_view op, std::string id, std::string caption,
@@ -172,12 +185,14 @@ private:
     void refreshAudio();
     void resetRun();
     void showRunOutcome(const RunOutcome& outcome, bool projected, bool emphasis);
+    void drawOutcomeClock();
     void hideRunOutcome(bool browse = false);
     bool activateRun(std::string_view operation, std::string_view id);
     void drawGraph();
     void resetGraph();
     bool activateGraph(std::string_view op, std::string_view id = {});
     bool activateSeries(std::string_view op);
+    bool keySeries(SDL_Keycode key, Rml::Element* focus);
     void refreshSeries();
     void refreshCalendar(bool moving);
     void drawCalendar();
@@ -187,7 +202,12 @@ private:
     void releaseCalendar();
     bool overGraphInspector(SDL_FPoint point) const;
     void showMoonReference(bool open);
-    void showSeriesHelp(std::optional<Series>);
+    void showSeriesHelp(std::optional<GraphLine>);
+    void refreshSeriesKey();
+    void pickSeries(SDL_FPoint point, bool cycle);
+    void refreshRegionalOverlay(const Snapshot* snapshot, bool visible);
+    void positionRegionalOverlay();
+    void mountRegionalOverlay();
     const Tenure* focusedTenure() const;
     TimeWindow focusedBounds() const;
     bool stepTenure(int direction);
@@ -204,8 +224,7 @@ private:
     void selectRegion(std::string region);
     void setSettlementScreen(bool open);
     void navigateMap(SDL_Keycode key);
-    void reviewReform();
-    enum class Confirmation { reform, overwrite, title, life, shop, advanceRun, newRun, garrison };
+    enum class Confirmation { overwrite, title, life, shop, advanceRun, newRun, garrison };
     void confirm(Confirmation action, std::string_view title, std::string_view copy,
         std::string_view detail, std::string_view label);
     void closeConfirmation();
@@ -279,13 +298,14 @@ private:
     Rml::ObserverPtr<Rml::Element> libraryOpener_, cardOpener_;
     std::string notice_, lastError_, pendingAction_, hoveredRegion_;
     std::string settlementHeader_, settlementTime_;
-    std::string overviewBoards_;
+    std::string overviewBoards_, settlementPracticeMarkup_, settlementConstructionMarkup_;
+    Rml::ObserverPtr<Rml::Element> settlementReadingOpener_, settlementDragScroll_;
+    bool settlementReadingOpen_{}, keyboardHelp_{};
     std::optional<Second> settlementFaceSecond_;
     SettlementTab settlementTab_{SettlementTab::overview};
     SettlementTab renderedSettlementTab_{SettlementTab::overview};
     std::optional<std::size_t> building_;
-    std::string stockDisclosure_, garrisonEntry_;
-    float stockScroll_{};
+    std::string garrisonEntry_;
     bool garrisonChoosing_{};
     std::optional<std::string> garrisonTarget_;
     std::vector<std::size_t> garrisonHighlights_;
@@ -312,29 +332,31 @@ private:
     std::uint64_t shellRevision_ = ~std::uint64_t{};
     std::uint64_t runRevision_{};
     std::optional<Screen> shownScreen_;
+    std::optional<Rml::TextureHandle> shellGate_;
     Rml::ObserverPtr<Rml::Element> pauseFocus_, helpOpener_;
     std::string helpTitle_, helpBody_, helpTerm_, menuLabel_, menuSavedAt_;
     bool menuBusy_{};
     enum class HelpPage { closed, topic, glossary, term };
     HelpPage helpPage_{HelpPage::closed};
+    float helpGlossaryScroll_{};
     bool helpFromGlossary_{};
-    bool openingTour_{}, openingGuide_{}, toured_{};
+    bool openingTour_{}, toured_{};
     double openingElapsed_{};
     std::optional<Second> openingGoal_;
     std::optional<std::pair<std::size_t, double>> atlasTotals_;
     MapGraphics graphics_;
     bool graphicsOpen_{};
-    Confirmation confirmation_ = Confirmation::reform;
+    Confirmation confirmation_ = Confirmation::life;
     Rml::ObserverPtr<Rml::Element> dialogOpener_;
     std::string selectedRegion_;
-    std::optional<std::size_t> selectedCard_, staged_, dropTarget_;
+    std::optional<std::size_t> selectedCard_, staged_;
     std::optional<Second> hoverSecond_;
     int readoutLeft_ = -1;
     struct ExactPlot {
         timegraph::GenerationId generation{};
         std::size_t scope{}, count{};
         Second first{};
-        std::array<SeriesValues, Chart::exactSeconds + 1> rows;
+        std::array<PlotSample, Chart::exactSeconds + 1> rows;
     };
     ExactPlot exactCurrent_, exactPrevious_;
     TimeWindow graphWindow_, graphBounds_;
@@ -344,18 +366,39 @@ private:
     Uint64 graphChangedAt_{};
     std::optional<Second> graphPin_;
     std::optional<Second> readoutSecond_;
-    static constexpr std::size_t seriesCount = std::tuple_size_v<SeriesValues>;
-    using SeriesSet = std::bitset<seriesCount>;
     enum class GraphTab { chaos, resources, population };
-    GraphTab graphTab_{GraphTab::resources}, previousGraphTab_{GraphTab::resources};
-    SeriesSet previousGraphSeries_{};
+    GraphTab graphTab_{GraphTab::population}, previousGraphTab_{GraphTab::population};
+    std::vector<GraphLine> previousGraphSeries_;
     std::size_t previousGraphScope_{};
     std::string previousGraphScopeLabel_;
-    SeriesSet seriesChoices() const;
-    std::vector<Series> activeSeries_;
-    std::size_t graphScope_{}, readoutScope_{}, legendPage_{};
-    bool seriesDirty_{true}, moonReport_{};
-    std::optional<Series> seriesHelp_;
+    static constexpr auto graphLineLimit = std::tuple_size_v<timegraph::StockAmounts>;
+    std::vector<GraphLine> activeSeries_;
+    std::size_t graphScope_{}, readoutScope_{};
+    bool seriesDirty_{true}, moonReport_{}, keyInitialised_{};
+    std::optional<GraphLine> seriesHelp_, readingLine_, shownLine_;
+    struct GraphTrace {
+        GraphLine line;
+        std::vector<SDL_FPoint> current, previous;
+    };
+    std::array<GraphTrace, graphLineLimit> graphTraces_;
+    std::size_t graphTraceCount_{};
+    SDL_FRect graphTraceArea_{};
+    Rml::Element* regionalOverlay_{};
+    struct GraphBadge {
+        Rml::Element* element{};
+        std::string content, compact, detail;
+        int x{-1}, y{-1};
+        float width{}, height{}, detailHeight{}, shownWidth{};
+        SDL_FRect box{};
+        bool expanded{}, visible{};
+
+        void refreshContent();
+    };
+    std::vector<GraphBadge> graphBadges_;
+    GraphTab overlayTab_{GraphTab::population};
+    std::uint64_t overlayRevision_{};
+    std::string overlayRegion_;
+    bool overlayVisible_{}, overlayDirty_{true};
     std::optional<std::string> tenureId_;
     std::string graphTenureLabel_, calendarSeason_;
     std::optional<Second> calendarShown_;
@@ -373,10 +416,10 @@ private:
     bool moonDrag_{};
     double wheelAngle_{}, wheelTarget_{};
     timegraph::GenerationId readoutGeneration_{};
-    SeriesValues readoutValues_{};
+    PlotSample readoutValues_{};
     bool readoutExact_{}, localGraph_{}, graphZoomed_{}, graphWorking_{}, comparisonVisible_{}, graphPreviousContext_{};
     std::string graphScopeLabel_, graphComparisonLabel_;
-    std::array<std::vector<Column>, 2 * seriesCount> graphColumns_;
+    std::array<std::vector<Column>, 2 * graphLineLimit> graphColumns_;
     std::vector<Column> overviewColumns_;
     std::vector<std::size_t> eventPins_;
     std::vector<SDL_Vertex> graphInk_;
@@ -398,12 +441,13 @@ private:
     bool lifeOpen_{}, lifeDirty_{true}, lifeReadOnly_{}, lifeBusy_{};
     std::uint64_t lifeRevision_ = ~std::uint64_t{};
     LifeReading life_;
-    std::string lifeChartMarkup_, lifeRouteMarkup_, lifeInspectorMarkup_, lifeHudMarkup_, lifeCandidateMarkup_;
+    std::string lifeRouteMarkup_, lifeInspectorMarkup_, lifeHudMarkup_, lifeCandidateMarkup_;
     std::string lifeModal_, lifeTitle_, lifeModalMarkup_, lifeActionsMarkup_, lifeWorldMarkup_, lifeReadingMarkup_;
     std::optional<std::size_t> lifeReadingChoice_;
     Rml::ObserverPtr<Rml::Element> lifeModalOpener_;
     std::string lifeNode_, lifeFeedback_, shopNode_, shopError_;
     std::string candidateId_, inspectedHeirloom_, lifePinActor_;
+    std::optional<Uint64> candidateTap_;
     std::vector<std::string> lifePins_;
     std::vector<std::size_t> lifePlan_;
     bool founderDossier_{}, candidateAtlas_{}, prestigeLedger_{};
@@ -419,6 +463,9 @@ private:
     std::optional<ShopControl> shopPressed_;
     Rml::ObserverPtr<Rml::Element> shopHoveredTarget_;
     bool shopDragStarted_{}, shopConstruction_{}, shopInsert_{}, shopFocusBoard_{};
+    bool shopOpen_{};
+    std::size_t shopPage_{};
+    std::string shopHeadingMarkup_, shopComposerMarkup_, shopCheckoutMarkup_;
     bool lifeRoute_{};
     float lifeRouteZoom_{1.f};
     SDL_FPoint lifeRoutePan_{};
@@ -444,10 +491,10 @@ private:
     double mapDrawMs_{};
     bool measureMapDraw_{};
     SDL_FPoint pointer_{}, last_{}, pressed_{};
-    enum class Drag { none, map, graph, wheel, overview, card, panel, shell, help, lifePanel, lifeRoute, lifeTableau, lifeOffers, shop, cards, chaos, pinch };
+    enum class Drag { none, map, graph, wheel, overview, panel, shell, help, lifePanel, lifeRoute,
+        lifeTableau, lifeOffers, shop, cards, chaos, settlementReading, pinch };
     float density_ = 1;
     Drag drag_ = Drag::none;
-    std::size_t draggedCard_{};
     bool moved_{};
     struct Finger { SDL_FingerID id; SDL_FPoint point; };
     std::optional<Finger> primary_, secondary_;

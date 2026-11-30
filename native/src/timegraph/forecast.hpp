@@ -52,7 +52,8 @@ public:
 
     GenerationId start(sim::RuntimeState initial, sim::ActionJournal actions, Second target,
                        BoundaryActions boundary = BoundaryActions::pending,
-                       std::optional<Second> retainThrough = {});
+                       std::optional<Second> retainThrough = {},
+                       std::shared_ptr<const StockCatalog> stock = {});
     void cancel(GenerationId generation);
     void releasePrevious();
 

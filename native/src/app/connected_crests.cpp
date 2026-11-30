@@ -46,6 +46,8 @@ SDL_FRect enlarged(SDL_FRect box, float padding)
     return {box.x - padding, box.y - padding, box.w + 2 * padding, box.h + 2 * padding};
 }
 
+}
+
 bool fitsRegion(const RegionalMap& map, const RegionShape& shape, SDL_FRect area, SDL_FRect box)
 {
     if (shape.outline.size() < 3) return false;
@@ -67,6 +69,8 @@ bool fitsRegion(const RegionalMap& map, const RegionShape& shape, SDL_FRect area
     }
     return std::ranges::all_of(inside, [](bool value) { return value; });
 }
+
+namespace {
 
 SDL_FRect subrect(SDL_FRect box, float scale, float x, float y, float width, float height)
 {
@@ -106,7 +110,8 @@ float eased(Uint64 now, Uint64 start)
 unsigned layoutFlags(const CrestReading& row, bool selected)
 {
     return static_cast<unsigned>(row.town) | (row.monster.has_value() << 1) | (row.held << 2) | (row.income << 3) |
-        (row.crown << 4) | (selected && row.town ? static_cast<unsigned>(std::max(minimumStockSlots, row.stock.size())) << 5 : 0);
+        (row.crown << 4) | (row.unrestYears.has_value() << 5) |
+        (selected && row.town ? static_cast<unsigned>(std::max(minimumStockSlots, row.stock.size())) << 6 : 0);
 }
 
 }
@@ -139,7 +144,7 @@ bool CrestLayer::needsLayout(const Snapshot& snapshot, std::string_view selected
 
 void CrestLayer::position(const RegionalMap& map, SDL_FRect area, const Snapshot& snapshot,
     std::span<const RegionShape> shapes, std::string_view selected, std::string_view hovered,
-    float density, std::vector<SDL_FRect>& occupied)
+    float density, std::vector<SDL_FRect>& occupied, bool economic, bool unrestOverlay)
 {
     placements_.clear();
     targets_.clear();
@@ -167,6 +172,8 @@ void CrestLayer::position(const RegionalMap& map, SDL_FRect area, const Snapshot
     const auto space = enlarged(area, -2.f);
     const auto put = [&](std::size_t i, bool full, bool pinned) {
         const auto& row = rows[i];
+        if (!row.monster && (economic || (unrestOverlay && row.unrestYears))) return;
+        full = full || row.unrestYears.has_value();
         auto box = row.monster ? below(i, 84, 39) : full ? below(i, crestWidth, crestHeight) :
             below(i, row.income ? 118.f : 56.f, row.crown ? 57.f : 39.f);
         if (pinned && box.w <= space.w && box.h <= space.h) {
@@ -180,7 +187,7 @@ void CrestLayer::position(const RegionalMap& map, SDL_FRect area, const Snapshot
         occupied.push_back(enlarged(box, 2));
     };
     if (chosen < rows.size() && (rows[chosen].town || rows[chosen].monster)) put(chosen, true, true);
-    if (chosen < rows.size() && rows[chosen].town) {
+    if (chosen < rows.size() && rows[chosen].town && !economic && !rows[chosen].unrestYears) {
         const auto anchor = map.project(shapes[chosen].label, area);
         const auto size = stockStep * scale_;
         // Keep the first few badge slots in the obstacle layout so routine
@@ -212,6 +219,7 @@ void CrestLayer::addTargets(const Placement& placement, const CrestReading& row)
 {
     const auto [box, region, full, selected] = placement;
     if (row.monster) { targets_.push_back({box, region, Part::monster}); return; }
+    if (row.unrestYears) { targets_.push_back({box, region, Part::allegiance}); return; }
     const auto add = [&](float x, float y, float w, float h, Part part) {
         targets_.push_back({subrect(box, scale_, x, y, w, h), region, part});
     };
@@ -225,6 +233,13 @@ void CrestLayer::addTargets(const Placement& placement, const CrestReading& row)
         if (row.income) add(54, 0, 64, 39, Part::prestige);
         if (row.crown) add(0, 0, box.w / scale_, 18, Part::crown);
     }
+}
+
+std::optional<SDL_FRect> CrestLayer::bounds(std::size_t region) const
+{
+    const auto at = std::ranges::find(placements_, region, &Placement::region);
+    if (at != placements_.end()) return at->box;
+    return {};
 }
 
 const CrestLayer::Target* CrestLayer::hit(SDL_FPoint point) const
@@ -436,6 +451,18 @@ void CrestLayer::crest(const Placement& placement, const CrestReading& row, cons
     const float width = box.w / scale;
     const float workerY = full ? 52.f : row.crown ? 33.f : 17.f;
     const float frameTop = full ? 14.f : row.crown ? 16.f : 0.f;
+    if (row.unrestYears) {
+        frame(width, 2.f, box.h / scale, 16.f);
+        icon("year", rect(16, 11, 23, 23), paper);
+        number("Unrest " + amount(std::ceil(*row.unrestYears), 0) + "y", 83, 24, 23, 100, brick);
+        for (int part = 0; part < 10; ++part) {
+            const auto x = 16.f + 12.f * part;
+            const auto fill = std::clamp(region.unrestFraction * 10 - part, 0., 1.);
+            quad(rect(x, 43, 9, 7), ink);
+            if (fill > 0) quad(rect(x, 43, static_cast<float>(9 * fill), 7), copper);
+        }
+        return;
+    }
     frame(width, frameTop, box.h / scale, full ? 16.f : 6.f);
     const auto owner = tint(board, row.income ? gold : region.holder == Holder::crown ? copper : slate, .21f);
     const auto lower = [&](float x, float w, SDL_FColor color) { quad(rect(x, workerY - 12, w, 23), color); };
@@ -465,10 +492,7 @@ void CrestLayer::crest(const Placement& placement, const CrestReading& row, cons
         if (fill > 0) quad(rect(x, y - 4, fill, 8), allegianceInk[i]);
         x += fill;
     }
-    if (row.unrestYears) {
-        quad(rect(26, 1, 98, 22), board);
-        number("Unrest " + amount(std::ceil(*row.unrestYears), 0) + "y", 75, 12, 21, 95, brick);
-    } else if (row.held) {
+    if (row.held) {
         const auto shield = start + track * static_cast<float>(value.threshold);
         const auto sword = start + track * static_cast<float>(row.zeroForceShare);
         const float dim = 15;
@@ -487,10 +511,11 @@ void CrestLayer::crest(const Placement& placement, const CrestReading& row, cons
 }
 
 void CrestLayer::packets(const RegionalMap& map, std::span<const TransferReading> transfers,
-    std::span<const RegionShape> shapes, double second)
+    std::span<const RegionShape> shapes, double second, bool stockOnly)
 {
     for (std::size_t i = 0; i < transfers.size(); ++i) {
         const auto& transfer = transfers[i];
+        if (stockOnly && transfer.resource == TransferReading::Resource::population) continue;
         if (transfer.source >= shapes.size() || transfer.destination >= shapes.size() || transfer.source == transfer.destination) continue;
         const auto elapsed = second - transfer.second;
         if (elapsed < 0 || elapsed >= 1.8) continue;
@@ -549,6 +574,7 @@ void CrestLayer::draw(SDL_Renderer* renderer, const RegionalMap& map, const Snap
     const bool motion = display.live && !display.reduced;
     const auto elapsed = motion ? (display.now - secondAt_) / 1000. : 0.;
     const auto visualSecond = snapshot.second + elapsed;
+    const auto packetSecond = display.economic && !display.playback ? snapshot.second : visualSecond;
     const bool moving = motion && elapsed < 2 && (!snapshot.crests.transfers.empty() ||
         std::ranges::any_of(placements_, [&](const auto& placement) {
             const auto& monster = snapshot.crests.regions[placement.region].monster;
@@ -557,8 +583,8 @@ void CrestLayer::draw(SDL_Renderer* renderer, const RegionalMap& map, const Snap
     if (dirty_ || changedAt_ || moving || lastMoving_ != moving || hasRecovered_ != hasRecovered ||
         hovered_ != hovered || pressed_ != pressed || focused_ != focused) {
         vertices_.clear();
-        packets(map, recovered, shapes, visualSecond);
-        packets(map, snapshot.crests.transfers, shapes, visualSecond);
+        packets(map, recovered, shapes, packetSecond, display.economic);
+        packets(map, snapshot.crests.transfers, shapes, packetSecond, display.economic);
         const auto progress = changedAt_ ? eased(display.now, changedAt_) : 1.f;
         for (const auto& placement : placements_ | std::views::reverse) {
             const auto& row = snapshot.crests.regions[placement.region];
