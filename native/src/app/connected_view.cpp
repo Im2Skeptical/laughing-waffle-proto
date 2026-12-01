@@ -236,6 +236,8 @@ void View::syncWindow()
         SDL_RenderCoordinatesFromWindow(renderer_, static_cast<float>(safe.x + safe.w),
             static_cast<float>(safe.y + safe.h), &end.x, &end.y);
     }
+    SDL_Log("Viewport %dx%d px, %.2f px/dp, safe %.0f,%.0f-%.0f,%.0f", width, height, density_,
+        start.x, start.y, end.x, end.y);
     auto& root = element("safe-content");
     root.SetProperty("left", number(start.x) + "px");
     root.SetProperty("top", number(start.y) + "px");

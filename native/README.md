@@ -388,24 +388,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/bootstrap-andro
 
 The script downloads and verifies pinned JDK/SDK/NDK and build tools into
 ignored `native/.tools`, accepts SDK licenses in that local SDK, generates a
-local debug key, and builds the optimized connected game as `libmain.so`. It
-stages the same [UI](assets/game-ui.txt) and [artwork](assets/browser-art.txt)
-used by the Windows package, plus the font and opening configuration. The
+local debug key, and builds the optimized connected game as `libmain.so`.
+`tools/android-stage.ps1` stages the same [UI](assets/game-ui.txt) and
+[artwork](assets/browser-art.txt) used by the Windows package, plus the font
+and opening configuration, under ignored `native/build/android-assets/`. The
 package reuses the source PNG sprite sheets and WebP terrain atlases. The
 game loads these local assets through `gameAssetPath()` and SDL's Android
 asset manager. Play works offline. The title shows the native version and
 abbreviated source commit. Diagnostics record the full commit. Android uses
-the root `package.json` version as its version name and orders updates by the
-major, minor and patch numbers. The minor and patch fields each support
-values through 999. Legacy APKs used version code 1.
+the root `package.json` version as its version name and orders player updates
+by the major, minor and patch numbers. The minor and patch fields each support
+values through 999. Legacy APKs used version code 1. The dev flavor keeps a
+fixed version code (2000000000) so switching to an older branch's build is
+never a downgrade.
 
-Each invocation writes `native/android/app/build/outputs/apk/debug/app-debug.apk`
-and copies the verified APK to `artifacts/native-android/<abi>/app-debug.apk`
+Each invocation builds the `player` flavor (`-Dev` builds `dev`) at
+`native/android/app/build/outputs/apk/<flavor>/debug/app-<flavor>-debug.apk` and
+copies the verified APK to `artifacts/native-android/<abi>/app-debug.apk`
 alongside the asset inventory and signature report. Use `-OutputDirectory`
-to direct the copy and logs elsewhere.
+to direct the copy and logs elsewhere. `-SetupOnly` stops after the toolchain,
+staging and signing setup (`phone.ps1` uses it).
 First setup needs network access and several GB of disk space. An existing native
 workspace cache can be reused with `-ToolsRoot <absolute-path-to-native/.tools>`;
 the selected tools path is recorded only in ignored `android/local.properties`.
+A worktree can also link `native/.tools` to the primary checkout's cache.
 Set `WAFFLE_ANDROID_GRADLE_HOME` to use a separate writable Gradle cache.
 
 Use the SDK's `adb` with the matching booted device or emulator. Android
@@ -440,6 +446,135 @@ Pop-Location
 
 See [N05c](WORKPLAN.md#n05c---android-full-game-package-and-emulator-validation)
 for the emulator results. Physical Pixel 6 Pro validation remains open.
+
+### Phone iteration
+
+Two apps install side by side. Both pack every asset and follow the root
+`package.json` for their version name:
+
+| Flavor | Package | Launcher name | Notes |
+|---|---|---|---|
+| `player` | `org.waffle.nativedemo` | Laughing Waffle | The regular game. Offline, and the build for honest startup and memory timings. |
+| `dev` | `org.waffle.nativedemo.dev` | Laughing Waffle Dev | Developer cases and links (above). Reads UI and art from `/sdcard/Android/data/org.waffle.nativedemo.dev/files/overlay/` first, and pulls builds from the desktop. |
+
+`android-stage.ps1` writes ignored `native/build/android-assets/base/` (UI, font,
+opening config) and `art/` (shared artwork, read-only), and Gradle packs both
+into each APK. In the dev flavor (`WAFFLE_ASSET_OVERLAY`), each relative asset
+read checks the overlay first and falls back to the APK. Saves stay per app, so
+the two apps do not share them.
+
+`tools/phone.ps1` deploys the dev app over adb and picks the fastest lane. It
+reads the phone's `overlay/deploy.json` and redeploys only the stale lanes:
+
+| Lane | Inputs | Action |
+|---|---|---|
+| `code` | `native/src`, `native/cmake`, `CMakeLists.txt`, `android/` Gradle/Java/resources, `package.json` | Regenerate the starter cases, incremental `assembleDevDebug` on the Gradle daemon, then `adb install -r` |
+| `ui` | staged `base/` | Push only the changed files |
+| `art` | staged `art/` | Push only the changed files (everything on first deploy or beyond 24 changes) |
+
+```powershell
+# Sync every stale lane, restart the dev app, capture its log.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1
+# Compare local inputs with the phone; changes nothing.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Lane status
+# One lane only (-Force redeploys even when it matches).
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Lane art
+# Build, archive and install the player app.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Lane player
+# Wireless debugging: pair once, then connect with the port the phone shows.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Pair <ip>:<pair-port> -NoLaunch
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Connect <ip>:<port>
+```
+
+The starter cases come from `native/build/dev/waffle_native_game.exe
+--make-starter-cases`; the script builds the Windows game once if it is
+missing. `-Lane launch` restarts the dev app and `-Lane logs` captures its log.
+Each run writes `gradle-*.log`, `logcat.txt` (filtered), `logcat-full.txt` and
+the pushed `deploy.json` to `artifacts/phone/<timestamp>/`. The run exits 1
+when the app is not running after `-LogSeconds` (default 10) or its log shows a
+fatal error. Player APKs are archived as
+`artifacts/phone/apks/v<version>-<code>-<art>-player.apk`. The dev title
+screen shows the version, the channel and the deployed branch and lane hashes.
+Uninstalling either app deletes its saves, so the script never uninstalls.
+Stop Huawei HiSuite before using adb; it holds the interface.
+
+Wireless debugging works only while the phone is on Wi-Fi. Over Tailscale, use
+the phone's tailnet address with `-Connect`. On mobile data use the desktop
+updates below, not adb.
+
+Screen fit: Android reports only the display cutout as unsafe
+(`WaffleSurface`); SDL's default also counted the gesture edges and system bars.
+Each change of window size or safe area is logged as
+`Viewport <w>x<h> px, <ratio> px/dp, safe ...`.
+
+### Desktop updates (no cable)
+
+The dev app can also pull builds from the always-on desktop over Tailscale (or
+the LAN at home), and install the player app from them:
+
+```powershell
+# Build both apps and publish them, with UI and art, for this branch.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Lane publish
+# One time: serve %LOCALAPPDATA%\WaffleDev on port 5190 from a logon task.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Install
+# Task state, health and published slots. -Remove unregisters the task.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Status
+```
+
+Each branch publishes to its own slot (`-Slot` overrides the name; `-SkipPlayer`
+publishes the dev app only). Files are stored once by SHA-256 under `objects/`,
+so slots share unchanged art. A publish removes objects that no slot has listed
+for an hour, and publishes from different checkouts take turns (`publish.lock`).
+The server gzips downloads when that helps. Every request needs the random key
+in `key.txt`. `phone.ps1` bakes the key, the desktop's Tailscale and LAN
+addresses and the code hash into its dev APKs as `assets/dev/update.json`
+(Gradle `-PwaffleUpdateConfig`). Other builds, including the LAN install page's,
+leave it out, so the key stays on Cam's phone.
+
+The connection is plain HTTP. Over Tailscale, WireGuard encrypts it; the LAN
+fallback is unencrypted, so use it only on a trusted home network. The phone
+checks that every downloaded APK is the expected package, signed with the same
+debug key as the dev app, before it installs it.
+
+That key is `native/.tools/android-debug.keystore`. Bootstrap keeps a copy at
+`%LOCALAPPDATA%\WaffleDev\signing\` and restores it if the original goes
+missing. A new key means uninstalling both apps from the phone, because Android
+refuses updates signed with a different key. Worktrees often link `native/.tools`
+to the primary checkout as a junction. `git worktree remove --force` follows that
+junction and deletes the shared tools, so `rmdir` the junction first.
+
+APKs are published as recipes (`tools/apk-recipe.mjs`): each zip entry of 32 KB
+or more is a separate object, and the rest (headers, small files, signing block,
+central directory) is one small glue object. The phone rebuilds the APK from
+entries it already has in either installed app or the overlay, downloads the
+rest, and checks every piece and the whole file against the published SHA-256.
+A code change downloads about 5 MB (gzipped `libmain.so`); an art change, only
+the changed images. Android still installs the whole rebuilt APK.
+
+When the dev app comes to the front (at most every 30 s), it compares its slot
+with the desktop and offers an update:
+
+- UI and art: every changed file is downloaded and checked (SHA-256) before
+  any is placed in the overlay, then the game restarts. About a second end to
+  end. If placing fails partway, the deploy record marks those lanes stale, so
+  the next update or adb push redoes them.
+- Code: rebuilds and installs its APK through Android's package installer, then
+  restarts. On Cam's Pixel each install needs Android's confirmation, and
+  Google Play Protect flags it ("Install anyway" or "Install without scanning",
+  which asks for the fingerprint). adb installs skip both, so prefer `phone.ps1`
+  for code when the phone is reachable.
+
+"Not now" hides that exact build until something newer is published.
+Long-press the dev app icon and choose **Builds** to switch the dev app to
+another branch's slot, or to install or update **Laughing Waffle** from any
+slot. The player app has no updater or network permission of its own. Android
+cannot downgrade it in place, so an older slot's player APK shows as "older
+than installed". In-app and adb deploys share `overlay/deploy.json`, so they can
+be mixed. The title screen shows what is loaded.
+
+N08b's LAN install page (`phone-build.ps1`, above) serves whole APKs to a phone
+browser on the same network and is still the way to share a build with someone
+whose phone is not set up for desktop updates.
 
 ## What we own
 

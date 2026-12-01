@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the Laughing Waffle Dev icon. "Builds" opens the desktop build picker. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="builds" android:icon="@drawable/dev_icon"
+        android:shortcutShortLabel="@string/dev_builds_short" android:shortcutLongLabel="@string/dev_builds_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="org.waffle.nativedemo.dev" android:targetClass="org.waffle.nativedemo.DevUpdateActivity" />
+    </shortcut>
     <shortcut android:shortcutId="seeded-opening" android:icon="@drawable/dev_icon"
         android:shortcutShortLabel="@string/seeded_opening">
         <intent android:action="android.intent.action.VIEW" android:data="waffle-dev://starter/seeded-opening"

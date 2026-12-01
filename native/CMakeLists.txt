@@ -72,10 +72,21 @@ target_include_directories(waffle_demo_probe PUBLIC src/ui)
 set(WAFFLE_DEMO_SOURCES
 	src/app/main.cpp
 	src/app/demo_benchmark.cpp
+	src/app/asset_overlay.cpp
 	src/app/sdl_rml_renderer.cpp
 )
 
+# Title-screen channel and deploy record (build_identity.cpp). The Android
+# flavors set the channel and the dev asset overlay; game_build_info.hpp
+# supplies the version and commit.
+set(WAFFLE_BUILD_CHANNEL "desktop" CACHE STRING "Build channel label shown on the title: desktop and player show none, dev shows dev")
+option(WAFFLE_ASSET_OVERLAY "Android dev builds read assets from the external files overlay first" OFF)
+set_source_files_properties(src/app/build_identity.cpp PROPERTIES COMPILE_DEFINITIONS
+	"WAFFLE_BUILD_CHANNEL=\"${WAFFLE_BUILD_CHANNEL}\"")
+
 set(WAFFLE_CONNECTED_SOURCES
+	src/app/asset_overlay.cpp
+	src/app/build_identity.cpp
 	src/app/connected_art.cpp
 	src/app/connected_audio.cpp
 	src/app/connected_calendar.cpp
@@ -130,6 +141,11 @@ if(ANDROID)
 		CXX_VISIBILITY_PRESET default
 		VISIBILITY_INLINES_HIDDEN OFF
 	)
+	# Dev APKs read UI and art from the external files overlay first (phone.ps1
+	# and the in-app updater put them there). See asset_overlay.cpp.
+	if(WAFFLE_ASSET_OVERLAY)
+		target_compile_definitions(waffle_native_game PRIVATE WAFFLE_ASSET_OVERLAY)
+	endif()
 else()
 	add_executable(waffle_native_headless
 		src/tests/headless_rmlui_test.cpp

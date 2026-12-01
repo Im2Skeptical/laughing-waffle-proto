@@ -1,9 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Dev flavor: developer case links (DevWaffleActivity) and desktop updates
+     (DevUpdateActivity, native/tools/dev-update-server.mjs). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Installs its own updates and Laughing Waffle (the player app). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Reads the installed player APK so an update downloads only what changed. -->
+    <queries>
+        <package android:name="org.waffle.nativedemo" />
+    </queries>
+
+    <!-- The desktop serves plain HTTP inside the tailnet or LAN, behind a shared key. -->
     <application
         android:label="@string/dev_app_name"
         android:icon="@drawable/dev_icon"
@@ -31,5 +41,15 @@
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/dev_shortcuts" />
         </activity>
+        <!-- Exported so the launcher shortcut and adb can open it. -->
+        <activity
+            android:name=".DevUpdateActivity"
+            android:label="@string/dev_builds_long"
+            android:process=":updater"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:taskAffinity="org.waffle.nativedemo.updater"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar" />
     </application>
 </manifest>

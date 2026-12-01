@@ -4,4 +4,6 @@
     <string name="seeded_opening">Seeded opening</string>
     <string name="capital_census">Capital Census</string>
     <string name="life_decision">Practice Reform decision</string>
+    <string name="dev_builds_short">Builds</string>
+    <string name="dev_builds_long">Desktop builds</string>
 </resources>
