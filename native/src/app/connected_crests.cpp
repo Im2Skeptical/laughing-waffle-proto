@@ -144,7 +144,7 @@ bool CrestLayer::needsLayout(const Snapshot& snapshot, std::string_view selected
 
 void CrestLayer::position(const RegionalMap& map, SDL_FRect area, const Snapshot& snapshot,
     std::span<const RegionShape> shapes, std::string_view selected, std::string_view hovered,
-    float density, std::vector<SDL_FRect>& occupied, bool economic, bool unrestOverlay)
+    float density, float visibleRight, std::vector<SDL_FRect>& occupied, bool economic, bool unrestOverlay)
 {
     placements_.clear();
     targets_.clear();
@@ -169,7 +169,7 @@ void CrestLayer::position(const RegionalMap& map, SDL_FRect area, const Snapshot
         expanded_[i] = map.camera_.zoom >= 1.25f && rows[i].town && i != chosen &&
             fitsRegion(map, shapes[i], area, below(i, crestWidth, crestHeight, expanded_[i] ? 0.f : 3.f));
     }
-    const auto space = enlarged(area, -2.f);
+    const auto space = enlarged(SDL_FRect{area.x, area.y, visibleRight - area.x, area.h}, -2.f);
     const auto put = [&](std::size_t i, bool full, bool pinned) {
         const auto& row = rows[i];
         if (!row.monster && (economic || (unrestOverlay && row.unrestYears))) return;
@@ -198,6 +198,10 @@ void CrestLayer::position(const RegionalMap& map, SDL_FRect area, const Snapshot
         for (std::size_t i = 0; i < slots; ++i) {
             SDL_FRect box{left + size * (i % cols), anchor.y - size * (1 + i / cols) - 22 * scale_, size - 2, size - 2};
             box.y = std::max(box.y, space.y);
+            // Fixed chrome can cover the ordinary readout anchor. Try the
+            // closest free row above it so a selected site's badges stay visible.
+            for (int row = 0; row < 4 && box.y - size >= space.y && conflicts(box, occupied); ++row)
+                box.y -= size;
             if (inside(box, space) && !conflicts(box, occupied)) {
                 targets_.push_back({box, chosen, Part::stock, i});
                 occupied.push_back(box);

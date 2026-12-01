@@ -10,6 +10,9 @@
 #include "sim/territory/detail.hpp"
 #include "timegraph/anchor.hpp"
 
+#include <RmlUi/Core/ComputedValues.h>
+#include <RmlUi/Core/ElementText.h>
+#include <RmlUi/Core/FontEngineInterface.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
 #include <algorithm>
@@ -46,6 +49,7 @@ struct InteractionProbe {
     void stockRecovery(Session& session);
     void run(Session& session, const SaveSlots& store);
     void timeInspection(Session& session);
+    void fit(std::string_view checkpoint);
     void shellRecovery(Session& session, const SaveSlots& store);
     void shellPreferences(Session& session);
     void territory(Session& session, const SaveSlots& store, const std::filesystem::path& fixture);
@@ -94,13 +98,14 @@ struct InteractionProbe {
         require(view.input(event), "Keyboard release closed the connected view");
     }
 
-    void finger(Uint32 type, SDL_FingerID id, SDL_FPoint point)
+    void finger(Uint32 type, SDL_FingerID id, SDL_FPoint point, Uint64 timestamp = 0)
     {
         int width{}, height{};
         require(SDL_GetWindowSize(SDL_GetRenderWindow(view.renderer_), &width, &height), "Missing touch window size");
         SDL_RenderCoordinatesToWindow(view.renderer_, point.x, point.y, &point.x, &point.y);
         SDL_Event event{};
         event.type = type;
+        event.tfinger.timestamp = timestamp;
         event.tfinger.fingerID = id;
         event.tfinger.x = point.x / width;
         event.tfinger.y = point.y / height;
@@ -194,6 +199,101 @@ struct InteractionProbe {
 
 
 };
+
+void InteractionProbe::fit(std::string_view checkpoint)
+{
+    using Rml::BoxArea;
+    using Rml::Style::Overflow;
+    // A slot book, catalogue or contextual reading is a viewport onto a
+    // variable-length collection. Its frame, heading and controls still fit.
+    constexpr std::array<std::string_view, 10> scrollCollections{
+        "slot-scroll", "research-scroll", "card-window-scroll", "help-pin-scroll", "shop-market", "shop-recovery",
+        "settlement-reading-scroll", "life-option-reading", "life-world-reading", "life-inspector",
+    };
+    constexpr std::array primary{
+        "header", "screen-dock", "graph-control-row", "graph-labels", "run-controls", "graph-moon-reference",
+        "panel", "settlement-scroll", "life-candidate-rail", "life-tableau",
+        "research-library", "card-window", "shop-decision", "shop-composer",
+        "shell-content", "shell-panel", "opening", "outcome-dialog", "help-pin-panel", "coming-dark",
+    };
+    constexpr std::array<std::string_view, 6> captionFrames{
+        "header", "dock-settlement", "life-toggle", "dock-atlas", "graph-moon-reference", "settlement-time",
+    };
+    const auto named = [](const auto& names, const Rml::String& id) {
+        return std::ranges::any_of(names, [&](std::string_view name) { return name == id; });
+    };
+    const auto rect = [](Rml::Element& node, BoxArea area) {
+        const auto at = node.GetAbsoluteOffset(area);
+        const auto size = node.GetBox().GetSize(area);
+        return SDL_FRect{at.x, at.y, size.x, size.y};
+    };
+    const auto fits = [](SDL_FRect inner, SDL_FRect outer, float tolerance) {
+        return inner.x >= outer.x - tolerance && inner.y >= outer.y - tolerance &&
+            inner.x + inner.w <= outer.x + outer.w + tolerance && inner.y + inner.h <= outer.y + outer.h + tolerance;
+    };
+    const float rounding = std::max(2.f, view.density_);
+    const auto fail = [&](const Rml::Element& node, std::string_view reason) {
+        const auto name = node.GetId().empty() ? node.GetClassNames() : "#" + node.GetId();
+        const auto mode = view.lifeModal_.empty() ? "" : " (" + view.lifeModal_ + ")";
+        const auto message = "Fit " + std::string(checkpoint) + mode + ": " + name + " " + std::string(reason);
+        SDL_LogError(SDL_LOG_CATEGORY_TEST, "%s", message.c_str());
+        throw std::runtime_error(message);
+    };
+    auto& root = view.element(view.shell_.screen() == Screen::game && !view.loadingVisible_ ?
+        "layout-frame" : "safe-content");
+    const auto outer = rect(root, BoxArea::Content);
+    for (const auto* id : primary) {
+        auto* panel = view.document_->GetElementById(id);
+        if (!panel || !panel->IsVisible(true)) continue;
+        if (!fits(rect(*panel, BoxArea::Border), outer, rounding)) fail(*panel, "extends outside the fitted area");
+    }
+    const auto audit = [&](auto&& visit, Rml::Element& node) -> void {
+        if (!node.IsVisible(true)) return;
+        if (node.IsClassSet("shop-tableau") &&
+            !fits(rect(node, BoxArea::Border), rect(view.element("shop-composer"), BoxArea::Padding), rounding))
+            fail(node, "extends outside the Shop board area");
+        const bool relicDestinations = node.GetId() == "life-tableau-body" && view.life_.decision == "Relic" &&
+            view.lifeReadingChoice_ && view.life_.choices.size() > 5;
+        if (named(scrollCollections, node.GetId()) || relicDestinations) return;
+        const auto& style = node.GetComputedValues();
+        if ((style.overflow_y() == Overflow::Auto || style.overflow_y() == Overflow::Scroll) &&
+            node.GetScrollHeight() > node.GetClientHeight() + rounding)
+            fail(node, "requires vertical scrolling (" + std::to_string(static_cast<int>(node.GetScrollHeight())) +
+                "px of content in " + std::to_string(static_cast<int>(node.GetClientHeight())) + "px)");
+        if (auto* text = rmlui_dynamic_cast<Rml::ElementText*>(&node); text && text->GetFontFaceHandle()) {
+            const auto& metrics = Rml::GetFontEngineInterface()->GetFontMetrics(text->GetFontFaceHandle());
+            const auto offset = text->GetAbsoluteOffset();
+            for (const auto& line : text->GetLines()) {
+                if (line.width == 0) continue;
+                const auto origin = offset + line.position;
+                const SDL_FRect ink{origin.x, origin.y - metrics.ascent, static_cast<float>(line.width),
+                    metrics.ascent + metrics.descent};
+                for (auto* parent = text->GetParentNode(); parent && parent != &root; parent = parent->GetParentNode()) {
+                    const auto& clip = parent->GetComputedValues();
+                    const bool caption = parent->IsClassSet("marker") || named(captionFrames, parent->GetId());
+                    if (!caption && clip.overflow_x() == Overflow::Visible && clip.overflow_y() == Overflow::Visible) continue;
+                    const auto box = rect(*parent, BoxArea::Padding);
+                    const bool ellipsis = clip.text_overflow() != Rml::Style::TextOverflow::Clip;
+                    if ((!ellipsis && (caption || clip.overflow_x() != Overflow::Visible) &&
+                            (ink.x < box.x - rounding || ink.x + ink.w > box.x + box.w + rounding)) ||
+                        ((caption || clip.overflow_y() != Overflow::Visible) &&
+                            (ink.y < box.y - rounding || ink.y + ink.h > box.y + box.h + rounding)))
+                        fail(*parent, "clips text '" + line.text + "'");
+                }
+            }
+        }
+        for (int i = 0; i < node.GetNumChildren(); ++i) visit(visit, *node.GetChild(i));
+    };
+    auto& surface = view.element(view.shell_.screen() == Screen::game && !view.loadingVisible_ ?
+        "layout-frame" : "shell-content");
+    audit(audit, surface);
+}
+
+void checkScreenFit(View& view, std::string_view checkpoint)
+{
+    const SmokeFrame frame;
+    InteractionProbe{view, frame}.fit(checkpoint);
+}
 
 namespace {
 
@@ -1017,8 +1117,10 @@ void InteractionProbe::chaos(Session& session)
     present("n04w-07-coming-dark-reckoning");
     auto& panel = control("#chaos-panel");
     panel.Focus(true);
-    key(SDLK_END);
-    require(panel.GetScrollTop() > 0, "Keyboard could not reach the pressure breakdown");
+    if (panel.GetScrollHeight() > panel.GetClientHeight() + 1.f) {
+        key(SDLK_END);
+        require(panel.GetScrollTop() > 0, "Keyboard could not reach the pressure breakdown");
+    }
     present("n04w-08-pressure-breakdown");
     key(SDLK_ESCAPE);
     require(!view.chaosOpen_ && session.previewing(), "Closing the Coming Dark disturbed viewed time");
@@ -1172,12 +1274,14 @@ void InteractionProbe::research(Session& session)
     require(view.researchFilters_.type == "practice" && viewport.GetScrollTop() == libraryPosition &&
         view.context_.GetFocusElement() == opener.get(), "Returning from a card lost the filter, scroll or focus");
     click("#library-close");
+    click("#dock-settlement");
     click("[data-op=settlement-practice][data-id='0']");
     present("05-settlement-inspector");
     require(view.inspectedCard_ && view.element("card-window-scroll").QuerySelector(".multiplier-pair"),
         "Settlement inspector omitted the paired multipliers");
     key(SDLK_ESCAPE);
     present(nullptr);
+    click("#dock-atlas");
     require(session.liveDigest() == live && session.displayedDigest() == live && session.journalDigest() == journal,
         "Reading or inspecting cards changed the authoritative state or journal");
     // The browser fixture puts Observation one activation below a tier unlock.
@@ -1240,6 +1344,7 @@ void InteractionProbe::territory(Session& session, const SaveSlots& store, const
     idle();
     waitFor(session, [&] { return view.terrainReady(); }, present);
     pick("R12");
+    click("#dock-settlement");
     const auto& economy = view.settlementReading_.overview->economy;
     const auto hosted = std::ranges::find_if(economy, [](const auto& row) {
         return row.key.starts_with("stock-") && row.detail.find("1 linked") != std::string::npos;
@@ -1258,6 +1363,7 @@ void InteractionProbe::territory(Session& session, const SaveSlots& store, const
     require(control("#stock-drilldown .stock-source-list").GetInnerRML().find("Currency / unit") != std::string::npos,
         "Stock disclosure did not show named offers");
     present("01-stock-sources");
+    click("#dock-atlas");
     pick("R04");
     const auto& market = view.settlementReading_.storefront;
     require(market && market->identity == "Grain Village" && !market->offers.empty() &&
@@ -1286,6 +1392,7 @@ void InteractionProbe::territory(Session& session, const SaveSlots& store, const
     waitFor(session, [&] { return view.terrainReady(); }, present);
     require(session.liveSnapshot() && session.liveSnapshot()->second == 9, "Prepared territory run did not open");
     const auto restored = pick("R12");
+    click("#dock-settlement");
     require(restored.detailed && !restored.ruin && restored.population > 0 && view.settlementReading_.overview &&
         view.document_->GetElementById("settlement-tabs") && view.document_->GetElementById("overview-total"),
         "Conquered ruin did not restore its active census and boards");
@@ -1294,6 +1401,7 @@ void InteractionProbe::territory(Session& session, const SaveSlots& store, const
     checkRuin("Unrestored ruin");
     present("05-cleared-ruin");
     click("#live");
+    click("#dock-atlas");
 
     pick("R16");
     click("#dock-settlement");
@@ -1487,6 +1595,29 @@ void InteractionProbe::crests(Session& session)
     require(std::ranges::none_of(view.crests_.expanded_, std::identity{}), "Overview unexpectedly disclosed full crests");
     const auto playerRegion = index("R12");
     const auto area = view.bounds("map");
+    const auto atlasCamera = view.map_.camera_;
+    const auto openingCrest = at("R12", Part::workers);
+    const auto touchCrest = [&](Uint64 timestamp = 0) {
+        finger(SDL_EVENT_FINGER_DOWN, 1, openingCrest, timestamp);
+        finger(SDL_EVENT_FINGER_UP, 1, openingCrest, timestamp);
+        present(nullptr);
+    };
+    const auto firstTap = SDL_GetTicksNS();
+    touchCrest(firstTap);
+    require(view.element("panel").IsVisible(true) && view.element("settlement-practices").IsVisible(true) &&
+        !view.settlementScreen_, "The first crest tap did not disclose the regional board on the atlas");
+    touchCrest(firstTap + SDL_MS_TO_NS(80));
+    require(view.settlementScreen_ && view.selection_.region == "R12",
+        "A second tap at the original crest position did not open Settlement");
+    present("n07i-crest-double-tap");
+    click("#dock-atlas", true);
+    waitFor(session, [&] { return view.map_.camera_ == atlasCamera; }, present);
+    touchCrest();
+    present("n07i-region-board");
+    click("#region-return", true);
+    waitFor(session, [&] { return view.map_.camera_ == atlasCamera; }, present);
+    require(view.selection_.region.empty() && view.graphScope_ == civilizationScope,
+        "Returning from the regional board did not restore Civilization scope");
     RegionalMap easternSelection;
     easternSelection.focus({1., .5}, 1.03f, .29f);
     easternSelection.animate(SDL_GetTicks(), true);
@@ -1936,7 +2067,7 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
 
     click("#title-game");
     present("n07f-05-title-with-save");
-    if (safe.h <= 550) {
+    {
         // A compatible save can carry a verbose timestamp in its display header.
         // Extend only that string, leaving the replay payload and checksum intact.
         const auto path = blocked.u8string();
@@ -1944,10 +2075,10 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
         const auto timestamp = core::json::stringify(core::json::Value(store.inspect(Slot::autosave).metadata->savedAt));
         const auto at = save.find(timestamp);
         require(at < save.find('\n'), "Could not find the save header timestamp");
-        save.replace(at, timestamp.size(),
-            "\"Saved on Monday, 30 November 2026 at 07:25:00 UTC. The chronicle was archived at the end of the autumn season. "
-            "This backup was exported from the previous device after recording several run notes. "
-            "The original local time is available in the portable archive.\"");
+        std::string note = "Saved on Monday, 30 November 2026 at 07:25:00 UTC. ";
+        for (int i = 0; i < 2; ++i)
+            note += "The chronicle was archived at the end of the autumn season. The local time is available in the archive. ";
+        save.replace(at, timestamp.size(), core::json::stringify(core::json::Value(note)));
         const auto occupied = store.path(Slot::third);
         std::ofstream(occupied, std::ios::binary) << save;
         require(store.inspect(Slot::third).metadata.has_value(), "Tall occupied slot fixture is unreadable");
@@ -2176,7 +2307,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         present(nullptr);
         const auto start = center(from);
         pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, start);
-        pointer(SDL_EVENT_MOUSE_MOTION, {start.x + 12.f, start.y});
+        pointer(SDL_EVENT_MOUSE_MOTION, {start.x + std::max(12.f, 8.f * view.density_), start.y});
         present(nullptr);
         auto& to = control(target.c_str());
         const auto end = center(to);
@@ -2333,6 +2464,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         require(view.committedFeedback_.starts_with("Shop checkout") &&
             view.committedFeedback_.find(markup::number(paidPrice) + " paid") != std::string::npos,
             "Committed Shop checkout omitted its Prestige price");
+        waitFor(session, [&] { return view.lifeModal_ == "recap"; }, present);
         present("n04w-13-prestige-price");
     }
     finishResolution();
@@ -2522,7 +2654,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
     drag(shopControl("life-offer", practiceOffer), slot(0));
     require(control(shopControl("life-undo-purchase", practiceOffer).c_str()).GetParentNode()->IsClassSet("shop-ticket-actions"),
         "The staged Practice has no inline undo under its offer");
-    view.element("shop-composer").SetScrollTop(0);
+    view.element("shop-market").SetScrollTop(0);
     present("04d-reference-staged");
     exactCheckout(practices);
 
@@ -2551,7 +2683,7 @@ void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const s
         return !piece.receipt.empty();
     });
     require(reserved != view.life_.shop->structures.end(), "Staged Structure is missing");
-    view.element("shop-composer").SetScrollTop(0);
+    view.element("shop-market").SetScrollTop(0);
     present("15d-public-works-dock");
     const auto reservation = *reserved;
     drag(space(reservation.origin), space(5), "16-structure-drag");
@@ -3207,9 +3339,8 @@ void InteractionProbe::timeInspection(Session& session)
         require(std::ranges::find(view.activeSeries_, GraphLine{series}) != view.activeSeries_.end() && selected(id) &&
             selected("#graph-chaos") + selected("#graph-stock") + selected("#graph-people") == 1,
             "Graph tabs did not activate exactly one fixed basket");
-        if (view.bounds("layout-frame").w <= 640)
-            require(control(id).GetBox().GetSize(Rml::BoxArea::Border).y >= 26,
-                "Graph tab touch target height is below 26 pixels");
+        require(control(id).GetBox().GetSize(Rml::BoxArea::Border).y >= 26.f * view.density_ - 1.f,
+            "Graph tab touch target height is below 26 layout dp");
         present(image);
     }
     selectCapital(session, view.selection_);

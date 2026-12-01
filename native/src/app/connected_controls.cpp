@@ -1,4 +1,5 @@
 #include "connected_view.hpp"
+#include "connected_layout.hpp"
 #if WAFFLE_DEVELOPMENT
 #include "connected_dev.hpp"
 #endif
@@ -146,6 +147,33 @@ void View::selectRegion(std::string region)
     selection_.select(std::move(region));
 }
 
+void View::frameSelectedRegion(const Snapshot& snapshot)
+{
+    const auto* site = selection_.selected(&snapshot);
+    if (!site) return;
+    const auto i = static_cast<std::size_t>(site - snapshot.regions.data());
+    const auto& selected = session_.shapes()[i];
+    double radius = 0, north = 1, south = 0;
+    const auto measure = [&](const RegionShape& shape) {
+        for (const auto& point : shape.outline) {
+            radius = std::max(radius, std::abs(point[0] - selected.label[0]));
+            north = std::min(north, point[1]);
+            south = std::max(south, point[1]);
+        }
+    };
+    const auto& shapes = session_.shapes();
+    measure(selected);
+    for (const auto& [from, to] : snapshot.roads) {
+        const auto other = from == i ? to : to == i ? from : snapshot.regions.size();
+        if (other < snapshot.regions.size() && snapshot.regions[other].holder == Holder::player &&
+            snapshot.regions[other].detailed)
+            measure(shapes[other]);
+    }
+    const auto zoom = std::clamp(std::min(.36 / std::max(.01, 2 * radius * .94),
+        .67 / std::max(.01, (south - north) * .84)), 1.03, 2.5);
+    map_.focus(selected.label, static_cast<float>(zoom), layout::regionalReadingOffset);
+}
+
 void View::navigateMap(SDL_Keycode key)
 {
     const auto* snapshot = session_.displayed();
@@ -281,9 +309,7 @@ bool View::back()
     }
     else if (backSettlement()) return true;
     else if (!selection_.region.empty()) {
-        selectRegion({});
-        map_.overview();
-        markersDirty_ = true;
+        activateLife("life-atlas", {});
     } else shell_.pause();
     return true;
 }
@@ -422,8 +448,16 @@ bool View::key(SDL_Event event)
         return true;
     }
     if (down && !dialog_ && (cardOverlayOpen() || helpPage_ != HelpPage::closed || shopOpen_)) {
+        auto* shopRail = "shop-market";
+        if (shopOpen_) {
+            for (auto* node = focus; node; node = node->GetParentNode()) {
+                if (node->GetId() != "shop-recovery") continue;
+                shopRail = "shop-recovery";
+                break;
+            }
+        }
         auto& scrollable = element(helpPage_ != HelpPage::closed ? "help-pin-scroll" :
-            inspectedCard_ ? "card-window-scroll" : libraryOpen_ ? "research-scroll" : "shop-composer");
+            inspectedCard_ ? "card-window-scroll" : libraryOpen_ ? "research-scroll" : shopRail);
         const auto scroll = scrollable.GetScrollTop();
         const auto page = scrollable.GetClientHeight() * .85f;
         if (key == SDLK_PAGEUP) scrollable.SetScrollTop(scroll - page);
@@ -553,7 +587,7 @@ void View::pointer(const SDL_Event& event)
         if (hoverSecond_ && !pointerDown_ && !eventAt(pointer_) && !lifeEventAt(pointer_))
             pickSeries(pointer_, false);
         if (drag_ == Drag::graph) {
-            moved_ |= std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) > 5;
+            moved_ |= std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) > 5.f * density_;
             if (moved_ || !graphPin_) scrubAt(pointer_.x);
             else session_.noteScrubInput();
         } else if (drag_ == Drag::wheel) {
@@ -561,19 +595,23 @@ void View::pointer(const SDL_Event& event)
             dragCalendar(pointer_);
         } else if (drag_ == Drag::overview) panGraph(pointer_.x);
         else if (drag_ == Drag::map) {
-            moved_ |= std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) > 4;
+            moved_ |= std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) > 4.f * density_;
             if (moved_) {
                 map_.pan({pointer_.x - last_.x, pointer_.y - last_.y}, map);
                 markersDirty_ = true;
             }
             last_ = pointer_;
         } else {
-            if (pointerDown_) moved_ |= std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) > 5;
-            if ((drag_ == Drag::panel || drag_ == Drag::shell || drag_ == Drag::lifePanel || drag_ == Drag::lifeOffers) && moved_) {
+            if (pointerDown_) moved_ |= std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) > 5.f * density_;
+            if ((drag_ == Drag::panel || drag_ == Drag::shell || drag_ == Drag::lifePanel) && moved_) {
                 auto* panel = drag_ == Drag::panel ? settlementDragScroll_.get() :
-                    &element(drag_ == Drag::lifePanel ? "life-inspector" : drag_ == Drag::lifeOffers ? "shop-composer" :
+                    &element(drag_ == Drag::lifePanel ? "life-inspector" :
                         slotBook(shell_.screen()) ? "slot-scroll" : "shell-panel");
                 if (panel) panel->SetScrollTop(panel->GetScrollTop() + last_.y - pointer_.y);
+            }
+            if (drag_ == Drag::lifeOffers && moved_) {
+                auto& rail = element(contains(bounds("shop-recovery"), pressed_) ? "shop-recovery" : "shop-market");
+                rail.SetScrollTop(rail.GetScrollTop() + last_.y - pointer_.y);
             }
             if (drag_ == Drag::cards && moved_) {
                 auto& panel = element(inspectedCard_ ? "card-window-scroll" : "research-scroll");
@@ -611,6 +649,7 @@ void View::pointer(const SDL_Event& event)
     if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
         event.button.button == SDL_BUTTON_LEFT) {
         pointer_ = {event.button.x, event.button.y};
+        const auto eventTime = event.button.timestamp ? SDL_NS_TO_MS(event.button.timestamp) : SDL_GetTicks();
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
             keyboardHelp_ = false;
             const bool worldInput = game && !overDockAction(pointer_) && !(shopOpen_ && contains(bounds("shop-decision"), pointer_));
@@ -621,8 +660,21 @@ void View::pointer(const SDL_Event& event)
             hoveredAt_ = pressedAt_ = SDL_GetTicks();
             pressed_ = last_ = pointer_;
             pressedRegion_.clear();
+            pressedCrest_ = false;
             graphPin_.reset();
             context_.ProcessMouseMove(static_cast<int>(pointer_.x), static_cast<int>(pointer_.y), 0);
+            const auto* selected = selection_.selected(session_.displayed());
+            const bool secondCrestTap = worldInput && !lifeOpen_ && !settlementScreen_ && !dialog_ &&
+                !cardOverlayOpen() && helpPage_ == HelpPage::closed && !settlementReadingOpen_ &&
+                selected && selected->id == lastMapTapRegion_ && selected->detailed && !selected->ruin &&
+                eventTime >= lastMapTapAt_ && eventTime - lastMapTapAt_ <= 500 &&
+                std::hypot(pointer_.x - lastMapTapPoint_.x, pointer_.y - lastMapTapPoint_.y) <= 24.f * density_;
+            if (secondCrestTap) {
+                lastMapTapRegion_.clear();
+                setSettlementScreen(true);
+                return;
+            }
+            lastMapTapRegion_.clear();
             if (worldInput && !dialog_ &&
                 contains(plot(), pointer_) && !session_.opening() && !session_.busy() && session_.browseThrough()) {
                 session_.setPlayback(0);
@@ -651,6 +703,14 @@ void View::pointer(const SDL_Event& event)
                 drag_ = Drag::map;
                 map_.beginPan();
                 pressedRegion_ = hit(pointer_).value_or("");
+                const auto* crest = crests_.hit(pointer_);
+                const auto* snapshot = session_.displayed();
+                if (snapshot && !pressedRegion_.empty()) {
+                    const auto glyph = map_.hit(pointer_, bounds("map"), *snapshot, session_.shapes());
+                    pressedCrest_ = (crest && snapshot->regions[crest->region].id == pressedRegion_ &&
+                        crest->part != CrestLayer::Part::monster) ||
+                        (glyph && glyph->settlement && snapshot->regions[glyph->region].id == pressedRegion_);
+                }
             } else {
                 if (touch_ && helpPage_ != HelpPage::closed &&
                     contains(bounds("help-pin-scroll"), pointer_)) drag_ = Drag::help;
@@ -670,7 +730,8 @@ void View::pointer(const SDL_Event& event)
                             (lifeModal_ == "world" && contains(bounds("life-world-reading"), pointer_)) ||
                             (!lifeReadingMarkup_.empty() && contains(bounds("life-option-reading"), pointer_))))
                         drag_ = Drag::lifeTableau;
-                    if (game && shopOpen_ && contains(bounds("shop-composer"), pointer_))
+                    if (game && shopOpen_ && (contains(bounds("shop-market"), pointer_) ||
+                            contains(bounds("shop-recovery"), pointer_)))
                         drag_ = Drag::lifeOffers;
                     if (helpPage_ == HelpPage::closed && shell_.screen() != Screen::game &&
                         contains(bounds(slotBook(shell_.screen()) ? "slot-scroll" : "shell-panel"), pointer_)) drag_ = Drag::shell;
@@ -686,19 +747,16 @@ void View::pointer(const SDL_Event& event)
             pointerDown_ = false;
             if (drag_ == Drag::map) {
                 const auto distance = std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y);
-                if (!moved_ && !longPress_ && distance <= 4.f && !pressedRegion_.empty() &&
+                if (!moved_ && !longPress_ && distance <= 4.f * density_ &&
                     !chooseLifeRegion(pressedRegion_) && !chooseGarrison(pressedRegion_)) {
-                    const bool doubleTap = touch_ && lastMapTapRegion_ == pressedRegion_ &&
-                        SDL_GetTicks() - lastMapTapAt_ <= 330;
-                    if ((event.button.clicks > 1 || doubleTap) && selection_.region == pressedRegion_ &&
-                        selection_.selected(session_.displayed()) && !lifeOpen_) {
-                        setSettlementScreen(true);
-                        lastMapTapRegion_.clear();
+                    if (pressedRegion_.empty() || pressedRegion_ == selection_.region) {
+                        if (!lifeOpen_) selectRegion({});
                     } else {
                         selectRegion(pressedRegion_);
-                        if (touch_) {
+                        if (pressedCrest_ && !lifeOpen_) {
                             lastMapTapRegion_ = pressedRegion_;
-                            lastMapTapAt_ = SDL_GetTicks();
+                            lastMapTapPoint_ = pointer_;
+                            lastMapTapAt_ = eventTime;
                         }
                     }
                 }
@@ -770,6 +828,7 @@ void View::touch(const SDL_TouchFingerEvent& event)
     const auto send = [&](Uint32 type) {
         SDL_Event mouse{};
         mouse.type = type;
+        mouse.common.timestamp = event.timestamp;
         if (type == SDL_EVENT_MOUSE_MOTION) {
             mouse.motion.x = point.x;
             mouse.motion.y = point.y;
@@ -954,7 +1013,9 @@ void View::activate(Rml::Element& control)
         reduced_ = !reduced_;
         persistPreferences();
     } else if (op == "zoom-reset") {
-        map_.overview();
+        if (const auto* snapshot = session_.displayed(); selection_.selected(snapshot) && !lifeOpen_)
+            frameSelectedRegion(*snapshot);
+        else map_.overview();
         markersDirty_ = true;
     } else if (op == "zoom-in" || op == "zoom-out") {
         const auto area = bounds("map");

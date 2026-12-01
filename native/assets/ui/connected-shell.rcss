@@ -69,7 +69,7 @@
 #shell .slot-head, #shell .slot-footer { flex: none; }
 #shell .slot-footer { margin-top: 7dp; }
 #shell .slot-back { width: 100%; }
-#slot-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+#slot-scroll { flex: 0 1 auto; min-height: 0; max-height: 226dp; overflow-y: auto; }
 #slot-scroll:focus-visible .slot { border-color: #b29868; }
 #slot-scroll .slot-cards { display: flex; gap: 7dp; }
 #slot-scroll .slot {
@@ -133,17 +133,15 @@
 }
 #outcome-dialog.emphasis { animation: .25s quadratic-out outcome-emphasis; }
 .reduce-motion #outcome-dialog.emphasis { animation: none; }
-@media (max-height: 550px) {
-  #shell-shade { background-color: #070c0ea6; }
-  #shell-content { top: 6%; bottom: 5%; left: 4%; width: 86%; max-width: none; flex-direction: row; align-items: flex-start; gap: 16dp; }
-  #shell-intro { width: 36%; }
-  #shell-intro h1 { font-size: 31dp; padding: 9dp 0; }
-  #shell-intro .title-eyebrow { font-size: 10dp; letter-spacing: 1dp; }
-  #shell-panel, #opening { max-height: 91%; margin-top: 18dp; }
-  #outcome-dialog { padding: 9dp 11dp; }
-  #outcome-title { font-size: 22dp; margin-bottom: 3dp; }
-  #outcome-clock-face { width: 72dp; height: 72dp; margin-bottom: 3dp; }
-  #outcome-clock-readings strong { font-size: 16dp; }
-  #outcome-cause { font-size: 16dp; margin-top: 4dp; }
-  #outcome-actions { margin-top: 6dp; }
-}
+#shell-shade { background-color: #070c0ea6; }
+#shell-content { top: 6%; bottom: 5%; left: 4%; width: 86%; max-width: none; flex-direction: row; align-items: flex-start; gap: 16dp; }
+#shell-intro { width: 36%; }
+#shell-intro h1 { font-size: 31dp; padding: 9dp 0; }
+#shell-intro .title-eyebrow { font-size: 10dp; letter-spacing: 1dp; }
+#shell-panel, #opening { max-height: 91%; margin-top: 18dp; }
+#outcome-dialog { padding: 9dp 11dp; }
+#outcome-title { font-size: 22dp; margin-bottom: 3dp; }
+#outcome-clock-face { width: 72dp; height: 72dp; margin-bottom: 3dp; }
+#outcome-clock-readings strong { font-size: 16dp; }
+#outcome-cause { font-size: 16dp; margin-top: 4dp; }
+#outcome-actions { margin-top: 6dp; }

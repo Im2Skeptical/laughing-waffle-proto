@@ -19,20 +19,8 @@ constexpr std::array classNames{"Villagers", "Strangers"};
 constexpr std::array overviewLedgers{"overview-population", "overview-faith", "overview-provisions", "overview-stock", "overview-control"};
 
 constexpr auto regionalOverviewLayout =
-    "<div class=\"regional-overview\"><div id=\"overview-boards\"></div>"
-    "<p class=\"overview-economy\" id=\"overview-quick-economy\">0</p><div id=\"garrison-entry\"></div>"
-    "<div class=\"settlement-columns\"><div class=\"settlement-column\">"
-    "<div class=\"settlement-group\"><h3>Population</h3><p class=\"resident-total\">"
-    "<span id=\"overview-total\" class=\"resident-number\">0</span> <span>residents</span></p>"
-    "<div id=\"overview-population\"></div></div>"
-    "<div class=\"settlement-group\"><h3>Happiness &amp; faith</h3>"
-    "<p id=\"overview-empty-faith\" class=\"quiet\">No residents</p><div id=\"overview-faith\"></div></div>"
-    "</div><div class=\"settlement-column\">"
-    "<div class=\"settlement-group\"><h3>Provisions</h3><div id=\"overview-provisions\"></div></div>"
-    "<div class=\"settlement-group\"><h3>Regional Stock</h3>"
-    "<p id=\"overview-empty-stock\" class=\"quiet\">No hosted Stock</p><div id=\"overview-stock\"></div></div>"
-    "</div><div class=\"settlement-column settlement-control\">"
-    "<div class=\"settlement-group\"><h3>Control</h3><div id=\"overview-control\"></div></div></div></div></div>";
+    "<div class=\"regional-overview\"><p class=\"overview-economy\" id=\"overview-quick-economy\">0</p>"
+    "<div id=\"settlement-practices\"></div><div id=\"settlement-construction\"></div></div>";
 
 constexpr auto overviewLayout =
     "<div class=\"settlement-overview\">"
@@ -48,14 +36,19 @@ constexpr auto overviewLayout =
     "<p class=\"resident-total\"><span id=\"overview-total\" class=\"resident-number\">0</span> residents</p>"
     "<div id=\"overview-population\"></div><div id=\"overview-provisions\"></div><div id=\"overview-control\"></div>"
     "<p id=\"overview-empty-faith\" class=\"quiet\">No residents</p><div id=\"overview-faith\"></div>"
-    "<p class=\"overview-economy\" id=\"overview-quick-economy\">0</p>"
-    "<div id=\"garrison-entry\"></div><div id=\"overview-boards\"></div>"
+    "<div id=\"garrison-entry\"></div><div class=\"settlement-population-links\"><div id=\"overview-boards\"></div>"
     "<button class=\"button settlement-measure\" data-op=\"settlement-moon\""
-    " data-help=\"Inspect this settlement’s phase outcomes for the current or latest Moon.\">Local Moon</button></section></div>";
+    " data-help=\"Inspect this settlement’s phase outcomes for the current or latest Moon.\">Local Moon</button></div></section></div>";
 
 std::string qty(double value)
 {
     return number(value, value == std::floor(value) ? 0 : 1);
+}
+
+std::string economyReadout(const Region& region)
+{
+    return "Food " + qty(region.food) + " · Housing " + qty(region.population) + "/" + qty(region.housing) +
+        " · Currency " + qty(region.currency) + " · Force " + qty(region.holdingForce);
 }
 
 std::string meter(double ratio, const char* treatment = "")
@@ -456,10 +449,6 @@ void View::syncOverview(const Region& region, const SettlementOverview& reading,
     }
     auto& total = element("overview-total");
     setText(*static_cast<Rml::ElementText*>(total.GetChild(0)), qty(region.population));
-    auto& quickEconomy = element("overview-quick-economy");
-    setText(*static_cast<Rml::ElementText*>(quickEconomy.GetChild(0)), "Food " + qty(region.food) +
-        " · Housing " + qty(region.population) + "/" + qty(region.housing) + " · Currency " + qty(region.currency) +
-        " · Force " + qty(region.holdingForce));
     visibility(element("overview-empty-faith"), faithCount == 0);
     const auto economy = std::span<const Reading>(reading.economy);
     visibility(element("overview-empty-stock"), economy.size() == 3);
@@ -585,7 +574,7 @@ void View::refreshPanel(const Snapshot* snapshot)
     document_->SetClass("settlement-selected", site != nullptr);
     if (site && snapshot && readingChanged) {
         const auto start = std::chrono::steady_clock::now();
-        const auto request = settlementScreen_ && settlementTab_ == SettlementTab::overview ?
+        const auto request = !settlementScreen_ || settlementTab_ == SettlementTab::overview ?
             SettlementTab::board : settlementTab_;
         settlementReading_ = session_.settlement(*site, request, {});
         settlementModelMs_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -613,18 +602,24 @@ void View::refreshPanel(const Snapshot* snapshot)
         html = "<p class=\"empty-reading\">Select a region to view its settlement.</p>";
     } else {
         const auto holder = holderNames[static_cast<std::size_t>(site->holder)];
-        const auto name = site->hasSite && !site->ruin ? site->settlement : site->name;
+        const bool named = site->hasSite && !site->ruin && site->name != site->settlement;
+        const auto& name = named && settlementScreen_ ? site->settlement : site->name;
+        const auto& subtitle = settlementScreen_ ? site->name : site->settlement;
         const bool cycles = std::ranges::any_of(snapshot->regions, [&](const auto& candidate) {
             return candidate.id != site->id && candidate.detailed && candidate.holder == Holder::player;
         });
-        header = "<div class=\"settlement-identity\">" +
-            button("settlement-cycle", "previous", "‹", "settlement-step", "Previous home settlement [", !cycles) +
-            "<div class=\"settlement-identity-copy\"><h2 class=\"settlement-name\">" + escape(name) +
-            "</h2><p class=\"settlement-location quiet\">" + escape(site->name + " · " + holder) + "</p></div>" +
-            button("settlement-cycle", "next", "›", "settlement-step", "Next home settlement ]", !cycles) + "</div>";
+        header = "<div class=\"settlement-identity\">";
+        if (settlementScreen_)
+            header += button("settlement-cycle", "previous", "‹", "settlement-step", "Previous home settlement [", !cycles);
+        header += "<div class=\"settlement-identity-copy\"><h2 class=\"settlement-name\">" + escape(name) +
+            "</h2><p class=\"settlement-location quiet\">" +
+            escape(named ? subtitle + " · " + holder : holder) + "</p></div>";
+        if (settlementScreen_)
+            header += button("settlement-cycle", "next", "›", "settlement-step", "Next home settlement ]", !cycles);
+        header += "</div>";
         if (garrisonChoosing_) {
             header += button("settlement-garrison-cancel", {}, "‹ Overview", "settlement-back");
-        } else if (site->detailed && !site->ruin) {
+        } else if (settlementScreen_ && site->detailed && !site->ruin) {
             header += "<div id=\"settlement-tabs\" class=\"settlement-tabs\" role=\"tablist\" aria-label=\"Settlement sections\">";
             for (std::size_t i = 0; i < tabNames.size(); ++i) {
                 const auto index = std::to_string(i);
@@ -657,7 +652,6 @@ void View::refreshPanel(const Snapshot* snapshot)
     if (remount) {
         settlementPracticeMarkup_.clear();
         settlementConstructionMarkup_.clear();
-        body.SetClass("overview-scroll", showOverview);
         for (auto& ledger : overviewRows_) ledger.clear();
         garrisonEntry_.clear();
         overviewBoards_.clear();
@@ -665,7 +659,6 @@ void View::refreshPanel(const Snapshot* snapshot)
     replace(context_, head, settlementHeader_, std::move(header), !dialog_);
     if (headerChanged || tabChanged) {
         auto* tabs = head.GetElementById("settlement-tabs");
-        body.SetClass("has-settlement-tabs", tabs != nullptr);
         if (tabs) {
             for (int i = 0; i < tabs->GetNumChildren(); ++i) {
                 auto& tab = *tabs->GetChild(i);
@@ -679,37 +672,31 @@ void View::refreshPanel(const Snapshot* snapshot)
     replace(context_, body, panelMarkup_, std::move(html), !dialog_);
     const bool comparable = sameReading && before && settlementReadSecond_ != before;
     if (site && showOverview) {
-        syncOverview(*site, *settlementReading_.overview, comparable);
-        auto& entry = element("garrison-entry");
-        const auto markup = !garrison ? "" : button("settlement-garrison", {},
-            pendingAction_ == "garrison" && session_.busy() ? "Assigning garrison…" : "Garrison support · " + garrison->supported,
-            "garrison-entry", canManage ? "Choose where this garrison serves." :
-            session_.previewing() ? "Return to Live to assign support." : snapshot->terminal ? "This run has ended." :
-            "A decision is being applied.", !canManage);
-        replace(context_, entry, garrisonEntry_, markup, !dialog_);
-        std::string boards;
         if (settlementScreen_) {
+            syncOverview(*site, *settlementReading_.overview, comparable);
+            auto& entry = element("garrison-entry");
+            const auto markup = !garrison ? "" : button("settlement-garrison", {},
+                pendingAction_ == "garrison" && session_.busy() ?
+                    "Assigning garrison…" : "Garrison support · " + garrison->supported,
+                "garrison-entry", canManage ? "Choose where this garrison serves." :
+                session_.previewing() ? "Return to Live to assign support." : snapshot->terminal ? "This run has ended." :
+                "A decision is being applied.", !canManage);
+            replace(context_, entry, garrisonEntry_, markup, !dialog_);
             const auto& census = settlementReading_.overview->census;
             setText(*static_cast<Rml::ElementText*>(element("settlement-labour").GetChild(0)),
                 "Elders " + qty(census[0].elders + census[1].elders) +
                     (site->id == snapshot->vassalRegion ? " · Vassal here" : "") + " · Elder Order & labour");
-            replace(context_, element("settlement-practices"), settlementPracticeMarkup_, practiceBoard(*snapshot, *site), !dialog_);
-            replace(context_, element("settlement-construction"), settlementConstructionMarkup_,
-                structureBoard(settlementReading_.structures ? &*settlementReading_.structures : nullptr), !dialog_);
-            settlementFaceSecond_ = snapshot->second;
+            const auto& roads = settlementReading_.roadSummary;
+            replace(context_, element("overview-boards"), overviewBoards_,
+                roads.empty() ? "" : button("help-pin", "Connected roads", "Roads", "settlement-measure", roads), !dialog_);
         } else {
-            boards = "<div class=\"overview-boards\"><div><strong>Practices</strong><p>";
-            for (std::size_t i = 0; i < site->cards.size(); ++i) {
-                const auto& card = site->cards[i];
-                if (card.id.empty()) continue;
-                boards += button("settlement-practice", std::to_string(i), card.name, "regional-practice", card.rule);
-            }
-            boards += "</p></div><div><strong>Structures</strong><p>" +
-                escape(settlementReading_.constructionSummary) + "</p></div></div>";
+            auto& economy = element("overview-quick-economy");
+            setText(*static_cast<Rml::ElementText*>(economy.GetChild(0)), economyReadout(*site));
         }
-        const auto& roads = settlementReading_.roadSummary;
-        if (!roads.empty()) boards += "<p class=\"quiet overview-roads\">Roads · " + escape(roads) + "</p>";
-        replace(context_, element("overview-boards"), overviewBoards_, std::move(boards), !dialog_);
+        replace(context_, element("settlement-practices"), settlementPracticeMarkup_, practiceBoard(*snapshot, *site), !dialog_);
+        replace(context_, element("settlement-construction"), settlementConstructionMarkup_,
+            structureBoard(settlementReading_.structures ? &*settlementReading_.structures : nullptr), !dialog_);
+        settlementFaceSecond_ = snapshot->second;
     }
     if (wasChoosing != garrisonChoosing_ && keyboard && !dialog_) {
         Rml::Element* next = nullptr;
@@ -977,7 +964,7 @@ void View::confirmGarrison()
 bool View::backSettlement()
 {
     if (garrisonChoosing_) garrisonChoosing_ = false;
-    else if (settlementTab_ != SettlementTab::overview) settlementTab_ = SettlementTab::overview;
+    else if (settlementScreen_ && settlementTab_ != SettlementTab::overview) settlementTab_ = SettlementTab::overview;
     else return false;
     settlementDirty_ = true;
     return true;

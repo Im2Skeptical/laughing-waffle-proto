@@ -7,6 +7,21 @@ namespace waffle::connected::layout {
 
 inline constexpr float designWidth = 2424.f;
 inline constexpr float designHeight = 1080.f;
+// Connected RCSS uses one layout unit for every two browser design units.
+inline constexpr float designUnitsPerDp = 2.f;
+
+struct PhonePreset {
+    std::string_view name;
+    int width, height;
+    float displayScale;
+    int leftInset{};
+};
+
+inline constexpr std::array phonePresets{
+    PhonePreset{"pixel6pro", 3120, 1440, 3.5f, 145},
+    PhonePreset{"phone20x9", 2400, 1080, 2.625f},
+};
+
 inline constexpr float regionalReadingOffset = .29f;
 
 inline constexpr std::array styles{

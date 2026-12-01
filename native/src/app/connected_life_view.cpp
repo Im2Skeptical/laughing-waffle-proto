@@ -653,7 +653,7 @@ void View::drawLifePaths()
     }
     for (std::size_t i = 1; i < lifePlan_.size(); ++i)
         edge(lifePlan_[i - 1], lifePlan_[i], {163, 226, 251, 255});
-    const auto radius = (context_.GetDimensions().x <= 820 ? 9.5f : 14.5f) * density_;
+    const auto radius = 14.5f * density_;
     for (const auto& node : life_.nodes) {
         const auto p = point(node);
         const auto bounds = SDL_FRect{p.x - radius, p.y - radius, radius * 2, radius * 2};
@@ -697,7 +697,7 @@ void View::activateLife(std::string_view op, const std::string& id)
             setSettlementScreen(false);
             localGraph_ = false;
             selectRegion({});
-            map_.overview();
+            if (!atlasCamera_) map_.overview();
             markersDirty_ = true;
             element("map").Focus();
         } else {

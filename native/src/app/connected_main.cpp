@@ -5,6 +5,7 @@
 
 #include "connected_smoke.hpp"
 #include "connected_latency.hpp"
+#include "connected_layout.hpp"
 #include "connected_view.hpp"
 #include "demo_benchmark.hpp"
 #include "diagnostics.hpp"
@@ -38,9 +39,11 @@ struct Options {
     Launch launch;
     bool smoke{}, interactionSmoke{}, settlementSmoke{}, crestSmoke{}, runSmoke{}, direct{}, record{}, noMapEffects{};
     bool researchSmoke{}, timeInspectionSmoke{}, shellSmoke{}, shellPreferences{}, chaosSmoke{}, atlasStudy{}, benchmarkReduced{};
+    bool fitSmoke{};
     std::filesystem::path lifeShop, vassalFixture, territoryFixture;
     unsigned frames{};
     int width = 1120, height = 640;
+    const layout::PhonePreset* phonePreset{};
     std::string capture, report, startupProfile, benchmarkDiagnostics;
     std::string latencyFixture, latencyReport;
     std::filesystem::path saveSmokeDirectory;
@@ -100,10 +103,18 @@ bool parse(int argc, char** argv, Options& options)
         else if (arg == "--research-smoke") options.researchSmoke = true;
         else if (arg == "--crest-smoke") options.crestSmoke = true;
         else if (arg == "--run-smoke") options.runSmoke = true;
+        else if (arg == "--fit-smoke") options.fitSmoke = true;
         else if (arg == "--time-inspection-smoke") options.timeInspectionSmoke = true;
         else if (arg == "--territory-smoke" && i + 1 < argc) options.territoryFixture = std::filesystem::u8path(argv[++i]);
         else if (arg == "--life-smoke" && i + 1 < argc) options.lifeShop = std::filesystem::u8path(argv[++i]);
         else if (arg == "--vassal-smoke" && i + 1 < argc) options.vassalFixture = std::filesystem::u8path(argv[++i]);
+        else if (arg == "--device" && i + 1 < argc) {
+            const auto preset = std::ranges::find(layout::phonePresets, argv[++i], &layout::PhonePreset::name);
+            if (preset == layout::phonePresets.end()) return false;
+            options.width = preset->width;
+            options.height = preset->height;
+            options.phonePreset = &*preset;
+        }
         else if (arg == "--size" && i + 2 < argc) {
             if (!parseNumber(argv[++i], options.width) || !parseNumber(argv[++i], options.height) ||
                 options.width < 640 || options.height < 360) return false;
@@ -129,7 +140,8 @@ bool parse(int argc, char** argv, Options& options)
             if (i + 1 < argc && !std::string_view(argv[i + 1]).starts_with("--")) options.report = argv[++i];
         } else return false;
     }
-    return !(options.frames && (options.smoke || options.interactionSmoke || options.shellSmoke || options.shellPreferences ||
+    return (!options.fitSmoke || !options.frames) &&
+        !(options.frames && (options.smoke || options.interactionSmoke || options.shellSmoke || options.shellPreferences ||
         options.settlementSmoke || options.researchSmoke || options.crestSmoke || options.runSmoke ||
         options.timeInspectionSmoke || options.chaosSmoke || !options.lifeShop.empty() || !options.territoryFixture.empty() || !options.capture.empty())) &&
 #if WAFFLE_DEVELOPMENT
@@ -154,7 +166,7 @@ bool parse(int argc, char** argv, Options& options)
 
 bool scripted(const Options& options)
 {
-    return options.interactionSmoke || options.settlementSmoke || options.researchSmoke || options.crestSmoke ||
+    return options.fitSmoke || options.interactionSmoke || options.settlementSmoke || options.researchSmoke || options.crestSmoke ||
         options.runSmoke || options.timeInspectionSmoke || options.shellSmoke || options.shellPreferences ||
 #if WAFFLE_DEV_CASES
         options.caseToolsSmoke ||
@@ -687,7 +699,7 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
     diagnostics.phase("Preparing startup artwork");
     auto art = preparingArt.get();
     installArtworkTextures(*graphics.bridge, art);
-    View view(*context, graphics.renderer, session, selection, shell, std::move(art), *graphics.bridge);
+    View view(*context, graphics.renderer, session, selection, shell, std::move(art), *graphics.bridge, options.phonePreset);
     if (options.frames) view.setBenchmarkDisplay(options.noMapEffects ? stillMap : MapGraphics{}, options.benchmarkReduced);
     const auto present = [&] {
         paint(view, system.clock, start);
@@ -764,6 +776,7 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         const auto recording = std::filesystem::u8path(options.capture) / "frames";
         if (options.record) std::filesystem::create_directories(recording);
         unsigned recorded = 0;
+        unsigned fitted = 0;
         Uint64 lastRecorded{};
         bool recordActive = false;
         const auto saveFrame = [&](const std::string& path) {
@@ -799,6 +812,10 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
             paint(view, system.clock, start);
             captureMotion();
             if (capture && !options.capture.empty()) saveFrame(options.capture + "/" + capture + ".png");
+            if (capture && options.fitSmoke) {
+                checkScreenFit(view, label);
+                ++fitted;
+            }
             check(graphics.bridge->error().empty() && system.clock.last_error.empty(),
                 graphics.bridge->error() + system.clock.last_error);
             check(SDL_RenderPresent(graphics.renderer), SDL_GetError());
@@ -823,6 +840,10 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         else {
             smoke(session, selection, frame, &view);
             shellSmoke(session, view, frame, store);
+        }
+        if (options.fitSmoke) {
+            check(fitted != 0, "Fit smoke did not reach a screen checkpoint");
+            std::printf("Fit smoke passed: %u screen checkpoints.\n", fitted);
         }
         return 0;
     }
@@ -939,7 +960,8 @@ int main(int argc, char** argv)
         || !validCaseOptions(options)
 #endif
     ) {
-        std::fputs("Usage: waffle_native_game [--version] [--seed N | --load browser.json] [--size WIDTH HEIGHT] "
+        std::fputs("Usage: waffle_native_game [--version] [--seed N | --load browser.json] "
+                   "[--device pixel6pro|phone20x9] [--size WIDTH HEIGHT] [--fit-smoke] "
 #if WAFFLE_DEVELOPMENT
                    "[--reload-smoke] [--force-startup-crash] "
 #endif

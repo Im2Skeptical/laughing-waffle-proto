@@ -120,22 +120,3 @@
 }
 .face-pulse { animation: 0.45s quadratic-out board-activation; }
 .reduce-motion .face-pulse { animation: none; border-color: #e4c57d; }
-@media (max-width: 820px) {
-    .card-window { padding: 3dp 8dp; }
-    .card-window-head h2 { font-size: 16dp; }
-    #research-progress { padding: 0; }
-    .research-summary { font-size: 11dp; padding: 0; }
-    .research-tier { padding: 1dp 4dp; }
-    .research-tier strong { font-size: 12dp; }
-    .research-tier p { display: inline-block; font-size: 10dp; margin-left: 3dp; }
-    .research-filter { font-size: 10dp; }
-    #research-filters input, #research-filters select { height: 25dp; font-size: 11dp; }
-    #research-filters select selectvalue { padding: 3dp; }
-    #research-filters select selectarrow { margin: 8dp 4dp; }
-    #research-results, #research-notes { font-size: 10dp; }
-    .library-face { height: 114dp; }
-    .library-card.structure .library-face { height: 75dp; }
-    .library-card-name { font-size: 11dp; }
-    .library-card-type { font-size: 10dp; }
-    .inspected-face > .shop-art { height: 76dp; }
-}

@@ -72,9 +72,9 @@ std::string View::documentMarkup(const std::string& path, const std::string& atl
 }
 
 View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Selection& selection, Shell& shell,
-           Artwork art, SdlRmlRenderer& bridge)
+           Artwork art, SdlRmlRenderer& bridge, const layout::PhonePreset* phonePreset)
     : context_(context), renderer_(renderer), bridge_(bridge), session_(session), selection_(selection), shell_(shell),
-      sprites_(std::move(art.sprites)), crests_(std::move(art.crests))
+      sprites_(std::move(art.sprites)), crests_(std::move(art.crests)), phonePreset_(phonePreset)
 {
     if (!Rml::LoadFontFace(gameAssetPath("ui/LatoLatin-Regular.ttf"), "Lato", Rml::Style::FontStyle::Normal,
             Rml::Style::FontWeight::Auto, true))
@@ -109,9 +109,6 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
             "\" data-op=\"graph-moon-phase\" data-id=\"" + phase.id + "\">" + phase.name + "</button>";
     }
     element("graph-moon-tabs").SetInnerRML(phaseTabs);
-#if defined(__ANDROID__)
-    document_->SetClass("touch-screen", true);
-#endif
     document_->AddEventListener(Rml::EventId::Click, this);
     document_->AddEventListener(Rml::EventId::Change, this);
     document_->Show(Rml::ModalFlag::None, Rml::FocusFlag::Document);
@@ -222,12 +219,6 @@ void View::syncWindow()
     if (width <= 0 || height <= 0) return;
     context_.SetDimensions({width, height});
     const auto window = SDL_GetRenderWindow(renderer_);
-#if defined(__ANDROID__)
-    density_ = std::max(1.f, SDL_GetWindowDisplayScale(window));
-#else
-    density_ = std::clamp(std::min(width / 1120.f, height / 640.f), .78f, 1.5f);
-#endif
-    context_.SetDensityIndependentPixelRatio(density_);
     SDL_Rect safe{};
     SDL_FPoint start{}, end{static_cast<float>(width), static_cast<float>(height)};
     if (SDL_GetWindowSafeArea(window, &safe) && safe.w > 0 && safe.h > 0) {
@@ -236,14 +227,21 @@ void View::syncWindow()
         SDL_RenderCoordinatesFromWindow(renderer_, static_cast<float>(safe.x + safe.w),
             static_cast<float>(safe.y + safe.h), &end.x, &end.y);
     }
-    SDL_Log("Viewport %dx%d px, %.2f px/dp, safe %.0f,%.0f-%.0f,%.0f", width, height, density_,
-        start.x, start.y, end.x, end.y);
+    if (phonePreset_) {
+        const auto cutout = std::round(static_cast<float>(width) * phonePreset_->leftInset / phonePreset_->width);
+        start.x = std::max(start.x, cutout);
+    }
+    const auto scale = std::min((end.x - start.x) / layout::designWidth, (end.y - start.y) / layout::designHeight);
+    density_ = scale * layout::designUnitsPerDp;
+    context_.SetDensityIndependentPixelRatio(density_);
+    const auto displayScale = phonePreset_ ? phonePreset_->displayScale : SDL_GetWindowDisplayScale(window);
+    SDL_Log("Viewport %dx%d px, scale %.3f px/dp (display %.3f), safe %.0f,%.0f-%.0f,%.0f",
+        width, height, density_, displayScale, start.x, start.y, end.x, end.y);
     auto& root = element("safe-content");
     root.SetProperty("left", number(start.x) + "px");
     root.SetProperty("top", number(start.y) + "px");
     root.SetProperty("width", number(end.x - start.x) + "px");
     root.SetProperty("height", number(end.y - start.y) + "px");
-    const auto scale = std::min((end.x - start.x) / layout::designWidth, (end.y - start.y) / layout::designHeight);
     const auto frameWidth = std::round(layout::designWidth * scale);
     const auto frameHeight = std::round(layout::designHeight * scale);
     auto& frame = element("layout-frame");
@@ -252,10 +250,10 @@ void View::syncWindow()
     frame.SetProperty("width", number(frameWidth) + "px");
     frame.SetProperty("height", number(frameHeight) + "px");
     auto& compass = element("graph-calendar");
-    const auto diameter = number(std::round(frameWidth * .13f)) + "px";
+    const auto diameter = number(std::round(frameWidth * .11f)) + "px";
     compass.SetProperty("width", diameter);
     compass.SetProperty("height", diameter);
-    markersDirty_ = true;
+    markersDirty_ = markerSizesDirty_ = true;
     updateLayout();
 }
 
@@ -371,8 +369,16 @@ void View::positionMarkers()
     placed.push_back(bounds("legend"));
     placed.push_back(bounds("map-tools"));
     placed.push_back(bounds("coming-dark"));
+    float visibleRight = area.x + area.w;
+    if (!lifeOpen_ && !selection_.region.empty() && (!settlementScreen_ || garrisonChoosing_)) {
+        auto& reader = element("panel");
+        const auto corner = reader.GetAbsoluteOffset(Rml::BoxArea::Border);
+        const auto extent = reader.GetBox().GetSize(Rml::BoxArea::Border);
+        placed.push_back({corner.x, corner.y, extent.x, extent.y});
+        visibleRight = corner.x;
+    }
     positionVassalLocation(*snapshot, area, placed);
-    crests_.position(map_, area, *snapshot, shapes, selection_.region, hoveredRegion_, density_, placed,
+    crests_.position(map_, area, *snapshot, shapes, selection_.region, hoveredRegion_, density_, visibleRight, placed,
         overlayVisible_ && overlayTab_ == GraphTab::resources, overlayVisible_ && overlayTab_ == GraphTab::chaos);
     positionRegionalOverlay();
     const auto priority = [&](const Region& region) {
@@ -489,16 +495,20 @@ void View::refresh()
     if (revision_ != session_.viewRevision() || opening_ != session_.opening() || busy_ != session_.busy() ||
         previewing_ != session_.previewing() || selectedRegion_ != selection_.region ||
         selectedCard_ != selection_.card || staged_ != selection_.destination || settlementDirty_) {
-        markerSizesDirty_ |= selectedRegion_.empty() != selection_.region.empty();
+        markerSizesDirty_ |= selectedRegion_ != selection_.region;
         if (selectedRegion_ != selection_.region && snapshot && !selection_.region.empty()) {
-            const auto chosen = std::ranges::find(snapshot->regions, selection_.region, &Region::id);
-            if (chosen != snapshot->regions.end()) {
-                localGraph_ = true;
-                const auto label = session_.shapes()[chosen - snapshot->regions.begin()].label;
-                if (!lifeOpen_) map_.focus(label, 1.03f, layout::regionalReadingOffset);
+            if (const auto* site = selection_.selected(snapshot)) localGraph_ = site->detailed;
+            if (!lifeOpen_ && !settlementScreen_) {
+                if (!atlasCamera_) atlasCamera_ = map_.camera_;
+                frameSelectedRegion(*snapshot);
             }
         }
         if (selectedRegion_ != selection_.region && selection_.region.empty()) {
+            if (atlasCamera_) {
+                map_.regionalPanAllowance_ = 0;
+                map_.target_ = *atlasCamera_;
+                atlasCamera_.reset();
+            }
             localGraph_ = false;
             setSettlementScreen(false);
         }

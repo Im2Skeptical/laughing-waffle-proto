@@ -16,6 +16,8 @@ class SdlRmlRenderer;
 
 namespace waffle::connected {
 
+namespace layout { struct PhonePreset; }
+
 #if WAFFLE_DEVELOPMENT
 class DevelopmentUi;
 #endif
@@ -26,7 +28,7 @@ struct CaseIntent;
 class View final : public Rml::EventListener {
 public:
     View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Selection& selection, Shell& shell,
-         Artwork art, SdlRmlRenderer& bridge);
+         Artwork art, SdlRmlRenderer& bridge, const layout::PhonePreset* phonePreset = nullptr);
     ~View() override;
     void prepareFrame();
     void drawFrame();
@@ -243,6 +245,7 @@ private:
     const ChronicleEvent* eventAt(SDL_FPoint point) const;
     void releaseGraph();
     void selectRegion(std::string region);
+    void frameSelectedRegion(const Snapshot& snapshot);
     void setSettlementScreen(bool open);
     void navigateMap(SDL_Keycode key);
     enum class Confirmation { overwrite, title, life, shop, advanceRun, newRun, garrison };
@@ -346,7 +349,10 @@ private:
     double settlementModelMs_{};
     bool settlementDirty_{true};
     std::string pressedRegion_, lastMapTapRegion_;
+    std::optional<RegionalMap::Camera> atlasCamera_;
+    SDL_FPoint lastMapTapPoint_{};
     Uint64 lastMapTapAt_{};
+    bool pressedCrest_{};
     std::uint64_t revision_ = ~std::uint64_t{};
     std::uint64_t pendingGeneration_{};
     Uint64 now_{}, noticeUntil_{}, pressedAt_{}, hoveredAt_{}, dialogClosedAt_{};
@@ -521,6 +527,7 @@ private:
     enum class Drag { none, map, graph, wheel, overview, panel, shell, help, lifePanel, lifeRoute,
         lifeTableau, lifeOffers, shop, cards, chaos, settlementReading, pinch };
     float density_ = 1;
+    const layout::PhonePreset* phonePreset_{};
     Drag drag_ = Drag::none;
     bool moved_{};
     struct Finger { SDL_FingerID id; SDL_FPoint point; };

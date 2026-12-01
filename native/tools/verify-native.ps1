@@ -193,6 +193,27 @@ function Invoke-AppMatrix($Name, $Game, $Sizes, $Cases, $Blocked) {
     }
 }
 
+function Invoke-FitMatrix($Name, $Game, $Cases, $Blocked) {
+    $variants = [ordered]@{
+        '640x360' = @('--size', '640', '360')
+        'pixel6pro' = @('--device', 'pixel6pro')
+        'phone20x9' = @('--device', 'phone20x9')
+    }
+    foreach ($variant in $variants.Keys) {
+        foreach ($case in $Cases) {
+            $unavailable = if ($Blocked) { $Blocked } elseif ($case.fixture -and !$fixtureReady[$case.fixture]) {
+                "Fixture $($case.fixture) failed."
+            }
+            $check = "fit-$variant-$($case.name)"
+            $arguments = @('--fit-smoke') + $variants[$variant] + $case.arguments
+            if (!$unavailable -and $case.capture) {
+                $arguments += @('--capture', (New-RunDirectory "captures/$Name-$check"))
+            }
+            $null = Invoke-Check $Name $check $Game $arguments -Blocked $unavailable
+        }
+    }
+}
+
 function Invoke-WindowsPackage($Name, $Sizes, $Blocked) {
     $stage = "$Name-package"
     $packageDir = New-RunDirectory $stage
@@ -312,6 +333,17 @@ try {
         }
     }
 
+    $fitCases = @(
+        @{ name = 'atlas'; arguments = @('--crest-smoke') }
+        @{ name = 'settlement'; arguments = @('--settlement-smoke') }
+        @{ name = 'shell'; arguments = @('--shell-smoke') }
+        @{ name = 'chaos'; arguments = @('--chaos-smoke') }
+        @{ name = 'research'; arguments = @('--research-smoke') }
+    )
+    if (!$Quick) {
+        $fitCases += @($cases | Where-Object { $_.name -in 'life', 'vassal', 'time-inspection', 'last-tenure', 'territorial-loss' })
+    }
+
     $built = @{}
     $parity = @{}
     foreach ($name in $Preset) {
@@ -322,6 +354,7 @@ try {
         $null = Invoke-Check $name 'ctest' 'ctest.exe' $ctest -Directory $native -TimeoutSeconds 900 -Blocked $blocked
         $game = Join-Path $native "build/$name/waffle_native_game.exe"
         Invoke-AppMatrix $name $game $sizes $cases $blocked
+        Invoke-FitMatrix $name $game $fitCases $blocked
         $releaseUsage = '^Usage: waffle_native_game(?!.*--(?:reload-smoke|force-startup-crash|case\b|export-case|make-starter-cases))'
         $rejectMessage = 'Optimized build rejected the Development flag (exit 2).'
         $release = Invoke-Check $name 'reject-reload-smoke' $game @('--reload-smoke') -ExpectedExit 2 `
@@ -361,6 +394,21 @@ try {
         $null = Invoke-Check $name 'case-round-trips' 'node.exe' @('native/tools/check-dev-cases.mjs',
             $game, (Join-Path $artifactRoot 'dev-cases'), (Join-Path $native "build/$($Preset[0])/waffle_native_game.exe")) `
             -TimeoutSeconds 480 -Blocked $blocked
+        # Exercise the launcher with the same isolated video/clipboard
+        # backend as check-dev-cases.mjs.
+        $originalVideoDriver = $env:SDL_VIDEODRIVER
+        $originalRenderDriver = $env:SDL_RENDER_DRIVER
+        $originalAudioDriver = $env:SDL_AUDIO_DRIVER
+        try {
+            $env:SDL_VIDEODRIVER = 'dummy'
+            $env:SDL_RENDER_DRIVER = 'software'
+            $env:SDL_AUDIO_DRIVER = 'dummy'
+            Invoke-FitMatrix $name $game @(@{ name = 'developer'; arguments = @('--case-tools-smoke'); capture = $true }) $blocked
+        } finally {
+            $env:SDL_VIDEODRIVER = $originalVideoDriver
+            $env:SDL_RENDER_DRIVER = $originalRenderDriver
+            $env:SDL_AUDIO_DRIVER = $originalAudioDriver
+        }
     }
     if ($Package) {
         foreach ($name in $Preset) {

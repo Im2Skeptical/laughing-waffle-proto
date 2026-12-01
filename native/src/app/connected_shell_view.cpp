@@ -42,6 +42,8 @@ void View::refreshShell()
     if (runRevision_ != shell_.runRevision()) {
         runRevision_ = shell_.runRevision();
         map_.reset();
+        atlasCamera_.reset();
+        lastMapTapRegion_.clear();
         crests_.reset();
         resetGraph();
         resetRun();

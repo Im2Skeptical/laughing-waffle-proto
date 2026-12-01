@@ -34,7 +34,7 @@ public:
     bool needsLayout(const Snapshot& snapshot, std::string_view selected);
     void position(const RegionalMap& map, SDL_FRect area, const Snapshot& snapshot,
         std::span<const RegionShape> shapes, std::string_view selected, std::string_view hovered,
-        float density, std::vector<SDL_FRect>& occupied, bool economic, bool unrestOverlay);
+        float density, float visibleRight, std::vector<SDL_FRect>& occupied, bool economic, bool unrestOverlay);
     void draw(SDL_Renderer* renderer, const RegionalMap& map, const Snapshot& snapshot,
         std::span<const RegionShape> shapes, std::string_view hovered, bool pressed, bool focused,
         RegionalMap::Display display, std::span<const TransferReading> recovered);
