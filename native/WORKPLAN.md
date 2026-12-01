@@ -2,6 +2,30 @@
 
 ## Handoff
 
+- **1 Dec 2026, v1.1.101: [N07i phone landscape fit](#n07i---phone-landscape-fit).**
+  Cam's first Pixel run of the rebuilt layout found screens that scrolled or
+  clipped. The cause was that Android used the display scale (about 891×411 dp
+  on the Pixel 6 Pro), while Windows fitted a 1120×640 design. No capture had
+  shown the phone.
+  - Phone landscape is now the first-class design space (root `AGENTS.md`).
+  - Windows and Android fit the same 2424×1080 design space inside the safe
+    area. `--device pixel6pro` and `--device phone20x9` reproduce the phone on
+    Windows, and an API 34 Pixel 6 Pro AVD matched them (2.455 px/dp).
+  - A region tap opens the browser-style regional board on the Atlas, and a
+    second tap opens Settlement.
+  - The `--fit-smoke` check fails on primary overflow at both phone presets
+    and at 640×360. The per-screen audit is in `layout-parity.md`.
+  - Phone text is no smaller than the browser's at 892×412 DPR 3.5.
+  - Explicit scrubs now wait for their replay before drawing. All loaded
+    scrubs presented in the requesting frame: 934 at desktop size, 672 at
+    Pixel size.
+  - Android records exception text and retries one frame interrupted by a
+    surface change. The single emulator fatal from the first pass did not
+    reproduce in 29 cold launches, so its cause is unconfirmed. Watch for it
+    on the phone.
+  - Supervisor restored the console output of RmlUi warnings on desktop.
+  - Pending for Cam: the Pixel check of v1.1.101 through the Dev app.
+
 - **1 Dec 2026, v1.1.100:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-device-verified)
   and [N02d desktop updates](#n02d---in-app-dev-updater-over-tailscale-device-verified)
   merged from `t3/mobile-build-iteration` (PR #110), with the landscape-phone screen

@@ -287,6 +287,11 @@ struct System final : Rml::SystemInterface {
                 diagnostics.error("RmlUi reported an error");
             }
         }
+#if !defined(__ANDROID__)
+        // Console only: RCSS and markup warnings are how live reload reports
+        // mistakes. The diagnostics log above keeps its details withheld.
+        if (type <= Rml::Log::LT_WARNING) std::fprintf(stderr, "rml: %s\n", message.c_str());
+#endif
         return true;
     }
     void ActivateKeyboard(Rml::Vector2f, float) override
