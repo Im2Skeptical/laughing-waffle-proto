@@ -410,3 +410,23 @@ about 2.4 mm high. At the generic preset, a 6.5-inch physical display would
 give about 1.49–1.86 mm for the same text and 9.4 × 11.3 mm for a dock pad.
 The generic preset specifies pixel resolution and OS display scale, so its
 physical dimensions depend on the actual panel. [Google Pixel 6 Pro specifications](https://support.google.com/pixelphone/answer/7158570?hl=en-GB)
+
+### Pixel browser text comparison
+
+The seed 42 Central Plains capture at 892 × 412 CSS px and DPR 3.5 had a
+892 × 397 CSS px game canvas. Convert the browser's vertical design units
+using `397 / 1080 × 3.5`, and native layout dp using the fitted 2.455
+px/dp. Both columns use the Pixel's 512 PPI. These are nominal em heights.
+
+| Element | Browser design units after face scaling | Browser mm | Native dp | Native mm |
+| --- | ---: | ---: | ---: | ---: |
+| Regional food and housing amounts | 24 | 1.532 | 13 | 1.583 |
+| Atlas Settlements and Souls numbers | 22 | 1.404 | 15 | 1.827 |
+| Regional Practice title | 22.857 | 1.459 | 13 | 1.583 |
+| Split Choose Vassal and Settlement captions | up to 26 | 1.659 | 14 | 1.705 |
+
+The browser Practice sample uses the performance-graphics text face. Its
+16-unit label is scaled with the 340-unit regional Practice face. The dock
+and resource amounts can shrink to fit their specific text, so the table
+uses their unshrunk size as a comparison bound. The measured browser
+canvas bounds and conversion are recorded in `artifacts/n07i-review/type-metrics.json`.

@@ -8972,6 +8972,75 @@ The Development case `artifacts/n07i/case/central-plains.waffle-case.json`
 reopens at second 0 with Central Plains selected on the Atlas. Fresh
 reopen evidence is in `artifacts/n07i/case/reopen/case.png`.
 
+### N07i integration review follow-up
+
+Merged `t3/native-rebuild-planning` at `c5e17271` in `9520cd70`, taking
+the merged phone tooling and its Handoff while retaining the N07i fit.
+The review changes stay in presentation, diagnostics and the Session's
+preview handoff. The authoritative replay and serialized state use their
+existing paths.
+
+The merged benchmark reproduced two frames before the fix on a loaded
+scrub to second 12,797. It requested the preview on frame 92 and displayed
+it on frame 93. The restore future was ready by the end of frame 92, after
+the last pre-draw poll. The final pre-draw check now waits for the latest
+explicit scrub when needed. Transport and passive preview keep their
+nonblocking polling. The benchmark records missed deadlines with the
+actual displayed second and frame indices. See
+`artifacts/n07i-review/scrub-red-4.json`.
+
+The original Android fatal remains unattributed. Its log preserved no
+exception text. Eight `bc5284ae` starts and the diagnostic merged build's
+startup and resize probes had zero native fatals. Android now skips
+rendering without a native window and can renew textures and retry a
+failed render once within 250 ms of a surface change. The archived fatal
+was logged about 130 ms after the last viewport notification. Exception
+logs preserve known technical messages and omit arbitrary exception
+data. The local diagnostics test checks path and player-value redaction.
+Development case rejection keeps its fixed validation messages. All seven
+malformed-case probes passed after adding those messages to the allowlist.
+
+On the Pixel 6 Pro API 34 x86_64 AVD, the candidate passed 15 cold starts
+and three additional resize and pause/resume runs with zero native
+fatals. The first valid app launch followed a cold emulator boot. That
+boot required reinstalling the APK because Android could not resolve the
+previous installation's activity. Each of the three resize runs observed
+3120 × 1440 and 2975 × 1272. Logs are in
+`artifacts/n07i-review/candidate-cold/` and
+`artifacts/n07i-review/candidate-resize/`. The emulator and AVD were removed.
+
+The [Pixel typography audit](docs/layout-parity.md#pixel-browser-text-comparison)
+compares the same view at browser DPR 3.5. The native regional amounts and
+Practice titles now use 13dp, and the split dock captions use 14dp. The
+Pixel Atlas fit check passed at all 16 checkpoints.
+
+Seven alternating desktop and five alternating Pixel-size pairs used
+`--bench 2400 <json> --long-benchmark --seed 42` on Windows D3D11 with
+prepared terrain. The candidate used `--device pixel6pro` for Pixel-size
+runs. The `c5e17271` control uses `--size 3120 1440` for the same output
+dimensions. Its original desktop layout and full output remain part of
+that baseline. Times are median run p50/p95/p99 in milliseconds.
+
+| Output and measurement | Control | Candidate | Control spread |
+| --- | --- | --- | --- |
+| 1120 × 640 frame | 2.190/2.518/3.037 | 2.184/2.557/2.778 | 0.115/0.269/0.583 |
+| 1120 × 640 loaded scrub | 2.192/2.518/3.037 | 2.191/2.557/2.778 | 0.123/0.240/0.583 |
+| 3120 × 1440 frame | 2.212/2.557/2.930 | 2.167/2.540/2.741 | 0.084/0.233/1.098 |
+| 3120 × 1440 loaded scrub | 2.212/2.557/2.930 | 2.171/2.540/2.741 | 0.084/0.233/1.098 |
+
+The candidate had 934 loaded desktop scrubs and 672 loaded Pixel-size
+scrubs. All presented in one frame. Pixel-size p95 and p99 stayed within
+the control spread. The earlier single-pair tail increase did not recur.
+Raw measurements and paired deltas are in `artifacts/n07i-review/bench/`.
+The full `verify-native.ps1 -Dev -Package` log is
+`artifacts/n07i-review/verify-native-final.log`.
+
+Cross-runtime handoff. A preview can finish before present and still miss
+its frame if it becomes ready after the last point that can update the
+drawn snapshot. The native harness records the requested and presented
+frames on a miss. The browser has separate restore scheduling and was
+unchanged in this review.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
