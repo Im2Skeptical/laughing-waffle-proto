@@ -2,6 +2,18 @@
 
 ## Handoff
 
+- **1 Dec 2026, v1.1.100:** [N02c phone iteration lanes](#n02c---phone-iteration-lanes-device-verified)
+  and [N02d desktop updates](#n02d---in-app-dev-updater-over-tailscale-device-verified)
+  merged from `t3/mobile-build-iteration` (PR #110), with the landscape-phone screen
+  fit from N02b. The branch includes main v1.1.99 (layout rebuild, N08b
+  developer cases and N07h). N08b's dev flavor and N02c/N02d's dev flavor are now one
+  app, "Laughing Waffle Dev": case links, starter shortcuts, overlay, updater
+  and the Builds shortcut. Both APKs pack all art. Laughing Waffle (player)
+  updates from the dev app's Builds screen, downloading only changed APK
+  entries (6.4 MB on the phone for a 104 MB APK). The LAN install page stays
+  for native case links. Main releases should run `phone.ps1 -Lane publish`.
+  The debug signing key was lost and replaced on 1 Dec, so the phone needs a
+  one-time uninstall and reinstall of both apps (N02d).
 - **Layout rebuild (v1.1.95–v1.1.99, 30 Nov 2026).** Cam flagged that native had
   drifted into a generic desktop layout. Native layout now follows the
   browser's arrangement (root `AGENTS.md`).
@@ -745,6 +757,310 @@ pause/resume and surface/resource recreation. Record frame tails, memory,
 startup and thermal behavior, and set provisional frame-tail, scrub-latency and
 memory budgets for N04. An emulator result does not satisfy this item. A
 scripted adb install/run/log-capture helper may be prepared beforehand.
+N02c provides it: run `native/tools/phone.ps1 -Lane player` for this item's
+measurements, and the default dev lanes while fixing what the device finds.
+
+Screen fit, done 30 Nov 2026 on the Pixel 6 Pro (3120x1440, 3.5 px/dp, about
+891x411dp):
+
+- The game was inset on every side because SDL's safe area includes gesture
+  edges and system bars. `WaffleSurface` now reports only the cutout (145px on
+  the left).
+- The title card overflowed the 7%/15% shell box. The `820px` width rules
+  never match on a phone, because RmlUi compares physical pixels. A last-in-file
+  `@media (max-height: 480dp)` block now:
+  - widens the shell panel and tightens the title spacing;
+  - grows the timegraph so its two series labels no longer overlap;
+  - shortens the Life Map candidate portraits so the stat lines show.
+- Checked on the device: title (no scroll), Regional Map, settlement panel and
+  Life Map candidates.
+- v1.1.100: the `@media (max-height: 480dp)` block was dropped when main's
+  layout rebuild (v1.1.98) was merged. The rebuild replaced the title markup it
+  targeted and has its own short-screen rules, and native layout now follows
+  the browser. `WaffleSurface` stays. Recheck the fit on the phone with the
+  rebuilt layout.
+
+Desktop is unchanged except windows under about 375px tall. Dev CTest
+connected and headless: 15/15 pass on the final run. However,
+`connected_interaction_smoke` took 59.3 s of its 60 s limit. Earlier runs timed
+out at 60 s (one with the committed stylesheet), and a manual run with the
+same software renderer took 70 s. So it is close to the limit on this machine,
+and this change did not cause that. Still open for N02b: touch input across screens, pause/resume, frame tails,
+memory and thermals.
+
+## N02c - Phone iteration lanes (device-verified)
+
+Owner: Claude session on `t3/mobile-build-iteration` (Cam asked for it on
+29 Nov 2026). Objective: a fast, repeatable path from a C++, UI or art change
+to the phone. The paused wave-4 branches in the Handoff are untouched.
+
+What exists (see [README phone iteration](README.md#phone-iteration)):
+
+- Gradle `full` and `dev` flavors install side by side (`org.waffle.nativedemo`
+  and `.dev`). versionName/versionCode follow `package.json`.
+- `tools/android-stage.ps1` stages `base/` (UI, font, opening config) and `art/`
+  under ignored `native/build/android-assets`. `bootstrap-android.ps1` uses it,
+  gains `-SetupOnly`, and now builds `full`.
+- Dev builds define `WAFFLE_ASSET_OVERLAY`. `waffle::assetPath` makes
+  `readAsset`, the RmlUi file interface and RmlUi texture loads read
+  `<external files>/overlay/<path>` first, then the APK. Other builds return the
+  path unchanged.
+- `tools/phone.ps1` hashes the code inputs and the staged trees. It compares
+  them with the phone's `overlay/deploy.json` and redeploys only the stale
+  lanes:
+  - `code`: incremental `assembleDevDebug` on the daemon, then `adb install -r`;
+  - `ui` and `art`: per-file pushes.
+
+  It then restarts the dev app and saves its logcat to `artifacts/phone/`. It
+  also has `status`, `launch`, `logs` and `full` (archived APK), wireless
+  `-Pair`/`-Connect`, and an `-Adb` override.
+- The title screen shows `v<version> - <channel>`. Dev installs add the branch
+  and per-lane hashes from the deploy record.
+
+Impact: presentation and tooling only. No simulation, RNG, schema, save-format
+or replay change. The overlay applies only to dev APKs. Asset reads are
+presentation inputs, and captured run definitions are unaffected.
+
+Verification, 29 Nov 2026, desktop only (no phone attached):
+
+- Desktop dev build of `waffle_native_game` and `waffle_native_demo`;
+  `ctest --preset dev -R connected_`: 12/12 passed. The title capture shows the
+  badge.
+- `phone.ps1` against a scripted fake adb that simulates the phone's
+  filesystem and package list (scratch only, not committed):
+  - fresh device: all three lanes. Dev APK 13.2 MiB (the full APK is
+    75.2 MiB); first dev build 4 m 31 s; 43 art and 7 base files pushed.
+  - `-Lane status` after one RCSS edit: only `ui` stale.
+  - The auto run then pushed one file and relaunched in 4 s.
+  - `-Lane code -Force` with no change: Gradle 7 s, run 10 s. After a
+    one-file C++ edit: Gradle 15 s, run 18 s.
+  - `-Lane full`, first build: 4 m 22 s for a 75.2 MiB APK, archived as
+    `artifacts/phone/apks/v1.1.87-66da0a8-def2f22-full.apk`.
+  - Zip inspection:
+    - dev: `assets/` holds `game` and `ui` only, and `libmain.so` has the
+      overlay path and `v1.1.87 · dev`;
+    - full: 43 `images` assets, no overlay, `v1.1.87 · full`;
+    - `aapt2` badging: `org.waffle.nativedemo.dev`, versionCode 1001087,
+      versionName `1.1.87-dev`.
+- Fixed during verification: Gradle's daemon inherited the script's output
+  pipe, so a caller that captured output waited forever.
+  `Start-Process` redirection now isolates it.
+
+Device run, 30 Nov 2026, Cam's Pixel 6 Pro (`raven`, API 37) over USB:
+
+- Physical-phone evidence: real `adb install -r`, adb pushes into
+  `/sdcard/Android/data/org.waffle.nativedemo.dev/files/overlay`, and overlay
+  reads through `SDL_GetAndroidExternalStoragePath`. The dev app launched and
+  stayed running, with no fatal or error lines after the fix below.
+- Two fixes found on the device:
+  - The app could not enter the overlay folders, and the log showed `Could not
+    read images/sprite-sheets/full-map-content-prototype.json`. Cause: adb
+    creates folders as `shell:ext_data_rw 2770`, and the app process
+    (`Groups: 9997 20306 50306`) is not in `ext_data_rw`. The files themselves
+    were `666`. `Save-DeviceRecord` now runs `find overlay -type d -exec chmod
+    0771`. After that, a fresh run (overlay deleted) loaded all art cleanly.
+  - `Start-Process -Wait` in PowerShell 5.1 also waits for descendants, so a
+    run that started a new Gradle daemon hung after `BUILD SUCCESSFUL`.
+    `Invoke-Gradle` now waits on the gradlew process handle only. This was
+    re-checked with the daemon stopped first.
+- Timings (APK build plus install over USB):
+  - fresh device with the dev APK up to date: all lanes in 18 s; 7 base and
+    43 art files (62.2 MB) pushed in 2.4 s;
+  - one RCSS change: `ui` lane, one file, 1.2 s, no relaunch;
+  - one-line C++ change: `code` lane in 19.8 s (Gradle 16.6 s, install 2.5 s);
+  - revert of that change: 8 s to launch;
+  - `-Lane full`, APK already built: archived, installed the 75.3 MB
+    `org.waffle.nativedemo` alongside the dev app, launched, 28.7 s.
+- `first_present_ms` read about 5 s on every run. The phone was locked, so the
+  activity got `onPause`/`onStop` straight after `onCreate`; that figure is not
+  a start-up measurement. `Start-App` now sends `KEYCODE_WAKEUP`. That does not
+  get past a secure keyguard.
+
+Unlocked check, 30 Nov 2026 (`phone.ps1 -Lane launch`):
+
+- No `onPause` after launch; `N04E first_present_ms=811.6`.
+- The title art loads from the overlay.
+- A swipe scrolls the title card.
+- The badge reads `v1.1.87 · dev` and `t3/mobile-build-iteration · code
+  66da0a8 · ui 542f2e9 · art def2f22`.
+- Screenshots: `artifacts/phone/device-first/title-dev.png` and
+  `title-dev-scrolled.png` (ignored).
+
+The device run also found a layout issue for N02b, which predates N02c. On the
+3120x1440 (20:9) screen, the title draws in a centred 16:9-ish box with wide
+empty bands, and the card is taller than that box. "World seed", New Game, Load
+and the badge are below the fold until you scroll.
+
+Next ready action: N02b on the device with `phone.ps1`. Start with
+filling the 20:9 viewport and the title fit, then touch, pause/resume and frame
+tails. N02d (in-app updater) waits for Cam.
+
+## N02d - In-app dev updater over Tailscale (device-verified)
+
+Owner: Claude session on `t3/mobile-build-iteration` (Cam asked for it on
+30 Nov 2026, with the screen fit). Objective: Waffle Dev pulls builds from the
+always-on desktop without a cable.
+
+What exists (see [README desktop updates](README.md#desktop-updates-no-cable)):
+
+- `phone.ps1 -Lane publish [-Slot name]` builds the dev APK and publishes the
+  branch's code, UI and art to `%LOCALAPPDATA%\WaffleDev`. It needs no phone.
+  Files and APKs are stored once by SHA-256 under `objects/`, and each slot is a
+  JSON manifest under `slots/`. Before any dev build, `phone.ps1` writes
+  `assets/dev/update.json` into the dev APK: the desktop's Tailscale and LAN
+  URLs, the shared key and the code hash.
+- `tools/dev-update-server.mjs` (Node built-ins only) serves the slots and
+  objects on port 5190. It checks the `X-Waffle-Key` header and gzips downloads
+  when that saves at least 10%. `dev-update-server.ps1 -Install` registers
+  the per-user logon task "Waffle Dev update server" (headless `conhost`).
+  `-Status` and `-Remove` are also available.
+- Dev flavor only (`native/android/app/src/dev`): `DevHooks` runs a check
+  when the game resumes, at most every 30 s. `DevUpdateActivity`, in its own `:updater` process, offers
+  the update, applies it and restarts the game. There is also a launcher
+  shortcut, **Builds**, for picking another slot. `DevUpdates` handles the
+  manifests, the SHA-256-checked downloads, the overlay and `deploy.json`
+  (shared with adb deploys), and the PackageInstaller self-update. The full
+  flavor gets an empty `DevHooks`. The dev versionCode is fixed at 1, so
+  switching to an older build is never a downgrade.
+- `phone.ps1`: dev installs use `adb install -r -d`, and the overlay folders
+  adb creates are `0777` so the app can write there too. The deploy record
+  carries `slot` and `source`.
+
+Impact: dev tooling and the dev flavor only. No simulation, RNG, schema,
+save-format or replay change. The full app gains only the empty hook.
+
+Device run, 30 Nov 2026, Pixel 6 Pro (API 37), phone Tailscale off, so it used
+the LAN address:
+
+- Code update in-app:
+  - the prompt showed `t3/mobile-build-iteration`, "Changed: code";
+  - the 13.3 MB APK downloaded in 0.6 s (gzip);
+  - the one-time "Install unknown apps" permission was needed;
+  - then Android's "Update this app?", then Google Play Protect: "Harmful app
+    blocked", passed with "Install anyway" after Cam agreed.
+  - After the install, the updater received the result and restarted the game
+    on the new code. The installer of record became the app itself, and
+    `deploy.json` took the new code hash.
+- UI update in-app (an RCSS change): the game was back in front 0.6 s after
+  the tap, first frame in 877 ms. `phone.ps1 -Lane status` then reported all
+  lanes ok.
+- Second code update: Android's confirmation still appears
+  (`USER_ACTION_NOT_REQUIRED` does not apply to this self-update). Play Protect
+  then showed "App scan recommended". "Install without scanning" asked for
+  Cam's fingerprint. After that it installed and the game restarted by itself.
+  So, on this phone, each in-app code update takes Update, the Android
+  confirmation, a Play Protect override and the fingerprint. UI and art take
+  one tap.
+- Slot switching: with a temporary slot `switch-test` (same code, gold badge),
+  Builds -> switch-test brought the game back in 0.6 s with the gold badge.
+  Switching back restored `t3-mobile-build-iteration`, and `phone.ps1 -Lane
+  status` reported all lanes ok. The test slot was then deleted.
+- Fixed during the device run:
+  - Android re-creates the update screen after a self-update, and it then sat
+    on top of the game as a stale picker. In prompt mode with nothing stale it
+    now closes, and `onNewIntent` reloads a screen that is already open.
+  - Each new process waited out the unreachable tailnet address (2.5 s). The
+    app now tries the last address that answered first, and the connect
+    timeout is 2 s.
+  - Picker rows and the title badge name a custom slot, for example
+    `switch-test (t3/mobile-build-iteration)`.
+
+Over Tailscale, 30 Nov 2026, after merging main v1.1.96 into the branch
+(v1.1.97). The phone was on mobile data with Tailscale on (tailnet address
+100.92.205.71); there was no adb link and no Wi-Fi.
+- The build was published as code `190eb8e`, ui `02c8fa8`, art `ca1fdd7`.
+- The app fetched the slot list and manifest at 02:11:57Z.
+- It then fetched 41 UI and art files (12.7 MB), finishing at 02:12:07.
+- The 14.8 MB APK (gzip) took 3.1 s, ending at 02:12:11.
+- It checked in again at 02:12:21.
+- After Cam confirmed (Android confirmation, Play Protect, fingerprint), the
+  title read `v1.1.97 · 755bdedf1041 · dev` and `t3/mobile-build-iteration ·
+  code 190eb8e · ui 02c8fa8 · art ca1fdd7` (Cam's screenshot). The commit is
+  the pre-merge HEAD, because the build ran before the merge was committed.
+- The full app (Laughing Waffle) was not covered by the updater then. It stayed
+  at the v1.1.87 build that adb installed. v1.1.100 adds it (below).
+
+v1.1.100, 1 Dec 2026: merged main v1.1.98 and v1.1.99. v1.1.98 brought N08b's own dev flavor
+in the same package. They are now one dev app:
+
+- Flavors are main's `player` and `dev`. The dev app is "Laughing Waffle Dev"
+  (`DevWaffleActivity`, case links, three starter shortcuts) plus the overlay,
+  updater and a fourth shortcut, **Builds**. Both APKs pack every asset, so
+  the dev APK installed from N08b's LAN page works without an overlay. The
+  player versionCode follows the version (main); the dev versionCode is fixed
+  at 2000000000, so switching to an older branch is never a downgrade.
+- `phone.ps1` regenerates the starter cases before dev builds, launches
+  `DevWaffleActivity`, and renames `-Lane full` to `-Lane player` (`full`
+  still works). `bootstrap-android.ps1` keeps main's `-Dev` and this branch's
+  staging and `-SetupOnly`.
+- Publish builds both APKs and stores each as a recipe (`apk-recipe.mjs`):
+  entries of 32 KB or more as separate objects, the rest as one glue object.
+  The phone (`DevApks`) rebuilds an APK from entries in either installed app
+  and the overlay, downloads the rest, and checks each piece and the whole
+  file. A code change downloads about 5 MB (gzipped `libmain.so`) instead of
+  a 100 MB APK. The whole dev APK is also stored, for dev apps from before
+  v1.1.100. Publish removes objects that no slot lists after an hour.
+- The Builds screen lists each slot with "Load in Dev" and "Install/Update
+  Laughing Waffle" (or "installed", or "older than installed": Android cannot
+  downgrade the player in place). The dev app installs the player through
+  PackageInstaller (`REQUEST_INSTALL_PACKAGES`, `<queries>` for the player
+  package). The player app has no updater or network permission.
+- Split-and-rebuild check on the v1.1.87 full APK (75.3 MB): 34 pieces plus a
+  225 KB glue object rebuilt it byte for byte.
+
+Phone (Pixel 6 Pro), 30 Nov 2026, from the desktop server log:
+
+- The v1.1.97 dev app took the one-time v1.1.100 update over Tailscale: 42
+  objects, 116 MB raw (the whole dev APK plus art).
+- Builds → "Install Laughing Waffle" over the LAN fetched 4 objects for the
+  104 MB player APK: the recipe, a 0.49 MB glue object, a 2.15 MB entry and
+  `libmain.so` (12.4 MB). That is 6.4 MB gzipped. Cam reported that it
+  works and authorized merging PR #110.
+
+Not verified: two real branches in the Builds list.
+
+The LAN install page (`phone-build.ps1`, `phone-install-server.mjs`) stays:
+native case reports link to it (root `AGENTS.md`, README Native cases).
+
+Pre-merge review (gpt-6.2-sol, 1 Dec 2026), fixed in the same PR:
+
+- Overlay updates download and check every file first. While files are being
+  placed, the deploy record clears those lanes' hashes, so a failure leaves
+  them stale instead of vouching for a mixed overlay. A failed removal fails
+  the update.
+- Object ids must be 64 lowercase hex characters, and overlay paths are checked
+  before use (Java and `asset_overlay.cpp`).
+- Install results carry a per-session token. The exported Builds activity
+  ignores results without it, including any nested confirmation intent.
+- One update or APK build runs at a time, and each writes its own cache APK.
+- The phone installs an APK only when it is the expected package, signed with
+  the dev app's key.
+- `dev/update.json` (the store key) goes only into `phone.ps1` builds
+  (`-PwaffleUpdateConfig`), never into LAN case APKs.
+- Publishes take turns (`publish.lock`). Objects of a replaced manifest keep an
+  hour of grace from the replacement, and copied objects get a fresh time.
+- Accepted: the LAN fallback is plain HTTP. Tailscale encrypts its route.
+
+These fixes compiled into both APKs (publish at 10:01, 1 Dec) but have not run
+on the phone.
+
+The debug signing key was lost on 1 Dec 2026: `native/.tools/android-debug.keystore`
+(a junction shared by every worktree) disappeared between about 00:50 and 09:59.
+`git worktree remove --force` on old worktrees (finished
+09:56) followed their `native/.tools` junctions and deleted the keystore,
+`build-tools` and `cmdline-tools` before stopping on a long path. Remove a
+worktree's `.tools` junction (`rmdir`) before removing the worktree. The 10:00 publish generated a new key
+(certificate SHA-256 `679bea51…`; the phone's apps use `e5a2c0ff…`). Android
+refuses updates across keys, so both phone apps must be uninstalled once, and
+their phone data goes with them. Then reinstall over USB (`phone.ps1`, then
+`-Lane player`) or from the LAN page. Bootstrap now keeps a copy at
+`%LOCALAPPDATA%\WaffleDev\signing\android-debug.keystore` and restores it
+instead of generating a new key.
+
+Next ready action: reinstall both apps on the phone with the new key, then
+check an overlay update, a code update and a Laughing Waffle install with the
+review fixes. Every main release runs `phone.ps1 -Lane publish` so it reaches
+the dev app's Builds list. Then N02b on the phone.
 
 ## N03a - Core foundations (done)
 

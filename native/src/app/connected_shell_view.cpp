@@ -1,4 +1,5 @@
 #include "connected_view.hpp"
+#include "build_identity.hpp"
 #include "game_build_info.hpp"
 #include "sdl_rml_renderer.hpp"
 #include "connected_markup.hpp"
@@ -14,6 +15,15 @@ using namespace markup;
 void show(Rml::Element& element, bool visible)
 {
     element.SetProperty("display", visible ? "block" : "none");
+}
+
+// Android channel and, for Waffle Dev, the deployed slot and lane hashes.
+std::string buildDetail()
+{
+    const auto& build = buildLabel();
+    std::string text = build.channel.empty() ? std::string() : " · " + build.channel;
+    if (!build.detail.empty()) text += "<br />" + escape(build.detail);
+    return text;
 }
 
 void disabled(Rml::Element& element, bool value)
@@ -124,7 +134,7 @@ void View::refreshShell()
 #endif
             }
             html += std::string("</div><p class=\"title-build quiet\" title=\"") + buildCommit + "\">v" +
-                gameVersion + " · " + shortBuildCommit + "</p></div>";
+                gameVersion + " · " + shortBuildCommit + buildDetail() + "</p></div>";
         } else if (screen == Screen::pause) {
             html = "<div class=\"shell-home\">" + button("resume", {}, "Continue", "primary menu-choice") +
                 button("start", {}, "New game", "menu-choice") + button("load", {}, "Load game", "menu-choice");

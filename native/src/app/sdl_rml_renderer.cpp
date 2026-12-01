@@ -1,5 +1,7 @@
 #include "sdl_rml_renderer.hpp"
 
+#include "asset_overlay.hpp"
+
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #define STBI_NO_STDIO
@@ -124,6 +126,7 @@ Rml::TextureHandle SdlRmlRenderer::LoadTexture(Rml::Vector2i& dimensions, const 
 	// and the same relative paths from the Android asset manager.
 	std::string path = art_root_;
 	path.append(source, !source.empty() && source.front() == '/' ? 1 : 0, std::string::npos);
+	path = waffle::assetPath(path);
 	std::size_t size = 0;
 	const std::unique_ptr<void, decltype(&SDL_free)> encoded(SDL_LoadFile(path.c_str(), &size), SDL_free);
 	if (!encoded || size > static_cast<std::size_t>(std::numeric_limits<int>::max())) {

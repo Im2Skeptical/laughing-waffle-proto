@@ -8,6 +8,7 @@ file("${rootDir}/local.properties").withInputStream { localTools.load(it) }
 def toolsDir = localTools.getProperty('waffle.tools.dir', "${rootDir}/../.tools")
 def sdlJava = file("${toolsDir}/src/SDL3-3.4.20/android-project/app/src/main/java")
 def debugStore = file("${toolsDir}/android-debug.keystore")
+def stagedAssets = file("${rootDir}/../build/android-assets")
 def gameAbi = providers.gradleProperty('waffle.abi').getOrElse('arm64-v8a')
 def gameVersion = new groovy.json.JsonSlurper().parse(file('../../../package.json')).version
 def versionParts = gameVersion =~ /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$/
@@ -54,6 +55,10 @@ android {
         }
     }
 
+    // player: the regular app ("Laughing Waffle"), everything packed in.
+    // dev: "Laughing Waffle Dev" beside it. Adds developer cases, reads UI and
+    // art from the overlay that phone.ps1 or the in-app updater fills, and
+    // pulls builds from the desktop (native/tools/dev-update-server.mjs).
     flavorDimensions += "audience"
     productFlavors {
         player {
@@ -62,7 +67,12 @@ android {
         dev {
             dimension "audience"
             applicationIdSuffix ".dev"
-            externalNativeBuild.cmake.arguments "-DWAFFLE_ANDROID_DEV=ON"
+            versionNameSuffix "-dev"
+            // Fixed, so switching to an older branch's build is never a
+            // downgrade, which in-app installs cannot do. versionName shows the version.
+            versionCode 2_000_000_000
+            externalNativeBuild.cmake.arguments "-DWAFFLE_ANDROID_DEV=ON", "-DWAFFLE_BUILD_CHANNEL=dev",
+                "-DWAFFLE_ASSET_OVERLAY=ON"
         }
     }
 
@@ -73,10 +83,22 @@ android {
         }
     }
 
-    sourceSets.main {
-        java.srcDirs += [sdlJava]
+    // android-stage.ps1 output under native/build/android-assets: base/ and
+    // art/ go into both apps. devconfig/ (dev/update.json, written by phone.ps1)
+    // and the generated starter cases go into dev only.
+    sourceSets {
+        main {
+            java.srcDirs += [sdlJava]
+            assets.srcDirs = [file("${stagedAssets}/base"), file("${stagedAssets}/art")]
+        }
+        dev {
+            // dev/update.json carries the desktop store key. Only phone.ps1's
+            // builds for Cam's phone pass -PwaffleUpdateConfig; LAN case builds
+            // (phone-build.ps1) must not carry it.
+            if (project.hasProperty("waffleUpdateConfig")) assets.srcDirs += [file("${stagedAssets}/devconfig")]
+            assets.srcDir(layout.buildDirectory.dir("generated/dev-case-assets"))
+        }
     }
-    sourceSets.dev.assets.srcDir(layout.buildDirectory.dir("generated/dev-case-assets"))
 
     androidResources {
         noCompress += ["ttf", "rml", "rcss", "txt"]

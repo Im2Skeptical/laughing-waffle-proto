@@ -3,7 +3,9 @@ param(
 	[string]$OutputDirectory = "",
 	[ValidateSet('arm64-v8a', 'x86_64')]
 	[string]$Abi = 'arm64-v8a',
-	[switch]$Dev
+	[switch]$Dev,
+	# Prepare tools, keystore and local.properties only (phone.ps1 uses this).
+	[switch]$SetupOnly
 )
 
 # Project-local Android debug APK build. Does not change user or machine environment.
@@ -198,35 +200,17 @@ Get-ChildItem -LiteralPath (Join-Path $sdlRoot "android-project\app\src\main\res
 	Copy-Item -Path (Join-Path $_.FullName "*") -Destination $dest -Force
 }
 
-$assetDir = Join-Path $assets "ui"
-# Rebuild the generated asset directory from the same inventories as Windows.
-Remove-LocalTree $assets
-New-Item -ItemType Directory -Force -Path $assetDir | Out-Null
-$uiPaths = Get-Content -LiteralPath (Join-Path $native "assets\game-ui.txt")
-foreach ($uiAsset in $uiPaths) {
-	Copy-Item -LiteralPath (Join-Path $native "assets\ui\$uiAsset") -Destination (Join-Path $assetDir $uiAsset) -Force
-}
-$gameAssets = Join-Path $assets "game"
-New-Item -ItemType Directory -Force -Path $gameAssets | Out-Null
-Copy-Item -LiteralPath (Join-Path $native "reference\fixtures\seed-1\state-0.json") -Destination (Join-Path $gameAssets "opening.json") -Force
-$artPaths = Get-Content -LiteralPath (Join-Path $native "assets\browser-art.txt")
-foreach ($art in $artPaths) {
-	$destination = Join-Path $assets $art
-	New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
-	Copy-Item -LiteralPath (Join-Path $repo $art) -Destination $destination -Force
-}
-$fontStage = Join-Path $logDir "font-stage"
-if (Test-Path $fontStage) { Remove-LocalTree $fontStage }
-New-Item -ItemType Directory -Force -Path $fontStage | Out-Null
-& tar.exe -xzf $rmlTar -C $fontStage "RmlUi-6.3/Samples/assets/LatoLatin-Regular.ttf" "RmlUi-6.3/Samples/assets/LICENSE.txt"
-if ($LASTEXITCODE -ne 0) { throw "font extract failed" }
-Copy-Item -LiteralPath (Join-Path $fontStage "RmlUi-6.3\Samples\assets\LatoLatin-Regular.ttf") -Destination (Join-Path $assetDir "LatoLatin-Regular.ttf") -Force
-Copy-Item -LiteralPath (Join-Path $fontStage "RmlUi-6.3\Samples\assets\LICENSE.txt") -Destination (Join-Path $assetDir "FONT-LICENSE.txt") -Force
-Remove-LocalTree $fontStage
-$assetPaths = @($uiPaths + @('LatoLatin-Regular.ttf', 'FONT-LICENSE.txt') | ForEach-Object { "ui/$_" }) +
-	@('game/opening.json') + $artPaths
+# Package inputs are staged under ignored native/build/android-assets from the
+# same inventories as Windows (android-stage.ps1). Both APKs pack base and art.
+# src/main/assets is no longer used.
+if (Test-Path -LiteralPath $assets) { Remove-LocalTree $assets }
+$staged = & (Join-Path $PSScriptRoot "android-stage.ps1") -ToolsRoot $tools
+$assetSources = [ordered]@{}
+foreach ($path in $staged.BaseFiles) { $assetSources[$path] = Join-Path $staged.Base $path }
+foreach ($path in $staged.ArtFiles) { $assetSources[$path] = Join-Path $staged.Art $path }
+Write-Phase "staged $($staged.BaseFiles.Count) base and $($staged.ArtFiles.Count) art files"
 $devAssets = Join-Path $android "app\build\generated\dev-case-assets"
-if ($Dev) {
+if ($Dev -and -not $SetupOnly) {
 	Write-Phase "generate bundled developer cases"
 	Push-Location $native
 	try {
@@ -240,8 +224,13 @@ if ($Dev) {
 			if ($LASTEXITCODE -ne 0) { throw "Bundled case generation failed: $LASTEXITCODE" }
 		}
 	} finally { Pop-Location }
-	$assetPaths += @('seeded-opening', 'settlement', 'life-decision' | ForEach-Object { "cases/$_.waffle-case.json" })
+	foreach ($case in 'seeded-opening', 'settlement', 'life-decision') {
+		$assetSources["cases/$case.waffle-case.json"] = Join-Path $devAssets "cases\$case.waffle-case.json"
+	}
+	# No dev/update.json here: the desktop store key goes only into phone.ps1's
+	# builds (-PwaffleUpdateConfig), never into an APK the LAN page serves.
 }
+$assetPaths = @($assetSources.Keys)
 
 function ConvertTo-SdkProperty([string]$Path) {
 	$value = ([IO.Path]::GetFullPath($Path)).Replace("\", "\\")
@@ -255,10 +244,28 @@ $localProps = @(
 Set-Content -LiteralPath (Join-Path $android "local.properties") -Value $localProps -Encoding Ascii
 
 $keystore = Join-Path $tools "android-debug.keystore"
+# Installed apps only accept updates signed with the same key, so keep a copy
+# outside the checkout and restore it rather than generate a new one.
+$keystoreBackup = Join-Path $env:LOCALAPPDATA "WaffleDev\signing\android-debug.keystore"
+if (-not (Test-Path $keystore) -and (Test-Path $keystoreBackup)) {
+	Copy-Item -LiteralPath $keystoreBackup -Destination $keystore
+	Write-Phase "restored debug keystore from $keystoreBackup"
+}
 if (-not (Test-Path $keystore)) {
 	Write-Phase "create project-local debug keystore"
+	Write-Warning "New debug signing key: phones with apps signed by an older key must uninstall them before installing these builds."
 	& (Join-Path $jdkHome "bin\keytool.exe") -genkeypair -keystore $keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=waffle native debug,O=project-local,C=US"
 	if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
+}
+if (-not (Test-Path $keystoreBackup)) {
+	New-Item -ItemType Directory -Force -Path (Split-Path -Parent $keystoreBackup) | Out-Null
+	Copy-Item -LiteralPath $keystore -Destination $keystoreBackup
+	Write-Phase "backed up debug keystore to $keystoreBackup"
+}
+
+if ($SetupOnly) {
+	Write-Phase "android setup finished (-SetupOnly: no APK build)"
+	return
 }
 
 $flavor = if ($Dev) { "dev" } else { "player" }
@@ -346,8 +353,7 @@ $packaged = Get-ChildItem -LiteralPath $actualAssets -Recurse -File | ForEach-Ob
 $difference = Compare-Object $assetPaths $packaged -CaseSensitive
 if ($difference) { throw "APK asset paths differ from the full-game inventory: $($difference | Out-String)" }
 foreach ($path in $assetPaths) {
-	$assetRoot = if ($path.StartsWith('cases/')) { $devAssets } else { $assets }
-	$source = Get-FileHash -LiteralPath (Join-Path $assetRoot $path)
+	$source = Get-FileHash -LiteralPath $assetSources[$path]
 	$dest = Get-FileHash -LiteralPath (Join-Path $actualAssets $path)
 	if ($source.Hash -cne $dest.Hash) { throw "APK asset differs from staged file: $path" }
 }

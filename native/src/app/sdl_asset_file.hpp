@@ -2,6 +2,10 @@
 
 #include <RmlUi/Core.h>
 
+#include "asset_overlay.hpp"
+
+#include <string>
+
 namespace waffle {
 
 std::string readAsset(const char* path);
