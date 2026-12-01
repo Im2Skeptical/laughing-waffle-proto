@@ -280,11 +280,14 @@ struct System final : Rml::SystemInterface {
         if (type == Rml::Log::LT_WARNING && !loggedUiWarning) {
             loggedUiWarning = true;
             diagnostics.warning("RmlUi reported a warning");
-        } else if ((type == Rml::Log::LT_ERROR || type == Rml::Log::LT_ASSERT) && !loggedUiError) {
-            loggedUiError = true;
-            diagnostics.error("RmlUi reported an error");
+        } else if (type == Rml::Log::LT_ERROR || type == Rml::Log::LT_ASSERT) {
+            clock.last_error = message;
+            if (!loggedUiError) {
+                loggedUiError = true;
+                diagnostics.error("RmlUi reported an error");
+            }
         }
-        return clock.LogMessage(type, message);
+        return true;
     }
     void ActivateKeyboard(Rml::Vector2f, float) override
     {
@@ -454,9 +457,10 @@ void benchmark(SDL_Renderer* renderer, SdlRmlRenderer& bridge, View& view, Sessi
     std::vector<double> frames, renders, summaries, decimations, restoreRender, visible, scrubFrames, loadedMapDraw;
     std::vector<double> loadedVisible, loadedFrames, settlementModel, crestModel;
     std::vector<Second> targets;
+    Value::Array missedScrubs;
     std::optional<Uint64> input;
     std::optional<double> diagnosticsRequestMs;
-    bool inputLoaded = false;
+    bool inputLoaded = false, readyAfterMiss = false;
     unsigned inputFrame{}, frame{};
     Uint64 available{}, complete{};
     Second lastTarget = 0;
@@ -499,6 +503,8 @@ void benchmark(SDL_Renderer* renderer, SdlRmlRenderer& bridge, View& view, Sessi
         const auto renderStart = SDL_GetTicksNS();
         present();
         const auto end = SDL_GetTicksNS();
+        if (input && frame == inputFrame && !session.previewReady())
+            readyAfterMiss = session.previewReconstructionReady();
         if (forecasting) {
             frames.push_back(elapsed(frameStart, end));
             renders.push_back(elapsed(renderStart, end));
@@ -516,6 +522,15 @@ void benchmark(SDL_Renderer* renderer, SdlRmlRenderer& bridge, View& view, Sessi
             if (inputLoaded) {
                 loadedVisible.push_back(visible.back());
                 loadedFrames.push_back(scrubFrames.back());
+            }
+            if (frame != inputFrame) {
+                missedScrubs.emplace_back(Value::Object{
+                    {"second", Value(static_cast<double>(session.displayed()->second))},
+                    {"input_frame", Value(static_cast<double>(inputFrame))},
+                    {"presented_frame", Value(static_cast<double>(frame))},
+                    {"loaded", Value(inputLoaded)}, {"ready_after_first_paint", Value(readyAfterMiss)},
+                    {"elapsed_ms", Value(visible.back())},
+                });
             }
             input.reset();
         }
@@ -566,6 +581,7 @@ void benchmark(SDL_Renderer* renderer, SdlRmlRenderer& bridge, View& view, Sessi
         {"reconstruction_plus_render_ms", stats(restoreRender)},
         {"scrub_to_present_ms", stats(visible)}, {"scrub_to_present_frames", stats(scrubFrames)},
         {"loaded_scrub_to_present_ms", stats(loadedVisible)}, {"loaded_scrub_to_present_frames", stats(loadedFrames)},
+        {"missed_scrubs", Value(std::move(missedScrubs))},
         {"settlement_model_ms_per_scrub", stats(settlementModel)},
         {"crest_model_ms_per_scrub", stats(crestModel)},
         {"working_set_bytes", Value(static_cast<double>(process.working_set.value_or(0)))},
@@ -859,6 +875,10 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
     Lifecycle lifecycle(session, shell, view, *graphics.bridge, diagnostics);
     SDL_Log("N04E first_present_ms=%.3f", first);
     std::optional<Uint64> openingStart;
+#if defined(__ANDROID__)
+    auto surfaceChangedAt = SDL_GetTicks();
+    bool retriedSurfaceFrame = false;
+#endif
     for (;;) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -871,15 +891,21 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
 #if !defined(__ANDROID__)
             if (event.type == SDL_EVENT_WINDOW_MINIMIZED) lifecycle.suspend();
             if (event.type == SDL_EVENT_WINDOW_RESTORED) lifecycle.foreground();
+#else
+            if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || event.type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED ||
+                event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
+                surfaceChangedAt = SDL_GetTicks();
 #endif
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) lifecycle.focusLost();
             if (event.type == SDL_EVENT_RENDER_DEVICE_RESET || event.type == SDL_EVENT_RENDER_TARGETS_RESET) {
                 diagnostics.warning(event.type == SDL_EVENT_RENDER_DEVICE_RESET ? "Render device reset" : "Render targets reset");
                 lifecycle.resetDisplay();
+                system.clock.last_error.clear();
             }
             if (event.type == SDL_EVENT_RENDER_DEVICE_LOST) {
                 diagnostics.warning("Render device lost");
                 lifecycle.resetDisplay();
+                system.clock.last_error.clear();
                 SDL_DestroyRenderer(graphics.renderer);
                 graphics.renderer = SDL_CreateRenderer(graphics.window, nullptr);
                 if (!graphics.renderer) {
@@ -905,7 +931,12 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
                 return 0;
             }
         }
-        if (lifecycle.background()) {
+        if (lifecycle.background()
+#if defined(__ANDROID__)
+            || (SDL_GetWindowFlags(graphics.window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED))
+            || !SDL_GetPointerProperty(SDL_GetWindowProperties(graphics.window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr)
+#endif
+        ) {
             SDL_Delay(25);
             continue;
         }
@@ -931,6 +962,22 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         const bool recovering = SDL_HasEvent(SDL_EVENT_RENDER_DEVICE_RESET) || SDL_HasEvent(SDL_EVENT_RENDER_TARGETS_RESET) ||
             SDL_HasEvent(SDL_EVENT_RENDER_DEVICE_LOST);
         if (recovering) continue;
+#if defined(__ANDROID__)
+        // Android can replace the native surface between the window event
+        // and the first present. Discard one interrupted frame and renew its
+        // textures. A second failure still goes through normal diagnostics.
+        const bool frameFailed = !displayed || !graphics.bridge->error().empty();
+        if (frameFailed && !retriedSurfaceFrame && SDL_GetTicks() - surfaceChangedAt <= 250) {
+            retriedSurfaceFrame = true;
+            diagnostics.warning("Retrying a frame interrupted by an Android surface change");
+            const std::runtime_error failure(!displayed ? SDL_GetError() : graphics.bridge->error());
+            diagnostics.warning(Diagnostics::exceptionText(failure));
+            lifecycle.resetDisplay();
+            system.clock.last_error.clear();
+            continue;
+        }
+        retriedSurfaceFrame = false;
+#endif
         check(graphics.bridge->error().empty() && system.clock.last_error.empty(),
             graphics.bridge->error() + system.clock.last_error);
         check(displayed, SDL_GetError());
@@ -996,11 +1043,11 @@ int main(int argc, char** argv)
             diagnostics.offerCrashFolder();
         return run(options, start, diagnostics);
     } catch (const std::exception& failure) {
-        const auto* systemError = dynamic_cast<const std::system_error*>(&failure);
-        diagnostics.startupFailure(systemError ? systemError->code().value() : 0);
+        diagnostics.startupFailure(failure);
 #if !defined(__ANDROID__)
-        std::fprintf(stderr, "%s\n", failure.what());
-        if (argc == 1) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Laughing Waffle could not start", failure.what(), nullptr);
+        const auto detail = Diagnostics::exceptionText(failure);
+        std::fprintf(stderr, "%.*s\n", static_cast<int>(detail.size()), detail.data());
+        if (argc == 1) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Laughing Waffle could not start", detail.data(), nullptr);
 #endif
         return 1;
     }

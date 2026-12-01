@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <stdexcept>
+#include <system_error>
 #include <vector>
 
 #ifdef __ANDROID__
@@ -129,11 +130,45 @@ void Diagnostics::phase(std::string_view name) noexcept
     event(name);
 }
 
-void Diagnostics::startupFailure(int code) noexcept
+std::string_view Diagnostics::exceptionText(const std::exception& failure) noexcept
 {
+    const std::string_view text = failure.what();
+    // Only application and driver vocabulary goes into support bundles. SDL,
+    // filesystem and save-reader exceptions can contain arbitrary input.
+    constexpr std::string_view messages[]{
+        "Could not load native UI font", "Could not bind the connected view", "Could not load the connected view",
+        "EGL not initialized", "Missing native window", "Android activity has been destroyed",
+        "rect has a negative size", "No safe area within viewport", "Texture framebuffer was incomplete",
+        "Texture was not created with this renderer", "You can't present on a render target",
+        "Renderer's window has been destroyed, can't use further", "Out of memory", "bad allocation",
+        "Incompatible case build. Open the case with its source version and commit",
+        "Incompatible case GameState schema",
+        "Incompatible case content. The captured configuration does not match its digest",
+        "Unknown case panel. Use atlas, settlement, life-map or life-decision", "Unknown case region",
+        "Case RNG does not match its snapshot", "Case exceeds the 8 MiB size limit",
+    };
+    for (const auto message : messages)
+        if (text == message) return text;
+    constexpr std::string_view prefixes[]{
+        "Missing RML mount", "Missing connected control", "Could not restore the graphics device",
+        "Could not read", "Missing required game asset", "Unable to make EGL context current",
+        "unable to show color buffer in an OS-native window", "unable to create an EGL window surface",
+    };
+    for (const auto prefix : prefixes)
+        if (text.starts_with(prefix)) return prefix;
+    return text.empty() ? "No exception text was provided" : "Private exception details withheld";
+}
+
+void Diagnostics::startupFailure(const std::exception& failure) noexcept
+{
+    const auto* systemError = dynamic_cast<const std::system_error*>(&failure);
+    const auto code = systemError ? systemError->code().value() : 0;
     char text[192];
     std::snprintf(text, sizeof(text), "Fatal error during %.*s (code=%d)", static_cast<int>(phase_.size()),
         phase_.data(), code);
+    error(text);
+    const auto detail = exceptionText(failure);
+    std::snprintf(text, sizeof(text), "Unhandled exception: %.*s", static_cast<int>(detail.size()), detail.data());
     error(text);
 }
 

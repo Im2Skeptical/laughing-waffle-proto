@@ -97,6 +97,8 @@ public:
     bool busy() const { return job_.valid(); }
     bool previewing() const { return requested_.has_value(); }
     bool previewReady() const { return preview_ && preview_->second == requested_ && previewGeneration_ == requestedGeneration_; }
+    bool previewReconstructionReady() const;
+    void finishScrubForPresent();
     const std::string& error() const { return error_; }
     timegraph::GenerationId generation() const { return run_ ? run_->generation : 0; }
     auto coverage() const { return forecast_.coverage(generation()); }
@@ -159,6 +161,7 @@ private:
     double playbackSecond_{};
     int playbackRate_{};
     bool followingForecast_{};
+    bool scrubPending_{};
     timegraph::SummaryChanges changes_;
     std::vector<timegraph::SiteSummary> sites_;
     std::string error_;

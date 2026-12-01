@@ -363,6 +363,7 @@ void Session::suspend()
     clearTransferRecovery();
     suspendedView_ = requested_;
     restore_ = {};
+    scrubPending_ = false;
     suspended_ = true;
 }
 
@@ -662,9 +663,15 @@ void Session::update()
     }
 }
 
+bool Session::previewReconstructionReady() const
+{
+    return ready(restore_);
+}
+
 void Session::updatePreview()
 {
     if (!ready(restore_)) return;
+    scrubPending_ = false;
     auto result = restore_.get();
     if (result.generation != requestedGeneration_ || result.second != requested_) return;
     if (result.status == timegraph::RestoreStatus::ready) {
@@ -680,6 +687,14 @@ void Session::updatePreview()
         live();
         error_ = result.error.empty() ? "That second is unavailable" : result.error;
     }
+}
+
+void Session::finishScrubForPresent()
+{
+    // Layout can overlap the replay, but drawing must consume the result of
+    // the latest explicit scrub. Transport and passive preview stay async.
+    if (scrubPending_ && restore_.valid()) restore_.wait();
+    updatePreview();
 }
 
 std::optional<Second> Session::divergence() const
@@ -770,7 +785,9 @@ bool Session::scrub(Second second)
     noteScrubInput();
     followingForecast_ = false;
     playbackRate_ = 0;
-    return requestPreview(second, true);
+    if (!requestPreview(second, true)) return false;
+    scrubPending_ = true;
+    return true;
 }
 
 void Session::noteScrubInput()
@@ -832,6 +849,7 @@ bool Session::requestPreview(Second second, bool allowComparison)
     clearTransferRecovery();
     requested_ = second;
     requestedGeneration_ = id;
+    scrubPending_ = false;
 #if WAFFLE_DEVELOPMENT
     restoreRequestedAt_ = std::chrono::steady_clock::now();
 #endif
@@ -847,6 +865,7 @@ void Session::live()
     playbackRate_ = 0;
     requested_.reset();
     restore_ = {};
+    scrubPending_ = false;
     preview_.reset();
     previewState_.reset();
     ++viewRevision_;

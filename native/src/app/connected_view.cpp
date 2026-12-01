@@ -608,12 +608,11 @@ void View::prepareFrame()
         }
     };
     refreshLabels();
-    // Last chance before drawing: a restore that finished during layout is
-    // presented this frame instead of the next. That costs a second layout on
-    // the frame where it lands, which is cheaper than a frame of scrub latency.
+    // Publish the explicit scrub in the same frame even if its replay
+    // finishes after layout. Other previews can arrive on a later frame.
     if (session_.previewing() && !session_.previewReady()) {
         const auto revision = session_.viewRevision();
-        session_.updatePreview();
+        session_.finishScrubForPresent();
         if (session_.viewRevision() != revision) {
             refresh();
             refreshLabels();

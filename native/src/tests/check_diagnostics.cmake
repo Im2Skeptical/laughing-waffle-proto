@@ -20,7 +20,10 @@ foreach(log IN LISTS logs)
     file(SIZE "${log}" length)
     file(READ "${log}" content)
     if(length GREATER 262144 OR NOT content MATCHES "Log rotated within this session" OR
-        NOT content MATCHES "<path-bearing diagnostic>" OR content MATCHES "canary|private")
+        NOT content MATCHES "<path-bearing diagnostic>" OR content MATCHES "canary|private" OR
+        NOT content MATCHES "Unhandled exception: rect has a negative size" OR
+        NOT content MATCHES "Unhandled exception: Could not read" OR
+        NOT content MATCHES "Unhandled exception: Private exception details withheld")
         message(FATAL_ERROR "Unexpected log size, rotation or path redaction in ${log}")
     endif()
 endforeach()

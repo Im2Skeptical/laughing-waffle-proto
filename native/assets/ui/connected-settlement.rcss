@@ -134,7 +134,7 @@
 .settlement-help { display: flex; gap: 5dp; margin: 6dp 0; }
 .term { padding: 2dp 6dp; font-size: 13dp; color: #d7c28d; }
 
-.overview-economy { margin: 4dp 0; color: #e4ce9b; font-size: 12dp; }
+.overview-economy { margin: 4dp 0; color: #e4ce9b; font-size: 13dp; }
 .census-age-key { display: flex; justify-content: space-between; margin: 4dp 0; }
 .census-age-key span:first-child { color: #e9c186; }
 .census-age-key span:nth-child(2) { color: #c5d09d; }
@@ -165,6 +165,7 @@
 
 #board { display: flex; gap: 5dp; margin: 10dp 0 9dp; }
 #board .card { flex: 1; min-width: 0; height: 102dp; }
+#board .card-name { font-size: 13dp; }
 .regional-overview { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
 .regional-overview #settlement-practices { position: absolute; top: 9%; left: 0; right: 0; bottom: 35%; }
 .regional-overview #board { height: 100%; margin: 0; }

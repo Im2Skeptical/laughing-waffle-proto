@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <exception>
 #include <filesystem>
 #include <mutex>
 #include <string>
@@ -21,7 +22,8 @@ public:
     void start(const std::filesystem::path& dataDirectory) noexcept;
     bool available() const { return !directory_.empty(); }
     void phase(std::string_view name) noexcept;
-    void startupFailure(int code) noexcept;
+    void startupFailure(const std::exception& failure) noexcept;
+    static std::string_view exceptionText(const std::exception& failure) noexcept;
     void graphics(SDL_Window* window, SDL_Renderer* renderer) noexcept;
 
     // Pass application-owned text and technical values only. External errors,

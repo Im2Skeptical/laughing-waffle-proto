@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <stdexcept>
 
 int main(int argc, char** argv)
 {
@@ -21,6 +22,9 @@ int main(int argc, char** argv)
         const std::string message(512, 'x');
         for (int i = 0; i < 800; ++i) diagnostics.event(message);
         diagnostics.warning(R"(Failed while reading C:\Users\private\canary.json)");
+        diagnostics.startupFailure(std::runtime_error("rect has a negative size"));
+        diagnostics.startupFailure(std::runtime_error(R"(Could not read C:\Users\private\canary.json)"));
+        diagnostics.startupFailure(std::runtime_error("player-canary"));
         return 0;
     }
     if (!diagnostics.crashPending()) return 1;
