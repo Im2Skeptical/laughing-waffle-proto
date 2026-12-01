@@ -8842,6 +8842,87 @@ covers the correction.
 The v1.1.98 control build was removed after measurement. Physical-phone
 frame time remains for the phone testing milestone.
 
+## N07i - Phone landscape fit
+
+Branch `t3/native-phone-fit` starts at PR #110 head `bc5284ae`. The
+work is confined to the connected app, native styling and verification.
+The same fitted safe-area rectangle now drives RmlUi, map caption sizing
+and fixed chrome on Windows and Android. The Pixel Windows preset
+reproduces the 145-pixel left cutout from the landscape API 34 emulator.
+Simulation, RNG, save schemas, journals and replay keep their existing paths.
+
+The accepted floating browser map opens Economy on the first tap. Native
+shows the regional Practice and Structure boards in that pane and retains
+the selected crest and the uncovered map. Close restores the prior camera
+and graph scope. A second quick tap at the original crest position enters
+Settlement. The HUD, dock captions, Phases control and settlement header
+use the fitted geometry. The population lane has compact control readings
+and a pinned Roads reading. Empty save slots fit together and Back stays
+outside the scrollable slot list.
+
+The [fit and overflow audit](docs/layout-parity.md#n07i-overflow-audit)
+records the viewport presets and scroll surfaces. Run the individual app
+smokes with `--fit-smoke --device pixel6pro`, `--fit-smoke --device
+phone20x9`, or `--fit-smoke --size 640 360`. The verifier runs these
+checks using ordinary scripted inputs and the existing saved fixtures.
+Research and territory smokes enter Settlement before inspecting its
+ledgers. Graph target and Shop drag probes use fitted units. The Coming
+Dark checks End when its reading actually overflows. The save recovery
+fixture supplies enough slot text to exercise the fixed Back control.
+The comparison sheets and source paths are in `artifacts/n07i/sheets/`
+and `artifacts/n07i/sheet-index.json`. There are 87 sheets. The three
+Developer Tools before panes are unavailable because the control build is
+Optimized. The Windows before frames use the original Windows density at
+the target output sizes. Cam's phone capture provided the actual Android
+before view.
+
+The API 34 Pixel 6 Pro AVD reported 3120 × 1440, display scale 3.5,
+safe bounds (145, 0)–(3120, 1440) and fitted scale 2.455 px/dp. Windows
+`--device pixel6pro` reported the same geometry. Emulator captures include
+the Atlas, the Central Plains regional board, Settlement Overview and the
+three-slot New Game page in `artifacts/n07i/emulator/`. An initial launch
+after the emulator restarted exited during a surface resize. Relaunch
+produced the four captures. The task AVD was deleted after capture.
+
+The browser performance-graphics captures use mobile touch at 892 × 412
+CSS px with DPR 3.5 and 914 × 412 CSS px with DPR 2.625. Full-art
+test-link entry stalled in map preparation. The touch probe opened the
+regional board at both sizes. Browser double activation opened Settlement
+at both sizes after the map had settled. The Windows native crest smoke
+checks both taps at both presets and a compact window. Browser mouse
+double activation also passed at 1120 × 640. The browser preview used
+1.1.100, fingerprint `ed24f81bccf8`, and preview label `5185`.
+
+Seven alternating Windows D3D11 control and candidate pairs at
+1120 × 640 used `--bench 2400 <json> --long-benchmark --seed 42` with
+finished terrain preparation. Median run frame p50/p95/p99 was
+2.365/2.738/3.281 ms for the control and 2.330/2.744/3.381 ms for the
+candidate. Loaded scrub to present was 2.365/2.738/3.281 ms and
+2.330/2.748/3.381 ms. The frame control ranges were 0.978/2.235/3.156 ms.
+The median paired changes were within those ranges. The slowest loaded
+candidate scrub spanned two frames at the desktop preset. In the single
+3120 × 1440 pair, frame time was 2.356/2.675/2.958 ms and
+2.427/3.073/3.539 ms. Loaded scrub to present was 2.360/2.675/2.958 ms
+and 2.428/3.073/3.539 ms, both within one frame. The control uses full
+output and the candidate simulates the cutout at that resolution. Raw
+timing evidence is in `artifacts/n07i/bench/`.
+
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick -Dev`
+exited 0 with 39 checks. Its summary is
+`artifacts/verify-native/20261201T003318957Z-6e6af4fe/summary.json`.
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Dev -Package`
+exited 0 with 189 checks. Its summary is
+`artifacts/verify-native/20261201T003958154Z-f634dd58/summary.json`.
+Both compilers passed 68 CTests, the application and fit matrices, 153
+step comparisons, 252 browser replay checkpoints, and fresh portable ZIP
+launches. Compiler forecast parity matched three seeds through second
+32000. The verifier reused the browser reference corpus from the same
+browser source. `npm run verify` passed for the frozen browser reference.
+
+The Development case `artifacts/n07i/case/central-plains.waffle-case.json`
+reopens at second 0 with Central Plains selected on the Atlas. Fresh
+reopen evidence is in `artifacts/n07i/case/reopen/case.png`.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same

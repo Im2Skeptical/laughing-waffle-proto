@@ -1,13 +1,18 @@
-# N07a browser layout parity specification
+# Browser layout parity specification
 
-Reference build 1.1.94, main at `ba97ca82`. Use the browser's placement, relative
-scale, screen transitions and decision flow as the native target. Native owns
+N07a used browser build 1.1.94 at `ba97ca82`. N07i uses the frozen browser
+at 1.1.100 from `bc5284ae`. Use the browser's placement, relative scale,
+screen transitions and decision flow as the native target. Native owns
 hover, press, disabled and focus feedback, animation and rendering of
 code-drawn elements. Reuse the illustrated artwork. This audit concerns
 presentation only. It makes no changes to actions, simulation, RNG, saves,
 schemas or authoritative replay.
 
-## Geometry and evidence
+## Phone landscape and geometry
+
+Phone landscape is the primary layout. Start with a complete, readable
+screen there, then take the same composition to compact and desktop windows.
+Keep scrolling inside long collections and detailed readings.
 
 Coordinates below are `(left, top, width, height)` as fractions of the
 playfield, rounded to three decimals. Bounds marked approximate describe the
@@ -25,6 +30,25 @@ relative placement and unobscured map space. Keep focus targets and touch
 hit areas usable at compact size. DOM menu and touch-player orientation are
 documented separately below. [Browser design space](../../src/views/layout-pixi.js)
 
+Native fits the same rectangle in the SDL safe area. One RmlUi layout dp
+equals two browser design units, so text, art, and controls scale together.
+The display scale reported by SDL is diagnostic. Android contributes its
+display cutout through the safe-area API. The Windows Pixel preset applies
+the same left landscape cutout.
+
+The old Android path laid out controls at 3.5 px/dp inside the fitted game
+rectangle, so the Pixel fit provided about 850 × 379 layout dp after the
+cutout. The old 915 × 412 Windows check supplied about 1173 × 522 layout dp
+at 0.78 px/dp. The Windows check therefore left substantially more room
+for the same controls.
+
+| Native launch | Output pixels | Display scale | Fitted rectangle | Output pixels per layout dp |
+| --- | --- | ---: | --- | ---: |
+| `--device pixel6pro` | 3120 × 1440 | 3.5 | (145, 57, 2975, 1325) | 2.455 |
+| `--device phone20x9` | 2400 × 1080 | 2.625 | (0, 5, 2400, 1069) | 1.980 |
+| `--size 1120 640` | 1120 × 640 | Host | (0, 70, 1120, 499) | 0.924 |
+| `--size 640 360` | 640 × 360 | Host | (0, 37, 640, 285) | 0.528 |
+
 ### Atlas and shared transport
 
 | Region | Placement | Controls and readings in visual order |
@@ -32,7 +56,7 @@ documented separately below. [Browser design space](../../src/views/layout-pixi.
 | Atlas viewport | `(.007,.072,.987,.693)` | Painted regions, roads, towns and crests across the width. Drag to pan, scroll or pinch to zoom. A crest or region selects its region. Selection and zoom disclose the local board/readouts with a visible return to the wider atlas. Double activation enters an inspectable settlement. Neutral and Monster sites show the relevant site facts. |
 | Top HUD | First .07 of the canvas | Settlements and Souls summaries at left, then Research with its value and outbound mark. Year and season, projected survival or end details, then tenures and best seen. Save & menu, hourglass and sound at the right. Research opens Library. Outcome and tenure entries open their corresponding detail or graph context. |
 | Coming Dark | `(.007,.085,.173,.126)` expanded | Floating at the map's top left, with title and collapse control, Chaos, Resistance and the Creep progress bar. The collapsed bar is itself a control and keeps the current progress. Expand and collapse in place, keeping map and time dock. |
-| Disclosed region | Up to `(.396,.072,.597,.693)` | Selected-region identity, local readings, board slots and structures or relevant market/lair detail. Keep the visible remainder of the map and the return affordance. Deselection restores the full map and Civilization graph scope. |
+| Disclosed region | Up to `(.396,.072,.597,.693)` | A region or crest selects the site, frames it with directly connected allied settlements, and opens its illustrated board or site-specific reading. The selected crest continues to show workers, Prestige, allegiance and control. Close restores the previous camera and Civilization graph scope. A quick second tap at a detailed crest's original position opens Settlement even if the camera has moved. |
 | Navigation dock | `(.012,.765,.127,.217)`, lower left | Two broad rounded pads with people/house/folded-map/branch symbols. At atlas start, Choose Vassal then Settlement. After selection the Vassal path opens Life Map. On other screens substitute the available destinations with the same pads. The smaller clock above the right pad returns to Present; the active portrait provides locate/settlement entry where available. |
 | Timegraph | Approximately `(.149,.753,.701,.239)`, lower centre | Parchment assembly. Top controls Chaos, Resources, Population, individual series, scope, previous and next tenure, focus, then max/reset. Key cabinet in the left recess, four rows and up to eight entries per page, with entry help and page arrows when needed. Plot and time labels in the middle. Read-only scrub moves the viewed time. Focus limits the visible span, and Present restores the committed view. |
 | Lever and compass | Lever `(.843,.780,.026,.185)`. Wheel centre `(.943,.872)` with nominal diameter .131 of canvas width. | Vertical Hold lever with signed speed steps. Sun and Moon compass with draggable time and current phase. Phase reference opens above it; phase clicks cycle or choose a reading and Close dismisses it in place. Zoom −/+, Reset sit above the wheel on the atlas. |
@@ -209,6 +233,8 @@ The Atlas item lands first. The other five then run in parallel.
 fits the `layout::designWidth` × `layout::designHeight` game frame inside the
 SDL safe area. `#safe-content` is the device safe area and `#layout-frame` is
 the fitted game rectangle. The front door and slot book use the safe area.
+Use layout dp for fixed dimensions in connected RCSS. Percentages place
+elements within the frame or owning panel.
 Inside the frame, `.layout-hud` marks the top rail, `.layout-map-body` sets the
 shared body band from 7.2% to 76.5%, and `#layout-dock` anchors navigation,
 timegraph and transport. Use `View::bounds(id)` for rendered hit rectangles in
@@ -262,9 +288,11 @@ directory so previous images cannot satisfy a missing check.
 
 1. Start the browser with `npm ci` and `npm start`. Use the checkout-local
    address printed by the command. Run a clean Playwright context with
-   device scale factor 1 and the repo's SwiftShader probe options. At
-   1120×640, 640×360 and 915×412 use the game's design-space to CSS transform.
-   For phone-oriented menus use a mobile, touch context. At 412×915 record
+   the repo's SwiftShader probe options. Use device scale factor 1 at
+   1120×640 and 640×360 use the game's design-space to CSS transform.
+   For the Pixel 6 Pro use a 892×412 CSS px context at DPR 3.5. For the 20:9
+   phone use 914×412 CSS px at DPR 2.625. Both contexts set `isMobile` and
+   `hasTouch` and use touch taps for regional selection. At 412×915 record
    the title and slot menus and the rotation gate when attempting to enter.
    Keep the preview in full graphics where available and identify any
    performance-graphics images.
@@ -302,6 +330,10 @@ directory so previous images cannot satisfy a missing check.
    `--settlement-smoke --load SETTLEMENT_JSON`, `--life-smoke LIFE_DIR`,
    `--vassal-smoke VASSAL_DIR`, `--research-smoke --load GOLD_JSON`,
    `--time-inspection-smoke --load TIME_JSON` and `--run-smoke`.
+   Substitute `--device pixel6pro` or `--device phone20x9` for `--size W H`
+   at the two phone presets. `--fit-smoke` audits named checkpoints in
+   the scripted run. The verifier runs the fit matrix at both presets
+   and 640×360.
    Use `SDL_VIDEODRIVER=dummy` for repeatable Windows readback. The default
    Windows renderer is useful for renderer-specific retries. Both runs
    produce desktop evidence.
@@ -341,3 +373,40 @@ native Vassal smoke asserts both level-up and Commission confirmation but
 does not take a named frame at either gate. Browser manual Save-to-slot
 and native New Game slot selection differ by product flow as described
 above. Any remaining single-sided images identify the missing capture.
+
+## N07i overflow audit
+
+Use the phone presets above. The rows below describe ordinary representative
+states and the owning scroll surface when content runs beyond one page.
+The browser's three exclusive graph tabs were specified for N07g. Its frozen
+build still has combinable groups, so compare the corresponding graph group
+and regional scope.
+
+| Screen | Browser phone scrolling | Native phone fit |
+| --- | --- | --- |
+| Atlas and selected-region board | None. Map pans and zooms. A tap opens the local Economy directly. | Atlas, five Practice slots, Structure strip and return control fit. Region labels avoid the reader. The header keeps its time and exit controls separate. |
+| Settlement Overview and Demographics | None in the ordinary boards and census. | Board, construction, compact population readings and census fit. Detailed Stock and Moon disclosures use their own reader. |
+| Choose Vassal, founder introduction and dossier | None in the candidate trays and standard dossier. | The candidate trays and modal controls fit. |
+| Life Map, node entry, choices and recap | Map pans and zooms. Long option details can scroll inside the reading. | Route, entry confirmation, standard choices and recaps fit. The focused option reading, world reading and route inspector can scroll. |
+| Shop and Public Works | Offers page independently of the tableau. Long offer and inspection lists are bounded. | The installed board, placement and checkout stay in view. Longer offer and support details scroll within the offer rail. |
+| Research Library | Card list scrolls below the fixed filters. | Card list scrolls below the fixed filters. |
+| Title, load, save slots, pause and loading | The ordinary title and empty slot book fit. Extra occupied slots and expanded developer or recovery content can exceed the browser menu height. | Title, loading, pause controls and the first slot row fit. The slot list scrolls when it exceeds its page. Back stays fixed. |
+| Foreseen extinction and terminal outcome | None in the outcome panel. | Both outcome dialogs fit above the graph in the checked cases. |
+| Chaos, Resources and Population graphs | None. The graph opens contextual readings. | Tabs and key fit. Long graph scope names use an ellipsis. |
+| The Coming Dark | None in the opening panel. | Summary and the checked reckoning breakdown fit in the atlas. |
+| Card inspector and glossary | Long card text, ledgers and definitions scroll where needed. | Contextual reading bodies can scroll. The panel and close control fit. |
+| Developer tools | Expanded developer content can exceed the browser menu height. | The starter launcher fits. Linked cases are a variable-length collection. |
+
+The fit smoke checks the fitted bounds of primary panels, text in clipped
+containers and fixed captions. It permits scrolling within the slot book,
+Research Library card list, Shop offer and recovery rails, card and Settlement readings,
+glossary, the focused Life Map option, world and route readers, and long
+Relic destination lists during comparison.
+
+At the Pixel preset's 2.455 output pixels per layout dp and 512 PPI,
+12–15 dp text has a 1.46–1.83 mm nominal em. The main dock pads are about
+9.3 × 11 mm, the HUD rail is about 3.8 mm high, and the Phases target is
+about 2.4 mm high. At the generic preset, a 6.5-inch physical display would
+give about 1.49–1.86 mm for the same text and 9.4 × 11.3 mm for a dock pad.
+The generic preset specifies pixel resolution and OS display scale, so its
+physical dimensions depend on the actual panel. [Google Pixel 6 Pro specifications](https://support.google.com/pixelphone/answer/7158570?hl=en-GB)
