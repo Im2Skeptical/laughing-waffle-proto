@@ -18,7 +18,9 @@ const std::string& assetOverlayRoot() {
 
 std::string assetPath(const std::string& path) {
 	const auto& root = assetOverlayRoot();
-	if (root.empty() || path.empty() || path.front() == '/') return path;
+	if (root.empty() || path.empty() || path.front() == '/' || ("/" + path + "/").find("/../") != std::string::npos) {
+		return path;
+	}
 	std::string candidate = root + path;
 	SDL_PathInfo info{};
 	if (SDL_GetPathInfo(candidate.c_str(), &info) && info.type == SDL_PATHTYPE_FILE) return candidate;

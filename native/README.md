@@ -523,24 +523,41 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-serv
 
 Each branch publishes to its own slot (`-Slot` overrides the name; `-SkipPlayer`
 publishes the dev app only). Files are stored once by SHA-256 under `objects/`,
-so slots share unchanged art, and a publish removes objects no slot uses. The
-server gzips downloads when that helps. Every request needs the random key in
-`key.txt`. `phone.ps1` bakes the key, the desktop's Tailscale and LAN addresses
-and the code hash into dev APKs as `assets/dev/update.json`.
+so slots share unchanged art. A publish removes objects that no slot has listed
+for an hour, and publishes from different checkouts take turns (`publish.lock`).
+The server gzips downloads when that helps. Every request needs the random key
+in `key.txt`. `phone.ps1` bakes the key, the desktop's Tailscale and LAN
+addresses and the code hash into its dev APKs as `assets/dev/update.json`
+(Gradle `-PwaffleUpdateConfig`). Other builds, including the LAN install page's,
+leave it out, so the key stays on Cam's phone.
+
+The connection is plain HTTP. Over Tailscale, WireGuard encrypts it; the LAN
+fallback is unencrypted, so use it only on a trusted home network. The phone
+checks that every downloaded APK is the expected package, signed with the same
+debug key as the dev app, before it installs it.
+
+That key is `native/.tools/android-debug.keystore`. Bootstrap keeps a copy at
+`%LOCALAPPDATA%\WaffleDev\signing\` and restores it if the original goes
+missing. A new key means uninstalling both apps from the phone, because Android
+refuses updates signed with a different key. Worktrees often link `native/.tools`
+to the primary checkout as a junction. `git worktree remove --force` follows that
+junction and deletes the shared tools, so `rmdir` the junction first.
 
 APKs are published as recipes (`tools/apk-recipe.mjs`): each zip entry of 32 KB
 or more is a separate object, and the rest (headers, small files, signing block,
 central directory) is one small glue object. The phone rebuilds the APK from
 entries it already has in either installed app or the overlay, downloads the
 rest, and checks every piece and the whole file against the published SHA-256.
-A code change downloads about 13 MB (`libmain.so`); an art change, only the
-changed images. Android still installs the whole rebuilt APK.
+A code change downloads about 5 MB (gzipped `libmain.so`); an art change, only
+the changed images. Android still installs the whole rebuilt APK.
 
 When the dev app comes to the front (at most every 30 s), it compares its slot
 with the desktop and offers an update:
 
-- UI and art: downloaded into the overlay (SHA-256 checked), then the game
-  restarts. About a second end to end.
+- UI and art: every changed file is downloaded and checked (SHA-256) before
+  any is placed in the overlay, then the game restarts. About a second end to
+  end. If placing fails partway, the deploy record marks those lanes stale, so
+  the next update or adb push redoes them.
 - Code: rebuilds and installs its APK through Android's package installer, then
   restarts. On Cam's Pixel each install needs Android's confirmation, and
   Google Play Protect flags it ("Install anyway" or "Install without scanning",

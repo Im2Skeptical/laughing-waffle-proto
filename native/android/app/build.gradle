@@ -92,7 +92,10 @@ android {
             assets.srcDirs = [file("${stagedAssets}/base"), file("${stagedAssets}/art")]
         }
         dev {
-            assets.srcDirs += [file("${stagedAssets}/devconfig")]
+            // dev/update.json carries the desktop store key. Only phone.ps1's
+            // builds for Cam's phone pass -PwaffleUpdateConfig; LAN case builds
+            // (phone-build.ps1) must not carry it.
+            if (project.hasProperty("waffleUpdateConfig")) assets.srcDirs += [file("${stagedAssets}/devconfig")]
             assets.srcDir(layout.buildDirectory.dir("generated/dev-case-assets"))
         }
     }

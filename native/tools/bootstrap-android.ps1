@@ -227,14 +227,8 @@ if ($Dev -and -not $SetupOnly) {
 	foreach ($case in 'seeded-opening', 'settlement', 'life-decision') {
 		$assetSources["cases/$case.waffle-case.json"] = Join-Path $devAssets "cases\$case.waffle-case.json"
 	}
-	# phone.ps1 writes dev/update.json (desktop update addresses) before its dev builds.
-	$devConfig = Join-Path $native "build\android-assets\devconfig"
-	if (Test-Path -LiteralPath $devConfig) {
-		$prefix = [IO.Path]::GetFullPath($devConfig).TrimEnd('\') + '\'
-		Get-ChildItem -LiteralPath $devConfig -Recurse -File | ForEach-Object {
-			$assetSources[$_.FullName.Substring($prefix.Length).Replace('\', '/')] = $_.FullName
-		}
-	}
+	# No dev/update.json here: the desktop store key goes only into phone.ps1's
+	# builds (-PwaffleUpdateConfig), never into an APK the LAN page serves.
 }
 $assetPaths = @($assetSources.Keys)
 
@@ -250,10 +244,23 @@ $localProps = @(
 Set-Content -LiteralPath (Join-Path $android "local.properties") -Value $localProps -Encoding Ascii
 
 $keystore = Join-Path $tools "android-debug.keystore"
+# Installed apps only accept updates signed with the same key, so keep a copy
+# outside the checkout and restore it rather than generate a new one.
+$keystoreBackup = Join-Path $env:LOCALAPPDATA "WaffleDev\signing\android-debug.keystore"
+if (-not (Test-Path $keystore) -and (Test-Path $keystoreBackup)) {
+	Copy-Item -LiteralPath $keystoreBackup -Destination $keystore
+	Write-Phase "restored debug keystore from $keystoreBackup"
+}
 if (-not (Test-Path $keystore)) {
 	Write-Phase "create project-local debug keystore"
+	Write-Warning "New debug signing key: phones with apps signed by an older key must uninstall them before installing these builds."
 	& (Join-Path $jdkHome "bin\keytool.exe") -genkeypair -keystore $keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=waffle native debug,O=project-local,C=US"
 	if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
+}
+if (-not (Test-Path $keystoreBackup)) {
+	New-Item -ItemType Directory -Force -Path (Split-Path -Parent $keystoreBackup) | Out-Null
+	Copy-Item -LiteralPath $keystore -Destination $keystoreBackup
+	Write-Phase "backed up debug keystore to $keystoreBackup"
 }
 
 if ($SetupOnly) {

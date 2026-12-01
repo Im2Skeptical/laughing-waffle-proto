@@ -72,6 +72,11 @@ Local instructions for agents working in this repo.
   lever and the Sun/Moon compass, and decisions as overlays. Don't redesign
   where things go. Propose layout changes to Cam separately. The spec is
   [native/docs/layout-parity.md](native/docs/layout-parity.md).
+- Phone landscape is the first-class native design space (Cam, 1 Dec 2026).
+  Like the browser's fitted design space, every screen must read as one screen
+  on a phone in landscape. Primary content never hides behind scrolling or
+  clipping. Only long collections (Library, Shop rail, save slots beyond a
+  page) scroll. Check layout changes at phone size, not just desktop sizes.
 - Native UX latitude covers how things feel, not where they go. Design real
   game interactions: hover/pressed/disabled/focus states, feedback,
   transitions. Improve visuals drawn in code (map shapes, charts, effects) in
