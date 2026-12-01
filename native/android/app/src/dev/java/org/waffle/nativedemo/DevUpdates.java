@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.os.Build;
 import android.util.Log;
 import java.io.BufferedOutputStream;
@@ -24,9 +25,12 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -42,6 +46,9 @@ final class DevUpdates {
     static final String TAG = "WaffleDev";
     static final String[] LANES = {"code", "ui", "art"};
     static final String PLAYER = "org.waffle.nativedemo";
+    private static final Pattern SHA = Pattern.compile("[0-9a-f]{64}");
+    /** One overlay or APK build at a time, even if Builds is reopened mid-download. */
+    private static final Object WORK = new Object();
 
     interface Progress {
         void update(String text, long done, long total);
@@ -259,6 +266,12 @@ final class DevUpdates {
      * null when only the overlay changed.
      */
     File apply(JSONObject manifest, Progress progress) throws IOException, JSONException {
+        synchronized (WORK) {
+            return applyLocked(manifest, progress);
+        }
+    }
+
+    private File applyLocked(JSONObject manifest, Progress progress) throws IOException, JSONException {
         List<String> stale = staleLanes(manifest);
         JSONObject published = manifest.getJSONObject("lanes");
         JSONObject sizes = manifest.optJSONObject("sizes");
@@ -277,37 +290,58 @@ final class DevUpdates {
             for (Iterator<String> it = want.keys(); it.hasNext(); ) {
                 String path = it.next();
                 String sha = want.getString(path);
-                if (have != null && sha.equals(have.optString(path)) && new File(overlay, path).isFile()) continue;
-                downloads.add(new String[]{path, sha});
+                if (have != null && sha.equals(have.optString(path)) && new File(overlay, safePath(path)).isFile()) continue;
+                downloads.add(new String[]{safePath(path), checkSha(sha)});
                 total += sizes == null ? 0 : sizes.optLong(sha);
             }
             for (Iterator<String> it = have == null ? null : have.keys(); it != null && it.hasNext(); ) {
                 String path = it.next();
-                if (!want.has(path)) removals.add(path);
+                if (!want.has(path)) removals.add(safePath(path));
             }
         }
         JSONObject apk = manifest.optJSONObject("apk");
         boolean code = stale.contains("code") && apk != null;
 
+        // Download and check every file before touching the overlay.
         long[] done = {0};
         File incoming = new File(overlay, ".incoming");
+        deleteTree(incoming);
         ensureDirectory(incoming);
-        for (String[] item : downloads) {
-            String path = safePath(item[0]);
-            progress.update("Downloading " + path, done[0], total);
-            File temporary = new File(incoming, item[1]);
-            download(item[1], temporary, done, total, progress);
-            File target = new File(overlay, path);
+        for (int i = 0; i < downloads.size(); i++) {
+            String[] item = downloads.get(i);
+            progress.update("Downloading " + item[0], done[0], total);
+            download(item[1], new File(incoming, i + "-" + item[1]), done, total, progress);
+        }
+
+        // Until every file is placed, the record must not vouch for the overlay:
+        // clear the lane hashes and drop the files about to change. A failure
+        // below leaves those lanes stale, so the next update or adb push redoes them.
+        String now = Instant.now().toString();
+        if (!downloads.isEmpty() || !removals.isEmpty()) {
+            for (String lane : new String[]{"ui", "art"}) {
+                if (!stale.contains(lane)) continue;
+                JSONObject mine = lanes.optJSONObject(lane);
+                JSONObject files = mine == null ? null : mine.optJSONObject("files");
+                files = files == null ? new JSONObject() : new JSONObject(files.toString());
+                for (String[] item : downloads) files.remove(item[0]);
+                for (String path : removals) files.remove(path);
+                lanes.put(lane, new JSONObject().put("hash", "").put("at", now).put("files", files));
+            }
+            record.put("lanes", lanes);
+            saveRecord(record);
+        }
+        for (int i = 0; i < downloads.size(); i++) {
+            String[] item = downloads.get(i);
+            File target = new File(overlay, item[0]);
             ensureDirectory(target.getParentFile());
-            if (!temporary.renameTo(target)) throw new IOException("Could not place " + path);
+            if (!new File(incoming, i + "-" + item[1]).renameTo(target)) throw new IOException("Could not place " + item[0]);
         }
         for (String path : removals) {
-            File target = new File(overlay, safePath(path));
-            if (target.exists() && !target.delete()) Log.w(TAG, "Could not remove " + path);
+            File target = new File(overlay, path);
+            if (target.exists() && !target.delete()) throw new IOException("Could not remove " + path);
         }
-        incoming.delete();
+        deleteTree(incoming);
 
-        String now = Instant.now().toString();
         for (String lane : new String[]{"ui", "art"}) {
             if (!stale.contains(lane)) continue;
             JSONObject source = published.getJSONObject(lane);
@@ -321,10 +355,11 @@ final class DevUpdates {
         saveRecord(record);
 
         if (!code) return null;
-        return buildApk(apk, new File(context.getCacheDir(), "update.apk"), "Laughing Waffle Dev", progress);
+        return buildApk(apk, newApkFile("update"), "Laughing Waffle Dev", progress);
     }
 
     private void download(String sha, File out, long[] done, long total, Progress progress) throws IOException {
+        checkSha(sha);
         try (OutputStream file = new FileOutputStream(out)) {
             fetch(sha, file, done, total, progress);
         } catch (IOException e) {
@@ -342,7 +377,7 @@ final class DevUpdates {
 
     /** Streams object `sha` into `out` and checks its SHA-256. */
     private void fetch(String sha, OutputStream out, long[] done, long total, Progress progress) throws IOException {
-        HttpURLConnection connection = open("/v1/objects/" + sha);
+        HttpURLConnection connection = open("/v1/objects/" + checkSha(sha));
         MessageDigest digest = sha256();
         long received = 0;
         long lastReport = done[0];
@@ -507,7 +542,18 @@ final class DevUpdates {
             throw new IOException("Laughing Waffle on this phone is v" + info.versionName + ", newer than this build's v"
                 + manifest.optString("appVersion") + ". Android cannot install an older version over it.");
         }
-        return buildApk(player, new File(context.getCacheDir(), "player.apk"), "Laughing Waffle", progress);
+        synchronized (WORK) {
+            return buildApk(player, newApkFile("player"), "Laughing Waffle", progress);
+        }
+    }
+
+    /** A fresh file per build, so an install never reads bytes another build is writing. */
+    private File newApkFile(String prefix) throws IOException {
+        File cache = context.getCacheDir();
+        long old = System.currentTimeMillis() - 24L * 3600 * 1000;
+        File[] files = cache.listFiles((dir, name) -> name.endsWith(".apk"));
+        if (files != null) for (File file : files) if (file.lastModified() < old) file.delete();
+        return File.createTempFile(prefix + "-", ".apk", cache);
     }
 
     /**
@@ -515,6 +561,7 @@ final class DevUpdates {
      * confirm, and Play Protect may ask to scan it.
      */
     void install(File apk, String packageName, Class<?> statusActivity) throws IOException {
+        checkApk(apk, packageName);
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(packageName);
@@ -528,12 +575,58 @@ final class DevUpdates {
                 session.fsync(out);
             }
             Intent status = new Intent(context, statusActivity).setAction(DevUpdateActivity.ACTION_INSTALL_STATUS)
-                .putExtra(DevUpdateActivity.EXTRA_PACKAGE, packageName);
+                .putExtra(DevUpdateActivity.EXTRA_PACKAGE, packageName)
+                .putExtra(DevUpdateActivity.EXTRA_TOKEN, newInstallToken());
             PendingIntent pending = PendingIntent.getActivity(context, id, status,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
             session.commit(pending.getIntentSender());
         }
     }
+
+    /**
+     * The APK must be the expected package, signed like this app (both use the
+     * project debug key). Android checks the signer on an update, but not on a
+     * first install of the player app.
+     */
+    private void checkApk(File apk, String packageName) throws IOException {
+        PackageManager manager = context.getPackageManager();
+        PackageInfo archive = manager.getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
+        if (archive == null || !packageName.equals(archive.packageName)) {
+            throw new IOException("The downloaded APK is not " + packageName);
+        }
+        try {
+            PackageInfo self = manager.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+            Signature[] mine = self.signingInfo.getApkContentsSigners();
+            if (archive.signingInfo == null || !Arrays.equals(archive.signingInfo.getApkContentsSigners(), mine)) {
+                throw new IOException("The downloaded " + packageName + " APK is not signed with this app's key");
+            }
+        } catch (PackageManager.NameNotFoundException e) {
+            throw new IOException(e);
+        }
+    }
+
+    /**
+     * Install results come back to an exported activity. Only a callback that
+     * carries the token of this app's latest install session is trusted.
+     */
+    private String newInstallToken() throws IOException {
+        String token = UUID.randomUUID().toString();
+        try (OutputStream out = new FileOutputStream(tokenFile())) {
+            out.write(token.getBytes(StandardCharsets.UTF_8));
+        }
+        return token;
+    }
+
+    boolean isInstallCallback(String token) {
+        if (token == null || token.isEmpty()) return false;
+        try {
+            return token.equals(new String(readAll(new FileInputStream(tokenFile())), StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private File tokenFile() { return new File(context.getFilesDir(), "install-token.txt"); }
 
     // ---- Helpers -----------------------------------------------------------
 
@@ -549,6 +642,18 @@ final class DevUpdates {
     static String hash(JSONObject lanes, String lane) {
         JSONObject value = lanes.optJSONObject(lane);
         return value == null ? "" : value.optString("hash");
+    }
+
+    /** Object ids are SHA-256 hex; anything else could name a path. */
+    private static String checkSha(String sha) throws IOException {
+        if (sha == null || !SHA.matcher(sha).matches()) throw new IOException("Refusing object id " + sha);
+        return sha;
+    }
+
+    private static void deleteTree(File file) {
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) deleteTree(child);
+        file.delete();
     }
 
     private static String safePath(String path) throws IOException {

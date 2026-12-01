@@ -40,6 +40,7 @@ public class DevUpdateActivity extends Activity {
     static final String EXTRA_PROMPT = "org.waffle.nativedemo.PROMPT";
     static final String ACTION_INSTALL_STATUS = "org.waffle.nativedemo.INSTALL_STATUS";
     static final String EXTRA_PACKAGE = "org.waffle.nativedemo.PACKAGE";
+    static final String EXTRA_TOKEN = "org.waffle.nativedemo.INSTALL_TOKEN";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private DevUpdates updates;
@@ -222,6 +223,12 @@ public class DevUpdateActivity extends Activity {
 
     @SuppressWarnings("deprecation") // The typed getParcelableExtra needs API 33; this app runs on 31+.
     private void onInstallStatus(Intent intent) {
+        // This activity is exported; ignore results that no install of ours sent.
+        if (!updates.isInstallCallback(intent.getStringExtra(EXTRA_TOKEN))) {
+            Log.w(DevUpdates.TAG, "Ignoring an install result without this app's token");
+            load(false);
+            return;
+        }
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
@@ -327,7 +334,9 @@ public class DevUpdateActivity extends Activity {
         root.addView(list, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         root.addView(actions, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT));
-        setContentView(root, new android.view.ViewGroup.LayoutParams(dp(560), android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        // 560 dp, narrower in portrait so the buttons stay on screen.
+        int width = Math.min(dp(560), getResources().getDisplayMetrics().widthPixels - dp(24));
+        setContentView(root, new android.view.ViewGroup.LayoutParams(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     private void reset(String heading, String text) {

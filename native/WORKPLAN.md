@@ -12,6 +12,8 @@
   updates from the dev app's Builds screen, downloading only changed APK
   entries (6.4 MB on the phone for a 104 MB APK). The LAN install page stays
   for native case links. Main releases should run `phone.ps1 -Lane publish`.
+  The debug signing key was lost and replaced on 1 Dec, so the phone needs a
+  one-time uninstall and reinstall of both apps (N02d).
 - **Layout rebuild (v1.1.95–v1.1.99, 30 Nov 2026).** Cam flagged that native had
   drifted into a generic desktop layout. Native layout now follows the
   browser's arrangement (root `AGENTS.md`).
@@ -1020,8 +1022,45 @@ Not verified: two real branches in the Builds list.
 The LAN install page (`phone-build.ps1`, `phone-install-server.mjs`) stays:
 native case reports link to it (root `AGENTS.md`, README Native cases).
 
-Next ready action: every main release runs `phone.ps1 -Lane publish` so the
-release reaches the dev app's Builds list. Then N02b on the phone.
+Pre-merge review (gpt-6.2-sol, 1 Dec 2026), fixed in the same PR:
+
+- Overlay updates download and check every file first. While files are being
+  placed, the deploy record clears those lanes' hashes, so a failure leaves
+  them stale instead of vouching for a mixed overlay. A failed removal fails
+  the update.
+- Object ids must be 64 lowercase hex characters, and overlay paths are checked
+  before use (Java and `asset_overlay.cpp`).
+- Install results carry a per-session token. The exported Builds activity
+  ignores results without it, including any nested confirmation intent.
+- One update or APK build runs at a time, and each writes its own cache APK.
+- The phone installs an APK only when it is the expected package, signed with
+  the dev app's key.
+- `dev/update.json` (the store key) goes only into `phone.ps1` builds
+  (`-PwaffleUpdateConfig`), never into LAN case APKs.
+- Publishes take turns (`publish.lock`). Objects of a replaced manifest keep an
+  hour of grace from the replacement, and copied objects get a fresh time.
+- Accepted: the LAN fallback is plain HTTP. Tailscale encrypts its route.
+
+These fixes compiled into both APKs (publish at 10:01, 1 Dec) but have not run
+on the phone.
+
+The debug signing key was lost on 1 Dec 2026: `native/.tools/android-debug.keystore`
+(a junction shared by every worktree) disappeared between about 00:50 and 09:59.
+`git worktree remove --force` on old worktrees (finished
+09:56) followed their `native/.tools` junctions and deleted the keystore,
+`build-tools` and `cmdline-tools` before stopping on a long path. Remove a
+worktree's `.tools` junction (`rmdir`) before removing the worktree. The 10:00 publish generated a new key
+(certificate SHA-256 `679bea51…`; the phone's apps use `e5a2c0ff…`). Android
+refuses updates across keys, so both phone apps must be uninstalled once, and
+their phone data goes with them. Then reinstall over USB (`phone.ps1`, then
+`-Lane player`) or from the LAN page. Bootstrap now keeps a copy at
+`%LOCALAPPDATA%\WaffleDev\signing\android-debug.keystore` and restores it
+instead of generating a new key.
+
+Next ready action: reinstall both apps on the phone with the new key, then
+check an overlay update, a code update and a Laughing Waffle install with the
+review fixes. Every main release runs `phone.ps1 -Lane publish` so it reaches
+the dev app's Builds list. Then N02b on the phone.
 
 ## N03a - Core foundations (done)
 

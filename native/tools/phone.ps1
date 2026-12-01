@@ -310,7 +310,8 @@ function Invoke-Gradle([string[]]$Task) {
 	# descendants, which includes the daemon.
 	# Gradle needs its folder as the working directory. Call gradlew by full path:
 	# cmd may be told not to run programs from the current folder by bare name.
-	$command = "cd /d `"$android`" && `"$(Join-Path $android 'gradlew.bat')`" $($Task -join ' ') --daemon --console=plain > `"$log`" 2> `"$log.err`""
+	# -PwaffleUpdateConfig packs dev/update.json (the store key) into the dev APK.
+	$command = "cd /d `"$android`" && `"$(Join-Path $android 'gradlew.bat')`" $($Task -join ' ') -PwaffleUpdateConfig --daemon --console=plain > `"$log`" 2> `"$log.err`""
 	$process = Start-Process -FilePath cmd.exe -ArgumentList "/d /s /c `"$command`"" -WindowStyle Hidden -PassThru
 	$null = $process.Handle
 	$process.WaitForExit()
@@ -480,14 +481,30 @@ if ($Lane -eq 'publish') {
 	$objects = Join-Path $store 'objects'
 	$slots = Join-Path $store 'slots'
 	New-Item -ItemType Directory -Force -Path $objects, $slots | Out-Null
+	# One publisher at a time across checkouts: a publish that reuses an object
+	# must not race another publish's cleanup deleting it.
+	$lockPath = Join-Path $store 'publish.lock'
+	$lock = $null
+	for ($try = 0; -not $lock; $try++) {
+		try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
+		catch [IO.IOException] {
+			if ($try -eq 0) { Write-Step 'waiting for another publish to finish' }
+			if ($try -ge 600) { throw "Another publish has held $lockPath for 10 minutes." }
+			Start-Sleep -Seconds 1
+		}
+	}
+	try {
 	$sizes = [ordered]@{}
 	$added = 0
+	$now = Get-Date
 	$addObject = {
 		param([string]$Path, [string]$Hash)
 		$target = Join-Path $objects $Hash
 		if (-not (Test-Path -LiteralPath $target)) {
 			Copy-Item -LiteralPath $Path -Destination "$target.tmp" -Force
 			Move-Item -LiteralPath "$target.tmp" -Destination $target -Force
+			# Copy-Item keeps the source's time; cleanup measures from now.
+			(Get-Item -LiteralPath $target).LastWriteTime = $now
 			$script:added++
 		}
 		$sizes[$Hash] = (Get-Item -LiteralPath $target).Length
@@ -542,13 +559,22 @@ if ($Lane -eq 'publish') {
 	}
 	if ($playerInfo) { $manifest.player = $playerInfo }
 	$slotPath = Join-Path $slots "$slotName.json"
+	# A phone may be fetching the build this replaces. Restart the hour of grace
+	# for its objects, so cleanup keeps them until an hour after the switch.
+	if (Test-Path -LiteralPath $slotPath) {
+		try {
+			foreach ($property in (Get-Content -LiteralPath $slotPath -Raw | ConvertFrom-Json).sizes.PSObject.Properties) {
+				if ($sizes.Contains($property.Name)) { continue }
+				foreach ($file in @(Get-Item -Path (Join-Path $objects "$($property.Name)*") -ErrorAction SilentlyContinue)) { $file.LastWriteTime = $now }
+			}
+		} catch { Write-Host "Could not read the previous $slotName manifest: $_" -ForegroundColor Yellow }
+	}
 	[IO.File]::WriteAllText("$slotPath.tmp", ($manifest | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding $false))
 	Move-Item -LiteralPath "$slotPath.tmp" -Destination $slotPath -Force
 	$player = if ($playerInfo) { ", player APK $([math]::Round($playerInfo.size / 1MB, 1)) MB" } else { '' }
 	Write-Step "published slot '$slotName' ($added new objects, dev APK $([math]::Round($apkInfo.size / 1MB, 1)) MB$player) to $store"
 
-	# Drop objects no slot lists any more. The hour of grace covers a publish
-	# running in another checkout.
+	# Drop objects no slot lists any more, an hour after they were last listed.
 	$keep = @{}
 	foreach ($file in Get-ChildItem -LiteralPath $slots -Filter '*.json') {
 		try { (Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json).sizes.PSObject.Properties | ForEach-Object { $keep[$_.Name] = $true } } catch { }
@@ -562,6 +588,7 @@ if ($Lane -eq 'publish') {
 		Remove-Item -LiteralPath $file.FullName -Force
 	}
 	if ($freed) { Write-Step "removed $([math]::Round($freed / 1MB, 1)) MB of unused objects" }
+	} finally { $lock.Dispose() }
 	try {
 		$null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "http://127.0.0.1:$updatePort/health"
 		Write-Step 'update server is running; the dev app offers this build when it next comes to the front'
