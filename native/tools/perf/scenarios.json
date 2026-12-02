@@ -1,0 +1,56 @@
+{
+  "forecast-seed1": {
+    "description": "Headless forecast throughput (unveil speed) and loaded restore cost (scrub cost) from the seed-1 opening fixture.",
+    "binary": "waffle_parity",
+    "args": ["timegraph", "--from", "{repo}/native/reference/fixtures/seed-1/state-0.json",
+      "--seconds", "32000", "--repeats", "3", "--samples", "256", "--report", "{report}"],
+    "timeoutMs": 180000,
+    "metrics": {
+      "forecast_us_per_sim_s": { "report": "runs[].microsecondsPerPublishedSecond", "better": "lower" },
+      "restore_p95_ms": { "report": "runs[].restore.p95Ms", "better": "lower" },
+      "restore_p50_ms": { "report": "runs[].restore.p50Ms", "better": "lower" }
+    },
+    "pins": { "report": ["runs[].startSec", "runs[].endSec", "runs[].advances", "runs[].anchors",
+      "runs[].completion", "runs[].terminalReason"] }
+  },
+  "forecast-seed424242": {
+    "description": "Same forecast workload from a native New Game on the Phase A browser seed. Native ends at its own terminal second, not the browser's 6138.",
+    "binary": "waffle_parity",
+    "setup": ["new-game", "--seed", "424242", "--out", "{work}/start.json"],
+    "args": ["timegraph", "--from", "{work}/start.json",
+      "--seconds", "32000", "--repeats", "3", "--samples", "256", "--report", "{report}"],
+    "timeoutMs": 180000,
+    "metrics": {
+      "forecast_us_per_sim_s": { "report": "runs[].microsecondsPerPublishedSecond", "better": "lower" },
+      "restore_p95_ms": { "report": "runs[].restore.p95Ms", "better": "lower" }
+    },
+    "pins": { "report": ["runs[].endSec", "runs[].advances", "runs[].completion", "runs[].terminalReason"],
+      "files": ["{work}/start.json"] }
+  },
+  "new-game-seed424242": {
+    "description": "Headless New Game build time (median of 7 builds per launch). The written state must hash the same in both arms.",
+    "binary": "waffle_parity",
+    "args": ["new-game", "--seed", "424242", "--out", "{work}/state.json", "--time"],
+    "timeoutMs": 60000,
+    "metrics": {
+      "new_game_ms": { "stdout": "Seed \\d+: ([0-9.eE+-]+) ms median", "better": "lower" }
+    },
+    "pins": { "files": ["{work}/state.json"] }
+  },
+  "game-bench-seed42": {
+    "description": "Windowed game benchmark used by N04t/N07h: frame tails while forecasting and loaded scrub-to-present latency. Run on the stated hardware only.",
+    "binary": "waffle_native_game",
+    "cwd": "{binaryDir}",
+    "args": ["--seed", "42", "--size", "1120", "640", "--bench", "2400", "{report}", "--long-benchmark"],
+    "timeoutMs": 300000,
+    "metrics": {
+      "frame_p50_ms": { "report": "frame_ms.p50", "better": "lower" },
+      "frame_p95_ms": { "report": "frame_ms.p95", "better": "lower" },
+      "frame_p99_ms": { "report": "frame_ms.p99", "better": "lower" },
+      "loaded_scrub_p95_ms": { "report": "loaded_scrub_to_present_ms.p95", "better": "lower" },
+      "summary_transfer_p95_ms": { "report": "summary_transfer_ms.p95", "better": "lower" },
+      "startup_interactive_ms": { "report": "startup_interactive_ms", "better": "lower" }
+    },
+    "pins": { "report": ["published_through", "target_sec", "completion"] }
+  }
+}

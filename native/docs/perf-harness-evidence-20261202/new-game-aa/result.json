@@ -1,0 +1,392 @@
+{
+  "harness": "native/tools/perf-ab.mjs",
+  "scenario": "new-game-seed424242",
+  "description": "Headless New Game build time (median of 7 builds per launch). The written state must hash the same in both arms.",
+  "aa": true,
+  "pairs": 9,
+  "warmup": 1,
+  "identity": {
+    "control": {
+      "path": "/workspace/native-harness-scratch/waffle_parity-O3",
+      "sha256": "339987452d00ddb79c2e41726491527b18cef73b7fca8364cc3050b59b03fcee"
+    },
+    "candidate": {
+      "path": "/workspace/native-harness-scratch/waffle_parity-O3",
+      "sha256": "339987452d00ddb79c2e41726491527b18cef73b7fca8364cc3050b59b03fcee"
+    }
+  },
+  "identicalBinaries": true,
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "node": "v24.22.1"
+  },
+  "valid": true,
+  "problems": [],
+  "launches": [
+    {
+      "arm": "control",
+      "pair": null,
+      "order": 0,
+      "warmup": true,
+      "label": "warmup-control",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 20.9539
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 167.258702
+    },
+    {
+      "arm": "candidate",
+      "pair": null,
+      "order": 1,
+      "warmup": true,
+      "label": "warmup-candidate",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 21.4422
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 172.349063
+    },
+    {
+      "arm": "control",
+      "pair": 0,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-00-0-control",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 20.9571
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 167.640423
+    },
+    {
+      "arm": "candidate",
+      "pair": 0,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-00-1-candidate",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 21.3998
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 169.193599
+    },
+    {
+      "arm": "candidate",
+      "pair": 1,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-01-0-candidate",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 21.8117
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 173.931131
+    },
+    {
+      "arm": "control",
+      "pair": 1,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-01-1-control",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 21.1385
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 168.037719
+    },
+    {
+      "arm": "control",
+      "pair": 2,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-02-0-control",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 21.2769
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 165.696279
+    },
+    {
+      "arm": "candidate",
+      "pair": 2,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-02-1-candidate",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 21.2331
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 166.870098
+    },
+    {
+      "arm": "candidate",
+      "pair": 3,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-03-0-candidate",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 21.4145
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 167.490098
+    },
+    {
+      "arm": "control",
+      "pair": 3,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-03-1-control",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 21.3523
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 166.876898
+    },
+    {
+      "arm": "control",
+      "pair": 4,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-04-0-control",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 20.4174
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 159.424095
+    },
+    {
+      "arm": "candidate",
+      "pair": 4,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-04-1-candidate",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 21.2293
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 164.000892
+    },
+    {
+      "arm": "candidate",
+      "pair": 5,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-05-0-candidate",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 20.762
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 161.442225
+    },
+    {
+      "arm": "control",
+      "pair": 5,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-05-1-control",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 20.3492
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 161.687825
+    },
+    {
+      "arm": "control",
+      "pair": 6,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-06-0-control",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 20.2523
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 161.776143
+    },
+    {
+      "arm": "candidate",
+      "pair": 6,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-06-1-candidate",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 20.0493
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 157.318033
+    },
+    {
+      "arm": "candidate",
+      "pair": 7,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-07-0-candidate",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 20.0774
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 161.250831
+    },
+    {
+      "arm": "control",
+      "pair": 7,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-07-1-control",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 21.3766
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 167.22768
+    },
+    {
+      "arm": "control",
+      "pair": 8,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-08-0-control",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 20.5885
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 161.986258
+    },
+    {
+      "arm": "candidate",
+      "pair": 8,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-08-1-candidate",
+      "status": "ok",
+      "metrics": {
+        "new_game_ms": 20.5795
+      },
+      "pins": {
+        "{work}/state.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 172.638563
+    }
+  ],
+  "metrics": {
+    "new_game_ms": {
+      "better": "lower",
+      "pairs": 9,
+      "control": [
+        20.9571,
+        21.1385,
+        21.2769,
+        21.3523,
+        20.4174,
+        20.3492,
+        20.2523,
+        21.3766,
+        20.5885
+      ],
+      "candidate": [
+        21.3998,
+        21.8117,
+        21.2331,
+        21.4145,
+        21.2293,
+        20.762,
+        20.0493,
+        20.0774,
+        20.5795
+      ],
+      "deltas": [
+        0.44269999999999854,
+        0.6731999999999978,
+        -0.04380000000000095,
+        0.0622000000000007,
+        0.8118999999999978,
+        0.4128000000000007,
+        -0.20300000000000296,
+        -1.299199999999999,
+        -0.009000000000000341
+      ],
+      "controlMedian": 20.9571,
+      "candidateMedian": 21.2293,
+      "medianDelta": 0.0622000000000007,
+      "relativeDelta": 0.002967967896321566,
+      "ci": {
+        "low": -0.04380000000000095,
+        "high": 0.6731999999999978,
+        "confidence": 0.95,
+        "replicates": 5000,
+        "seed": 1312904241
+      },
+      "signTest": {
+        "n": 9,
+        "below": 4,
+        "p": 1
+      },
+      "controlRange": 1.124299999999998,
+      "candidateRange": 1.7623999999999995,
+      "drift": {
+        "control": -0.0260188755115075,
+        "candidate": -0.06179497004644896
+      },
+      "envelope": null,
+      "verdict": "aa-envelope"
+    }
+  },
+  "envelopeSource": null
+}

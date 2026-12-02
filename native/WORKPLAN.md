@@ -2,6 +2,17 @@
 
 ## Handoff
 
+- **2 Dec 2026, v1.1.102: [performance A/B runner](docs/perf-harness.md).**
+  `node native/tools/perf-ab.mjs` runs alternating control/candidate launch
+  pairs from data-only scenarios: headless forecast, New Game and the
+  windowed `--bench`. It fails closed on pins, timeouts and renamed keys, and
+  judges changes by the bootstrap interval against an A/A envelope. `npm test`
+  covers it through a test double. Box evidence used headless GCC builds of
+  `waffle_parity`: an A/A run, and an `-O1` positive control that regressed
+  restore p50/p95 and New Game. Next use: the next native timing claim runs
+  `--aa` and then the A/B run on the Windows host, and the Windows envelope
+  gets recorded here.
+
 - **1 Dec 2026, v1.1.101: [N07i phone landscape fit](#n07i---phone-landscape-fit).**
   Cam's first Pixel run of the rebuilt layout found screens that scrolled or
   clipped. The cause was that Android used the display scale (about 891×411 dp
