@@ -1,0 +1,1138 @@
+{
+  "harness": "native/tools/perf-ab.mjs",
+  "scenario": "forecast-seed1",
+  "description": "Headless forecast throughput (unveil speed) and loaded restore cost (scrub cost) from the seed-1 opening fixture.",
+  "aa": false,
+  "pairs": 9,
+  "warmup": 1,
+  "identity": {
+    "control": {
+      "path": "/workspace/native-harness-scratch/waffle_parity-O3",
+      "sha256": "339987452d00ddb79c2e41726491527b18cef73b7fca8364cc3050b59b03fcee"
+    },
+    "candidate": {
+      "path": "/workspace/native-harness-scratch/waffle_parity-O1",
+      "sha256": "f52adb86532ecc7c074a034112d014adef8d9b1e0e96a8b0ff869f8d7caabfc3"
+    }
+  },
+  "identicalBinaries": false,
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "node": "v24.22.1"
+  },
+  "valid": true,
+  "problems": [],
+  "launches": [
+    {
+      "arm": "control",
+      "pair": null,
+      "order": 0,
+      "warmup": true,
+      "label": "warmup-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 18.56984388703736,
+        "restore_p95_ms": 1.104488,
+        "restore_p50_ms": 0.530085
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1104.265178
+    },
+    {
+      "arm": "candidate",
+      "pair": null,
+      "order": 1,
+      "warmup": true,
+      "label": "warmup-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 21.176792667952988,
+        "restore_p95_ms": 1.201879,
+        "restore_p50_ms": 0.585757
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1257.680991
+    },
+    {
+      "arm": "control",
+      "pair": 0,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-00-0-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 18.910746886511138,
+        "restore_p95_ms": 1.075661,
+        "restore_p50_ms": 0.549571
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1118.007773
+    },
+    {
+      "arm": "candidate",
+      "pair": 0,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-00-1-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 19.442161375197333,
+        "restore_p95_ms": 1.187793,
+        "restore_p50_ms": 0.639061
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1232.531371
+    },
+    {
+      "arm": "candidate",
+      "pair": 1,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-01-0-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 20.370874407998596,
+        "restore_p95_ms": 1.176335,
+        "restore_p50_ms": 0.646023
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1225.906688
+    },
+    {
+      "arm": "control",
+      "pair": 1,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-01-1-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 18.094323627433784,
+        "restore_p95_ms": 1.029284,
+        "restore_p50_ms": 0.570642
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1096.998647
+    },
+    {
+      "arm": "control",
+      "pair": 2,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-02-0-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 19.532512541659358,
+        "restore_p95_ms": 1.096718,
+        "restore_p50_ms": 0.591659
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1152.672806
+    },
+    {
+      "arm": "candidate",
+      "pair": 2,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-02-1-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 21.403930363094194,
+        "restore_p95_ms": 1.222497,
+        "restore_p50_ms": 0.671813
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1301.410501
+    },
+    {
+      "arm": "candidate",
+      "pair": 3,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-03-0-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 21.966083318716016,
+        "restore_p95_ms": 1.393292,
+        "restore_p50_ms": 0.65059
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1337.979418
+    },
+    {
+      "arm": "control",
+      "pair": 3,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-03-1-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 18.972382739870195,
+        "restore_p95_ms": 1.05129,
+        "restore_p50_ms": 0.5975
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1185.187584
+    },
+    {
+      "arm": "control",
+      "pair": 4,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-04-0-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 21.09850815646378,
+        "restore_p95_ms": 1.037441,
+        "restore_p50_ms": 0.573773
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1166.963629
+    },
+    {
+      "arm": "candidate",
+      "pair": 4,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-04-1-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 22.732692159270304,
+        "restore_p95_ms": 1.17687,
+        "restore_p50_ms": 0.631291
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1314.203258
+    },
+    {
+      "arm": "candidate",
+      "pair": 5,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-05-0-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 20.075949307139098,
+        "restore_p95_ms": 1.163123,
+        "restore_p50_ms": 0.643046
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1340.115628
+    },
+    {
+      "arm": "control",
+      "pair": 5,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-05-1-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 18.81429819329942,
+        "restore_p95_ms": 1.17734,
+        "restore_p50_ms": 0.634712
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1283.742752
+    },
+    {
+      "arm": "control",
+      "pair": 6,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-06-0-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 20.056452376776004,
+        "restore_p95_ms": 1.06124,
+        "restore_p50_ms": 0.592576
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1151.137617
+    },
+    {
+      "arm": "candidate",
+      "pair": 6,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-06-1-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 20.336779687774076,
+        "restore_p95_ms": 1.189676,
+        "restore_p50_ms": 0.638913
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1245.674931
+    },
+    {
+      "arm": "candidate",
+      "pair": 7,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-07-0-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 20.86623206455008,
+        "restore_p95_ms": 1.216844,
+        "restore_p50_ms": 0.655831
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1232.23638
+    },
+    {
+      "arm": "control",
+      "pair": 7,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-07-1-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 18.40023381862831,
+        "restore_p95_ms": 1.072943,
+        "restore_p50_ms": 0.612001
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1127.79359
+    },
+    {
+      "arm": "control",
+      "pair": 8,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-08-0-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 18.46444009822838,
+        "restore_p95_ms": 1.059203,
+        "restore_p50_ms": 0.581662
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1117.648271
+    },
+    {
+      "arm": "candidate",
+      "pair": 8,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-08-1-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 21.503581652341698,
+        "restore_p95_ms": 1.304463,
+        "restore_p50_ms": 0.723273
+      },
+      "pins": {
+        "runs[].startSec": [
+          0,
+          0,
+          0
+        ],
+        "runs[].endSec": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].advances": [
+          5700,
+          5700,
+          5700
+        ],
+        "runs[].anchors": [
+          91,
+          91,
+          91
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ]
+      },
+      "outerWallMs": 1303.742563
+    }
+  ],
+  "metrics": {
+    "forecast_us_per_sim_s": {
+      "better": "lower",
+      "pairs": 9,
+      "control": [
+        18.910746886511138,
+        18.094323627433784,
+        19.532512541659358,
+        18.972382739870195,
+        21.09850815646378,
+        18.81429819329942,
+        20.056452376776004,
+        18.40023381862831,
+        18.46444009822838
+      ],
+      "candidate": [
+        19.442161375197333,
+        20.370874407998596,
+        21.403930363094194,
+        21.966083318716016,
+        22.732692159270304,
+        20.075949307139098,
+        20.336779687774076,
+        20.86623206455008,
+        21.503581652341698
+      ],
+      "deltas": [
+        0.5314144886861953,
+        2.2765507805648113,
+        1.8714178214348358,
+        2.9937005788458215,
+        1.6341840028065242,
+        1.261651113839676,
+        0.2803273109980715,
+        2.465998245921771,
+        3.0391415541133178
+      ],
+      "controlMedian": 18.910746886511138,
+      "candidateMedian": 20.86623206455008,
+      "medianDelta": 1.8714178214348358,
+      "relativeDelta": 0.09896054516861526,
+      "ci": {
+        "low": 0.5314144886861953,
+        "high": 2.9937005788458215,
+        "confidence": 0.95,
+        "replicates": 5000,
+        "seed": 1312904241
+      },
+      "signTest": {
+        "n": 9,
+        "below": 0,
+        "p": 0.00390625
+      },
+      "controlRange": 3.0041845290299953,
+      "candidateRange": 3.2905307840729705,
+      "drift": {
+        "control": -0.023600695993721166,
+        "candidate": 0.02431695599463235
+      },
+      "envelope": 2.1662995965620055,
+      "verdict": "inconclusive"
+    },
+    "restore_p95_ms": {
+      "better": "lower",
+      "pairs": 9,
+      "control": [
+        1.075661,
+        1.029284,
+        1.096718,
+        1.05129,
+        1.037441,
+        1.17734,
+        1.06124,
+        1.072943,
+        1.059203
+      ],
+      "candidate": [
+        1.187793,
+        1.176335,
+        1.222497,
+        1.393292,
+        1.17687,
+        1.163123,
+        1.189676,
+        1.216844,
+        1.304463
+      ],
+      "deltas": [
+        0.11213200000000012,
+        0.14705099999999982,
+        0.12577899999999986,
+        0.3420019999999999,
+        0.13942900000000003,
+        -0.014217000000000146,
+        0.128436,
+        0.14390100000000006,
+        0.24526000000000003
+      ],
+      "controlMedian": 1.06124,
+      "candidateMedian": 1.189676,
+      "medianDelta": 0.13942900000000003,
+      "relativeDelta": 0.13138309901624518,
+      "ci": {
+        "low": 0.11213200000000012,
+        "high": 0.24526000000000003,
+        "confidence": 0.95,
+        "replicates": 5000,
+        "seed": 1312904241
+      },
+      "signTest": {
+        "n": 9,
+        "below": 1,
+        "p": 0.0390625
+      },
+      "controlRange": 0.14805599999999997,
+      "candidateRange": 0.23016900000000007,
+      "drift": {
+        "control": -0.013406640196121256,
+        "candidate": 0.024457965318872787
+      },
+      "envelope": 0.05742700000000012,
+      "verdict": "regressed"
+    },
+    "restore_p50_ms": {
+      "better": "lower",
+      "pairs": 9,
+      "control": [
+        0.549571,
+        0.570642,
+        0.591659,
+        0.5975,
+        0.573773,
+        0.634712,
+        0.592576,
+        0.612001,
+        0.581662
+      ],
+      "candidate": [
+        0.639061,
+        0.646023,
+        0.671813,
+        0.65059,
+        0.631291,
+        0.643046,
+        0.638913,
+        0.655831,
+        0.723273
+      ],
+      "deltas": [
+        0.08948999999999996,
+        0.07538100000000003,
+        0.08015399999999995,
+        0.05308999999999997,
+        0.05751800000000007,
+        0.008333999999999953,
+        0.04633699999999996,
+        0.043830000000000036,
+        0.14161100000000004
+      ],
+      "controlMedian": 0.591659,
+      "candidateMedian": 0.646023,
+      "medianDelta": 0.05751800000000007,
+      "relativeDelta": 0.09721478081124442,
+      "ci": {
+        "low": 0.043830000000000036,
+        "high": 0.08948999999999996,
+        "confidence": 0.95,
+        "replicates": 5000,
+        "seed": 1312904241
+      },
+      "signTest": {
+        "n": 9,
+        "below": 0,
+        "p": 0.00390625
+      },
+      "controlRange": 0.08514100000000002,
+      "candidateRange": 0.09198200000000001,
+      "drift": {
+        "control": 0.03843740909361748,
+        "candidate": 0.015182121998752462
+      },
+      "envelope": 0.03468799999999994,
+      "verdict": "regressed"
+    }
+  },
+  "envelopeSource": {
+    "scenario": "forecast-seed1",
+    "controlSha256": "339987452d00ddb79c2e41726491527b18cef73b7fca8364cc3050b59b03fcee",
+    "matchesControl": true
+  }
+}

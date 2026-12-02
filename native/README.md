@@ -764,6 +764,10 @@ refreshing expectations. Browser timings, prepared-start gains and desktop CPU
 throttling do not establish native or physical Pixel 6 performance; validate
 native gains with optimized native builds on the stated hardware.
 
+Native before/after timings use the paired, fail-closed
+[A/B runner](docs/perf-harness.md). It carries the browser Phase A harness's
+statistics and controls over to native binaries, without the browser drivers.
+
 ## Authority and evidence
 
 This page records the selected direction. The [work plan](WORKPLAN.md) owns

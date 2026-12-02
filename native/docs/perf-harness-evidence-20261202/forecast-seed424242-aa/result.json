@@ -1,0 +1,561 @@
+{
+  "harness": "native/tools/perf-ab.mjs",
+  "scenario": "forecast-seed424242",
+  "description": "Same forecast workload from a native New Game on the Phase A browser seed. Native ends at its own terminal second, not the browser's 6138.",
+  "aa": true,
+  "pairs": 5,
+  "warmup": 1,
+  "identity": {
+    "control": {
+      "path": "/workspace/native-harness-scratch/waffle_parity-O3",
+      "sha256": "339987452d00ddb79c2e41726491527b18cef73b7fca8364cc3050b59b03fcee"
+    },
+    "candidate": {
+      "path": "/workspace/native-harness-scratch/waffle_parity-O3",
+      "sha256": "339987452d00ddb79c2e41726491527b18cef73b7fca8364cc3050b59b03fcee"
+    }
+  },
+  "identicalBinaries": true,
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "node": "v24.22.1"
+  },
+  "valid": true,
+  "problems": [],
+  "launches": [
+    {
+      "arm": "control",
+      "pair": null,
+      "order": 0,
+      "warmup": true,
+      "label": "warmup-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 16.39656582961746,
+        "restore_p95_ms": 1.032976
+      },
+      "pins": {
+        "runs[].endSec": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].advances": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ],
+        "{work}/start.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 862.485217
+    },
+    {
+      "arm": "candidate",
+      "pair": null,
+      "order": 1,
+      "warmup": true,
+      "label": "warmup-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 17.792668857075803,
+        "restore_p95_ms": 1.057435
+      },
+      "pins": {
+        "runs[].endSec": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].advances": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ],
+        "{work}/start.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 928.130794
+    },
+    {
+      "arm": "control",
+      "pair": 0,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-00-0-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 16.175770007040597,
+        "restore_p95_ms": 1.059036
+      },
+      "pins": {
+        "runs[].endSec": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].advances": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ],
+        "{work}/start.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 871.486182
+    },
+    {
+      "arm": "candidate",
+      "pair": 0,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-00-1-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 16.650382069936633,
+        "restore_p95_ms": 1.053759
+      },
+      "pins": {
+        "runs[].endSec": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].advances": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ],
+        "{work}/start.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 898.143648
+    },
+    {
+      "arm": "candidate",
+      "pair": 1,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-01-0-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 17.18305303919268,
+        "restore_p95_ms": 1.027674
+      },
+      "pins": {
+        "runs[].endSec": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].advances": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ],
+        "{work}/start.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 899.206525
+    },
+    {
+      "arm": "control",
+      "pair": 1,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-01-1-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 18.5733344285379,
+        "restore_p95_ms": 1.053205
+      },
+      "pins": {
+        "runs[].endSec": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].advances": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ],
+        "{work}/start.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 895.529293
+    },
+    {
+      "arm": "control",
+      "pair": 2,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-02-0-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 16.39910068059141,
+        "restore_p95_ms": 1.065904
+      },
+      "pins": {
+        "runs[].endSec": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].advances": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ],
+        "{work}/start.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 899.990398
+    },
+    {
+      "arm": "candidate",
+      "pair": 2,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-02-1-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 15.823174606899787,
+        "restore_p95_ms": 0.988546
+      },
+      "pins": {
+        "runs[].endSec": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].advances": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ],
+        "{work}/start.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 847.810451
+    },
+    {
+      "arm": "candidate",
+      "pair": 3,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-03-0-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 15.577777517014782,
+        "restore_p95_ms": 0.988285
+      },
+      "pins": {
+        "runs[].endSec": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].advances": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ],
+        "{work}/start.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 818.257023
+    },
+    {
+      "arm": "control",
+      "pair": 3,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-03-1-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 15.735652898380662,
+        "restore_p95_ms": 1.02361
+      },
+      "pins": {
+        "runs[].endSec": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].advances": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ],
+        "{work}/start.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 841.392741
+    },
+    {
+      "arm": "control",
+      "pair": 4,
+      "order": 0,
+      "warmup": false,
+      "label": "pair-04-0-control",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 17.063894156301338,
+        "restore_p95_ms": 1.077031
+      },
+      "pins": {
+        "runs[].endSec": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].advances": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ],
+        "{work}/start.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 894.09313
+    },
+    {
+      "arm": "candidate",
+      "pair": 4,
+      "order": 1,
+      "warmup": false,
+      "label": "pair-04-1-candidate",
+      "status": "ok",
+      "metrics": {
+        "forecast_us_per_sim_s": 16.147808260971605,
+        "restore_p95_ms": 1.019927
+      },
+      "pins": {
+        "runs[].endSec": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].advances": [
+          4260,
+          4260,
+          4260
+        ],
+        "runs[].completion": [
+          "terminal",
+          "terminal",
+          "terminal"
+        ],
+        "runs[].terminalReason": [
+          "monsterOverrun",
+          "monsterOverrun",
+          "monsterOverrun"
+        ],
+        "{work}/start.json": "1a5f828f17ad1dd57f924cdcb040df7cf3c1b630b25fea81a20b42689f80402f"
+      },
+      "outerWallMs": 864.32206
+    }
+  ],
+  "metrics": {
+    "forecast_us_per_sim_s": {
+      "better": "lower",
+      "pairs": 5,
+      "control": [
+        16.175770007040597,
+        18.5733344285379,
+        16.39910068059141,
+        15.735652898380662,
+        17.063894156301338
+      ],
+      "candidate": [
+        16.650382069936633,
+        17.18305303919268,
+        15.823174606899787,
+        15.577777517014782,
+        16.147808260971605
+      ],
+      "deltas": [
+        0.4746120628960355,
+        -1.3902813893452226,
+        -0.5759260736916225,
+        -0.15787538136587997,
+        -0.9160858953297328
+      ],
+      "controlMedian": 16.39910068059141,
+      "candidateMedian": 16.147808260971605,
+      "medianDelta": -0.5759260736916225,
+      "relativeDelta": -0.03511936934281036,
+      "ci": {
+        "low": -1.3902813893452226,
+        "high": 0.4746120628960355,
+        "confidence": 0.95,
+        "replicates": 5000,
+        "seed": 1312904241
+      },
+      "signTest": {
+        "n": 5,
+        "below": 4,
+        "p": 0.375
+      },
+      "controlRange": 2.837681530157239,
+      "candidateRange": 1.6052755221778963,
+      "drift": {
+        "control": null,
+        "candidate": null
+      },
+      "envelope": null,
+      "verdict": "aa-envelope"
+    },
+    "restore_p95_ms": {
+      "better": "lower",
+      "pairs": 5,
+      "control": [
+        1.059036,
+        1.053205,
+        1.065904,
+        1.02361,
+        1.077031
+      ],
+      "candidate": [
+        1.053759,
+        1.027674,
+        0.988546,
+        0.988285,
+        1.019927
+      ],
+      "deltas": [
+        -0.005277000000000198,
+        -0.02553099999999997,
+        -0.07735799999999993,
+        -0.03532499999999994,
+        -0.057104000000000044
+      ],
+      "controlMedian": 1.059036,
+      "candidateMedian": 1.019927,
+      "medianDelta": -0.03532499999999994,
+      "relativeDelta": -0.033355806601475246,
+      "ci": {
+        "low": -0.07735799999999993,
+        "high": -0.005277000000000198,
+        "confidence": 0.95,
+        "replicates": 5000,
+        "seed": 1312904241
+      },
+      "signTest": {
+        "n": 5,
+        "below": 5,
+        "p": 0.0625
+      },
+      "controlRange": 0.05342100000000016,
+      "candidateRange": 0.06547399999999992,
+      "drift": {
+        "control": null,
+        "candidate": null
+      },
+      "envelope": null,
+      "verdict": "aa-envelope"
+    }
+  },
+  "envelopeSource": null
+}

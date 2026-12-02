@@ -91,7 +91,10 @@ Use `.\build\optimized\waffle_native_demo.exe --bench 1200 [json-path]` for the
 scripted presentation benchmark. `--smoke --capture <existing-directory>` writes
 the overview and nested inspector screenshots. Do not leave `waffle_native_demo`
 running. See [README.md](README.md) for the measurement boundaries. Recorded
-results are in [WORKPLAN.md](WORKPLAN.md).
+results are in [WORKPLAN.md](WORKPLAN.md). For a before/after timing claim, use
+the paired runner in [perf-harness.md](docs/perf-harness.md):
+`node native/tools/perf-ab.mjs SCENARIO --control OLD --candidate NEW` after an
+`--aa` run of the control on the same machine.
 
 Run step-reference checks from the repository root after building:
 
