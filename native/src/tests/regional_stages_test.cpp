@@ -1,4 +1,5 @@
 #include "sim/practice/detail.hpp"
+#include "sim/settlement/birth_storage.hpp"
 #include "sim/settlement/prelude.hpp"
 #include "sim/step/replay.hpp"
 #include "sim/step/stages.hpp"
@@ -311,6 +312,80 @@ void check_collapse_variants(json::Value capture)
         require(allegiance(world.practiceVocabulary.player) == 90 - lost + returned, "Positive Rite returned the wrong share");
         require(allegiance(world.practiceVocabulary.neutral) == (emigrating ? 0 : lost - returned),
             "Positive Rite changed the wrong unaffiliated share");
+    }
+}
+
+void check_life_stage_transitions(json::Value capture)
+{
+    auto settings = *capture.find("settings");
+    auto values = *settings.find("values");
+    for (const auto* rate : {"birthRateBronze", "birthRateSilver", "birthRateGold", "birthRateDiamond"})
+        values.set(rate, json::Value(0.0));
+    values.set("childToAdultRate", json::Value(.1));
+    values.set("adultToElderRate", json::Value(.1));
+    values.set("newElderAge", json::Value(74.0));
+    values.set("elderMortality75Plus", json::Value(1.0));
+    settings.set("values", std::move(values));
+    capture.set("settings", std::move(settings));
+    const auto config = browser::import_game_config(capture);
+    std::uint32_t defaultSeedAfterBirth{};
+
+    for (const bool regionalStages : {false, true}) {
+        auto state = build_new_game(1, config, &capture, regionalStages);
+        const auto id = first_player(state);
+        const auto& lex = state.populationVocabulary;
+        const auto [crown, neutral, player] = lex.factions;
+        const auto [adult, child, elder] = lex.stages;
+        const auto ordinary = lex.specialties.front();
+        using settlement::PopulationBin;
+        constexpr auto villager = settlement::Residency::villager;
+        const std::array bins{PopulationBin{villager, {player, ordinary, adult, {}}, 9},
+                              PopulationBin{villager, {neutral, ordinary, adult, {}}, 1},
+                              PopulationBin{villager, {player, ordinary, child, {}}, 9},
+                              PopulationBin{villager, {crown, ordinary, child, {}}, 1}};
+        settlement::LedgerScratch scratch;
+        for (const auto& site : state.tables.view(state.hot.world.sites))
+            if (!site.neutral)
+                settlement::write_population_bins(state, site.id,
+                    site.id == id ? std::span<const PopulationBin>(bins) : std::span<const PopulationBin>{}, scratch);
+
+        const auto count = [&](FactionId faction, LifeStageId kind, std::optional<std::uint64_t> age = {}) {
+            const auto& population = settlement::site_at(state, id).detailedState.populationByClass;
+            const auto ledger = settlement::population_bins(state, population, villager);
+            for (std::size_t index = 0; index < ledger.size(); ++index)
+                if (ledger.keys[index].allegiance == faction && ledger.keys[index].kind == kind &&
+                    ledger.keys[index].age == age) return ledger.counts[index];
+            return std::uint64_t{0};
+        };
+        // After 10 birth draws, only the first of each set of 10 transition
+        // draws succeeds. The two minority bins come first in ledger order.
+        state.hot.rng.seed = 725;
+        state.hot.year = 1;
+        settlement::begin_moon_turn(state, lunar_schedule_at_second(1, 1));
+        settlement::resolve_birth_cohorts(state);
+        if (!regionalStages) {
+            require(count(player, child) == 8 && count(crown, child) == 1 &&
+                count(player, elder, 74) == 1 && count(neutral, adult) == 1,
+                "Default lifecycle allocation changed");
+            defaultSeedAfterBirth = state.hot.rng.seed;
+            continue;
+        }
+
+        require(count(crown, adult) == 1 && count(player, child) == 9,
+            "Regional maturation did not move the child whose RNG roll succeeded");
+        require(count(neutral, elder, 74) == 1 && count(player, adult) == 9,
+            "Regional elder transition did not move the adult whose RNG roll succeeded");
+        require(state.hot.rng.seed == defaultSeedAfterBirth, "Lifecycle transitions changed the draw count");
+
+        state.hot.year = 2;
+        state.hot.tSec = 31;
+        settlement::begin_moon_turn(state, lunar_schedule_at_second(31, 1));
+        settlement::resolve_birth_cohorts(state);
+        require(count(neutral, elder, 75) == 1, "Regional minority elder did not age");
+        StageContext context{.lunar = lunar_schedule_at_second(33, 1)};
+        state.hot.tSec = 33;
+        require(run_stage(Stage::death, state, context), "Could not run regional mortality");
+        require(count(neutral, elder, 75) == 0, "Regional mortality did not remove the minority elder");
     }
 }
 
@@ -713,6 +788,7 @@ int main(int argc, char** argv)
         check_food_room(prototype);
         check_population_loss(prototype);
         check_collapse_variants(*capture);
+        check_life_stage_transitions(*capture);
         check_holding_attribution(prototype);
         check_shop(prototype);
         check_replay(prototype);

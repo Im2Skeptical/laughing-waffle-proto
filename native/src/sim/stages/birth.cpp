@@ -250,8 +250,26 @@ void move_selection(BirthWorkspace& work, std::span<const PopulationBin> selecti
     }
 }
 
+std::uint64_t roll_joint_transition(core::RngState& rng, PopulationBinView bins, Residency residency,
+                                    SpecialtyId specialty, LifeStageId kind, double rate,
+                                    std::vector<PopulationBin>& selection)
+{
+    // Partition the existing per-person draws in ledger order. Rounding a
+    // class-wide total to whole bins repeatedly skipped small allegiances.
+    std::uint64_t total = 0;
+    for (std::size_t i = 0; i < bins.size(); ++i) {
+        const auto& key = bins.keys[i];
+        if (key.specialty != specialty || key.kind != kind) continue;
+        const auto count = core::rng_count_below(rng, bins.counts[i], rate);
+        if (count) selection.push_back({residency, key, count});
+        total += count;
+    }
+    return total;
+}
+
 template<class Report>
-std::array<Rolls, 3> roll_joint_class(RuntimeState& state, const PopulationClass& population, Report& report)
+std::array<Rolls, 3> roll_joint_class(RuntimeState& state, SiteId site, Residency residency,
+                                    const PopulationClass& population, BirthWorkspace& work, Report& report)
 {
     const auto& scholar = population.specialists.scholar;
     const auto& warrior = population.specialists.warrior;
@@ -259,9 +277,24 @@ std::array<Rolls, 3> roll_joint_class(RuntimeState& state, const PopulationClass
                                  double(scholar.adults), double(warrior.adults)};
     const std::array childCounts{(double(population.children) - double(scholar.children)) - double(warrior.children),
                                  double(scholar.children), double(warrior.children)};
+    const auto bins = population_bins(state, site_at(state, site).detailedState.populationByClass, residency);
+    const auto& lex = state.populationVocabulary;
     std::array<Rolls, 3> results;
-    for (std::size_t specialty = 0; specialty < results.size(); ++specialty)
-        results[specialty] = roll_cohort(state.hot.rng, adultCounts[specialty], childCounts[specialty], report);
+    for (std::size_t specialty = 0; specialty < results.size(); ++specialty) {
+        auto& rng = state.hot.rng;
+        auto& rolls = results[specialty];
+        if (!state.regionalStages) {
+            rolls = roll_cohort(rng, adultCounts[specialty], childCounts[specialty], report);
+            continue;
+        }
+        const auto id = lex.specialties[specialty];
+        rolls = {roll_count(rng, adultCounts[specialty], report.birthRate),
+                 roll_joint_transition(rng, bins, residency, id, lex.stages[1], report.childToAdultRate, work.matured),
+                 roll_joint_transition(rng, bins, residency, id, lex.stages[0], report.adultToElderRate, work.elderly)};
+        report.births += static_cast<double>(rolls.births);
+        report.matured += static_cast<double>(rolls.matured);
+        report.newElders += static_cast<double>(rolls.newElders);
+    }
     return results;
 }
 
@@ -275,11 +308,13 @@ void apply_joint_rolls(RuntimeState& state, SiteId site, Residency residency, co
     for (std::size_t specialty = 0; specialty < results.size(); ++specialty) {
         const auto rolls = results[specialty];
         if (!rolls.matured && !rolls.newElders && !rolls.births) continue;
-        const auto id = vocabulary.specialties[specialty];
-        select_transition(state, work, work.matured, residency, id, children, rolls.matured);
-        select_transition(state, work, work.elderly, residency, id, adults, rolls.newElders);
-        move_selection(work, work.matured, adults, std::nullopt);
-        move_selection(work, work.elderly, elders, settings.newElderAge);
+        if (!state.regionalStages) {
+            const auto id = vocabulary.specialties[specialty];
+            select_transition(state, work, work.matured, residency, id, children, rolls.matured);
+            select_transition(state, work, work.elderly, residency, id, adults, rolls.newElders);
+            move_selection(work, work.matured, adults, std::nullopt);
+            move_selection(work, work.elderly, elders, settings.newElderAge);
+        }
         add_newborns(state, site, residency, specialty, rolls.births, shares, work.bins);
     }
 }
@@ -318,7 +353,7 @@ std::array<Rolls, 3> resolve_class(RuntimeState& state, SiteId site, Residency r
     report.childToAdultRate = settings.maturity;
     report.adultToElderRate = settings.elder;
     report.ageAdvance = static_cast<double>(settings.ageAdvance);
-    if (joint) return roll_joint_class(state, population, report);
+    if (joint) return roll_joint_class(state, site, residency, population, work, report);
     resolve_legacy_class(state, site, residency, population, settings, work, report);
     return {};
 }
@@ -328,6 +363,8 @@ void resolve_birth(RuntimeState& state, SiteId id, const BirthSettings& settings
 {
     const auto& populations = site_at(state, id).detailedState.populationByClass;
     const auto joint = populations.villager.joint.has_value() || populations.stranger.joint.has_value();
+    work.matured.clear();
+    work.elderly.clear();
     report = {state.hot.tSec, state.hot.year};
     auto villagerRolls = resolve_class(state, id, residencies[0], populations.villager, settings, joint,
                                              work, report.byClass.villager);
@@ -375,6 +412,10 @@ void resolve_birth(RuntimeState& state, SiteId id, const BirthSettings& settings
             if (bin.key.kind == state.populationVocabulary.stages[2])
                 *bin.key.age += settings.ageAdvance;
     const auto shares = pre_birth_shares(state, id);
+    if (state.regionalStages) {
+        move_selection(work, work.elderly, state.populationVocabulary.stages[2], settings.newElderAge);
+        move_selection(work, work.matured, state.populationVocabulary.stages[0], std::nullopt);
+    }
     apply_joint_rolls(state, id, residencies[0], villagerRolls, settings, shares, work);
     apply_joint_rolls(state, id, residencies[1], strangerRolls, settings, shares, work);
     write_population_bins(state, id, work.bins, work.ledger, true, PopulationCause::birthOrMaturation);

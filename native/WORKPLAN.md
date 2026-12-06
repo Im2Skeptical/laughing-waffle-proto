@@ -2,6 +2,19 @@
 
 ## Handoff
 
+- **7 Dec 2026, Regional Stages step 3c** (`proto/stops-simple-moon`).
+  The [investigation and audit](proto/regional-stages/history/2026-12-07-step-3c.md)
+  show why small allegiance cohorts rarely aged into elders. The prototype
+  now uses the existing transition draws per cohort. All 192 journals
+  replayed and all 48 default hashes and journals matched the prior audit.
+  Recommend proportional emigrate for playtest. All 48 runs reached year
+  120 and greedy reached Town by 60 in 19/24 seeds. Defect remains the
+  default. The seed-11 R18 Demographics case reopened at second 3,680 on
+  Windows. The arm64 Development install page is http://192.168.1.103:5204/.
+  Development CTest passed 71 tests and full verification passed 166 checks.
+  Summary at artifacts/verify-native/20261206T142144121Z-acea133b/summary.json.
+  Committed locally after independent re-verification.
+
 - **6 Dec 2026, regional stages prototype step 3b** (`proto/stops-simple-moon`).
   The [tuning report](proto/regional-stages/history/2026-12-06-step-3b.md)
   records the prototype's three Bronze-collapse modes, holding-loss
@@ -1587,6 +1600,14 @@ components passed before the stop; the builds were unverified), and N03d-5
 the arena was unfinished). N03e-4 0405ee81 on `t3/native-birth-annual-cohorts`:
 six of eight full Birth probes run scheduled Practices first, so full Birth
 parity depends on N03e-3; it was adding a Practice-seam comparison.
+
+**Default cohort aging, found 7 Dec 2026.** Native default and the frozen
+browser split residency/specialty maturation and elder totals by largest
+remainder. Small allegiance bins get skipped repeatedly. With nine loyal
+adults and one unaffiliated adult, a single new elder always comes from the
+loyal bin. The [step 3c regression](proto/regional-stages/history/2026-12-07-step-3c.md)
+demonstrates the same bias in child maturation. The per-bin draw fix is
+limited to Regional Stages. The default and browser still have the bug.
 
 N03e-6a result, 19 Nov 2026 (`t3/native-faith-chaos-stage-1`, resumed from
 `bf6c6951`). Faith runs through `run_stage` with typed class memory, moon

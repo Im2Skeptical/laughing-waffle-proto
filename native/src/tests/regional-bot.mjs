@@ -52,15 +52,18 @@ try {
     }
   }
   const out = join(temp, 'multiple-purchases.json');
-  await run(executable, ['bot', '--seed', '2', '--ruleset', 'full-map-stages-v1', '--policy', 'greedy',
+  // With per-bin aging, seed 60 commissions two Storehouses at second 54.
+  await run(executable, ['bot', '--seed', '60', '--ruleset', 'full-map-stages-v1', '--policy', 'greedy',
     '--collapse', 'return', '--years', '2', '--check-replay', '--out', out], { timeout: 70_000, windowsHide: true });
   const checkout = JSON.parse(await readFile(out, 'utf8'));
+  assert.ok(checkout.replayChecked);
   const repeat = [...Map.groupBy(
     checkout.actions.filter(action => action.kind === 'vassalPurchaseShopOffer'),
     action => `${action.tSec}:${action.payload.offerId}`,
   ).values()].find(group => group.length > 1);
   assert.ok(repeat, 'expected repeat Structure commissions in one checkout');
   const receipts = checkout.purchases.filter(purchase => purchase.second === repeat[0].tSec);
+  assert.ok(receipts.length >= repeat.length, 'expected a receipt for each commission');
   assert.equal(new Set(receipts.map(purchase => purchase.receiptId)).size, receipts.length);
   assert.ok(receipts.every(purchase => purchase.prestige > 0 && purchase.monsterPressure === 0));
 } finally {

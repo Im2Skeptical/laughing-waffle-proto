@@ -353,6 +353,10 @@ double change_population(RuntimeState& state, SiteId id, double count, Populatio
         double population = 0;
         for (const auto& bin : work.bins) if (eligible(bin)) population += static_cast<double>(bin.count);
         take(eligible, std::ceil(population * count));
+    } else if (change == PopulationChange::emigration) {
+        // Happiness is one record per region, so every adult is equally unhappy:
+        // emigrants leave in proportion across allegiances, keeping the holder's share.
+        take([&](const auto& bin) { return bin.key.kind == adult; }, count);
     } else if (change != PopulationChange::starvation) {
         take([&](const auto& bin) { return bin.key.kind == adult && bin.key.allegiance == holder && holder != unaffiliated; }, count);
         if (lost < count)
