@@ -26,6 +26,8 @@
   <button class="run-reading" id="run-tenures" data-op="graph-tenure" data-help="Focus the viewed Vassal tenure.">
     <div id="run-tenure-count"></div><div id="run-best" class="quiet"></div>
   </button>
+  <button class="run-reading" id="realm-prestige" data-op="realm-toggle" aria-haspopup="dialog"
+    aria-expanded="false" aria-controls="realm-board"></button>
 </div>
     <button id="run-advance" class="button primary" data-op="run-advance"
       data-help="Commit time from Live before appointing a Vassal.">Advance Live</button>
@@ -164,6 +166,14 @@
 <!-- mount:settlement-overlay -->
 <!-- mount:life-overlay -->
 <!-- mount:cards -->
+<div id="realm-shade">
+  <div id="realm-board" class="panel" role="dialog" aria-modal="true" aria-labelledby="realm-title">
+    <div class="card-window-head"><h2 id="realm-title">Realm board</h2>
+      <button id="realm-close" class="button" data-op="realm-close">Close</button>
+    </div>
+    <div id="realm-body"></div>
+  </div>
+</div>
 <div id="notice" class="toast" role="status"></div>
 <div id="help" class="tooltip"></div>
 <div id="help-overlay">

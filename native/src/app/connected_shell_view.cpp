@@ -159,7 +159,8 @@ void View::refreshShell()
         } else if (slotBook(screen)) {
             const bool saving = screen == Screen::save;
             const bool loading = screen == Screen::load;
-            const auto heading = saving ? "Save game" : loading ? "Load game" : screen == Screen::import ? "Import to a slot" : "New game";
+            const auto heading = saving ? "Save game" : loading ? "Load game" : screen == Screen::import ?
+                "Import to a slot" : shell_.newGameRegionalStages() ? "New game · Regional Stages" : "New game";
             html = "<div class=\"slot-head\"><h2>" + std::string(heading) + "</h2>" +
                 (loading ? button("import", {}, "Import save file", "slot-action") : "") +
                 "</div><div id=\"slot-scroll\" tabindex=\"0\" role=\"group\" aria-label=\"Save slots\">"
@@ -205,7 +206,8 @@ void View::refreshShell()
         }
         else {
             const char* focusTarget = slotBook(screen) ? "#slot-scroll" : "button";
-            if (caseToolsChanged) focusTarget = developerPane ? "[data-op=dev-back]" : "[data-op=dev-tools]";
+            if (caseToolsChanged && !slotBook(screen))
+                focusTarget = developerPane ? "[data-op=dev-back]" : "[data-op=dev-tools]";
             else if (screen == Screen::pause || screen == Screen::title) {
                 if (previousScreen == Screen::newGame) focusTarget = "[data-op=start]";
                 if (previousScreen == Screen::load) focusTarget = "[data-op=load]";

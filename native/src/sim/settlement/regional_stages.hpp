@@ -49,6 +49,7 @@ constexpr const StageSettings& settings_for(Stage stage) { return settings[stati
 struct NeedSupply {
     unsigned required{};
     double supplied{};
+    std::vector<runtime::RegionId> sources;
 };
 
 struct Region {
@@ -89,6 +90,7 @@ void import_extension(RuntimeState& state, const core::json::Value& extension);
 bool upkeep_met(const Region& region);
 bool needs_met(const Region& region);
 void supply_needs(RuntimeState& state);
+void clear_meal_suppliers(RuntimeState& state);
 void advance_stages(RuntimeState& state);
 std::uint64_t birth_room(const RuntimeState& state, runtime::RegionId region, std::uint64_t population);
 void starve_population(RuntimeState& state, runtime::SiteId site, double count);

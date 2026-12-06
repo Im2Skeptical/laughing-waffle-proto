@@ -27,6 +27,13 @@ void View::refreshCalendar(bool moving)
 {
     const auto* viewed = session_.displayed();
     if (!viewed) return;
+    const bool regional = viewed->realm.has_value();
+    const auto& phases = regional ? regionalMoonPhases : moonPhases;
+    if (regionalCalendar_ != regional) {
+        regionalCalendar_ = regional;
+        calendarShown_.reset();
+        moonReportedPhase_.reset();
+    }
     if (calendarEnabled_ != moving) {
         calendarEnabled_ = moving;
         for (auto* button : calendarWheels_) {
@@ -48,7 +55,7 @@ void View::refreshCalendar(bool moving)
         }
         if (initialize || activePhase_ != phaseIndex) {
             activePhase_ = phaseIndex;
-            const auto& phase = moonPhases[phaseIndex];
+            const auto& phase = phases[phaseIndex];
             calendarLabels_[1]->SetText(phase.name);
         }
     }
@@ -60,9 +67,9 @@ void View::refreshCalendar(bool moving)
         auto& button = *tabs.GetChild(static_cast<int>(i));
         button.SetClass("on", i == selectedPhase_);
         button.SetAttribute("aria-pressed", i == selectedPhase_ ? "true" : "false");
-        button.SetInnerRML(std::string(moonPhases[i].name) + (i == activePhase_ ? " •" : ""));
+        button.SetInnerRML(std::string(phases[i].name) + (i == activePhase_ ? " •" : ""));
     }
-    const auto& phase = moonPhases[selectedPhase_];
+    const auto& phase = phases[selectedPhase_];
     const auto report = session_.moonPhase(selectedPhase_);
     constexpr std::array sources{"Awaiting first result", "Previous Moon", "Current Moon"};
     std::string rml = "<p>" + std::string(phase.rule) + "</p><div class=\"quiet\">" +
@@ -75,6 +82,8 @@ void View::refreshCalendar(bool moving)
 
 void View::drawCalendar()
 {
+    constexpr std::array regionalGlyphs{2u, 1u, 0u, 3u, 4u, 5u};
+    const auto glyph = [&](std::size_t phase) { return calendarSprites_[2 + (regionalCalendar_ ? regionalGlyphs[phase] : phase)]; };
     for (const bool moon : {false, true}) {
         const auto face = bounds(*calendarWheels_[moon]);
         const auto pad = 1.f;
@@ -89,12 +98,12 @@ void View::drawCalendar()
                 const auto angle = turn * (calendarAngles_[1] / 360. - .25 - static_cast<double>(i) / moonPhases.size());
                 const SDL_FRect phase{centre.x + radius * static_cast<float>(std::cos(angle)) - size * .5f,
                     centre.y + radius * static_cast<float>(std::sin(angle)) - size * .5f, size, size};
-                bridge_.DrawCalendarRegion(calendarSprites_[i + 2], phase);
+                bridge_.DrawCalendarRegion(glyph(i), phase);
             }
             const SDL_FRect bezel{centre.x - face.w * .23f, centre.y - face.h * .23f, face.w * .46f, face.h * .46f};
             const SDL_FRect icon{centre.x - size * .65f, centre.y - size * .65f, size * 1.3f, size * 1.3f};
             bridge_.DrawCalendarRegion(calendarBezel_, bezel);
-            bridge_.DrawCalendarRegion(calendarSprites_[activePhase_ + 2], icon);
+            bridge_.DrawCalendarRegion(glyph(activePhase_), icon);
         }
     }
 }

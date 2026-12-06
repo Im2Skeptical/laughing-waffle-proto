@@ -14,7 +14,8 @@ namespace {
 
 using core::json::Value;
 constexpr double caseVersion = 1;
-constexpr std::array<std::string_view, 4> panels{"atlas", "settlement", "life-map", "life-decision"};
+constexpr std::array<std::string_view, 8> panels{"atlas", "settlement", "life-map", "life-decision",
+    "regional-advance", "settlement-advance", "realm", "moon"};
 
 const Value& field(const Value& value, const char* key)
 {
@@ -103,7 +104,10 @@ CaseIntent View::caseIntent() const
         intent.region = region->id;
         intent.site = region->siteId;
     }
-    if (lifeOpen_) {
+    if (realmOpen_) intent.panel = CasePanel::realm;
+    else if (stageAdvanceOpen_) intent.panel = settlementScreen_ ? CasePanel::settlementAdvance : CasePanel::regionalAdvance;
+    else if (moonReport_ && session_.displayed()->realm && !lifeOpen_ && !settlementScreen_) intent.panel = CasePanel::moon;
+    else if (lifeOpen_) {
         intent.panel = !life_.decision.empty() && !life_.current.empty() && life_.current == lifeNode_ ?
             CasePanel::lifeDecision : CasePanel::lifeMap;
         intent.node = lifeNode_;
@@ -125,9 +129,12 @@ void View::restoreCase()
 
     const auto& intent = file->intent;
     selection_.select(intent.region);
-    setSettlementScreen(intent.panel == CasePanel::settlement);
+    setSettlementScreen(intent.panel == CasePanel::settlement || intent.panel == CasePanel::settlementAdvance);
     settlementTab_ = intent.tab.empty() ? SettlementTab::overview : parseCaseTab(intent.tab);
     settlementDirty_ = true;
+    restoreStageAdvance_ = intent.panel == CasePanel::regionalAdvance || intent.panel == CasePanel::settlementAdvance;
+    if (intent.panel == CasePanel::realm) showRealmBoard(true);
+    if (intent.panel == CasePanel::moon) showMoonReference(true);
     if (intent.panel == CasePanel::lifeMap || intent.panel == CasePanel::lifeDecision) {
         setLifeOpen(true);
         refreshLife(*session_.displayed());
@@ -182,6 +189,20 @@ void checkCaseReplay(Session& session, View& view, const CaseFile& file)
 
     if (file.intent.panel == CasePanel::lifeDecision) {
         const auto life = session.lifeMap(true);
+        std::optional<std::string> installedMandate;
+        if (life.shop && life.shop->realm && !life.shop->offers.empty() && !life.shop->stagedMandate) {
+            const auto& slots = *life.shop->realm;
+            auto slot = std::ranges::find_if(slots, [](const auto& card) { return card.active && card.label.empty(); });
+            if (slot == slots.end()) slot = std::ranges::find_if(slots, &MandateCard::active);
+            const auto& offer = life.shop->offers.front();
+            if (slot != slots.end() && offer.reason.empty()) {
+                auto purchase = offer.command;
+                purchase.payload.emplace_back("toIndex", Value(double(slot - slots.begin())));
+                require(session.submit(purchase), "Could not stage a Mandate in the Court case");
+                waitFor(session, [&] { return !session.busy(); }, {});
+                installedMandate = offer.label;
+            }
+        }
         const auto choice = std::ranges::find_if(life.choices, [](const LifeChoice& choice) {
             return choice.reason.empty() && choice.command.kind == "vassalSelectLifeOption";
         });
@@ -196,6 +217,11 @@ void checkCaseReplay(Session& session, View& view, const CaseFile& file)
         if (confirm != staged.choices.end()) {
             require(session.submit(confirm->command), "Could not confirm the case decision");
             waitFor(session, [&] { return !session.busy(); }, {});
+        }
+        if (installedMandate) {
+            const auto& board = *session.liveSnapshot()->realm;
+            require(std::ranges::find(board, *installedMandate, &MandateCard::label) != board.end(),
+                "Court checkout did not install the staged Mandate");
         }
         if (session.lifePending()) {
             require(session.submit({{}, {}, {}, true}), "Could not continue the case decision");
@@ -221,7 +247,8 @@ void checkCaseReplay(Session& session, View& view, const CaseFile& file)
 CasePanel parseCasePanel(std::string_view name)
 {
     const auto found = std::ranges::find(panels, name);
-    require(found != panels.end(), "Unknown case panel. Use atlas, settlement, life-map or life-decision");
+    require(found != panels.end(),
+        "Unknown case panel. Use atlas, settlement, life-map, life-decision, regional-advance, settlement-advance, realm or moon");
     return static_cast<CasePanel>(found - panels.begin());
 }
 
@@ -287,6 +314,12 @@ void validateCaseIntent(const CaseIntent& intent, const Snapshot& view, const Li
         require(region != view.regions.end() && region->hasSite && !view.terminal, "Case settlement panel needs an inspectable site");
         parseCaseTab(intent.tab);
     } else require(intent.tab.empty(), "A case tab requires the settlement panel");
+
+    if (intent.panel == CasePanel::regionalAdvance || intent.panel == CasePanel::settlementAdvance)
+        require(region != view.regions.end() && region->stage && region->detailed && !region->ruin && !view.terminal,
+            "Case advancement panel needs an active Regional Stages settlement");
+    if (intent.panel == CasePanel::realm || intent.panel == CasePanel::moon)
+        require(view.realm && !view.terminal, "Case panel needs an active Regional Stages run");
 
     if (intent.panel == CasePanel::lifeMap || intent.panel == CasePanel::lifeDecision) {
         require(!view.terminal, "Case Life Map needs an active run");

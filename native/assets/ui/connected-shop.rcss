@@ -84,3 +84,14 @@
 #shop-decision .valid-target.drop-hover { border-color: #d9eca1; background-color: #44533499; }
 #shop-decision .invalid-target.drop-hover { border-color: #efb19b; }
 .shop-target-preview { color: #e4c88b; font-size: 12dp; }
+.court-shop #shop-market { width: 46%; }
+.court-shop .shop-offer-face { height: 97dp; padding: 4dp; }
+.court-shop .shop-offer-face > .card-icon { display: block; width: 22dp; height: 22dp; margin: 0 auto 3dp; }
+.court-shop .shop-offer-face > p { color: #ece0c4; font-size: 12dp; line-height: 13dp; margin: 0; }
+.court-shop #shop-recovery { display: none; }
+.court-shop .shop-tableau h3 { margin: 0; font-size: 15dp; color: #efcc90; }
+.court-slots { display: flex; flex-wrap: wrap; gap: 4dp; margin-top: 5dp; }
+.court-slot { width: 32%; min-height: 52dp; box-sizing: border-box; white-space: normal;
+  text-align: center; padding: 4dp; color: #ece0c4; border-color: #89754f; }
+.court-slot[disabled] { color: #c7bba6; }
+.court-slot strong, .court-slot small { display: block; }

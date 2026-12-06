@@ -143,7 +143,8 @@ std::string View::shopOffers(bool disabled) const
             "\" aria-pressed=\"" + (chosen ? "true" : "false") + "\"" + (drag ? " data-shop-drag=\"true\"" : "") +
             (!ticket.offer && (disabled || (!reorder && inspectId.empty())) ? " disabled=\"disabled\"" : "") + ">" +
             "<span class=\"shop-offer-name\">" + escape(offerTitle(item)) + "</span><div class=\"shop-offer-face\">" +
-            (art.empty() ? cardIcon(item.kind == "connection" ? "staff" : "prestige") : art) + "</div>";
+            (art.empty() ? cardIcon(item.kind == "connection" ? "staff" : "prestige") : art) +
+            (item.kind == "mandate" ? "<p>" + escape(item.description) + "</p>" : "") + "</div>";
         html += "<div class=\"shop-offer-quote\">" + costMarkup(ticket.receipt ? ticket.receipt->price : item.price,
             !ticket.receipt && !item.reason.empty());
         if (ticket.receipt && !ticket.receipt->description.empty())
@@ -162,8 +163,31 @@ std::string View::shopOffers(bool disabled) const
         button("life-shop-page", "previous", "‹", "decision", "Previous offers", shopPage_ == 0) +
         "<span>" + std::to_string(shopPage_ + 1) + " / " + std::to_string(pages) + "</span>" +
         button("life-shop-page", "next", "›", "decision", "Next offers", shopPage_ + 1 == pages) + "</div>";
-    html += "</div>" + shopDetail(disabled) + "</div><div class=\"shop-tableau\">" +
-        shopBoard("life-slot", disabled) + shopBoard("life-origin", disabled);
+    html += "</div>" + shopDetail(disabled) + "</div><div class=\"shop-tableau\">";
+    if (shop.realm) {
+        html += "<h3>Realm board</h3><p class=\"quiet\">Replacement adds " + escape(shop.replacementPrice) +
+            ".</p><div class=\"court-slots\">";
+        for (std::size_t i = 0; i < shop.realm->size(); ++i) {
+            const auto& slot = (*shop.realm)[i];
+            const auto id = std::to_string(i);
+            const auto* target = shopTarget({"life-mandate-slot", id});
+            const bool staged = shop.stagedMandate == i;
+            const auto label = slot.label.empty() ? (slot.active ? "Empty slot" : "Locked slot") : slot.label;
+            std::string caption = "<strong>" + escape(label) + "</strong>";
+            if (!slot.active && !slot.label.empty()) caption += "<small>Inactive</small>";
+            if (staged && !shop.staged.empty())
+                caption += "<small class=\"gold\">Staged " + escape(shop.staged.front().label) + "</small>";
+            else if (target && slot.active)
+                caption += slot.label.empty() ? "<small>Install</small>" :
+                    "<small>Replace +" + escape(shop.replacementPrice) + "</small>";
+            const auto help = target ? (target->reason.empty() ? target->consequence : target->reason) : slot.rule;
+            html += "<button type=\"button\" class=\"button court-slot" +
+                std::string(target && target->reason.empty() ? " valid-target" : "") +
+                "\" data-op=\"life-mandate-slot\" data-id=\"" + id + "\" data-help=\"" + escape(help) + "\"" +
+                (disabled || !target || !slot.active ? " disabled=\"disabled\"" : "") + ">" + caption + "</button>";
+        }
+        html += "</div>";
+    } else html += shopBoard("life-slot", disabled) + shopBoard("life-origin", disabled);
     if (const auto* offer = selectedOffer(); offer && offer->kind == "practice" && offer->mode == "learn" && offer->reason.empty()) {
         html += "<div class=\"shop-tabs shop-placement-mode\">" +
             button("life-insert-mode", "replace", "Replace", shopInsert_ ? "decision" : "decision chosen",
@@ -263,6 +287,7 @@ void View::refreshShopLayout(bool visible, bool disabled)
     if (!visible) return;
 
     const auto& shop = *life_.shop;
+    element("shop-decision").SetClass("court-shop", shop.realm.has_value());
     const auto ticketCount = offerTickets(shop).size();
     shopPage_ = std::min(shopPage_, ticketCount == 0 ? 0 : (ticketCount - 1) / offersPerPage);
     const auto checkout = std::ranges::find_if(life_.choices, [](const auto& choice) {
@@ -276,12 +301,13 @@ void View::refreshShopLayout(bool visible, bool disabled)
         target.SetInnerRML(previous = std::move(next));
         target.SetScrollTop(scroll);
     };
-    const auto tabs = "<div class=\"shop-tabs\">" +
+    const auto tabs = shop.realm ? "" : "<div class=\"shop-tabs\">" +
         button("life-tableau", "practice", "Practices", shopConstruction_ ? "decision" : "decision chosen") +
         button("life-tableau", "structure", "Construction", shopConstruction_ ? "decision chosen" : "decision") + "</div>";
     const auto clear = shopDraft_.empty() ? "" : button("life-cancel-draft", {}, "Clear draft", "shop-clear-draft", {}, disabled);
     render("shop-heading", shopHeadingMarkup_, "<div class=\"shop-heading-copy\"><h2 id=\"shop-title\">" + escape(life_.decision) +
-        "</h2><p class=\"quiet\">" + escape(shop.region) + " · " + escape(shop.funds) + "</p></div><div class=\"shop-total\">" +
+        "</h2><p class=\"quiet\">" + escape(shop.region) + " · " + escape(shop.funds) +
+        (shop.stage.empty() ? "" : " · " + escape(shop.stage)) + "</p></div><div class=\"shop-total\">" +
         costMarkup(shop.checkoutPrice, blocked) + "</div>" + clear + tabs + "<div class=\"shop-navigation\">" + button("life-board", {}, "Settlement") +
         button("life-route", {}, "Minimize", "shop-minimize", "Return to the Life Map with this draft.") + "</div>");
     auto composer = shopOffers(disabled);
@@ -340,6 +366,18 @@ void View::selectShopSource(ShopControl source)
     const auto* offer = selectedOffer();
     const auto& [op, id] = shopSource_;
     if (offer && !offer->reason.empty()) return;
+    if (offer && offer->kind == "mandate" && shop.realm) {
+        for (std::size_t i = 0; i < shop.realm->size(); ++i) {
+            const auto& slot = (*shop.realm)[i];
+            if (!slot.active) continue;
+            auto install = offer->command;
+            install.payload.emplace_back("toIndex", Value(double(i)));
+            const auto detail = slot.label.empty() ? "Stage " + offer->label + " in slot " + std::to_string(i + 1) :
+                "Replace " + slot.label + " with " + offer->label + " · +" + shop.replacementPrice;
+            add("life-mandate-slot", std::to_string(i), std::move(install), detail);
+        }
+        return;
+    }
     if (offer && offer->kind != "structure" && (offer->kind != "practice" || offer->mode == "remove")) {
         add("life-purchase", {}, offer->command, "Stage offer");
         return;

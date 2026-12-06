@@ -10,7 +10,7 @@ namespace waffle::connected {
 class Session;
 class View;
 
-enum class CasePanel { atlas, settlement, lifeMap, lifeDecision };
+enum class CasePanel { atlas, settlement, lifeMap, lifeDecision, regionalAdvance, settlementAdvance, realm, moon };
 
 struct CaseIntent {
     CasePanel panel{CasePanel::atlas};

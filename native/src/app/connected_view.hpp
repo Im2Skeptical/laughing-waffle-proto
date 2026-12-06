@@ -203,6 +203,8 @@ private:
     void refreshGraph(bool loading);
     void refreshRun();
     void refreshComingDark(const Snapshot* snapshot);
+    void refreshRealmBoard(const Snapshot* snapshot);
+    void showRealmBoard(bool open);
     void showComingDark(bool open);
     void refreshCommittedFeedback();
     void refreshAudio();
@@ -247,6 +249,10 @@ private:
     void selectRegion(std::string region);
     void frameSelectedRegion(const Snapshot& snapshot);
     void setSettlementScreen(bool open);
+    void openStageAdvance(Rml::Element& control);
+    bool stageAdvanceOpen_{}, realmOpen_{};
+    bool restoreStageAdvance_{};
+    std::string stageAdvanceMarkup_, overviewAdvanceMarkup_, realmMarkup_, prestigeHelp_;
     void navigateMap(SDL_Keycode key);
     enum class Confirmation { overwrite, title, life, shop, advanceRun, newRun, garrison };
     void confirm(Confirmation action, std::string_view title, std::string_view copy,
@@ -435,6 +441,7 @@ private:
     std::optional<std::string> tenureId_;
     std::string graphTenureLabel_, calendarSeason_;
     std::optional<Second> calendarShown_;
+    bool regionalCalendar_{};
     std::optional<bool> calendarEnabled_;
     std::array<Rml::Element*, 2> calendarWheels_;
     std::array<Rml::ElementText*, 2> calendarLabels_;

@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace waffle::sim::browser { enum class RunEndReason; }
+namespace waffle::sim { struct RuntimeState; namespace browser { enum class RunEndReason; } }
 
 namespace waffle::connected {
 
@@ -46,6 +46,23 @@ struct Card {
 enum class Holder { player, crown, neutral, monster };
 enum class CrownRank { none, province, capital };
 
+struct RegionalStage {
+    std::string name, glyph, tier;
+    unsigned cap{}, slots{};
+    std::string summary() const;
+};
+
+struct MandateCard {
+    std::string label, rule;
+    Second income{};
+    bool active{};
+};
+
+using RealmBoard = std::vector<MandateCard>;
+RegionalStage readRegionalStage(const sim::RuntimeState&, std::size_t region);
+RealmBoard readRealmBoard(const sim::RuntimeState&);
+std::string mandateRule(const sim::RuntimeState&, std::string_view id);
+
 struct Region {
     std::string id, name, settlement;
 #if WAFFLE_DEV_CASES
@@ -59,6 +76,7 @@ struct Region {
     timegraph::StockAmounts stock;
     double mealDemand{}, unrestFraction{};
     bool lastMealShort{};
+    std::optional<RegionalStage> stage;
     std::array<Card, 5> cards;
     bool hasSite{}, detailed{}, ruin{}, occupied{};
 };
@@ -104,6 +122,7 @@ struct Snapshot {
     std::optional<Second> shopSeconds;
     std::vector<Choice> choices;
     std::vector<Region> regions;
+    std::optional<RealmBoard> realm;
     std::vector<std::pair<std::size_t, std::size_t>> roads;
     CrestAtlas crests;
     std::shared_ptr<const timegraph::StockCatalog> stockCatalog;

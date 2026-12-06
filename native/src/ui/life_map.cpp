@@ -3,6 +3,7 @@
 
 #include "sim/step/replay.hpp"
 #include "sim/settlement/site_access.hpp"
+#include "sim/settlement/mandates.hpp"
 #include "sim/practice/stock.hpp"
 #include "sim/vassal/action_structures.hpp"
 #include "sim/vassal/action_choices.hpp"
@@ -122,17 +123,11 @@ void addChoice(LifeReading& view, const RuntimeState& state, LifeChoice choice, 
     view.choices.push_back(std::move(choice));
 }
 
-std::string relicLabel(std::string_view id)
-{
-    const auto entry = std::ranges::find(heirloomDefs, id, &HeirloomDef::id);
-    return entry == std::end(heirloomDefs) ? title(id) : std::string(entry->label);
-}
-
-HeirloomReading readHeirloom(std::string_view id, const sim::browser::Heirloom* item = nullptr)
+HeirloomReading readHeirloom(const RuntimeState& state, std::string_view id, const sim::browser::Heirloom* item = nullptr)
 {
     const auto def = std::ranges::find(heirloomDefs, id, &HeirloomDef::id);
     if (def == std::end(heirloomDefs)) return {};
-    HeirloomReading result{std::string(id), std::string(def->label), title(def->quality),
+    HeirloomReading result{std::string(id), std::string(heirloom_label(state, *def)), title(def->quality),
         readingText(heirloomEffects, id)};
     if (item) {
         using enum sim::browser::InheritanceState;
@@ -144,6 +139,12 @@ HeirloomReading readHeirloom(std::string_view id, const sim::browser::Heirloom* 
         if (def->mandate && item->protectionSpent) result.effect = "Protection spent this life.";
     }
     return result;
+}
+
+std::string relicLabel(const RuntimeState& state, std::string_view id)
+{
+    auto reading = readHeirloom(state, id);
+    return reading.label.empty() ? title(id) : std::move(reading.label);
 }
 
 std::string durationLabel(const RuntimeState& state, double seconds)
@@ -292,8 +293,8 @@ void confirmChoice(LifeReading& view, const RuntimeState& state, const Vassal& a
         auto command = nodeCommand("vassalConfirmLifeNode", node.nodeId, "Choice committed");
         if (!payload.empty()) command.payload.emplace_back("acquire", Value(std::move(payload)));
         auto preview = optionPreview(state, actor, node, option);
-        if (option.definitionId) preview.incoming = readHeirloom(*option.definitionId);
-        if (displaced) preview.displaced = readHeirloom(displaced->definitionId, displaced);
+        if (option.definitionId) preview.incoming = readHeirloom(state, *option.definitionId);
+        if (displaced) preview.displaced = readHeirloom(state, displaced->definitionId, displaced);
         addChoice(view, state, {std::move(label), {}, {}, option.definitionId.value_or(""), std::move(command),
             false, {}, {}, std::move(preview)}, actionable);
     };
@@ -310,11 +311,11 @@ void confirmChoice(LifeReading& view, const RuntimeState& state, const Vassal& a
         if (!roomToCarry) acquire.emplace_back("discard", Value(Value::Object{
             {"location", Value("equipped")}, {"index", Value(double(i))}}));
         commands(std::string(roomToCarry ? "Move to carry: " : "Discard and replace: ") +
-            relicLabel(inventory.equipped[i]->definitionId), std::move(acquire), &*inventory.equipped[i]);
+            relicLabel(state, inventory.equipped[i]->definitionId), std::move(acquire), &*inventory.equipped[i]);
     }
     if (roomToCarry) commands("Carry " + option.label, {{"destination", Value("carry")}});
     else for (std::size_t i = 0; i < inventory.carry.size(); ++i)
-        commands("Replace carried " + relicLabel(inventory.carry[i]->definitionId),
+        commands("Replace carried " + relicLabel(state, inventory.carry[i]->definitionId),
             {{"destination", Value("carry")}, {"replaceCarryIndex", Value(double(i))}}, &*inventory.carry[i]);
     commands("Decline relic", {{"destination", Value("decline")}});
 }
@@ -371,7 +372,12 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
     auto& shop = view.shop.emplace();
     shop.region = view.location;
     const auto phase = state.compiledContent->settings().phaseDurationSec;
-    if (const auto* site = sim::settlement::detailed_site(state, actor.locationRegionId)) {
+    if (state.regionalStages) shop.stage = readRegionalStage(state, actor.locationRegionId.value).summary();
+    if (state.regionalStages && node.family == sim::regional::court_family) {
+        shop.realm = readRealmBoard(state);
+        shop.replacementPrice = decimal(sim::regional::replacement_price) + " Prestige";
+        shop.funds = decimal(prestigeAccount(state, actor)) + " Prestige";
+    } else if (const auto* site = sim::settlement::detailed_site(state, actor.locationRegionId)) {
         const auto draft = structure_draft(state, *site, node);
         shop.cells.resize(draft.slots.size());
         for (const auto& cell : draft.slots) {
@@ -426,7 +432,8 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
         item.price = shopPrice(state, price.prestigeCost, price.currencyCost, price.monsterPressureCost, price.phaseCost * phase);
         item.cost = shopCost(item.price);
         if (!quote.reason.empty()) item.reason = actionReason(quote.reason);
-        if (change.kind == "connection" && change.regionAId && change.regionBId) {
+        if (change.kind == "mandate") item.description = mandateRule(state, std::string_view(item.id).substr(6));
+        else if (change.kind == "connection" && change.regionAId && change.regionBId) {
             item.label = change.mode == "add" ? "Build road" : "Remove road";
             item.description = title(change.mode) + " route · " + regionName(state, *change.regionAId) +
                 " to " + regionName(state, *change.regionBId);
@@ -468,6 +475,13 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
         staged.kind = change.kind;
         staged.mode = change.mode;
         staged.piece = change.practiceId.value_or(change.structureId.value_or(""));
+        if (change.kind == "mandate" && shop.realm && receipt.tableauIndex) {
+            const auto slot = static_cast<std::size_t>(*receipt.tableauIndex);
+            shop.stagedMandate = slot;
+            staged.description = "Slot " + decimal(slot + 1);
+            if (slot < shop.realm->size() && !(*shop.realm)[slot].label.empty())
+                staged.description += " · Replaces " + (*shop.realm)[slot].label;
+        }
         if (change.kind == "connection" && change.regionAId && change.regionBId) {
             staged.label = change.mode == "add" ? "Build road" : "Remove road";
             staged.description = regionName(state, *change.regionAId) + " to " + regionName(state, *change.regionBId);
@@ -560,7 +574,7 @@ void activeChoices(LifeReading& view, const RuntimeState& state, const Vassal& a
         const bool road = option.intervention && option.intervention->kind == "connection";
         const auto target = road || option.locationRegionId || option.regionId ? choiceRegion(state, actor, option) : "";
         auto preview = optionPreview(state, actor, node, option, chosen);
-        if (option.definitionId) preview.incoming = readHeirloom(*option.definitionId);
+        if (option.definitionId) preview.incoming = readHeirloom(state, *option.definitionId);
         addChoice(view, state, {option.label, {}, {}, option.definitionId.value_or(""),
             nodeCommand("vassalSelectLifeOption", node.nodeId, "Option selected", {{"optionId", Value(option.id)}}),
             chosen, target, road ? std::string(state.name(actor.locationRegionId)) : "",
@@ -613,7 +627,7 @@ VassalStatus status(const RuntimeState& state, const Vassal& actor, std::string_
         hud.prestigeSources.emplace_back("Cunning", whole(actor.stats.cunning));
         if (mods.cunning) hud.prestigeSources.emplace_back("Equipped Heirlooms", mods.cunning);
     }
-    if (state.hot.rulesetId) {
+    if (state.hot.rulesetId && !state.regionalStages) {
         for (const auto id : player_sites(state)) {
             const auto& site = sim::settlement::site_at(state, id);
             const auto& people = sim::settlement::population_totals(state, id).byResidency;
@@ -625,9 +639,9 @@ VassalStatus status(const RuntimeState& state, const Vassal& actor, std::string_
     for (std::size_t i = 0; i < statIds.size(); ++i)
         hud.stats.emplace_back(statLabel(statIds[i], identity), actor.stats.*statMembers[i]);
     const auto& heirlooms = read(state, actor.heirlooms);
-    const auto add = [](const auto& slots, auto& readings) {
+    const auto add = [&](const auto& slots, auto& readings) {
         for (std::size_t i = 0; i < slots.size(); ++i)
-            if (slots[i]) readings[i] = readHeirloom(slots[i]->definitionId, &*slots[i]);
+            if (slots[i]) readings[i] = readHeirloom(state, slots[i]->definitionId, &*slots[i]);
     };
     add(heirlooms.equipped, hud.equipped);
     add(heirlooms.carry, hud.carry);
@@ -712,7 +726,8 @@ void finishLifeResolution(LifeResolution& recap, const RuntimeState& state)
         const auto& age = *node->second.mortality;
         if (age.chance > 0) recap.events.push_back("Age roll " + decimal(std::round(age.roll * 1000) / 10) +
             " against " + decimal(std::round(age.chance * 1000) / 10) + "% mortality");
-        if (node->second.resolutionResult == "mandatePrevented") recap.events.push_back("Mandate of Heaven prevented death.");
+        if (node->second.resolutionResult == "mandatePrevented")
+            recap.events.push_back(std::string(mandate_protection_label(state)) + " prevented death.");
     }
     const auto& queue = read(state, vassal.developmentChoiceQueue);
     if (!recap.ended && !queue.empty())
@@ -727,6 +742,8 @@ std::string actionReason(std::string_view code)
         {"insufficientCurrency", "This settlement has insufficient available Currency."},
         {"practiceUnlockUnavailable", "This slot is unavailable or you have insufficient Prestige."},
         {"offerUnavailable", "That offer is no longer in this shop."},
+        {"mandateAlreadyPurchased", "Undo the staged Mandate to choose another."},
+        {"invalidMandateSlot", "Choose an active Mandate slot."},
         {"nodeUnavailable", "This node cannot be entered from your current path."},
         {"nodeAlreadyActive", "Finish the current node first."},
         {"resolutionPending", "Advance to resolve the current decision."},
@@ -767,6 +784,7 @@ std::string readActiveVassalPortrait(const RuntimeState& state)
 LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
 {
     LifeReading view;
+    view.nextChoicesOnly = state.regionalStages.has_value();
     const auto& lineage = state.hot.civilization.vassalLineage;
     const bool terminal = state.hot.runStatus && state.hot.runStatus->complete;
     view.tenures = lineage.tenuresRemaining;
@@ -798,8 +816,8 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
             view.decisionDetail = "The vault holds six Heirlooms. Select six to keep and confirm the inheritance.";
             for (const auto& item : read(state, *lineage.pendingVaultOverflow)) {
                 LifePreview preview;
-                preview.incoming = readHeirloom(item.definitionId, &item);
-                view.choices.push_back({relicLabel(item.definitionId), {}, {}, item.definitionId,
+                preview.incoming = readHeirloom(state, item.definitionId, &item);
+                view.choices.push_back({relicLabel(state, item.definitionId), {}, {}, item.definitionId,
                     {"vassalResolveVaultOverflow", {{"instanceId", Value(item.instanceId)}}, {}}, false, {}, {}, std::move(preview)});
             }
         }
@@ -876,8 +894,8 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
         for (const auto& item : read(state, state.hot.civilization.heirloomVault)) {
             if (!item) continue;
             LifePreview preview;
-            preview.incoming = readHeirloom(item->definitionId, &*item);
-            view.choices.push_back({relicLabel(item->definitionId), {}, {}, item->definitionId,
+            preview.incoming = readHeirloom(state, item->definitionId, &*item);
+            view.choices.push_back({relicLabel(state, item->definitionId), {}, {}, item->definitionId,
                 {"vassalConfirmHeirloomLoadout", {{"instanceId", Value(item->instanceId)}}, {}}, false, {}, {}, std::move(preview)});
         }
     } else if (const auto& queue = read(state, actor->developmentChoiceQueue); !queue.empty()) {

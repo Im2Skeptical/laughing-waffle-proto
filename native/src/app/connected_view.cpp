@@ -259,7 +259,7 @@ void View::syncWindow()
 
 bool View::overMap(SDL_FPoint point) const
 {
-    if (!contains(bounds("map"), point) || (lifeOpen_ && !lifeAtlas_) || cardOverlayOpen() ||
+    if (!contains(bounds("map"), point) || realmOpen_ || (lifeOpen_ && !lifeAtlas_) || cardOverlayOpen() ||
         helpPage_ != HelpPage::closed ||
         (settlementReadingOpen_ && contains(bounds("settlement-reading"), point))) return false;
     if (lifeModal_ == "world") return !overGraphInspector(point);
@@ -334,6 +334,13 @@ void View::refreshMarkers(const Snapshot* snapshot)
     for (std::size_t i = 0; i < snapshot->regions.size(); ++i) {
         const auto& region = snapshot->regions[i];
         auto& marker = *markers.GetChild(static_cast<int>(i));
+        const auto stage = region.stage ? region.stage->name : std::string{};
+        if (marker.GetAttribute<Rml::String>("data-stage", "") != stage) {
+            marker.SetAttribute("data-stage", stage);
+            marker.SetInnerRML((region.stage ? "<span class=\"stage-glyph\">" + escape(region.stage->glyph) +
+                " </span>" : "") + escape(regionLabel(region)));
+            markersDirty_ = markerSizesDirty_ = true;
+        }
         const auto change = [&](const char* name, bool on) {
             if (marker.IsClassSet(name) == on) return false;
             marker.SetClass(name, on);
@@ -513,7 +520,13 @@ void View::refresh()
             setSettlementScreen(false);
         }
         refreshPanel(snapshot);
+        if (restoreStageAdvance_ && snapshot) {
+            restoreStageAdvance_ = false;
+            if (auto* control = element("panel").QuerySelector("[data-op=settlement-advance]"))
+                openStageAdvance(*control);
+        }
         refreshComingDark(snapshot);
+        refreshRealmBoard(snapshot);
         refreshMarkers(snapshot);
         refreshDock(snapshot);
         revision_ = session_.viewRevision();

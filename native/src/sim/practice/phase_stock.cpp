@@ -22,6 +22,11 @@ void debit(RuntimeState& state, const Source& source, double amount)
     else *state.practiceStock[source.practice.value] -= amount;
 }
 
+void record_supplier(std::vector<RegionId>* suppliers, RegionId region)
+{
+    if (suppliers && std::ranges::find(*suppliers, region) == suppliers->end()) suppliers->push_back(region);
+}
+
 double local_currency(const RuntimeState& state, const Sources& sources, RegionId region)
 {
     double total = 0;
@@ -108,7 +113,8 @@ void record_meal_transfers(RuntimeState& state, RegionId destination,
 
 }
 
-double consume_meal_stock(RuntimeState& state, const Site& site, double amount, bool localOnly)
+double consume_meal_stock(RuntimeState& state, const Site& site, double amount, bool localOnly,
+                          std::vector<RegionId>* suppliers)
 {
     if (amount <= 0) return amount;
     const auto& edible = state.practiceVocabulary.edible;
@@ -127,6 +133,7 @@ double consume_meal_stock(RuntimeState& state, const Site& site, double amount, 
             *stock -= taken;
             remaining -= taken;
         }
+        if (remaining < amount) record_supplier(suppliers, site.regionId);
         return amount - remaining;
     }
 
@@ -151,6 +158,7 @@ double consume_meal_stock(RuntimeState& state, const Site& site, double amount, 
             pay_for_meal(state, site, sources, source.region, taken * price);
         }
         debit(state, source, taken);
+        record_supplier(suppliers, source.region);
         source.remaining -= taken;
         remaining -= taken;
         if (source.region != site.regionId) transfers.push_back({source.region, source.slot, source.practice, taken});
@@ -221,7 +229,7 @@ std::uint64_t MealReservations::admit_births(const RuntimeState& state, const Si
 namespace {
 
 double consume_reachable_stock(RuntimeState& state, const Site& site, TraitId trait, double amount,
-                               unsigned unit)
+                               unsigned unit, std::vector<RegionId>* suppliers = nullptr)
 {
     const bool localOnly = holder(state, site.regionId) != state.practiceVocabulary.player;
     const auto& sources = stock_sources(state, site, localOnly);
@@ -241,6 +249,7 @@ double consume_reachable_stock(RuntimeState& state, const Site& site, TraitId tr
         if (!eligible(source)) continue;
         const auto taken = std::min(remaining, source.remaining);
         add_debit(state, plan, source, trait, taken);
+        record_supplier(suppliers, source.region);
         remaining -= taken;
     }
     plan.ok = true;
@@ -250,9 +259,10 @@ double consume_reachable_stock(RuntimeState& state, const Site& site, TraitId tr
 
 } // namespace
 
-double consume_stage_stock(RuntimeState& state, const Site& site, TraitId trait, double amount)
+double consume_stage_stock(RuntimeState& state, const Site& site, TraitId trait, double amount,
+                           std::vector<RegionId>& suppliers)
 {
-    return consume_reachable_stock(state, site, trait, amount, 0);
+    return consume_reachable_stock(state, site, trait, amount, 0, &suppliers);
 }
 
 double consume_stock_units(RuntimeState& state, const Site& site, TraitId trait, double units, unsigned amountPerUnit)

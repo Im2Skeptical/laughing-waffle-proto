@@ -18,6 +18,15 @@
 #settlement-head { padding-right: 27dp; }
 .settlement-identity { display: flex; gap: 4dp; align-items: center; min-width: 0; }
 .settlement-selected:not(.settlement-screen) .settlement-identity { margin-right: 108dp; }
+.regional-stages.settlement-selected:not(.settlement-screen) .settlement-identity { margin-right: 138dp; }
+.stage-advance-button { position: absolute; top: 19dp; right: 29dp; height: 18dp; min-height: 0;
+  padding: 0 5dp; line-height: 16dp; font-size: 11dp; color: #f1cb87; }
+.settlement-screen .stage-advance-button { right: 6dp; top: 3dp; height: 23dp; line-height: 20dp; font-size: 12dp; }
+.stage-need { display: flex; gap: 7dp; padding: 3dp 0; border-top: 1dp #524936; }
+.stage-need > strong { width: 23%; }
+.stage-need > span { flex: 1; min-width: 0; color: #c8daa3; }
+.stage-need > span:last-child { flex: 1.8; color: #c9bd9f; }
+.stage-need.stage-short > span { color: #f1b29b; }
 .settlement-identity-copy { flex: 1; min-width: 0; }
 .settlement-name, .settlement-location { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .settlement-name { line-height: 23dp; }
@@ -288,6 +297,8 @@
 #layout-overlay #settlement-reading.reading-open, #layout-overlay #card-window.settlement-anchored.card-open {
   display: flex; flex-direction: column;
 }
+#layout-overlay #settlement-reading.stage-advance { left: 1.5%; top: 18%; width: 36%; height: 48%; }
+.settlement-screen #layout-overlay #settlement-reading.stage-advance { left: 22%; top: 17%; width: 44%; }
 #layout-overlay #cards-layer.settlement-anchored { background-color: #080b0929; }
 #settlement-reading .card-window-head h2, #card-window.settlement-anchored .card-window-head h2 { font-size: 17dp; }
 #settlement-reading .card-window-head button, #card-window.settlement-anchored .card-window-head button {

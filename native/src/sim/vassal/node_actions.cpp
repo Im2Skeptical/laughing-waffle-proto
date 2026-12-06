@@ -1085,7 +1085,12 @@ std::vector<ShopQuote> quote_shop(const RuntimeState& state, const runtime::Vass
         if (scratch) {
             auto trial = node;
             const Value::Object payload{{"offerId", Value(offer.offerId)}};
-            const auto result = purchase(*scratch, detachedActor, trial, Value(payload), &quote.price);
+            auto result = purchase(*scratch, detachedActor, trial, Value(payload), &quote.price);
+            if (!result && offer.intervention.kind == "mandate" && result.reason == "invalidMandateSlot") {
+                auto replacement = payload;
+                replacement.emplace_back("toIndex", Value(0.));
+                result = purchase(*scratch, detachedActor, trial, Value(std::move(replacement)), &quote.price);
+            }
             quote.reason = result.reason;
             if (result) {
                 const auto sequence = next_purchase_sequence(node);

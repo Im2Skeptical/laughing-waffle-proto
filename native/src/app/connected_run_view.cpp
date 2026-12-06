@@ -65,6 +65,7 @@ Second elapsedMoonTime(Second second)
 
 void View::resetRun()
 {
+    showRealmBoard(false);
     hideRunOutcome();
     seenOutcome_.reset();
     confirmedAdvance_.reset();
@@ -77,6 +78,59 @@ void View::resetRun()
     element("prestige-accent").SetInnerRML("");
     showComingDark(false);
     visible(element("run-advance"), false);
+}
+
+void View::refreshRealmBoard(const Snapshot* snapshot)
+{
+    using namespace markup;
+    auto& readout = element("realm-prestige");
+    const bool regional = snapshot && snapshot->realm.has_value();
+    document_->SetClass("regional-stages", regional);
+    if (!regional) {
+        if (realmOpen_) showRealmBoard(false);
+        return;
+    }
+    std::string tooltip = "Prestige last Moon";
+    std::string cards;
+    unsigned active = 0;
+    for (const auto& entry : *snapshot->realm) {
+        if (entry.active) ++active;
+        const auto income = "+" + std::to_string(entry.income);
+        if (entry.label.empty()) {
+            cards += entry.active ? "<div class=\"realm-card realm-empty\">Empty slot</div>" :
+                "<div class=\"realm-card realm-empty\">Locked slot</div>";
+            continue;
+        }
+        tooltip += " · " + entry.label + " " + income + (entry.active ? "" : " (Inactive)");
+        cards += "<div class=\"realm-card" + std::string(entry.active ? "" : " inactive") + "\">" +
+            cardIcon("prestige") + "<strong>" + escape(entry.label) + "</strong><p>" +
+            escape(entry.rule) + "</p><span class=\"realm-income\">" + income +
+            " last Moon</span>" + (entry.active ? "" : "<small>Inactive</small>") + "</div>";
+    }
+    if (tooltip != prestigeHelp_) readout.SetAttribute("data-help", prestigeHelp_ = std::move(tooltip));
+    const auto caption = number(snapshot->prestige) + " Prestige";
+    if (readout.GetAttribute<Rml::String>("aria-label", "") != caption) {
+        readout.SetAttribute("aria-label", caption);
+        readout.SetInnerRML(escape(caption));
+    }
+    if (!realmOpen_) return;
+    auto html = "<p class=\"quiet\">" + std::to_string(active) +
+        " active slots · Mandates pay Prestige in Rite.</p><div class=\"realm-cards\">" + cards + "</div>";
+    if (html != realmMarkup_) element("realm-body").SetInnerRML(realmMarkup_ = std::move(html));
+}
+
+void View::showRealmBoard(bool open)
+{
+    const auto* snapshot = session_.displayed();
+    if (open && (!snapshot || !snapshot->realm)) return;
+    if (realmOpen_ == open) return;
+    realmOpen_ = open;
+    element("realm-shade").SetClass("shown", open);
+    element("realm-prestige").SetAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+        refreshRealmBoard(snapshot);
+        element("realm-close").Focus();
+    } else if (shell_.screen() == Screen::game) element("realm-prestige").Focus();
 }
 
 void View::refreshComingDark(const Snapshot* snapshot)

@@ -176,7 +176,10 @@ bool food(RuntimeState& state, StageContext& context)
         for (auto& stock : state.tables.view(state.tables.at(*site.neutral).stocks))
             stock.stock = std::min(stock.capacity, stock.stock + stock.replenishment);
     }
-    if (state.regionalStages) practice::activate(state, content::Activation::feast);
+    if (state.regionalStages) {
+        regional::clear_meal_suppliers(state);
+        practice::activate(state, content::Activation::feast);
+    }
     else {
         practice::activate(state, content::Activation::food, content::Stage::preRouting);
         practice::activate(state, content::Activation::food, content::Stage::postRouting);
@@ -192,7 +195,9 @@ bool food(RuntimeState& state, StageContext& context)
         const auto saved = modifier == modifiers.end() ? 0 : std::clamp(modifier->value, 0.0, demand);
         const auto overhead = meal_overhead(state, site);
         const auto stock = demand - saved + overhead;
-        work[id.value] = {saved, stock, overhead, practice::consume_meal_stock(state, site, stock, true)};
+        auto* suppliers = state.regionalStages ?
+            &state.regionalStages->regions[site.regionId.value].lastNeeds[static_cast<unsigned>(regional::Need::edible)].sources : nullptr;
+        work[id.value] = {saved, stock, overhead, practice::consume_meal_stock(state, site, stock, true, suppliers)};
     }
 
     const auto regions = state.tables.view(state.hot.world.regions);
@@ -201,7 +206,9 @@ bool food(RuntimeState& state, StageContext& context)
         auto& site = settlement::site_at(state, id);
         const auto [saved, demand, overhead, local] = work[id.value];
         const auto shortage = demand - local;
-        const auto consumed = local + (shortage > 0 ? practice::consume_meal_stock(state, site, shortage, false) : 0);
+        auto* suppliers = state.regionalStages ?
+            &state.regionalStages->regions[site.regionId.value].lastNeeds[static_cast<unsigned>(regional::Need::edible)].sources : nullptr;
+        const auto consumed = local + (shortage > 0 ? practice::consume_meal_stock(state, site, shortage, false, suppliers) : 0);
         auto& settlement = site.detailedState;
         settlement.mealRelief = DetailedSettlementMealRelief{state.hot.tSec, regions[site.regionId.value].controller,
                                                             std::max(0.0, consumed - local), shortage, consumed >= demand};

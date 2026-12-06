@@ -91,6 +91,7 @@ void View::refreshHelp()
                 text += " · ";
                 text += labels[static_cast<std::size_t>(region->holder)];
                 if (region->hasSite) text += " · " + std::to_string(std::llround(region->population)) + " residents";
+                if (region->stage) text += " · " + region->stage->summary();
             }
         }
     }
@@ -287,6 +288,7 @@ bool View::back()
     else if (shell_.screen() == Screen::game && loadingVisible_) shell_.cancelOpening();
     else if (openingTour_) shell_.pause();
     else if (backCards()) return true;
+    else if (realmOpen_) showRealmBoard(false);
     else if (settlementReadingOpen_) closeSettlementReading();
     else if (shownOutcome_) hideRunOutcome(true);
     else if (moonReport_) showMoonReference(false);
@@ -334,6 +336,8 @@ bool View::key(SDL_Event event)
         if (dialog_) {
             auto& other = element(focus == &element("dialog-back") ? "dialog-confirm" : "dialog-back");
             other.Focus(true);
+        } else if (realmOpen_) {
+            element("realm-close").Focus(true);
         } else if (helpPage_ != HelpPage::closed || cardOverlayOpen() || settlementReadingOpen_ ||
             shopOpen_ || (shell_.screen() == Screen::game && !lifeModal_.empty())) {
             Rml::ElementList controls;
@@ -652,7 +656,8 @@ void View::pointer(const SDL_Event& event)
         const auto eventTime = event.button.timestamp ? SDL_NS_TO_MS(event.button.timestamp) : SDL_GetTicks();
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
             keyboardHelp_ = false;
-            const bool worldInput = game && !overDockAction(pointer_) && !(shopOpen_ && contains(bounds("shop-decision"), pointer_));
+            const bool worldInput = game && !realmOpen_ && !overDockAction(pointer_) &&
+                !(shopOpen_ && contains(bounds("shop-decision"), pointer_));
             touch_ = event.button.which == SDL_TOUCH_MOUSEID;
             if (touch_ || !contains(plot(), pointer_)) hoverSecond_.reset();
             pointerDown_ = true;
@@ -719,7 +724,7 @@ void View::pointer(const SDL_Event& event)
                     contains(bounds("settlement-reading-scroll"), pointer_)) drag_ = Drag::settlementReading;
                 else if (touch_ && cardOverlayOpen() &&
                     contains(bounds(inspectedCard_ ? "card-window-scroll" : "research-scroll"), pointer_)) drag_ = Drag::cards;
-                if (!dialog_ && touch_ && drag_ == Drag::none && !overGraphInspector(pointer_) &&
+                if (!dialog_ && !realmOpen_ && touch_ && drag_ == Drag::none && !overGraphInspector(pointer_) &&
                     !(graphicsOpen_ && contains(bounds("map-graphics"), pointer_))) {
                     if (game && !lifeOpen_ && contains(bounds("settlement-scroll"), pointer_)) {
                         drag_ = Drag::panel;
@@ -935,6 +940,7 @@ void View::activate(Rml::Element& control)
         return;
     }
     if (helpPage_ != HelpPage::closed) return;
+    if (realmOpen_ && op != "realm-close") return;
 #if WAFFLE_DEV_CASES
     if (activateCaseTools(op, id)) return;
 #endif
@@ -944,6 +950,7 @@ void View::activate(Rml::Element& control)
         return;
     }
     if (op == "pause" && shell_.screen() == Screen::game) {
+        if (realmOpen_) showRealmBoard(false);
         shell_.pause();
         return;
     }
@@ -977,7 +984,9 @@ void View::activate(Rml::Element& control)
         activateRun(op, id);
         return;
     }
-    if (op == "coming-dark") {
+    if (op == "realm-close" || op == "realm-toggle") {
+        showRealmBoard(op == "realm-toggle" && !realmOpen_);
+    } else if (op == "coming-dark") {
         if (session_.displayed() && !session_.opening()) showComingDark(!chaosOpen_);
     } else if (op == "graphics") showGraphics(!graphicsOpen_);
     else if (op.starts_with("graphics-")) toggleGraphic(op);

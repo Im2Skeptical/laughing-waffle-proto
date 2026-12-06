@@ -146,10 +146,15 @@ Value export_extension(const RuntimeState& state)
         const auto& region = state.regionalStages->regions.at(entry.id.value);
         Value needs(Value::Object{});
         for (std::size_t i = 0; i < need_names.size(); ++i) {
-            const auto [required, supplied] = region.lastNeeds[i];
-            if (!required) continue;
-            needs.set(std::string(need_names[i]), Value(Value::Object{
-                {"required", Value(double(required))}, {"supplied", Value(supplied)}}));
+            const auto& supply = region.lastNeeds[i];
+            if (!supply.required) continue;
+            Value reading(Value::Object{{"required", Value(double(supply.required))}, {"supplied", Value(supply.supplied)}});
+            if (!supply.sources.empty()) {
+                Value::Array sources;
+                for (const auto source : supply.sources) sources.emplace_back(std::string(state.name(source)));
+                reading.set("sources", Value(std::move(sources)));
+            }
+            needs.set(std::string(need_names[i]), std::move(reading));
         }
         regions.set(std::string(state.name(entry.id)), Value(Value::Object{
             {"stage", Value(std::string(settings_for(region.stage).name))},
@@ -199,7 +204,16 @@ void import_extension(RuntimeState& state, const Value& extension)
             const auto supplied = required(need.value, "supplied").as_number();
             if (!(amount > 0 && supplied >= 0 && supplied <= amount))
                 throw std::invalid_argument("Invalid regional stages supply");
-            region.lastNeeds[name - need_names.begin()] = {amount, supplied};
+            auto& supply = region.lastNeeds[name - need_names.begin()];
+            supply = {amount, supplied};
+            if (const auto* sources = need.value.find("sources")) {
+                for (const auto& source : sources->as_array()) {
+                    const auto id = state.find_id<RegionId>(source.as_string());
+                    if (!id || id.value >= target.size() || std::ranges::find(supply.sources, id) != supply.sources.end())
+                        throw std::invalid_argument("Invalid regional stages supplier");
+                    supply.sources.push_back(id);
+                }
+            }
         }
     }
     for (const auto& site : state.tables.view(state.hot.world.sites)) {
@@ -256,9 +270,22 @@ bool needs_met(const Region& region)
     return std::ranges::all_of(region.lastNeeds, [](const auto& need) { return need.supplied >= need.required; });
 }
 
+void clear_meal_suppliers(RuntimeState& state)
+{
+    for (auto& region : state.regionalStages->regions)
+        region.lastNeeds[static_cast<unsigned>(Need::edible)].sources.clear();
+}
+
 void supply_needs(RuntimeState& state)
 {
-    for (auto& region : state.regionalStages->regions) region.lastNeeds = {};
+    const auto edible = static_cast<unsigned>(Need::edible);
+    for (auto& region : state.regionalStages->regions)
+        for (std::size_t i = 0; i < region.lastNeeds.size(); ++i) {
+            auto& supply = region.lastNeeds[i];
+            supply.required = 0;
+            supply.supplied = 0;
+            if (i != edible) supply.sources.clear();
+        }
     for (const auto id : settlement::active_sites(state)) {
         const auto& site = settlement::site_at(state, id);
         auto& region = state.regionalStages->regions[site.regionId.value];
@@ -273,12 +300,16 @@ void supply_needs(RuntimeState& state)
         if (rank + 1 < settings.size() && population >= settings[rank + 1].threshold) plan(settings[rank + 1]);
         for (std::size_t i = 0; i < region.lastNeeds.size(); ++i) {
             auto& need = region.lastNeeds[i];
-            if (!need.required) continue;
-            if (i == static_cast<unsigned>(Need::edible)) {
+            if (!need.required) {
+                need.sources.clear();
+                continue;
+            }
+            if (i == edible) {
                 const auto& relief = site.detailedState.mealRelief;
                 need.supplied = relief && relief->fullyFed ? 1 : 0;
             } else {
-                need.supplied = practice::consume_stage_stock(state, site, state.find_id<TraitId>(need_names[i]), need.required);
+                need.supplied = practice::consume_stage_stock(state, site, state.find_id<TraitId>(need_names[i]),
+                    need.required, need.sources);
             }
         }
     }

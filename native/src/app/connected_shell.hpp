@@ -22,7 +22,8 @@ public:
     void update();
     void show(Screen screen);
     void start(std::string_view seed);
-    void chooseNewGame(std::string_view seed = {});
+    void chooseNewGame(std::string_view seed = {}, bool regionalStages = false);
+    bool newGameRegionalStages() const { return newLaunch_ && newLaunch_->regionalStages; }
     void chooseLoad();
     void selectSlot(Slot slot);
     void confirmOverwrite();

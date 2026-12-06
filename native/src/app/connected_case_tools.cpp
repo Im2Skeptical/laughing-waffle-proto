@@ -131,7 +131,8 @@ std::string View::caseToolsMarkup() const
         "<div class=\"shell-secondary\" role=\"group\" aria-label=\"Seeded run\">"
         "<div class=\"seed-row\"><label for=\"seed\">World seed</label>"
         "<input id=\"seed\" type=\"text\" maxlength=\"10\" value=\"42\" /></div>" +
-        button("dev-seed", {}, "Start seeded run") + "</div></div>";
+        button("dev-seed", {}, "Start seeded run") +
+        button("dev-regional-stages", {}, "New game · Regional Stages") + "</div></div>";
     return html;
 }
 
@@ -160,6 +161,11 @@ bool View::activateCaseTools(std::string_view op, const std::string& id)
         if (parsed.ec == std::errc{} && parsed.ptr == id.data() + id.size()) shell_.openLinkedCase(index);
     } else if (op == "dev-seed") startFromSeed();
     else if (op == "dev-copy") shell_.copyCaseDetails();
+    else if (op == "dev-regional-stages") {
+        const auto& seed = static_cast<Rml::ElementFormControl&>(element("seed"));
+        shell_.chooseNewGame(seed.GetValue(), true);
+        if (shell_.screen() == Screen::newGame) showCaseTools(false);
+    }
     return true;
 }
 

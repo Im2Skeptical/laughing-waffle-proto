@@ -9,6 +9,18 @@
 #life-route-plane { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #life-route-tools { position: absolute; top: 4dp; right: 4dp; display: flex; gap: 3dp; z-index: 4; }
 #life-route-tools button { min-height: 22dp; padding: 1dp 6dp; }
+.next-choices #life-route-tools { display: none; }
+.next-choices #life-route { background-color: #20281f; }
+.next-choices-page { position: absolute; left: 3%; right: 3%; top: 5%; bottom: 4%; }
+.next-choices-page h2 { margin: 0 0 7dp; color: #f2d7a5; }
+.next-choice-cards { display: flex; gap: 7dp; flex-wrap: wrap; }
+.next-choice-card { min-width: 0; width: 18.5%; min-height: 80dp; box-sizing: border-box;
+  white-space: normal; padding: 6dp; text-align: left; color: #ecdab3;
+  border-color: #987c4b; background-color: #30392a; }
+.next-choice-card strong, .next-choice-card span, .next-choice-card small { display: block; }
+.next-choice-card strong { color: #f2d7a5; margin-bottom: 3dp; }
+.next-choice-card span { font-size: 12dp; line-height: 13dp; }
+.next-choice-card small { color: #e1a28b; }
 #life-hud { display: none; position: absolute; left: 0; right: 0; top: 0; height: 9%; }
 #life-screen.with-hud #life-hud { display: block; pointer-events: auto; }
 #life-inspector { display: none; position: absolute; left: 4%; top: 28%; width: 28%; max-height: 39%;

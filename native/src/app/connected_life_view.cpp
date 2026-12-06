@@ -329,8 +329,24 @@ void View::refreshLife(const Snapshot& snapshot)
     const auto node = std::ranges::find(life_.nodes, lifeNode_, &LifeNode::id);
     const bool showGraph = !choosing;
     screen.SetClass("with-route", showGraph);
+    screen.SetClass("next-choices", life_.nextChoicesOnly);
     std::string graph;
-    if (showGraph) {
+    if (showGraph && life_.nextChoicesOnly) {
+        graph = "<div class=\"next-choices-page\"><h2>Next choices</h2><div class=\"next-choice-cards\">";
+        for (const auto& entry : life_.nodes) {
+            if (entry.status != NodeStatus::available) continue;
+            const auto caption = "<strong>" + escape(entry.label) + "</strong><span>" +
+                escape(entry.description) + "</span>" + (entry.risky ? "<small>Risk</small>" : "");
+            graph += "<button class=\"button next-choice-card\" data-op=\"life-enter\" data-id=\"" +
+                escape(entry.id) + "\"" + (disabled ? " disabled=\"disabled\"" : "") + ">" + caption + "</button>";
+        }
+        graph += "</div>";
+        if (!life_.decision.empty() && !life_.progress && !showDecision && !showShop && !inspecting && !showRecap)
+            graph += button("life-open-decision", {}, life_.shop ? "Return to shop" : "Open " + life_.decision,
+                "decision", {}, disabled);
+        else if (readOnly) graph += "<p class=\"quiet\">Return to Present to enter a node.</p>";
+        graph += "</div>";
+    } else if (showGraph) {
         for (const auto& entry : life_.nodes) {
             const bool pinned = std::ranges::find(lifePins_, entry.id) != lifePins_.end();
             const bool chosen = entry.id == lifeNode_;
@@ -365,11 +381,11 @@ void View::refreshLife(const Snapshot& snapshot)
     const bool armed = life_.decision.empty() && node != life_.nodes.end() && node->status == NodeStatus::available;
     const bool canReopen = (node != life_.nodes.end() && node->status == NodeStatus::current) ||
         (!life_.decision.empty() && life_.current.empty());
-    const bool showRouteAction = showGraph && !showShop && !showRecap && !showDecision && !inspecting &&
+    const bool showRouteAction = showGraph && !life_.nextChoicesOnly && !showShop && !showRecap && !showDecision && !inspecting &&
         (armed || (canReopen && !life_.progress));
 
     std::string reading;
-    if (showGraph && !showShop && node != life_.nodes.end() && !showDecision && !showRecap && !inspecting) {
+    if (showGraph && !life_.nextChoicesOnly && !showShop && node != life_.nodes.end() && !showDecision && !showRecap && !inspecting) {
         reading = nodeInspection(life_, *node);
         if (!readOnly && (std::ranges::find(lifePins_, node->id) != lifePins_.end() ||
                 plannedLifeRoute(life_, {static_cast<std::size_t>(node - life_.nodes.begin())}))) {
@@ -385,7 +401,7 @@ void View::refreshLife(const Snapshot& snapshot)
         positionLifeReader();
     }
     if (!showShop && !showDecision && !showRecap && !inspecting) {
-        if (readOnly) reading += "<p class=\"quiet\">Preview · Return to Live to act.</p>";
+        if (readOnly && !life_.nextChoicesOnly) reading += "<p class=\"quiet\">Preview · Return to Live to act.</p>";
         else if (life_.progress) {
             const auto [start, end] = *life_.progress;
             const auto shown = std::clamp(snapshot.second, start, end);
@@ -617,7 +633,7 @@ void View::syncLifeRouteCamera()
 
 void View::drawLifePaths()
 {
-    if (document_->IsClassSet("life-choosing")) return;
+    if (document_->IsClassSet("life-choosing") || life_.nextChoicesOnly) return;
     const auto area = bounds("life-route");
     const auto plane = bounds("life-route-plane");
     const SDL_Rect clip{static_cast<int>(area.x + 1), static_cast<int>(area.y + 1),

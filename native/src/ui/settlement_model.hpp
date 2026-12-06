@@ -137,6 +137,12 @@ PracticeSupport readPracticeSupport(const sim::RuntimeState&, const sim::runtime
     bool scholar, std::optional<std::span<const sim::runtime::StructureCell>> board = {});
 
 struct SettlementReading {
+    struct Advance {
+        std::string next, benefits;
+        unsigned threshold{}, streak{}, moons{};
+        std::vector<Reading> needs;
+    };
+    std::optional<Advance> advance;
     std::optional<SettlementOverview> overview;
     std::optional<StorefrontReading> storefront;
     std::optional<MoonReading> moon;

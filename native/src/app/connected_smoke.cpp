@@ -7,6 +7,7 @@
 #include "frame_stats.hpp"
 #include "sdl_asset_file.hpp"
 #include "sim/practice/stock.hpp"
+#include "sim/settlement/mandates.hpp"
 #include "sim/territory/detail.hpp"
 #include "timegraph/anchor.hpp"
 
@@ -50,6 +51,10 @@ struct InteractionProbe {
     void run(Session& session, const SaveSlots& store);
     void timeInspection(Session& session);
     void fit(std::string_view checkpoint);
+#if WAFFLE_DEV_CASES
+    void regionalShell(Session& session, const SaveSlots& store);
+    void courtPlacement(Session& session);
+#endif
     void shellRecovery(Session& session, const SaveSlots& store);
     void shellPreferences(Session& session);
     void territory(Session& session, const SaveSlots& store, const std::filesystem::path& fixture);
@@ -214,6 +219,7 @@ void InteractionProbe::fit(std::string_view checkpoint)
         "header", "screen-dock", "graph-control-row", "graph-labels", "run-controls", "graph-moon-reference",
         "panel", "settlement-scroll", "life-candidate-rail", "life-tableau",
         "research-library", "card-window", "shop-decision", "shop-composer",
+        "realm-board",
         "shell-content", "shell-panel", "opening", "outcome-dialog", "help-pin-panel", "coming-dark",
     };
     constexpr std::array<std::string_view, 6> captionFrames{
@@ -247,6 +253,8 @@ void InteractionProbe::fit(std::string_view checkpoint)
         if (!panel || !panel->IsVisible(true)) continue;
         if (!fits(rect(*panel, BoxArea::Border), outer, rounding)) fail(*panel, "extends outside the fitted area");
     }
+    if (view.stageAdvanceOpen_ && !fits(rect(view.element("settlement-reading"), BoxArea::Border), outer, rounding))
+        fail(view.element("settlement-reading"), "extends outside the fitted area");
     const auto audit = [&](auto&& visit, Rml::Element& node) -> void {
         if (!node.IsVisible(true)) return;
         if (node.IsClassSet("shop-tableau") &&
@@ -254,7 +262,8 @@ void InteractionProbe::fit(std::string_view checkpoint)
             fail(node, "extends outside the Shop board area");
         const bool relicDestinations = node.GetId() == "life-tableau-body" && view.life_.decision == "Relic" &&
             view.lifeReadingChoice_ && view.life_.choices.size() > 5;
-        if (named(scrollCollections, node.GetId()) || relicDestinations) return;
+        const bool stageReading = view.stageAdvanceOpen_ && node.GetId() == "settlement-reading-scroll";
+        if ((named(scrollCollections, node.GetId()) && !stageReading) || relicDestinations) return;
         const auto& style = node.GetComputedValues();
         if ((style.overflow_y() == Overflow::Auto || style.overflow_y() == Overflow::Scroll) &&
             node.GetScrollHeight() > node.GetClientHeight() + rounding)
@@ -294,6 +303,85 @@ void checkScreenFit(View& view, std::string_view checkpoint)
     const SmokeFrame frame;
     InteractionProbe{view, frame}.fit(checkpoint);
 }
+
+#if WAFFLE_DEV_CASES
+void InteractionProbe::regionalShell(Session& session, const SaveSlots& store)
+{
+    auto& shell = view.shell_;
+    click("[data-op=dev-tools]", true);
+    present("regional-launcher");
+    click("[data-op=dev-regional-stages]", true);
+    require(shell.screen() == Screen::newGame && shell.newGameRegionalStages(), "Prototype did not open the slot book");
+    present("regional-new-game");
+    click("[data-op=slot][data-id='1']", true);
+    waitFor(session, [&] {
+        shell.update();
+        return !session.opening() && session.liveSnapshot() && !view.loadingVisible_ && view.terrainReady() &&
+            store.inspect(Slot::first).metadata.has_value();
+    }, present);
+    require(session.liveSnapshot()->realm.has_value(), "Regional New Game opened the default ruleset");
+    view.finishOpeningTour();
+    present(nullptr);
+    if (session.previewing()) click("#live", true);
+    present("regional-opened");
+    const auto original = session.liveDigest();
+    click("#game-menu", true);
+    require(shell.screen() == Screen::pause, "Prototype did not open Save and menu");
+    click("#title-game", true);
+    require(shell.screen() == Screen::title, "Prototype save did not return to title");
+    click("[data-op=load]", true);
+    click("[data-op=slot][data-id='1']", true);
+    waitFor(session, [&] { return !session.opening() && !view.loadingVisible_; }, present);
+    shell.update();
+    require(session.liveSnapshot() && session.liveSnapshot()->realm &&
+        session.liveDigest() == original, "Reload did not restore the prototype opening");
+    present("regional-loaded");
+    std::puts("Regional Stages New Game and native save reload passed");
+}
+
+void InteractionProbe::courtPlacement(Session& session)
+{
+    if (!view.life_.shop || !view.life_.shop->realm) return;
+    const auto& shop = *view.life_.shop;
+    require(shop.offers.size() == 3, "Court did not show three offers");
+    const auto initial = session.liveDigest();
+    const auto offer = shop.offers.front().id;
+    const auto ticket = "[data-op=life-offer][data-id='" + offer + "']";
+    const auto realm = *shop.realm;
+    const auto place = [&](bool replace) {
+        const auto slot = std::ranges::find_if(realm, [&](const auto& item) {
+            return item.active && item.label.empty() != replace;
+        });
+        if (slot == realm.end()) return;
+        const auto i = static_cast<std::size_t>(slot - realm.begin());
+        click(ticket.c_str(), true);
+        const auto target = "[data-op=life-mandate-slot][data-id='" + std::to_string(i) + "']";
+        click(target.c_str(), true);
+        require(view.life_.shop->stagedMandate == i, "Court did not stage into the tapped slot");
+        const auto& staged = view.life_.shop->staged.front();
+        require(staged.price.prestige == sim::regional::mandate_price +
+            (replace ? sim::regional::replacement_price : 0), "Court staged the wrong quote");
+        present(replace ? "court-replacement" : "court-install");
+        const auto undo = "[data-op=life-undo-purchase][data-id='" + staged.id + "']";
+        click(undo.c_str(), true);
+        require(!view.life_.shop->stagedMandate && session.liveDigest() == initial,
+            "Undo did not restore offers without changing live state");
+    };
+    place(false);
+    place(true);
+    std::puts("Court touch passed: staged installation and replacement, then undid both");
+}
+
+void regionalShellSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store)
+{
+    InteractionProbe{view, frame}.regionalShell(session, store);
+}
+
+void courtPlacementSmoke(Session& session, View& view, const SmokeFrame& frame)
+{
+    InteractionProbe{view, frame}.courtPlacement(session);
+}
+#endif
 
 namespace {
 

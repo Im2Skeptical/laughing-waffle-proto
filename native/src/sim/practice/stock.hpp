@@ -69,7 +69,7 @@ struct PlannedProvider {
 using Sources = Buffer<Source, 128>;
 // Scratch is overwritten by the next Stock source query on this thread.
 Sources& stock_sources(const RuntimeState& state, const Site& site, bool localOnly,
-                       FactionId beneficiary = {});
+                       FactionId beneficiary = {}, bool includeEmpty = false);
 void plan_stock_into(StockPlan& result, const RuntimeState& state, const Site& site,
                      std::span<const content::StockInput> consume,
                      std::span<const content::StockInput> require,
@@ -128,7 +128,8 @@ bool apply_stock(RuntimeState& state, const runtime::Site& site, const StockPlan
 
 // Meals debit actual Edible only and may be partly supplied. The Food stage
 // calls the local pass for every site before routing any shortage.
-double consume_meal_stock(RuntimeState& state, const runtime::Site& site, double amount, bool localOnly);
+double consume_meal_stock(RuntimeState& state, const runtime::Site& site, double amount, bool localOnly,
+                          std::vector<runtime::RegionId>* suppliers = nullptr);
 inline constexpr unsigned people_per_edible = 30;
 struct MealReservations {
     void reset(const RuntimeState& state);
@@ -139,7 +140,8 @@ struct MealReservations {
 private:
     std::vector<double> practices, markets;
 };
-double consume_stage_stock(RuntimeState& state, const runtime::Site& site, runtime::TraitId trait, double amount);
+double consume_stage_stock(RuntimeState& state, const runtime::Site& site, runtime::TraitId trait, double amount,
+                           std::vector<runtime::RegionId>& suppliers);
 double consume_stock_units(RuntimeState& state, const runtime::Site& site, runtime::TraitId trait,
                            double units, unsigned amountPerUnit);
 double garrison_upkeep_cost(const RuntimeState& state, const runtime::Site& site);

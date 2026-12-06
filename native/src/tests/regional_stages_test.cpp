@@ -131,6 +131,8 @@ void check_growth(RuntimeState state)
             const auto saved = export_native_state(state);
             const auto restored = admit_native_state(saved);
             require(state_digest(restored) == state_digest(state), "Proving streak did not survive save");
+            const auto& suppliers = restored.regionalStages->regions[site.regionId.value].lastNeeds[1].sources;
+            require(suppliers == std::vector{site.regionId}, "Construction supplier did not survive save");
         }
     }
     require(site.detailedState.unlockedPracticeSlots == 4, "Town slots were not unlocked");

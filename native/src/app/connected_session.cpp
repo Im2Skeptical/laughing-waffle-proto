@@ -195,6 +195,7 @@ Snapshot snapshot(const RuntimeState& state, bool live,
     result.second = static_cast<Second>(state.hot.tSec);
     result.year = state.hot.year;
     result.prestige = state.hot.civilization.prestige.value_or(0);
+    if (state.regionalStages) result.realm = readRealmBoard(state);
     if (state.hot.civilization.treasury) result.grossPrestige = state.hot.civilization.treasury->grossIncome;
     result.capital = state.name(state.hot.civilization.capitalRegionId);
     result.terminal = state.hot.runStatus && state.hot.runStatus->complete;
@@ -234,6 +235,7 @@ Snapshot snapshot(const RuntimeState& state, bool live,
         region.food = data.food;
         region.currency = data.currency;
         region.housing = data.housing;
+        if (state.regionalStages) region.stage = readRegionalStage(state, source.id.value);
         region.loyalSharePercent = data.loyalSharePercent;
         region.holdingForce = data.holdingForce;
         region.requiredForce = data.requiredForce;
@@ -323,7 +325,8 @@ void Session::open(const Launch& launch)
                 return readBrowserSave(wire);
             }
             const auto& config = field(wire, "gameConfig");
-            auto base = sim::build_new_game(launch.seed, sim::browser::import_game_config(config), &config);
+            auto base = sim::build_new_game(launch.seed, sim::browser::import_game_config(config), &config,
+                launch.regionalStages);
             auto live = base;
             sim::initialize_replay_clock(live);
             return {std::move(base), {}, std::move(live)};
@@ -929,7 +932,7 @@ core::json::Value Session::caseSnapshot() const
 {
     if (!run_ || opening_ || busy()) throw std::invalid_argument("Wait for the run to finish opening or applying a decision");
     if (previewing() && !previewReady()) throw std::invalid_argument("Wait for the displayed forecast second to finish loading");
-    return sim::browser::export_game_state(sim::export_runtime(previewState_ ? *previewState_ : *run_->live));
+    return sim::export_native_state(previewState_ ? *previewState_ : *run_->live);
 }
 #endif
 

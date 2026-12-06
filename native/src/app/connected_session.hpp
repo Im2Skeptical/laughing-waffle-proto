@@ -25,6 +25,7 @@ struct Launch {
     Second horizon = 32000;
     bool nativeSave{};
     bool longBenchmark{};
+    bool regionalStages{};
 #if WAFFLE_DEV_CASES
     std::shared_ptr<const CaseFile> caseFile;
     bool fromCaseLink{}, caseSandbox{};

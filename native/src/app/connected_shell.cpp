@@ -201,11 +201,12 @@ void Shell::start(std::string_view seed)
     }
 }
 
-void Shell::chooseNewGame(std::string_view seed)
+void Shell::chooseNewGame(std::string_view seed, bool regionalStages)
 {
     if (session_.busy()) return;
     newLaunch_ = newLaunch(seed);
     if (!newLaunch_) return;
+    newLaunch_->regionalStages = regionalStages;
     newBack_ = screen_;
     show(Screen::newGame);
 }

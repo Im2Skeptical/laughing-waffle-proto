@@ -112,12 +112,15 @@ struct ShopPiece {
 };
 
 struct ShopReading {
-    std::string region, funds, total;
+    std::string region, funds, total, stage;
     std::vector<ShopItem> offers, staged;
     std::vector<std::string> cells;
     std::vector<ShopPiece> practices, discarded, structures, demolished;
     std::size_t capacity{};
     bool changed{};
+    std::optional<RealmBoard> realm;
+    std::optional<std::size_t> stagedMandate;
+    std::string replacementPrice;
     ShopCost checkoutPrice;
 };
 
@@ -137,6 +140,7 @@ struct LifeReading {
     bool choosingFounder{};
     bool shopSpecialty{};
     bool atlasDecision{};
+    bool nextChoicesOnly{};
     std::optional<VassalStatus> status;
 };
 

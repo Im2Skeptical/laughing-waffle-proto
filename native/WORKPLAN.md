@@ -2,6 +2,18 @@
 
 ## Handoff
 
+- **7 Dec 2026, Regional Stages step 4** (`proto/stops-simple-moon`).
+  The [playable slice report](proto/regional-stages/history/2026-12-07-step-4.md)
+  covers the Development New Game option, stage and supply readings, Realm
+  and Court, the six-phase Moon, single-population Demographics, and the
+  next-choice Life Map. Both Windows phone presets passed fresh opens for
+  eleven cases and the New Game and slot reload flow. The arm64 Development
+  APK and replay-derived cases are served at http://192.168.1.103:5205/.
+  Development CTest passed 71 tests and full native verification passed
+  166 checks. Summary at
+  artifacts/verify-native/20261206T214355415Z-ba0fcec9/summary.json.
+  Work remains uncommitted for parent review.
+
 - **7 Dec 2026, Regional Stages step 3c** (`proto/stops-simple-moon`).
   The [investigation and audit](proto/regional-stages/history/2026-12-07-step-3c.md)
   show why small allegiance cohorts rarely aged into elders. The prototype
