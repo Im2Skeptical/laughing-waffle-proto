@@ -85,8 +85,8 @@ Needs are supplied in Feast (§2), after meals.
   start with 20 residents, so the cap and the next requirement are the first
   objectives.
 - **Crown capital:** Town. **Crown provinces:** Village.
-- **Other regions:** the highest stage whose population cap is at least the
-  opening population, minimum Hamlet.
+- **Other regions:** the lowest stage whose population cap is at least the
+  opening population.
 - **Monster and empty regions:** Hamlet. The stage is shown but has no effect.
 
 A region the player takes keeps its stage. If its board has more Practices
