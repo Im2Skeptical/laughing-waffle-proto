@@ -1,6 +1,6 @@
 # Regional stages prototype: design spec
 
-**Status: draft 1 for Cam's review (6 Dec 2026).** The scope and decisions are
+**Status: draft 2, decisions settled (6 Dec 2026).** The scope and decisions are
 in [PLAN.md](PLAN.md). This spec is what implementation is delegated against.
 Values marked *tune* are first-pass numbers that the audit (§10) may change.
 
@@ -21,14 +21,12 @@ Each region has a stage: Hamlet, Village, Town or City.
 | Town | 500 | 4 | Gold |
 | City | 1,200 | 5 | Diamond |
 
-**Scale.** Cam suggested about 2,000 people for a City. The current economy
-supports about 100–200 people per region. The Crown capital targets 120 people.
-Meals take ceil(population / 30) Edible a moon, so 2,000 people would need 67
-Edible a moon. Practices yield 1–6 a moon. Draft 1 therefore scales the
-thresholds to today's economy, with the City threshold at 400. Two other ways
-to reach thousands: raise yields and meal sizes together, or let a stage raise
-the region's Output Multiplier. All values are settings, so any of these is a
-number change. **Decision 1.**
+**Scale (Cam, 6 Dec: accepted).** Cam suggested about 2,000 people for a
+City. Meals take ceil(population / 30) Edible a moon, so 2,000 people would
+need 67 Edible a moon. With today's cards, five Common Practices top out near
+15–20 Edible a moon (450–600 people). Only class engines (Measured Rations,
+Trail Provisioning) in every slot, fed by other regions, pass 67. The City
+threshold is therefore 400, fitted to today's economy. All values are settings.
 
 ### 1.2 Requirements
 
@@ -246,7 +244,7 @@ alone reproduces today's income. Unhappy realms earn less.
 
 **Name clash:** an Heirloom is already called "Mandate" (the once-per-life
 death prevention). In this ruleset, the prototype's content compile labels it
-"Reprieve". **Decision 2.**
+"Reprieve" (Cam, 6 Dec: accepted).
 
 ## 6. Practice slots and shop tiers
 
@@ -368,8 +366,9 @@ Everything follows the layout-parity rules, with the realm board and the
 "To advance" panel as additions. Coordinate with the UX thread and check with
 `--fit-smoke` at phone presets.
 
-## 12. Decisions for Cam
+## 12. Decisions
 
-1. **Scale:** the City threshold at 400 to fit today's economy (draft 1), or
-   about 2,000 with higher yields and meals?
-2. **Rename** the "Mandate" Heirloom to "Reprieve" in this ruleset?
+Settled by Cam on 6 Dec 2026:
+
+1. **Scale:** the City threshold is 400, fitted to today's food economy.
+2. **Rename:** the "Mandate" Heirloom is labelled "Reprieve" in this ruleset.

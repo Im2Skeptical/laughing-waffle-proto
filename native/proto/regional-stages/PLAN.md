@@ -43,10 +43,10 @@ display its systems need.
 | Access | Supply: needs are drawn as Stock each moon, from local and connected reach | Cam, 6 Dec |
 | Unhappy cohorts | Lose allegiance (become unaffiliated) instead of migrating | Cam, 6 Dec |
 | Piece phases | By job, not position | Cam, 6 Dec |
-| Stage values | Accepted as a starting point. Draft 1 rescales the City threshold; see DESIGN decision 1 | Cam, 6 Dec |
+| Stage values | Accepted as a starting point, with the City threshold at 400 to fit today's food economy | Cam, 6 Dec |
 | Biome requirements | In this pass | Cam, 6 Dec. Read "try it out in this pass" as referring to biome requirements |
 | Realm board | Mandates replace the population term of node Prestige | Cam, 6 Dec |
-| Open | DESIGN §12: City scale; renaming the Mandate Heirloom | Pending |
+| Mandate Heirloom | Labelled "Reprieve" in this ruleset | Cam, 6 Dec |
 
 ## Order of work
 
