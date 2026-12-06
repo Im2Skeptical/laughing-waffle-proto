@@ -3,6 +3,7 @@
 #include "sim/state/runtime_state.hpp"
 #include "sim/step/advance_second.hpp"
 #include "sim/step/stages.hpp"
+#include "sim/settlement/site_access.hpp"
 #include "sim/world/new_game.hpp"
 #include "tools/json_file.hpp"
 #include "tools/parity_masks.hpp"
@@ -404,12 +405,63 @@ std::filesystem::path scenario_config_file(std::string_view scenario)
     throw std::invalid_argument("new-game: no captured opening config for scenario " + std::string(scenario));
 }
 
+void run_regional_years(sim::RuntimeState& state, std::uint32_t seed, unsigned years, const std::filesystem::path& out)
+{
+    namespace regional = sim::regional;
+    Value::Array samples;
+    const auto record = [&] {
+        const auto extension = regional::export_extension(state);
+        const auto* records = extension.find("regions");
+        Value::Object regions;
+        for (const auto& region : state.tables.view(state.hot.world.regions)) {
+            if (region.controller != state.practiceVocabulary.player) continue;
+            const auto regionId = state.name(region.id);
+            auto row = *records->find(regionId);
+            const auto stage = state.regionalStages->regions[region.id.value].stage;
+            const auto* site = sim::settlement::detailed_site(state, region.id);
+            const auto population = site ? sim::settlement::population_totals(state, site->id).byResidency[0].total() : 0;
+            row.set("population", Value(double(population)));
+            row.set("cap", Value(double(regional::settings_for(stage).cap)));
+            regions.push_back({std::string(regionId), std::move(row)});
+        }
+        samples.emplace_back(Value::Object{{"year", Value(state.hot.year)}, {"second", Value(state.hot.tSec)},
+                                           {"regions", Value(std::move(regions))}});
+    };
+    const auto endSec = years * state.hot.seasonDurationSec * state.hot.seasons.size();
+    auto observedYear = state.hot.year;
+    auto best = regional::Stage::hamlet;
+    const auto observe = [&] {
+        for (const auto& region : state.tables.view(state.hot.world.regions))
+            if (region.controller == state.practiceVocabulary.player)
+                best = std::max(best, state.regionalStages->regions[region.id.value].stage);
+    };
+    record();
+    observe();
+    while (state.hot.tSec < endSec && sim::advance_one_second(state)) {
+        observe();
+        if (state.hot.year != observedYear) {
+            observedYear = state.hot.year;
+            record();
+        }
+    }
+    const bool terminal = state.hot.runStatus && state.hot.runStatus->complete;
+    Value result(Value::Object{
+        {"rulesetId", Value(std::string(regional::ruleset_id))}, {"seed", Value(double(seed))},
+        {"requestedYears", Value(double(years))}, {"endSecond", Value(state.hot.tSec)},
+        {"terminal", Value(terminal)}, {"highestPlayerStage", Value(std::string(regional::settings_for(best).name))},
+        {"years", Value(std::move(samples))}});
+    write_file(out, json::stringify(result) + '\n');
+    std::cout << "Seed " << seed << ": second " << state.hot.tSec << ", highest player stage "
+              << regional::settings_for(best).name << (terminal ? ", terminal.\n" : ".\n");
+}
+
 int new_game(int argc, char** argv)
 {
     std::optional<std::uint32_t> seed;
     std::string_view scenario;
     std::filesystem::path out;
-    bool time = false;
+    bool time = false, regionalStages = false;
+    std::optional<unsigned> years;
     for (int i = 2; i < argc; ++i) {
         const std::string_view flag = argv[i];
         if (flag == "--time" && !time) {
@@ -421,6 +473,15 @@ int new_game(int argc, char** argv)
         const std::string_view value = argv[++i];
         if (flag == "--scenario" && scenario.empty()) scenario = value;
         else if (flag == "--out" && out.empty()) out = value;
+        else if (flag == "--ruleset" && !regionalStages && value == sim::regional::ruleset_id) regionalStages = true;
+        else if (flag == "--years" && !years) {
+            unsigned parsedYears{};
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, parsedYears);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || parsedYears == 0)
+                throw std::invalid_argument("new-game: --years must be a positive integer");
+            years = parsedYears;
+        }
         else if (flag == "--seed" && !seed) {
             std::uint32_t parsedSeed{};
             const auto end = value.data() + value.size();
@@ -433,29 +494,35 @@ int new_game(int argc, char** argv)
         }
     }
     if (!seed || out.empty())
-        throw std::invalid_argument("Usage: waffle_parity new-game --seed <n> [--scenario <id>] --out <state.json> [--time]");
+        throw std::invalid_argument("Usage: waffle_parity new-game --seed <n> [--scenario <id>] --out <path> [--time] [--ruleset full-map-stages-v1 [--years <n>]]");
 
+    if (years && (!regionalStages || time))
+        throw std::invalid_argument("new-game: --years requires --ruleset full-map-stages-v1 and cannot be timed");
     const auto fixture = json::parse(read_file(scenario_config_file(scenario)));
     const auto* capture = fixture.find("gameConfig");
     if (!capture) throw std::invalid_argument("new-game: missing captured gameConfig");
     const auto config = browser::import_game_config(*capture);
     using Clock = std::chrono::steady_clock;
     const auto begin = Clock::now();
-    auto state = sim::build_new_game(*seed, config, capture);
+    auto state = sim::build_new_game(*seed, config, capture, regionalStages);
+    if (years) {
+        run_regional_years(state, *seed, *years, out);
+        return 0;
+    }
     if (time) {
         std::array<double, 7> samples{};
         samples.front() = std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
         const auto digest = sim::state_digest(state);
         for (std::size_t run = 1; run < samples.size(); ++run) {
             const auto start = Clock::now();
-            auto repeated = sim::build_new_game(*seed, config, capture);
+            auto repeated = sim::build_new_game(*seed, config, capture, regionalStages);
             samples[run] = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
             if (sim::state_digest(repeated) != digest) throw std::logic_error("new-game: repeated build changed state");
         }
         std::ranges::sort(samples);
         std::cout << "Seed " << *seed << ": " << samples[samples.size() / 2] << " ms median over 7 builds.\n";
     }
-    write_file(out, json::stringify(browser::export_game_state(sim::export_runtime(state))) + '\n');
+    write_file(out, json::stringify(sim::export_native_state(state)) + '\n');
     return 0;
 }
 
@@ -723,6 +790,12 @@ int main(int argc, char** argv)
         if ((command == "roundtrip" || command == "runtime-roundtrip") &&
             (argc == 3 || (argc == 5 && std::string_view(argv[3]) == "--out"))) {
             const auto input = json::parse(read_file(argv[2]));
+            if (command == "runtime-roundtrip" && input.find("nativePrototype")) {
+                const auto output = json::stringify(sim::export_native_state(sim::admit_native_state(input)));
+                if (argc == 5) write_file(argv[4], output);
+                else std::cout << output;
+                return 0;
+            }
             auto state = browser::import_game_state(input);
             if (command == "runtime-roundtrip") state = sim::export_runtime(sim::import_runtime(state));
             const auto output = json::stringify(browser::export_game_state(state));

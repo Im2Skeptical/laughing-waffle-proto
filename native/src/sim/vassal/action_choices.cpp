@@ -209,6 +209,7 @@ double residents(const RuntimeState& state, const Site& site)
 
 double housing(const RuntimeState& state, const Site& site)
 {
+    if (state.regionalStages) return regional::settings_for(state.regionalStages->regions[site.regionId.value].stage).cap;
     if (site.neutral) return state.tables.at(*site.neutral).housing;
     double capacity = 0;
     for (const auto& cell : state.tables.view(site.detailedState.structureSlots.origins)) {
@@ -600,7 +601,9 @@ bool create_node_choices(RuntimeState& state, const Vassal& actor, Node& node)
         node.options = {
             {.id = "discovery-research", .label = "Discovery: develop technique (+25 Research +1 per Ingenuity)",
                 .phaseCost = 6, .classAction = browser::LifeMapOptionClassAction{.kind = "discovery", .research = 25}},
-            {.id = "discovery-frontier", .label = "Discovery: forbidden observation (+60 Research +1 per Ingenuity, next shop accesses one maturity higher)",
+            {.id = "discovery-frontier", .label = state.regionalStages
+                    ? "Discovery: forbidden observation (+60 Research +1 per Ingenuity, +25 points toward the next shop tier cap)"
+                    : "Discovery: forbidden observation (+60 Research +1 per Ingenuity, next shop accesses one maturity higher)",
                 .phaseCost = 8, .immediateDeathChance = .1,
                 .effects = browser::PracticeDefinitionEffects{browser::PracticeEffectaddMonsterPressure{
                     .amount = state.compiledContent->settings().discoveryMonsterProgress}},

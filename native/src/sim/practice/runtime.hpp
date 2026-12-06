@@ -15,7 +15,7 @@ enum class EventKind : std::uint8_t {
     externalTrade, challengeCompleted, settlementLost, crisisResolved,
     scheduledActivation, practiceResolved, phaseResolved, candidateDevelopmentBanked,
     populationConverted, activated, discharged, chargeGained, cascadeDeferred,
-    dischargeBlocked, cascadeSafetyCap, count,
+    dischargeBlocked, cascadeSafetyCap, stageAdvanced, count,
 };
 
 struct Assignment {
@@ -40,7 +40,8 @@ struct UpkeepCandidate {
     runtime::Index<runtime::StructureCell> cell;
 };
 
-inline constexpr std::size_t activation_count = 10;
+inline constexpr std::size_t original_activation_count = 10;
+inline constexpr std::size_t activation_count = original_activation_count + 6;
 inline constexpr std::size_t season_count = 4;
 
 struct ListenerIndex {
@@ -56,7 +57,7 @@ struct ListenerIndex {
     std::vector<std::optional<EventKind>> eventKinds;
     std::vector<unsigned> modifierKindsBySite;
     std::array<std::vector<Candidate>, activation_count> scheduled;
-    std::array<std::vector<UpkeepCandidate>, activation_count + season_count> upkeep;
+    std::array<std::vector<UpkeepCandidate>, original_activation_count + season_count> upkeep;
 };
 
 struct RecipeStorage {

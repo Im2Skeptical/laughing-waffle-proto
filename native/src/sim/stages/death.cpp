@@ -411,11 +411,11 @@ bool death(RuntimeState& state, StageContext& context)
     auto& turn = set_moon_turn_phase(state, context.lunar);
     auto& scratch = scratchForDeath;
     const bool fullMap = state.hot.rulesetId.has_value();
-    const double arrivalDeaths = turn.movements.size() ? resolve_arrivals(state, turn, scratch) : 0;
+    const double arrivalDeaths = !state.regionalStages && turn.movements.size() ? resolve_arrivals(state, turn, scratch) : 0;
     const auto& settings = state.compiledContent->settings();
     core::SeedRng rng{state.hot.rng.seed};
     double hardshipDeaths = 0;
-    const bool hasHardship = turn.unresolved.size() != 0;
+    const bool hasHardship = !state.regionalStages && turn.unresolved.size() != 0;
     if (hasHardship) {
         scratch.hardship.assign(state.hot.world.regions.size(), 0);
         for (const auto& loss : state.tables.view(turn.unresolved)) {
@@ -433,7 +433,7 @@ bool death(RuntimeState& state, StageContext& context)
         auto& site = site_at(state, id);
         auto& result = settlement::ensure_moon_region_result(state, turn, site.regionId, &nextRegion);
         const auto natural = resolve_mortality(state, site, scratch, rng);
-        const auto arrivals = finish_migration_report(state, id, turn, result);
+        const auto arrivals = state.regionalStages ? 0 : finish_migration_report(state, id, turn, result);
         const auto hardship = hasHardship ? scratch.hardship[site.regionId.value] : 0;
         result.death = death_report_slot(state, site);
         state.tables.at(*result.death) = {state.hot.tSec, natural, hardship, arrivals};

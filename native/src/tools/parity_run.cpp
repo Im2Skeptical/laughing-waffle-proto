@@ -109,7 +109,7 @@ std::string expected_line(std::ifstream& expected)
 
 std::string snapshot(const sim::RuntimeState& state)
 {
-    return json::stringify(browser::export_game_state(sim::export_runtime(state)));
+    return json::stringify(sim::export_native_state(state));
 }
 
 Value process_memory()
@@ -222,7 +222,7 @@ Value verify_restores(const sim::RuntimeState& initial, const sim::ActionJournal
         saveTimes.push_back(elapsed_ms(saveBegin));
         const auto loadBegin = Clock::now();
         const auto parsed = json::parse(saved);
-        auto reloaded = sim::admit_runtime(browser::import_game_state(parsed), topology, parsed.find("gameConfig"));
+        auto reloaded = sim::admit_native_state(parsed, topology);
         loadTimes.push_back(elapsed_ms(loadBegin));
         const auto roundTrip = snapshot(reloaded);
         if (roundTrip != saved || digest(reloaded) != expected.front()) {
@@ -333,11 +333,13 @@ int parity_run(int argc, char** argv)
     const auto options = parse_options(argc, argv);
     const auto seconds = *options.seconds;
     const auto input = json::parse(read_file(options.from));
-    const auto mirror = browser::import_game_state(input);
+    const auto* world = input.find("world");
+    const auto* definition = world ? world->find("definitionId") : nullptr;
+    if (!definition) throw std::invalid_argument("run: missing world definition");
     const auto topology = reference_topology_override(options.topologyDir, WAFFLE_REFERENCE_TOPOLOGY_DIR,
-                                                       mirror.world.definitionId);
+                                                       definition->as_string());
     const auto* topologyData = topology ? &*topology : nullptr;
-    auto state = sim::admit_runtime(mirror, topologyData, input.find("gameConfig"));
+    auto state = sim::admit_native_state(input, topologyData);
     const auto beginSec = state.hot.tSec;
     if (!options.actions.empty()) sim::initialize_replay_clock(state);
     if (beginSec < 0 || beginSec >= 0x1p53 || static_cast<double>(seconds) > (0x1p53 - 1) - beginSec)

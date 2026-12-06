@@ -4,6 +4,7 @@
 
 #include "sim/state/rows.generated.hpp"
 #include "sim/settlement/birth_storage.hpp"
+#include "sim/settlement/regional_stages.hpp"
 #include "sim/settlement/migration.hpp"
 #include "sim/settlement/migration_reservation.hpp"
 #include "sim/practice/runtime.hpp"
@@ -121,6 +122,7 @@ struct RuntimeState {
     std::shared_ptr<const CompiledContent> compiledContent;
     std::shared_ptr<const WorldTopology> topology;
     runtime::IdTables addedIds;
+    std::optional<regional::State> regionalStages;
     SettlementPreludeCache settlementPrelude;
     settlement::BirthStorage birthStorage;
     FaithStageCache faithStage;
@@ -179,6 +181,8 @@ RuntimeState import_runtime(const browser::GameState& state);
 RuntimeState admit_runtime(const browser::GameState& state, const core::json::Value* topology = nullptr,
                            const core::json::Value* capturedConfig = nullptr);
 browser::GameState export_runtime(const RuntimeState& state);
+RuntimeState admit_native_state(const core::json::Value& wire, const core::json::Value* topology = nullptr);
+core::json::Value export_native_state(const RuntimeState& state);
 
 // Digest of ordered, reachable second-boundary state, including history.
 // Throws on a non-finite authoritative number. Storage offsets and caches

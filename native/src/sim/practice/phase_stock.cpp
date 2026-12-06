@@ -154,6 +154,24 @@ double consume_meal_stock(RuntimeState& state, const Site& site, double amount, 
     return amount - remaining;
 }
 
+double consume_stage_stock(RuntimeState& state, const Site& site, TraitId trait, double amount)
+{
+    const bool localOnly = holder(state, site.regionId) != state.practiceVocabulary.player;
+    const auto& sources = stock_sources(state, site, localOnly);
+    StockPlan plan;
+    auto remaining = amount;
+    for (const auto& source : sources) {
+        if (remaining <= 0) break;
+        if (source.priced || source.remaining <= 0 || !has(source.traits, trait)) continue;
+        const auto taken = std::min(remaining, source.remaining);
+        add_debit(state, plan, source, trait, taken);
+        remaining -= taken;
+    }
+    plan.ok = true;
+    apply_stock(state, site, plan);
+    return amount - remaining;
+}
+
 double garrison_upkeep_cost(const RuntimeState& state, const Site& site)
 {
     using content::ModifierKind;

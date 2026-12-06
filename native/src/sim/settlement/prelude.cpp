@@ -15,7 +15,7 @@ using MoonRegion = Entry<RegionId, MoonRegionResult>;
 
 void finish_unrest_expiry(RuntimeState& state, Site& site)
 {
-    cancel_moon_migration(state, site.regionId);
+    if (!state.regionalStages) cancel_moon_migration(state, site.regionId);
     territory::finish_unrest_expiry(state, site);
 }
 
@@ -81,7 +81,7 @@ void prepare_prelude(RuntimeState& state)
     cache.neutral = state.intern<SymbolId>("neutral", path);
     constexpr std::array<std::string_view, 6> phases{"birth", "food", "housing", "faith", "migration", "death"};
     for (std::size_t index = 0; index < phases.size(); ++index)
-        cache.phases[index] = state.intern<SymbolId>(phases[index], path);
+        cache.phases[index] = state.intern<SymbolId>(state.regionalStages ? regional::phases[index] : phases[index], path);
 
     const auto sites = state.hot.world.sites.size();
     cache.siteResults = state.tables.table<MoonRegionResult>().append(sites, path);

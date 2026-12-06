@@ -11,6 +11,7 @@ inline constexpr std::uint32_t content_compiler_version = 1;
 struct ContentCacheKey {
     std::string configHash;
     std::uint32_t compilerVersion{content_compiler_version};
+    bool regionalStages{};
     bool operator==(const ContentCacheKey&) const = default;
 };
 
@@ -26,6 +27,8 @@ struct CompiledContent {
     content::ContentTables tables;
     runtime::IdTables ids;
     std::vector<ContentDiagnostic> diagnostics;
+    // Remapped timing still reads original phase-specific recipe amounts.
+    std::vector<content::Activation> originalLunarTiming;
 
     auto practices() const { return tables.view(values.gamepieces.practices); }
     auto structures() const { return tables.view(values.gamepieces.structures); }
@@ -38,7 +41,7 @@ struct CompiledContent {
 // equivalence before the mirror's schema-order normalization.
 std::shared_ptr<const CompiledContent> compile_content(
     const browser::GameConfig& config, runtime::IdTables& ids,
-    const core::json::Value* captured = nullptr);
+    const core::json::Value* captured = nullptr, bool regionalStages = false);
 
 // Executable content only. Used by round-trip checks and inspection tooling.
 core::json::Value decompile_content(const CompiledContent& content);

@@ -14,6 +14,12 @@ struct DraftPractice {
     std::size_t quality{};
 };
 
+std::size_t shop_cap(const RuntimeState& state, const Vassal& actor)
+{
+    if (!state.regionalStages) return research_unlock(state);
+    return static_cast<std::size_t>(state.regionalStages->regions.at(actor.locationRegionId.value).stage);
+}
+
 std::vector<DraftPractice> draft_practices(const RuntimeState& state, const Site* site,
                                           const browser::LifeMapNodeState& node)
 {
@@ -22,6 +28,11 @@ std::vector<DraftPractice> draft_practices(const RuntimeState& state, const Site
     auto capacity = site->detailedState.unlockedPracticeSlots;
     for (const auto& purchase : node.purchasedOffers)
         if (purchase.intervention.kind == "practiceSlot") ++capacity;
+    if (state.regionalStages) {
+        const auto last = std::ranges::find_if(confirmed.slots.rbegin(), confirmed.slots.rend(),
+            [](auto row) { return bool(row); });
+        capacity = std::max(capacity, static_cast<std::uint32_t>(confirmed.slots.rend() - last));
+    }
     const auto count = std::min(static_cast<std::size_t>(capacity), confirmed.slots.size());
     std::vector<DraftPractice> pool;
     for (const auto& purchase : node.purchasedOffers) {
@@ -100,8 +111,19 @@ NaturalOffer natural_offer(const RuntimeState& state, std::size_t unlocked)
     return {unlocked + 1, .1 + progress * .4};
 }
 
-std::size_t offer_quality(RuntimeState& state, std::size_t unlocked)
+std::size_t offer_quality(RuntimeState& state, std::size_t unlocked, bool discovery)
 {
+    if (state.regionalStages) {
+        const auto odds = regional::shop_odds(static_cast<regional::Stage>(unlocked),
+            state.hot.civilization.research.total, discovery);
+        auto draw = roll(state);
+        // Keep the Silver formula's convention that low rolls give the best tier.
+        for (auto tier = unlocked; tier > 0; --tier) {
+            if (draw < odds[tier]) return tier;
+            draw -= odds[tier];
+        }
+        return 0;
+    }
     const auto offer = natural_offer(state, unlocked);
     return offer.silver ? (roll(state) < *offer.silver ? 1 : 0) : pick(state, offer.tiers);
 }
@@ -140,9 +162,10 @@ bool produces_stock(const browser::PracticeDefinition& def, std::string_view tra
         });
 }
 
-std::string_view structure_category(const browser::StructureDefinition& def)
+std::string_view structure_category(const RuntimeState& state, const browser::StructureDefinition& def)
 {
-    if (def.housing.value_or(0) || std::ranges::find(def.tags, "Housing") != def.tags.end()) return "Housing";
+    if (!state.regionalStages && (def.housing.value_or(0) || std::ranges::find(def.tags, "Housing") != def.tags.end()))
+        return "Housing";
     if (def.modifiers && std::ranges::find(*def.modifiers, "capacity",
         &browser::StructureDefinitionModifiersEntry::kind) != def.modifiers->end()) return "Stock";
     return "Special";
@@ -195,7 +218,8 @@ std::vector<Candidate> candidates_for(const RuntimeState& state, const Vassal& a
         ? &*node.shopSelection.value() : nullptr;
     const auto specialty = selection && selection->selectedTag && *selection->selectedTag != "random"
         ? std::string_view(*selection->selectedTag) : ""sv;
-    const auto maxQuality = std::min<std::size_t>(3, unlocked + node.discoveryAccess.value_or(false));
+    const auto maxQuality = state.regionalStages ? unlocked :
+        std::min<std::size_t>(3, unlocked + node.discoveryAccess.value_or(false));
     const bool stock = node.family == "stockShop";
     const bool practiceOnly = stock || (requiredTag.empty() && node.family == "practiceReform");
     const bool structureOnly = requiredTag.empty() && node.family == "publicWorks";
@@ -219,12 +243,12 @@ std::vector<Candidate> candidates_for(const RuntimeState& state, const Vassal& a
                                                      : produces_stock(def, specialty);
             if (!matches) continue;
         }
-        if (std::ranges::any_of(board, [&](auto slot) { return slot.id == id && slot.quality == 3; })) continue;
+        if (std::ranges::any_of(board, [&](auto slot) { return slot.id == id && (state.regionalStages ? slot.quality >= maxQuality : slot.quality == 3); })) continue;
         candidates.push_back({&def, nullptr, pool});
     }
     if (!practiceOnly) for (const auto& [id, def] : cards.structures) {
-        if (!legal(def, def.pool) || !matches_tag(def)) continue;
-        if (selection && selection->selectedTag && structure_category(def) != *selection->selectedTag) continue;
+        if (!legal(def, def.pool) || !matches_tag(def) || (state.regionalStages && regional::removes_structure(id))) continue;
+        if (selection && selection->selectedTag && structure_category(state, def) != *selection->selectedTag) continue;
         candidates.push_back({nullptr, &def, def.pool});
     }
     return candidates;
@@ -271,7 +295,8 @@ Inventory card_offers(RuntimeState& state, const Site* site, const Vassal& actor
                       const browser::LifeMapNodeState& node, std::string_view requiredTag,
                       const std::string& prefix)
 {
-    const auto unlocked = research_unlock(state);
+    const auto unlocked = shop_cap(state, actor);
+    const auto maximum = state.regionalStages ? unlocked : 3;
     const auto board = draft_practices(state, site, node);
     const auto chosen = select_candidates(state, actor, node, candidates_for(state, actor, node, board, requiredTag, unlocked));
     const auto mods = bonuses(state, actor);
@@ -283,7 +308,7 @@ Inventory card_offers(RuntimeState& state, const Site* site, const Vassal& actor
         if (candidate.structure) {
             const auto& def = *candidate.structure;
             const auto base = quality_index(def.minimumQuality);
-            const auto bonus = scholar_bonus(state, actor, 3 - base, mods);
+            const auto bonus = scholar_bonus(state, actor, maximum - base, mods);
             offers.push_back({
                 .offerId = id, .label = "Build " + title_quality(base + bonus) + " " + def.label,
                 .basePrestigeCost = std::max(0.0, def.vassalPrestigeCost), .basePhaseCost = std::max(0.0, def.vassalPhaseCost),
@@ -297,10 +322,10 @@ Inventory card_offers(RuntimeState& state, const Site* site, const Vassal& actor
             const auto installed = std::ranges::find(board, def.id, &DraftPractice::id);
             const bool upgrade = installed != board.end();
             // The natural tier is rolled even for an upgrade, which uses the next tier.
-            const auto natural = offer_quality(state, unlocked);
+            const auto natural = offer_quality(state, unlocked, node.discoveryAccess.value_or(false));
             const auto before = upgrade ? installed->quality : 0;
             const auto base = upgrade ? before + 1 : natural;
-            const auto after = base + scholar_bonus(state, actor, 3 - base, mods);
+            const auto after = base + scholar_bonus(state, actor, maximum - base, mods);
             offers.push_back({
                 .offerId = id, .label = upgrade ? "Upgrade " + def.label + " " + title_quality(before)
                     + " \xe2\x86\x92 " + title_quality(after) : "Learn " + title_quality(after) + " " + def.label,
@@ -363,17 +388,21 @@ Inventory shop_inventory(RuntimeState& state, Vassal& actor, browser::LifeMapNod
     else if (node.signatureNode && node.signatureNode->groupId == "removal")
         offers = removal_offers(state, site, actor, node, prefix);
     else if (ordinary) offers = card_offers(state, site, actor, node, requiredTag, prefix);
+    const auto maximum = state.regionalStages ? shop_cap(state, actor) : 3;
     if (site && class_name(actor) == "scholar" && !offers.empty()) {
         const auto bonus = site->detailedState.shopQualityBonus.value_or(0);
         if (bonus != 0) {
             for (auto& offer : offers) {
                 auto& change = offer.intervention;
                 if (change.mode == "learn") {
-                    const auto quality = std::min<std::size_t>(3, quality_index(*change.resultingTier)
+                    const auto quality = std::min<std::size_t>(maximum, quality_index(*change.resultingTier)
                         + static_cast<std::size_t>(std::clamp(std::ceil(bonus), 0.0, 3.0)));
                     change.resultingTier = qualityIds[quality];
                     offer.label = "Learn " + title_quality(quality) + " " + practice_definition(state, *change.practiceId).label;
-                } else if (change.kind == "structure") change.qualityBonus = std::min(3.0, change.qualityBonus.value_or(0) + bonus);
+                } else if (change.kind == "structure") {
+                    const auto maxBonus = state.regionalStages ? double(maximum - quality_index(*change.tier)) : 3.0;
+                    change.qualityBonus = std::min(maxBonus, change.qualityBonus.value_or(0) + bonus);
+                }
             }
             site->detailedState.shopQualityBonus = 0;
         }
@@ -386,6 +415,7 @@ Inventory shop_inventory(RuntimeState& state, Vassal& actor, browser::LifeMapNod
             if (!slot.allegiance || *slot.allegiance == state.practiceVocabulary.player
                 || std::ranges::find(fullMapSeedCardIds, id) != std::end(fullMapSeedCardIds)) continue;
             const auto instance = slot.instanceId ? std::string(state.name(*slot.instanceId)) : "undefined";
+            if (state.regionalStages && static_cast<std::size_t>(slot.tier) > maximum) continue;
             const auto tier = std::string(qualityIds[static_cast<std::size_t>(slot.tier)]);
             offers.push_back({
                 .offerId = node.nodeId + ":adopt:" + instance, .label = "Adopt " + practice_definition(state, id).label,
@@ -412,7 +442,7 @@ shop_specialties(RuntimeState& state, const Vassal& actor, const browser::LifeMa
         return browser::OptionalNullable<Selection>(std::nullopt);
     auto eligibility = node;
     eligibility.discoveryAccess = actor.discoveryAccess;
-    const auto definitions = candidates_for(state, actor, eligibility, {}, {}, research_unlock(state));
+    const auto definitions = candidates_for(state, actor, eligibility, {}, {}, shop_cap(state, actor));
     Selection selection;
     if (node.family == "practiceReform") {
         selection.kind = "practice";
@@ -450,11 +480,11 @@ shop_specialties(RuntimeState& state, const Vassal& actor, const browser::LifeMa
         selection.kind = "structure";
         const auto add = [&](std::string tag, std::string icon, std::string description) {
             const auto enabled = std::ranges::any_of(definitions, [&](const auto& def) {
-                return structure_category(*def.structure) == tag;
+                return structure_category(state, *def.structure) == tag;
             });
             selection.choices.push_back({tag, tag, std::move(icon), std::move(description), enabled});
         };
-        add("Housing", "housingCapacity", "Housing structures.");
+        if (!state.regionalStages) add("Housing", "housingCapacity", "Housing structures.");
         add("Stock", "stock-construction", "Structures increasing Stock capacity.");
         add("Special", "activation", "Other special structures.");
     }
@@ -466,6 +496,17 @@ shop_specialties(RuntimeState& state, const Vassal& actor, const browser::LifeMa
 namespace waffle::sim::vassal {
 ResearchProgression research_progression(const RuntimeState& state)
 {
+    if (state.regionalStages) {
+        const auto* actor = state.indexes.currentVassal ? &state.tables.at(state.indexes.currentVassal).value : nullptr;
+        const auto cap = actor ? detail::shop_cap(state, *actor) : 0;
+        const auto research = std::max(0.0, state.hot.civilization.research.total);
+        const auto odds = regional::shop_odds(static_cast<regional::Stage>(cap), research,
+                                              actor && actor->discoveryAccess.value_or(false));
+        ResearchProgression result{research, double(regional::settings[cap].researchFullThreshold), cap};
+        for (std::size_t i = 0; i < odds.size(); ++i)
+            result.tiers[i] = {detail::qualityIds[i], double(regional::settings[i].researchThreshold), odds[i], i <= cap};
+        return result;
+    }
     const auto& settings = state.compiledContent->settings();
     const std::array thresholds{0.0, settings.researchSilverThreshold, settings.researchGoldThreshold,
         settings.researchDiamondThreshold};

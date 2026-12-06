@@ -30,6 +30,12 @@ constexpr std::array entries{
     StageEntry{"control_and_spatial_pressure", stages::control_and_spatial_pressure},
     StageEntry{"phase_events_and_drain", stages::phase_events_and_drain},
     StageEntry{"vassal_check", stages::vassal_check},
+    StageEntry{"regional_work", stages::regional_work},
+    StageEntry{"regional_needs", stages::regional_needs},
+    StageEntry{"regional_growth", stages::regional_growth},
+    StageEntry{"regional_advancement", stages::regional_advancement},
+    StageEntry{"regional_influence", stages::regional_influence},
+    StageEntry{"regional_reckoning", stages::regional_reckoning},
     StageEntry{"final_flush", stages::final_flush},
 };
 static_assert(entries.size() == static_cast<std::size_t>(Stage::final_flush) + 1);

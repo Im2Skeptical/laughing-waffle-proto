@@ -242,6 +242,7 @@ double residents(const RuntimeState& state, const Site& site)
 
 double housing(const RuntimeState& state, const Site& site)
 {
+    if (state.regionalStages) return regional::settings_for(state.regionalStages->regions[site.regionId.value].stage).cap;
     if (site.neutral) return state.tables.at(*site.neutral).housing;
     double total = 0;
     for (const auto& cell : state.tables.view(site.detailedState.structureSlots.origins)) {

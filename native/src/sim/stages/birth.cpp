@@ -327,8 +327,18 @@ void resolve_birth(RuntimeState& state, SiteId id, const BirthSettings& settings
     const auto& populations = site_at(state, id).detailedState.populationByClass;
     const auto joint = populations.villager.joint.has_value() || populations.stranger.joint.has_value();
     report = {state.hot.tSec, state.hot.year};
-    const auto villagerRolls = resolve_class(state, id, residencies[0], populations.villager, settings, joint,
+    auto villagerRolls = resolve_class(state, id, residencies[0], populations.villager, settings, joint,
                                              work, report.byClass.villager);
+    if (state.regionalStages) {
+        const auto& site = site_at(state, id);
+        auto remaining = regional::birth_room(state, site.regionId, population_totals(state, id).byResidency[0].total());
+        for (auto& roll : villagerRolls) {
+            const auto admitted = std::min(roll.births, remaining);
+            report.byClass.villager.births -= static_cast<double>(roll.births - admitted);
+            roll.births = admitted;
+            remaining -= admitted;
+        }
+    }
     // With a ledger, the browser's villager writes also refresh the stranger
     // cache before its rolls. A missing stranger ledger is treated as empty.
     auto stranger = populations.stranger;
@@ -398,6 +408,20 @@ void resolve_birth_cohorts(RuntimeState& state)
 }
 
 namespace waffle::sim::stages {
+
+bool regional_growth(RuntimeState& state, StageContext& context)
+{
+    settlement::set_moon_turn_phase(state, context.lunar);
+    practice::activate(state, content::Activation::growth);
+    settlement::resolve_birth_cohorts(state);
+    return true;
+}
+
+bool regional_advancement(RuntimeState& state, StageContext&)
+{
+    regional::advance_stages(state);
+    return true;
+}
 
 bool birth(RuntimeState& state, StageContext& context)
 {

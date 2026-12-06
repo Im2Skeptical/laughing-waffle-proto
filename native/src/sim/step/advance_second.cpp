@@ -22,6 +22,8 @@ double phase_duration(double setting) noexcept
     return std::isfinite(setting) ? std::max(1.0, js::floor(setting)) : 1.0;
 }
 
+enum class RegionalPhase { work, feast, growth, rite, influence, reckoning };
+
 template<class Run>
 void dispatch_second(RuntimeState& state, StageContext& context, const Run& run)
 {
@@ -42,13 +44,38 @@ void dispatch_second(RuntimeState& state, StageContext& context, const Run& run)
         }
     }
     if (hot.tSec >= state.nextLunarBoundarySec) {
-        const double duration = phase_duration(state.content->config.settings.values.phaseDurationSec);
+        const double duration = state.regionalStages ? 1 : phase_duration(state.content->config.settings.values.phaseDurationSec);
         context.lunar = lunar_schedule_at_second(hot.tSec, duration);
         const double sinceBoundary = context.lunar.boundary ? 0 : js::remainder(hot.tSec - 1, duration);
         state.nextLunarBoundarySec = hot.tSec + (duration - sinceBoundary);
         if (context.lunar.boundary) {
             const double chaosBefore = hot.civilization.chaos.chaosPower.value_or(0);
-            switch (context.lunar.phase) {
+            if (state.regionalStages) {
+                switch (static_cast<RegionalPhase>(context.lunar.phase)) {
+                case RegionalPhase::work:
+                    run(Stage::regional_work);
+                    break;
+                case RegionalPhase::feast:
+                    run(Stage::food);
+                    run(Stage::garrison_upkeep);
+                    run(Stage::regional_needs);
+                    break;
+                case RegionalPhase::growth:
+                    run(Stage::regional_growth);
+                    run(Stage::death);
+                    run(Stage::regional_advancement);
+                    break;
+                case RegionalPhase::rite:
+                    run(Stage::faith);
+                    break;
+                case RegionalPhase::influence:
+                    run(Stage::regional_influence);
+                    break;
+                case RegionalPhase::reckoning:
+                    run(Stage::regional_reckoning);
+                    break;
+                }
+            } else switch (context.lunar.phase) {
             case LunarPhase::birth:
                 run(Stage::birth);
                 break;

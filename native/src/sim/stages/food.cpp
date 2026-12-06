@@ -93,7 +93,9 @@ ByClassVillager feed_class(RuntimeState& state, MoonTurn& turn, PopulationClass&
     const auto ratio = demand > 0 ? consumed / demand : 1;
     const auto happiness = update_happiness(state, population.happiness, site, residency, ratio);
     const auto requested = happiness.starving ? js::ceil(demand * (1 - ratio) - 0.00001) : 0;
-    const auto migrants = settlement::reserve_migration(state, turn, site, residency, turn.phaseId, requested);
+    const auto migrants = state.regionalStages ? 0 :
+        settlement::reserve_migration(state, turn, site, residency, turn.phaseId, requested);
+    if (state.regionalStages) regional::lose_population(state, site, requested, false);
     return {demand, consumed, round_food(ratio), migrants, happiness.previous, happiness.target};
 }
 
@@ -157,19 +159,28 @@ void prepare_food(RuntimeState& state)
     }
 }
 
+bool regional_needs(RuntimeState& state, StageContext&)
+{
+    regional::supply_needs(state);
+    return true;
+}
+
 bool food(RuntimeState& state, StageContext& context)
 {
     auto& turn = settlement::set_moon_turn_phase(state, context.lunar);
     auto& phaseFood = state.hot.civilization.phaseModifiers.foodByRegion;
-    phaseFood = {};
+    if (!state.regionalStages) phaseFood = {};
     for (const auto id : settlement::detailed_sites(state)) {
         const auto& site = settlement::site_at(state, id);
         if (!site.neutral) continue;
         for (auto& stock : state.tables.view(state.tables.at(*site.neutral).stocks))
             stock.stock = std::min(stock.capacity, stock.stock + stock.replenishment);
     }
-    practice::activate(state, content::Activation::food, content::Stage::preRouting);
-    practice::activate(state, content::Activation::food, content::Stage::postRouting);
+    if (state.regionalStages) practice::activate(state, content::Activation::feast);
+    else {
+        practice::activate(state, content::Activation::food, content::Stage::preRouting);
+        practice::activate(state, content::Activation::food, content::Stage::postRouting);
+    }
     const auto modifiers = state.tables.view(phaseFood);
     auto& work = state.foodStage.meals;
 

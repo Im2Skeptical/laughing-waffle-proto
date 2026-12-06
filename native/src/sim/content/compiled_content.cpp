@@ -1,4 +1,5 @@
 #include "sim/content/compiled_content.hpp"
+#include "sim/settlement/regional_stages.hpp"
 
 #include "core/sha256.hpp"
 #include "sim/browser/detail/codec.hpp"
@@ -40,12 +41,13 @@ NAMES(Mode, "scheduled", "charge");
 NAMES(Pool, "common", "scholar", "warrior");
 NAMES(Provenance, "warrior", "scholar", "neutral", "dictator");
 NAMES(Quality, "bronze", "silver", "gold", "diamond");
-NAMES(Activation, "season", "birth", "food", "housing", "faith", "migration", "death", "charge", "passive", "crisis");
+NAMES(Activation, "season", "birth", "food", "housing", "faith", "migration", "death", "charge", "passive", "crisis",
+      "work", "feast", "growth", "rite", "influence", "reckoning");
 NAMES(Season, "spring", "summer", "autumn", "winter");
 NAMES(Stage, "preRouting", "postRouting", "afterMeals");
 NAMES(Category, "influence", "resource");
 NAMES(Condition, "diverseStock", "ruins", "deaths", "chaos", "externalConnection");
-NAMES(PopulationCondition, "housed", "relief");
+NAMES(PopulationCondition, "housed", "relief", "stageSupplied", "fed");
 NAMES(ExternalAction, "trade", "raid", "hunt");
 NAMES(ResponseAction, "rescue");
 NAMES(HistoryScale, "losses", "deaths", "deathsSinceSpring");
@@ -176,8 +178,13 @@ public:
                 if (value == literal<T>) return T{};
             } else {
                 static_assert(!names<T>.empty(), "unclassified executable vocabulary");
-                const auto found = std::ranges::find(names<T>, value);
-                if (found != names<T>.end()) return static_cast<T>(found - names<T>.begin());
+                auto accepted = std::span<const char* const>(names<T>);
+                if constexpr (std::is_same_v<T, Activation>)
+                    accepted = accepted.first(static_cast<unsigned>(Activation::work));
+                if constexpr (std::is_same_v<T, PopulationCondition>)
+                    accepted = accepted.first(static_cast<unsigned>(PopulationCondition::stageSupplied));
+                const auto found = std::ranges::find(accepted, value);
+                if (found != accepted.end()) return static_cast<T>(found - accepted.begin());
             }
             fail(path, "unsupported value " + value);
         } else if constexpr (is_variant<T>) {
@@ -548,7 +555,7 @@ void modifier_identity(CompiledContent& content, const Value* captured)
 }
 
 std::shared_ptr<const CompiledContent> compile_content(
-    const browser::GameConfig& config, runtime::IdTables& ids, const Value* captured)
+    const browser::GameConfig& config, runtime::IdTables& ids, const Value* captured, bool regionalStages)
 {
     auto result = std::make_shared<CompiledContent>();
     seed_definitions<runtime::PracticeId>(result->ids, config.gamepieces.practices, "$.gameConfig.gamepieces.practices");
@@ -557,6 +564,8 @@ std::shared_ptr<const CompiledContent> compile_content(
     result->key.configHash = core::sha256_text(json::stringify(normalized));
     result->values = Compile(*result).read<GameConfig>(normalized, std::string(root));
     modifier_identity(*result, captured);
+    result->key.regionalStages = regionalStages;
+    if (regionalStages) regional::compile(*result);
     auto published = ids;
     [&]<class... Keys>(runtime::Dictionaries<Keys...>*) { (publish_ids<Keys>(published, result->ids), ...); }(&ids);
     ids = std::move(published);

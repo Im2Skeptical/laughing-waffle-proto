@@ -62,6 +62,7 @@ std::uint64_t count_from_number(double count)
     return static_cast<std::uint64_t>(count);
 }
 
+template<bool Collapse = false>
 void merge_population(const PopulationVocabulary& vocabulary, std::span<const PopulationBin> bins,
                       LedgerScratch& scratch)
 {
@@ -76,7 +77,7 @@ void merge_population(const PopulationVocabulary& vocabulary, std::span<const Po
         const auto specialty = rank(vocabulary.specialties, bin.key.specialty);
         const auto stage = rank(vocabulary.stages, bin.key.kind);
         if (stage == 2 && !bin.key.age) throw std::invalid_argument("elder bin has no age");
-        const auto prefix = ((faction * 2 + (bin.residency == Residency::villager)) * 3 + specialty) * 3 + stage;
+        const auto prefix = ((faction * 2 + (Collapse || bin.residency == Residency::villager)) * 3 + specialty) * 3 + stage;
         ranks.push_back({i, prefix});
     }
     std::ranges::sort(ranks, [&](const auto& a, const auto& b) {
@@ -87,7 +88,8 @@ void merge_population(const PopulationVocabulary& vocabulary, std::span<const Po
     auto& merged = scratch.merged;
     merged.clear();
     for (const auto rank : ranks) {
-        const auto& bin = bins[rank.index];
+        auto bin = bins[rank.index];
+        if constexpr (Collapse) bin.residency = Residency::villager;
         if (merged.empty() || !same_key(merged.back(), bin)) merged.push_back(bin);
         else merged.back().count = count_from_number(double(merged.back().count) + double(bin.count));
     }
@@ -299,7 +301,8 @@ void write_population_bins(RuntimeState& state, SiteId site, std::span<const Pop
                            LedgerScratch& scratch, bool joint)
 {
     if (joint) {
-        merge_population(state.populationVocabulary, bins, scratch);
+        if (state.regionalStages) merge_population<true>(state.populationVocabulary, bins, scratch);
+        else merge_population(state.populationVocabulary, bins, scratch);
         bins = scratch.merged;
     }
     const auto sizes = summarize_population(state.populationVocabulary, bins, scratch);

@@ -69,7 +69,7 @@ void run_construction(RuntimeState& state)
             auto& cell = state.tables.at(cellIndex);
             if (!cell.construction || cell.structureId.value >= definitions.size()) continue;
             const auto& recipe = definitions[cell.structureId.value].value.construction;
-            if (recipe.activation.type != content::Activation::housing) continue;
+            if (recipe.activation.type != (state.regionalStages ? content::Activation::work : content::Activation::housing)) continue;
             if (pay_construction(state, site, cell, recipe, true, completed)) continue;
             if (retryCount == retries.size()) retries.resize(std::max(std::size_t{1}, retries.size() * 2));
             retries[retryCount++] = {id, cellIndex};
@@ -97,6 +97,17 @@ double structure_housing(const RuntimeState& state, const Site& site)
     return capacity;
 }
 
+}
+
+bool regional_work(RuntimeState& state, StageContext& context)
+{
+    settlement::begin_moon_turn(state, context.lunar);
+    state.hot.civilization.phaseModifiers.faithResistance = 0;
+    state.hot.civilization.phaseModifiers.foodByRegion = {};
+    practice::activate(state, content::Activation::work);
+    run_construction(state);
+    practice::drain(state);
+    return true;
 }
 
 void prepare_housing(RuntimeState& state)

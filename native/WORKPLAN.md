@@ -2,6 +2,34 @@
 
 ## Handoff
 
+- **6 Dec 2026, regional stages prototype step 1** (`proto/stops-simple-moon`).
+  [Design](proto/regional-stages/DESIGN.md) sections 1–4, 6–7 and the matching
+  state and replay plumbing are implemented in the native simulation. The
+  prototype uses an opt-in native save extension with schema 1. Practice
+  purchases resolve at the Vassal's location throughout the current shop flow.
+  The realm board, Court and presentation remain later prototype steps.
+  Run this command from the repository root after a native build to simulate
+  without player actions.
+
+  ```powershell
+  .\native\build\dev\src\sim\waffle_parity.exe new-game --seed 1 --ruleset full-map-stages-v1 --years 60 --out artifacts/regional-stages/seed-1.json
+  ```
+
+  The three 60-year no-action runs ended at seconds 534, 240 and 528
+  for seeds 1–3, respectively. Each stayed at its opening Village stage.
+  Development configuration, build and CTest passed (70/70). Both native
+  L0 adapters matched 307 browser trace states and 3,154 schema snapshots.
+  Full Windows verification passed all 166 checks with both optimized
+  compilers (local summary
+  `artifacts/verify-native/20261206T080706050Z-c60682d6/summary.json`; an
+  independent re-run also passed 166/166).
+  The separate Development case suite passed its reopen, replay and
+  occupied-save isolation checks.
+  MSVC and Clang matched all prototype hashes through second 128 and
+  produced byte-identical annual summaries for the three seeds.
+  The Android arm64 parity executable built. Runtime hash agreement still
+  needs an Android arm64 device.
+
 - **1 Dec 2026, v1.1.101: [N07i phone landscape fit](#n07i---phone-landscape-fit).**
   Cam's first Pixel run of the rebuilt layout found screens that scrolled or
   clipped. The cause was that Android used the display scale (about 891×411 dp

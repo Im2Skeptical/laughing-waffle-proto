@@ -3,6 +3,7 @@
 
 #include "core/js_math.hpp"
 #include "core/js_number.hpp"
+#include "sim/practice/practice.hpp"
 #include "sim/settlement/population.hpp"
 #include "sim/settlement/prelude.hpp"
 
@@ -62,9 +63,9 @@ void account_chaos(RuntimeState& state, const std::array<double, 4>& population)
     const auto primordial = primordial_pressure(state);
     const auto unrest = round_chaos(chaos.pendingUnrestIncome.value_or(0));
     const auto premature = std::max(pending.prematureDeaths * settings.prematureDeathChaosWeight - mitigation, 0.0);
-    const auto external = pending.externalEmigrants * settings.externalEmigrationChaosWeight;
+    const auto external = state.regionalStages ? 0 : pending.externalEmigrants * settings.externalEmigrationChaosWeight;
     const auto oldAge = pending.oldAgeDeaths * settings.oldAgeDeathChaosWeight;
-    const auto internal = pending.internalMigrants * settings.internalMigrationChaosWeight;
+    const auto internal = state.regionalStages ? 0 : pending.internalMigrants * settings.internalMigrationChaosWeight;
     const auto raw = primordial + premature + external + oldAge + internal + unrest;
     const auto income = std::max(raw, 0.0);
     // Preserve the browser's tier order and fold its initial zero.
@@ -153,13 +154,14 @@ void prepare_faith(RuntimeState& state)
                    state.settlementPrelude.gold, state.intern<SymbolId>("diamond", path)};
     for (auto& bank : cache.reports)
         bank = state.tables.table<MoonRegionResultFaith>().append(state.hot.world.sites.size(), path);
-    settlement::prepare_migration_reservations(state);
+    if (!state.regionalStages) settlement::prepare_migration_reservations(state);
 }
 
 bool faith(RuntimeState& state, StageContext& context)
 {
     auto& turn = settlement::set_moon_turn_phase(state, context.lunar);
-    activate_faith_practices(state, context);
+    if (state.regionalStages) practice::activate(state, content::Activation::rite);
+    else activate_faith_practices(state, context);
     const auto& cache = state.faithStage;
     const auto& settings = state.content->config.settings.values;
     const auto regions = state.tables.view(state.hot.world.regions);
@@ -172,7 +174,7 @@ bool faith(RuntimeState& state, StageContext& context)
         auto& site = settlement::site_at(state, id);
         auto& local = site.detailedState;
         const bool playerControlled = regions[site.regionId.value].controller == player;
-        const bool update = !site.neutral && (playerControlled || (local.control && local.control->unrest));
+        const bool update = !site.neutral && (state.regionalStages || playerControlled || (local.control && local.control->unrest));
         if (!update && !playerControlled) continue;
 
         auto& villager = local.populationByClass.villager;
@@ -183,16 +185,18 @@ bool faith(RuntimeState& state, StageContext& context)
             auto& result = settlement::ensure_moon_region_result(state, turn, site.regionId, &nextRegion);
             const auto& housing = result.housing;
             const auto* meal = result.food ? &state.tables.at(*result.food) : nullptr;
-            const auto capRank = housing ? find_rank(cache.happiness, state.tables.at(*housing).happinessCap) : positive;
+            const bool unmet = state.regionalStages && !regional::upkeep_met(state.regionalStages->regions[site.regionId.value]);
+            const auto capRank = unmet ? neutral : housing ? find_rank(cache.happiness, state.tables.at(*housing).happinessCap) : positive;
             auto& floor = local.happinessFloor;
             const bool floorActive = floor && floor->remainingResolutions > 0;
-            const bool forcePositive = floorActive && floor->status == cache.happiness[positive];
+            const bool forcePositive = !unmet && floorActive && floor->status == cache.happiness[positive];
             const auto cap = capRank == cache.happiness.size() ? negative : capRank;
             auto& report = reports[id.value];
             report.tSec = state.hot.tSec;
             const auto finishCollapse = [&](auto& result, settlement::Residency residency, double count) {
-                result.displaced = settlement::reserve_migration(state, turn, id, residency, turn.phaseId,
-                    js::ceil(count * settings.bronzeCollapseLossRate));
+                const auto wanted = js::ceil(count * settings.bronzeCollapseLossRate);
+                result.displaced = state.regionalStages ? regional::lose_population(state, id, wanted, true) :
+                    settlement::reserve_migration(state, turn, id, residency, turn.phaseId, wanted);
                 result.collapseEntered = result.displaced > 0;
             };
             if (resolve_class(villager, meal ? std::optional{meal->byClass.villager.targetHappiness} : std::nullopt,

@@ -180,6 +180,11 @@ PracticeDraft practice_draft(const RuntimeState& state, const Site& site, const 
 {
     const auto& local = site.detailedState;
     PracticeDraft draft{.capacity = local.unlockedPracticeSlots};
+    if (state.regionalStages) {
+        const auto& slots = local.practiceSlots.slots;
+        const auto last = std::ranges::find_if(slots.rbegin(), slots.rend(), [](auto row) { return bool(row); });
+        draft.capacity = std::max(draft.capacity, static_cast<std::size_t>(slots.rend() - last));
+    }
     auto& pool = draft.pool;
     const auto stop = [&](std::string_view reason) {
         return PracticeDraft{{reason}, {}, 0};
@@ -190,7 +195,7 @@ PracticeDraft practice_draft(const RuntimeState& state, const Site& site, const 
         if (purchase.intervention.kind == "practiceSlot") unlocks.push_back(purchase.intervention.capacity.value_or(0));
     std::ranges::sort(unlocks);
     for (auto capacity : unlocks) {
-        if (!state.hot.rulesetId || capacity != draft.capacity + 1 || draft.capacity >= 5) return stop("invalidPracticeUnlock");
+        if (!state.hot.rulesetId || state.regionalStages || capacity != draft.capacity + 1 || draft.capacity >= 5) return stop("invalidPracticeUnlock");
         ++draft.capacity;
     }
     const auto confirmed = std::span(local.practiceSlots.slots).first(draft.capacity);
@@ -258,6 +263,11 @@ PracticeDraft practice_draft(const RuntimeState& state, const Site& site, const 
             pool.insert(pool.begin() + static_cast<std::size_t>(position), card);
         }
     }
+    const auto surviving = std::span(draft.pool).first(draft.capacity);
+    if (state.regionalStages && std::ranges::any_of(surviving, [](const auto& row) {
+            return row.incoming && row.incoming->intervention.mode == "learn";
+        }) && std::ranges::count_if(surviving, [](const auto& row) { return !row.id.empty(); }) >
+            local.unlockedPracticeSlots) return stop("practicePrefixFull");
     return draft;
 }
 
@@ -555,7 +565,7 @@ std::pair<std::size_t, double> next_unlock(const Site& site, const Node& node)
 
 ActionResult stage_unlock(RuntimeState& state, Vassal& actor, Node& node, const Site& site, std::string_view offerId)
 {
-    if (!state.hot.rulesetId || site.neutral) return {"practiceUnlockUnavailable"};
+    if (!state.hot.rulesetId || state.regionalStages || site.neutral) return {"practiceUnlockUnavailable"};
     auto reserved = std::accumulate(node.purchasedOffers.begin(), node.purchasedOffers.end(), 0.0,
         [](double sum, const auto& receipt) { return sum + receipt.prestigeCost; });
     if (node.removalReceipts) for (const auto& receipt : *node.removalReceipts) reserved += receipt.prestigeCost.value_or(0);
@@ -582,6 +592,9 @@ ActionResult purchase(RuntimeState& state, Vassal& actor, Node& node, const Valu
     if (offer == node.inventory.end()) return {"offerUnavailable"};
     const auto before = practice_draft(state, *site, node);
     if (!before.result) return before.result;
+    if (state.regionalStages && offer->intervention.kind == "practice" && offer->intervention.mode == "learn" &&
+        std::ranges::count_if(before.pool, [](const auto& slot) { return !slot.id.empty(); }) >
+            site->detailedState.unlockedPracticeSlots) return {"practicePrefixFull"};
     const auto to = number(payload, "toIndex");
     const auto* rawIndex = payload.find("toIndex");
     if (offer->intervention.kind == "practice" && rawIndex && rawIndex->kind() != Kind::null &&
@@ -696,7 +709,7 @@ bool commit_practice_draft(RuntimeState& state, Site& site, const PracticeDraft&
         changed |= slots[i].incoming || slots[i].confirmed != old.slots[i];
         if (!slots[i].id.empty()) ++count;
     }
-    site.detailedState.unlockedPracticeSlots = static_cast<std::uint32_t>(draft.capacity);
+    if (!state.regionalStages) site.detailedState.unlockedPracticeSlots = static_cast<std::uint32_t>(draft.capacity);
     if (!changed) return false;
     PracticeBoard board;
     board.rows = state.tables.table<PracticeSlot>().append(count, "shop Practice board");
@@ -1021,7 +1034,7 @@ std::vector<ShopQuote> quote_shop(const RuntimeState& state, const runtime::Vass
         }
         offers.push_back(std::move(quote));
     }
-    if (site && state.hot.rulesetId && !site->neutral) {
+    if (site && state.hot.rulesetId && !state.regionalStages && !site->neutral) {
         const auto [capacity, price] = next_unlock(*site, node);
         if (capacity <= 5) {
             ShopQuote quote;

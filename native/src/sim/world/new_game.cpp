@@ -526,7 +526,7 @@ void seed_trade(GameState& state, const RegionalWorld& map, const Territories& t
 }
 
 RuntimeState build_new_game(std::uint32_t seed, const browser::GameConfig& config,
-                            const core::json::Value* capturedConfig)
+                            const core::json::Value* capturedConfig, bool regionalStages)
 {
     const auto map = generate_regional_world(seed);
     const auto topology = map.topology_json();
@@ -547,7 +547,15 @@ RuntimeState build_new_game(std::uint32_t seed, const browser::GameConfig& confi
     });
     state.civilization.chaos.monsterCount = 1;
     state.civilization.chaos.spatialSpawns = 1;
+    if (regionalStages) {
+        for (auto& site : state.world.sites)
+            for (auto& cell : site.detailedState.structureSlots)
+                if (cell && regional::removes_structure(cell->structureId)) cell.reset();
+        runtime::IdTables ids;
+        compiled = compile_content(config, ids, capturedConfig, true);
+    }
     auto live = detail::admit_with_compiled_config(state, topology, std::move(compiled));
+    if (regionalStages) regional::start(live, territories.provinces);
     for (const auto& fill : fills) {
         const auto& site = settlement::site_at(live, runtime::SiteId{static_cast<std::uint32_t>(fill.site)});
         const auto slot = site.detailedState.practiceSlots.slots[fill.slot];

@@ -25,6 +25,12 @@ enum class Stage {
     control_and_spatial_pressure,
     phase_events_and_drain,
     vassal_check,
+    regional_work,
+    regional_needs,
+    regional_growth,
+    regional_advancement,
+    regional_influence,
+    regional_reckoning,
     final_flush,
 };
 
