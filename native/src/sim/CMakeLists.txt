@@ -66,7 +66,7 @@ if(MSVC)
 endif()
 
 add_executable(waffle_parity ../tools/parity.cpp ../tools/parity_masks.cpp ../tools/parity_run.cpp
-	../tools/regional_bot.cpp ../tools/regional_bot_policy.cpp)
+	../tools/regional_bot.cpp ../tools/regional_bot_policy.cpp ../tools/regional_bot_losses.cpp)
 target_link_libraries(waffle_parity PRIVATE waffle_sim)
 target_compile_definitions(waffle_parity PRIVATE
 	"WAFFLE_REFERENCE_TOPOLOGY_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../../reference/topology\"")
@@ -90,7 +90,7 @@ if(NOT ANDROID)
 	target_link_libraries(waffle_history_test PRIVATE waffle_sim)
 	add_executable(waffle_world_topology_test ../tests/world_topology_test.cpp)
 	target_link_libraries(waffle_world_topology_test PRIVATE waffle_sim)
-	add_executable(waffle_regional_stages_test ../tests/regional_stages_test.cpp)
+	add_executable(waffle_regional_stages_test ../tests/regional_stages_test.cpp ../tools/regional_bot_losses.cpp)
 	target_link_libraries(waffle_regional_stages_test PRIVATE waffle_sim)
 	add_executable(waffle_regional_generation_test ../tests/regional_generation_test.cpp)
 	target_link_libraries(waffle_regional_generation_test PRIVATE waffle_sim)

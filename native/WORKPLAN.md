@@ -2,6 +2,22 @@
 
 ## Handoff
 
+- **6 Dec 2026, regional stages prototype step 3b** (`proto/stops-simple-moon`).
+  The [tuning report](proto/regional-stages/history/2026-12-06-step-3b.md)
+  records the prototype's three Bronze-collapse modes, holding-loss
+  decomposition, and the longer bot forecast with multi-purchase checkouts.
+  All 192 paired tuning journals replayed. Greedy territorial endings were
+  8/24 for defect, 21/24 for emigrate, and 3/24 for return. Return is the
+  playtest recommendation. Defect remains the default and D remains 900.
+  City reach and high Prestige held at Vassal death remain open. The
+  200-seed acceptance sweep is pending. Development CTest passed 71 tests
+  and full native verification passed 166 checks. Its summary is
+  artifacts/verify-native/20261206T124229285Z-36ec3976/summary.json.
+  Both seed-5 cases reopened at second 215 on the Atlas with R09 selected.
+  Their captures are under artifacts/regional-stages/step-3b/ and the
+  verified LAN install page is http://192.168.1.103:5203/. Changes are
+  uncommitted for the parent's review in this worktree.
+
 - **6 Dec 2026, regional stages prototype step 3** (`proto/stops-simple-moon`).
   Native Growth reserves reachable Edible in authored region order, then caps
   births by food and stage while retaining the existing draws. Mandates carry

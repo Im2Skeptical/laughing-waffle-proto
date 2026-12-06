@@ -356,7 +356,7 @@ double transform(RuntimeState& state, SiteId target, std::span<const PopulationB
         if (specialty) bin.key.specialty = state.populationVocabulary.specialties[1 + static_cast<std::size_t>(*specialty)];
         scratch.bins.push_back(bin);
     }
-    settlement::write_population_bins(state, target, scratch.bins, scratch.ledger);
+    settlement::write_population_bins(state, target, scratch.bins, scratch.ledger, true, settlement::PopulationCause::conversion);
     return count;
 }
 
@@ -367,7 +367,7 @@ void apply_population(RuntimeState& state, SiteId siteId, Site& site, const Prac
     if (!scratch.victims.empty()) {
         settlement::collect_population(state, site.detailedState.populationByClass, scratch.bins);
         settlement::remove_population(scratch.bins, scratch.victims, scratch.removed);
-        settlement::write_population_bins(state, siteId, scratch.bins, scratch.ledger);
+        settlement::write_population_bins(state, siteId, scratch.bins, scratch.ledger, true, settlement::PopulationCause::otherDeath);
         const auto deaths = number_of_people(scratch.removed);
         if (deaths > 0) {
             auto& history = site.detailedState.history;

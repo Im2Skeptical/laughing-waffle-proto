@@ -171,6 +171,8 @@ Value export_extension(const RuntimeState& state)
     if (data.mandateDivisor) extension.set("mandateDivisor", Value(double(*data.mandateDivisor)));
     if (data.tripledOutput != Output::normal)
         extension.set("tripledOutput", Value(std::string(output_names[static_cast<unsigned>(data.tripledOutput)])));
+    if (data.collapse != Collapse::defect)
+        extension.set("collapse", Value(std::string(collapse_names[static_cast<unsigned>(data.collapse)])));
     return extension;
 }
 
@@ -214,6 +216,11 @@ void import_extension(RuntimeState& state, const Value& extension)
         const auto found = std::ranges::find(output_names, output->as_string());
         if (found == output_names.end()) throw std::invalid_argument("Invalid tripled output");
         data.tripledOutput = static_cast<Output>(found - output_names.begin());
+    }
+    if (const auto* collapse = extension.find("collapse")) {
+        const auto found = std::ranges::find(collapse_names, collapse->as_string());
+        if (found == collapse_names.end()) throw std::invalid_argument("Invalid collapse variant");
+        data.collapse = static_cast<Collapse>(found - collapse_names.begin());
     }
     const auto& board = required(extension, "realmBoard").as_array();
     const auto& income = required(extension, "lastMandateIncome").as_array();
@@ -308,7 +315,11 @@ std::uint64_t birth_room(const RuntimeState& state, RegionId id, std::uint64_t p
     return upkeep_met(region) && population < cap ? cap - population : 0;
 }
 
-double lose_population(RuntimeState& state, SiteId id, double count, bool defect)
+namespace {
+
+enum class PopulationChange { starvation, defection, emigration, returnToHolder };
+
+double change_population(RuntimeState& state, SiteId id, double count, PopulationChange change)
 {
     if (count <= 0) return 0;
     auto& site = settlement::site_at(state, id);
@@ -330,14 +341,19 @@ double lose_population(RuntimeState& state, SiteId id, double count, bool defect
         settlement::remove_population(work.bins, work.selected, work.removed);
         for (auto bin : work.removed) {
             lost += static_cast<double>(bin.count);
-            if (defect) {
-                bin.key.allegiance = unaffiliated;
+            if (change == PopulationChange::defection || change == PopulationChange::returnToHolder) {
+                bin.key.allegiance = change == PopulationChange::defection ? unaffiliated : holder;
                 work.bins.push_back(bin);
             }
         }
     };
     const auto adult = state.populationVocabulary.stages[0];
-    if (defect) {
+    if (change == PopulationChange::returnToHolder) {
+        const auto eligible = [&](const auto& bin) { return bin.key.kind == adult && bin.key.allegiance == unaffiliated; };
+        double population = 0;
+        for (const auto& bin : work.bins) if (eligible(bin)) population += static_cast<double>(bin.count);
+        take(eligible, std::ceil(population * count));
+    } else if (change != PopulationChange::starvation) {
         take([&](const auto& bin) { return bin.key.kind == adult && bin.key.allegiance == holder && holder != unaffiliated; }, count);
         if (lost < count)
             take([&](const auto& bin) { return bin.key.kind == adult && bin.key.allegiance != holder && bin.key.allegiance != unaffiliated; }, count - lost);
@@ -345,8 +361,14 @@ double lose_population(RuntimeState& state, SiteId id, double count, bool defect
         take([](const auto&) { return true; }, count);
     }
     if (!lost) return 0;
-    settlement::write_population_bins(state, id, work.bins, work.ledger);
-    if (defect) return lost;
+    using Cause = settlement::PopulationCause;
+    const auto cause = change == PopulationChange::defection ? Cause::defection :
+        change == PopulationChange::emigration ? Cause::emigration :
+        change == PopulationChange::returnToHolder ? Cause::returnToHolder : Cause::starvation;
+    settlement::write_population_bins(state, id, work.bins, work.ledger, true, cause);
+    if (change == PopulationChange::emigration)
+        state.hot.civilization.chaos.pendingLosses.externalEmigrants += lost;
+    if (change != PopulationChange::starvation) return lost;
 
     auto& history = site.detailedState.history;
     if (!history) history.emplace();
@@ -359,6 +381,25 @@ double lose_population(RuntimeState& state, SiteId id, double count, bool defect
     event.fields.premature = true;
     practice::emit(state, practice::EventKind::populationDied, site.regionId, event);
     return lost;
+}
+
+} // namespace
+
+void starve_population(RuntimeState& state, SiteId site, double count)
+{
+    change_population(state, site, count, PopulationChange::starvation);
+}
+
+double collapse_population(RuntimeState& state, SiteId site, double count)
+{
+    const auto change = state.regionalStages->collapse == Collapse::emigrate
+        ? PopulationChange::emigration : PopulationChange::defection;
+    return change_population(state, site, count, change);
+}
+
+void rejoin_holder(RuntimeState& state, SiteId site, double rate)
+{
+    change_population(state, site, rate, PopulationChange::returnToHolder);
 }
 
 std::array<double, 4> shop_odds(Stage stage, double research, bool discovery)

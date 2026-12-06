@@ -297,8 +297,23 @@ auto summarize_population(const PopulationVocabulary& vocabulary, std::span<cons
 
 }
 
+thread_local const PopulationObservation* PopulationObservation::active = nullptr;
+
+PopulationObservation::PopulationObservation(const RuntimeState& state, Callback callback, void* context)
+    : previous(active), observed(state), callback(callback), context(context)
+{
+    active = this;
+}
+
+PopulationObservation::~PopulationObservation() { active = previous; }
+
+void PopulationObservation::publish(const RuntimeState& state, SiteId site, PopulationCause cause)
+{
+    if (active && &active->observed == &state) active->callback(active->context, site, cause);
+}
+
 void write_population_bins(RuntimeState& state, SiteId site, std::span<const PopulationBin> bins,
-                           LedgerScratch& scratch, bool joint)
+                           LedgerScratch& scratch, bool joint, PopulationCause cause)
 {
     if (joint) {
         if (state.regionalStages) merge_population<true>(state.populationVocabulary, bins, scratch);
@@ -347,6 +362,7 @@ void write_population_bins(RuntimeState& state, SiteId site, std::span<const Pop
     }
     refresh_site_population_index(state, site);
     index.canonicalJoint = joint;
+    PopulationObservation::publish(state, site, cause);
 }
 
 PopulationComposition write_population_composition(RuntimeState& state, std::span<const PopulationBin> bins,

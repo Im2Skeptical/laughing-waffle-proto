@@ -565,6 +565,7 @@ int new_game(int argc, char** argv, bool bot = false)
     std::optional<unsigned> years, divisor;
     std::optional<waffle::tools::BotPolicy> policy;
     std::optional<sim::regional::Output> tripled;
+    std::optional<sim::regional::Collapse> collapse;
     for (int i = 2; i < argc; ++i) {
         const std::string_view flag = argv[i];
         if (flag == "--time" && !time && !bot) {
@@ -593,6 +594,11 @@ int new_game(int argc, char** argv, bool bot = false)
             const auto found = std::ranges::find(names, value);
             if (found == names.end()) throw std::invalid_argument("bot: unknown output channel");
             tripled = static_cast<sim::regional::Output>(found - names.begin());
+        } else if (bot && flag == "--collapse" && !collapse) {
+            const auto& names = sim::regional::collapse_names;
+            const auto found = std::ranges::find(names, value);
+            if (found == names.end()) throw std::invalid_argument("bot: expected --collapse defect|emigrate|return");
+            collapse = static_cast<sim::regional::Collapse>(found - names.begin());
         } else if ((flag == "--years" && !years) || (bot && flag == "--divisor" && !divisor)) {
             unsigned number{};
             const auto end = value.data() + value.size();
@@ -614,10 +620,10 @@ int new_game(int argc, char** argv, bool bot = false)
     }
     if (bot && (!seed || out.empty() || !years || !policy))
         throw std::invalid_argument("Usage: waffle_parity bot --seed <n> --policy greedy|free|script --years <n> --out <path> "
-            "[--ruleset <id>] [--triple <channel>] [--divisor <n>] [--check-replay]");
+            "[--ruleset <id>] [--collapse defect|emigrate|return] [--triple <channel>] [--divisor <n>] [--check-replay]");
     if (!seed || out.empty())
         throw std::invalid_argument("Usage: waffle_parity new-game --seed <n> [--scenario <id>] --out <path> [--time | --years <n>] [--ruleset <id>]");
-    if ((divisor || tripled) && !regionalStages) throw std::invalid_argument("bot: audit settings require full-map-stages-v1");
+    if ((divisor || tripled || collapse) && !regionalStages) throw std::invalid_argument("bot: audit settings require full-map-stages-v1");
     if (divisor && *divisor > 1000000) throw std::invalid_argument("bot: --divisor must be at most 1000000");
 
     if (years && time) throw std::invalid_argument("new-game: --years cannot be timed");
@@ -632,6 +638,7 @@ int new_game(int argc, char** argv, bool bot = false)
         if (regionalStages) {
             state.regionalStages->mandateDivisor = divisor;
             state.regionalStages->tripledOutput = tripled.value_or(sim::regional::Output::normal);
+            state.regionalStages->collapse = collapse.value_or(sim::regional::Collapse::defect);
         }
         auto report = waffle::tools::play_regional_bot(std::move(state), *seed, *policy, *years, checkReplay);
         if (divisor) report.set("divisorOverride", Value(double(*divisor)));

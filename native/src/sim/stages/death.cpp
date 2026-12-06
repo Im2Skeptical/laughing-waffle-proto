@@ -318,7 +318,7 @@ double resolve_hardship(RuntimeState& state, const MigrationSourceLoss& loss, Wo
         deaths = 0;
         for (const auto& bin : removed) deaths += double(bin.count);
     }
-    write_population_bins(state, site->id, scratch.residents, scratch.ledger, joint);
+    write_population_bins(state, site->id, scratch.residents, scratch.ledger, joint, PopulationCause::otherDeath);
     return deaths;
 }
 
@@ -345,7 +345,7 @@ DeathByClass resolve_mortality(RuntimeState& state, const Site& site, Workspace&
         }
         if (deaths[0] + deaths[1] > 0) {
             collect_population(state, population, scratch.residents);
-            write_population_bins(state, site.id, scratch.residents, scratch.ledger);
+            write_population_bins(state, site.id, scratch.residents, scratch.ledger, true, PopulationCause::otherDeath);
         }
     } else {
         collect_residents(state, population, scratch);
@@ -356,7 +356,7 @@ DeathByClass resolve_mortality(RuntimeState& state, const Site& site, Workspace&
             deaths[static_cast<std::size_t>(bin.residency)] += double(dead);
         }
         if (deaths[0] + deaths[1] > 0)
-            write_population_bins(state, site.id, scratch.residents, scratch.ledger, false);
+            write_population_bins(state, site.id, scratch.residents, scratch.ledger, false, PopulationCause::otherDeath);
     }
     return {{deaths[0]}, {deaths[1]}};
 }

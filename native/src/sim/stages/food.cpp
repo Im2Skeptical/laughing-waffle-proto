@@ -95,7 +95,7 @@ ByClassVillager feed_class(RuntimeState& state, MoonTurn& turn, PopulationClass&
     const auto requested = happiness.starving ? js::ceil(demand * (1 - ratio) - 0.00001) : 0;
     const auto migrants = state.regionalStages ? 0 :
         settlement::reserve_migration(state, turn, site, residency, turn.phaseId, requested);
-    if (state.regionalStages) regional::lose_population(state, site, requested, false);
+    if (state.regionalStages) regional::starve_population(state, site, requested);
     return {demand, consumed, round_food(ratio), migrants, happiness.previous, happiness.target};
 }
 

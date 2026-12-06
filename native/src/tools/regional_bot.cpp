@@ -1,4 +1,5 @@
 #include "tools/regional_bot.hpp"
+#include "tools/regional_bot_losses.hpp"
 
 #include "sim/practice/stock.hpp"
 #include "sim/settlement/mandates.hpp"
@@ -79,6 +80,7 @@ struct Boundary {
 
 struct Report {
     RuntimeState& state;
+    HoldingLosses losses;
     using Cards = std::map<std::string, double>;
     struct Production {
         Cards cards;
@@ -89,7 +91,7 @@ struct Report {
         double node{}, territory{}, mandate{}, commission{}, other{}, spent{};
         unsigned nodes{};
     } year;
-    Value::Array actions, years, deaths;
+    Value::Array actions, purchases, years, deaths;
     std::map<std::string, double> mandates;
     std::map<RegionId, Production> edible;
     Value peakEdible, peakTrail;
@@ -103,7 +105,7 @@ struct Report {
     double yearSeconds, moonSeconds;
 
     Report(RuntimeState& state, double yearSeconds, double moonSeconds)
-        : state(state), yearSeconds(yearSeconds), moonSeconds(moonSeconds) {}
+        : state(state), losses(state), yearSeconds(yearSeconds), moonSeconds(moonSeconds) {}
 
     Boundary snapshot(bool mayConfirm = false) const
     {
@@ -171,6 +173,7 @@ struct Report {
     static void observe(void* context, sim::Stage stage, bool entering)
     {
         auto& report = *static_cast<Report*>(context);
+        if (!entering) report.losses.sample();
         if (stage != sim::Stage::faith && stage != sim::Stage::vassal_check) return;
         if (entering) {
             report.tick = report.snapshot();
@@ -262,14 +265,16 @@ struct Report {
             }
         }
         edible.clear();
-        if (!state.regionalStages || !complete) return;
+        if (!complete) return;
         for (const auto id : vassal::detail::player_sites(state)) {
             const auto& site = settlement::site_at(state, id);
-            const auto& stage = state.regionalStages->regions[site.regionId.value];
+            const auto cap = state.regionalStages
+                ? regional::settings_for(state.regionalStages->regions[site.regionId.value].stage).cap
+                : stages::housing_capacity(state, site);
             ++regionMoons;
-            if (population(state, id) >= regional::settings_for(stage.stage).cap) {
+            if (population(state, id) >= cap) {
                 ++capMoons;
-                if (!unavailable_needs(state, site).empty()) ++blockedCapMoons;
+                if (state.regionalStages && !unavailable_needs(state, site).empty()) ++blockedCapMoons;
             }
         }
     }
@@ -288,6 +293,8 @@ struct Report {
                 : stages::housing_capacity(state, site);
             row.set("population", Value(double(population(state, id))));
             row.set("cap", Value(double(cap)));
+            for (const auto& entry : settlement::faction_totals(state, id))
+                if (entry.key == state.practiceVocabulary.player) row.set("loyal", Value(entry.value));
             if (state.regionalStages) {
                 Value::Array needs;
                 for (const auto need : unavailable_needs(state, site)) needs.emplace_back(std::string(need));
@@ -296,6 +303,23 @@ struct Report {
             rows.emplace_back(std::string(name), std::move(row));
         }
         return Value(std::move(rows));
+    }
+
+    void observe_purchase(const Action& action)
+    {
+        if (action.kind != "vassalPurchaseShopOffer") return;
+        const auto& vassal = state.tables.at(state.indexes.currentVassal).value;
+        const auto& nodes = vassal::detail::read(state, vassal.lifeMap.nodeStates);
+        const auto& nodeId = action.payload.find("nodeId")->as_string();
+        const auto node = std::ranges::find(nodes, nodeId, &browser::LifeMapNodeStates::value_type::first);
+        if (node == nodes.end()) throw std::logic_error("bot purchase missing staged node " + nodeId);
+        const auto& offerId = action.payload.find("offerId")->as_string();
+        const auto& receipt = latest_bot_purchase(node->second);
+        purchases.emplace_back(Value::Object{{"second", Value(action.tSec)},
+            {"region", Value(std::string(state.name(vassal.locationRegionId)))}, {"nodeId", Value(nodeId)},
+            {"offer", Value(receipt.label.value_or(offerId))}, {"receiptId", Value(receipt.offerId)},
+            {"prestige", Value(receipt.prestigeCost)},
+            {"monsterPressure", Value(receipt.monsterPressureCost)}, {"currency", Value(receipt.currencyCost)}});
     }
 
     void close_year()
@@ -327,29 +351,39 @@ core::json::Value play_regional_bot(sim::RuntimeState state, std::uint32_t seed,
     const auto openingMs = std::chrono::duration<double, std::milli>(Clock::now() - forecastBegin).count();
     BotForecast forecast;
     Report report(state, yearSeconds, moonSeconds);
+    const settlement::PopulationObservation populationLog(state, &HoldingLosses::population_changed, &report.losses);
     report.observe_regions();
     const auto openingRegions = report.region_rows();
     const auto event_id = [&] { return state.hot.civilization.practiceEvents.nextId; };
     for (;;) {
         for (unsigned decisions = 0; state.hot.tSec < years * yearSeconds && !terminal(state) && !state.hot.paused; ++decisions) {
             if (decisions == 64) throw std::logic_error("bot exceeded the per-second decision bound");
-            auto decision = choose_bot_actions(state, policy, yearSeconds, forecast);
+            BotDecision decision;
+            try {
+                decision = choose_bot_actions(state, policy, yearSeconds, forecast);
+            } catch (const std::exception& error) {
+                throw std::runtime_error("bot decision at second " + std::to_string(state.hot.tSec) + ": " + error.what());
+            }
             report.highestOffer = std::max(report.highestOffer, decision.mostExpensiveOffer);
             if (decision.actions.empty()) {
                 if (state.indexes.currentVassal && !state.tables.at(state.indexes.currentVassal).value.lifeMap.pendingResolution)
                     ++report.unresolvedDecisionSeconds;
                 break;
             }
-            for (const auto& action : decision.actions) {
+            for (const auto& action : decision.actions) try {
                 const auto before = report.snapshot(action.kind == "vassalConfirmLifeNode");
                 const auto firstEvent = event_id();
                 const auto result = sim::apply_action(state, action);
                 if (!result) throw std::logic_error("bot action failed: " + action.kind + " " + std::string(result.reason));
+                report.losses.sample();
+                report.observe_purchase(action);
                 if (policy == BotPolicy::free && held(state) < before.held + gross(state) - before.gross)
                     throw std::logic_error("free bot spent Prestige on " + action.kind);
                 report.boundary(before);
                 report.collect_edible(state.hot.tSec, firstEvent);
                 report.actions.emplace_back(Value::Object{{"tSec", Value(action.tSec)}, {"kind", Value(action.kind)}, {"payload", action.payload}});
+            } catch (const std::exception& error) {
+                throw std::runtime_error("bot " + action.kind + " at second " + std::to_string(action.tSec) + ": " + error.what());
             }
             report.observe_regions();
         }
@@ -358,7 +392,11 @@ core::json::Value play_regional_bot(sim::RuntimeState state, std::uint32_t seed,
         if (state.hot.tSec > 0 && std::fmod(state.hot.tSec, yearSeconds) == 0) report.close_year();
         if (state.hot.tSec >= years * yearSeconds || terminal(state) || state.hot.paused) break;
         const auto firstEvent = event_id();
-        if (!advance_one_second(state, &Report::observe, &report)) break;
+        try {
+            if (!advance_one_second(state, &Report::observe, &report)) break;
+        } catch (const std::exception& error) {
+            throw std::runtime_error("bot tick at second " + std::to_string(state.hot.tSec) + ": " + error.what());
+        }
         report.collect_edible(state.hot.tSec, firstEvent);
         report.observe_regions();
     }
@@ -389,6 +427,8 @@ core::json::Value play_regional_bot(sim::RuntimeState state, std::uint32_t seed,
     return Value(Value::Object{
         {"seed", Value(double(seed))}, {"rulesetId", Value(std::string(ruleset))},
         {"policy", Value(std::string(bot_policy_names[static_cast<unsigned>(policy)]))},
+        {"collapse", state.regionalStages ? Value(std::string(regional::collapse_names[static_cast<unsigned>(state.regionalStages->collapse)])) : Value{}},
+        {"holdingLosses", Value(std::move(report.losses.records))},
         {"requestedYears", Value(double(years))}, {"yearSeconds", Value(yearSeconds)},
         {"endSecond", Value(state.hot.tSec)}, {"endReason", Value(std::string(reason))}, {"terminal", Value(terminal(state))},
         {"openingRegions", openingRegions}, {"annual", Value(std::move(report.years))}, {"nodesCompleted", Value(double(report.nodes))},
@@ -398,7 +438,8 @@ core::json::Value play_regional_bot(sim::RuntimeState state, std::uint32_t seed,
         {"vassalDeaths", Value(std::move(report.deaths))}, {"highestEdible", std::move(report.peakEdible)}, {"highestTrailProvisioning", std::move(report.peakTrail)},
         {"unresolvedDecisionSeconds", Value(double(report.unresolvedDecisionSeconds))}, {"stateDigest", Value(std::to_string(digest))},
         {"actions", Value(std::move(report.actions))}, {"replayChecked", Value(checkReplay)},
-        {"forecast", Value(Value::Object{{"horizonYears", Value(double(bot_horizon_years))},
+        {"purchases", Value(std::move(report.purchases))},
+        {"forecast", Value(Value::Object{{"horizonYears", Value(double(state.regionalStages ? regional_bot_horizon_years : bot_horizon_years))},
             {"openingSeconds", Value(opening.hot.tSec)}, {"alternatives", Value(double(forecast.alternatives))},
             {"seconds", Value(double(forecast.seconds))}})},
         {"timing", Value(Value::Object{{"wallMilliseconds", Value(std::chrono::duration<double, std::milli>(Clock::now() - begin).count())},

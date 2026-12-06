@@ -64,6 +64,8 @@ inline constexpr std::size_t max_mandate_slots = 5;
 enum class Output : std::uint8_t { normal, edible, construction, tool, metal, currency, conversion, prestige };
 inline constexpr std::array<std::string_view, 8> output_names{
     "none", "Edible", "Construction", "Tool", "Metal", "Currency", "conversion", "Prestige"};
+enum class Collapse : std::uint8_t { defect, emigrate, returnToHolder };
+inline constexpr std::array<std::string_view, 3> collapse_names{"defect", "emigrate", "return"};
 
 struct State {
     std::vector<Region> regions;
@@ -72,6 +74,7 @@ struct State {
     std::array<unsigned, max_mandate_slots> mandateCarry{};
     std::optional<unsigned> mandateDivisor;
     Output tripledOutput{};
+    Collapse collapse{};
     double researchAtLastRite{};
     double repelledStrength{};
 };
@@ -88,7 +91,9 @@ bool needs_met(const Region& region);
 void supply_needs(RuntimeState& state);
 void advance_stages(RuntimeState& state);
 std::uint64_t birth_room(const RuntimeState& state, runtime::RegionId region, std::uint64_t population);
-double lose_population(RuntimeState& state, runtime::SiteId site, double count, bool defect);
+void starve_population(RuntimeState& state, runtime::SiteId site, double count);
+double collapse_population(RuntimeState& state, runtime::SiteId site, double count);
+void rejoin_holder(RuntimeState& state, runtime::SiteId site, double rate);
 std::array<double, 4> shop_odds(Stage cap, double research, bool discovery);
 
 } // namespace regional

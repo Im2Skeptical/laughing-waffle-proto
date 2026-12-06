@@ -377,7 +377,7 @@ void resolve_birth(RuntimeState& state, SiteId id, const BirthSettings& settings
     const auto shares = pre_birth_shares(state, id);
     apply_joint_rolls(state, id, residencies[0], villagerRolls, settings, shares, work);
     apply_joint_rolls(state, id, residencies[1], strangerRolls, settings, shares, work);
-    write_population_bins(state, id, work.bins, work.ledger);
+    write_population_bins(state, id, work.bins, work.ledger, true, PopulationCause::birthOrMaturation);
 }
 
 }

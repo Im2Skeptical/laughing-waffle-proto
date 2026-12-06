@@ -728,6 +728,7 @@ std::uint64_t state_digest(const RuntimeState& state)
         digest.add(state.regionalStages->tripledOutput);
         digest.add(state.regionalStages->researchAtLastRite);
         digest.add(state.regionalStages->repelledStrength);
+        if (state.regionalStages->collapse != regional::Collapse::defect) digest.add(state.regionalStages->collapse);
     }
     return hash ^ (hash >> 32);
 }

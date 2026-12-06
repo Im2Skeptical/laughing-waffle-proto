@@ -2,11 +2,13 @@
 #include "sim/settlement/prelude.hpp"
 #include "sim/step/replay.hpp"
 #include "sim/step/stages.hpp"
+#include "sim/territory/territory.hpp"
 #include "sim/vassal/action_choices.hpp"
 #include "sim/vassal/detail.hpp"
 #include "sim/vassal/presentation.hpp"
 #include "sim/world/new_game.hpp"
 #include "tools/json_file.hpp"
+#include "tools/regional_bot_losses.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -250,6 +252,95 @@ void check_population_loss(RuntimeState state)
         state.hot.civilization.currentMoonTurn->migrationIntents.size() == 0, "Defection moved residents");
 }
 
+void check_collapse_variants(json::Value capture)
+{
+    using regional::Collapse;
+    // The standard capture sets this weight to zero. Exercise the accounting
+    // path with a nonzero captured setting as well.
+    auto capturedSettings = *capture.find("settings");
+    auto values = *capturedSettings.find("values");
+    values.set("externalEmigrationChaosWeight", json::Value(.125));
+    capturedSettings.set("values", std::move(values));
+    capture.set("settings", std::move(capturedSettings));
+    auto state = build_new_game(1, browser::import_game_config(capture), &capture, true);
+    const auto id = first_player(state);
+    populate(state, id, 90);
+    const auto& settings = state.compiledContent->settings();
+    const auto rate = settings.bronzeCollapseLossRate;
+    const auto lost = std::ceil(90 * rate);
+    for (const auto variant : {Collapse::defect, Collapse::emigrate, Collapse::returnToHolder}) {
+        auto world = state;
+        world.regionalStages->collapse = variant;
+        auto& site = settlement::site_at(world, id);
+        auto& cohort = site.detailedState.populationByClass.villager;
+        const auto allegiance = [&](FactionId faction) {
+            const auto counts = settlement::faction_totals(world, id);
+            const auto found = std::ranges::find(counts, faction, &FactionPopulationTotal::key);
+            return found == counts.end() ? 0.0 : found->value;
+        };
+        const auto rite = [&](double second, SymbolId happiness) {
+            settlement::begin_moon_turn(world, lunar_schedule_at_second(second - 3, 1));
+            world.hot.tSec = second;
+            cohort.happiness.status = happiness;
+            StageContext context{.lunar = lunar_schedule_at_second(second, 1)};
+            require(run_stage(Stage::faith, world, context), "Could not run variant Rite");
+        };
+
+        cohort.faith = {world.faithStage.faith.front()};
+        rite(4, world.faithStage.happiness.front());
+        const auto emigrating = variant == Collapse::emigrate;
+        require(allegiance(world.practiceVocabulary.player) == 90 - lost, "Collapse selected the wrong loyal share");
+        require(allegiance(world.practiceVocabulary.neutral) == (emigrating ? 0 : lost),
+            "Collapse changed the wrong allegiance");
+        require(settlement::population_totals(world, id).byResidency[0].total() == (emigrating ? 90 - lost : 90),
+            "Collapse removed the wrong number of residents");
+        require(!site.detailedState.history || site.detailedState.history->lastDeathSec != 4, "Emigration counted as deaths");
+        const auto& chaos = *world.hot.civilization.chaos.lastMoonIncome;
+        require(chaos.externalEmigrants == (emigrating ? lost : 0), "Wrong external emigrant total");
+        near(chaos.externalEmigrationPressure, emigrating ? lost * settings.externalEmigrationChaosWeight : 0);
+
+        const auto saved = export_native_state(world);
+        const auto restored = admit_native_state(saved);
+        require(restored.regionalStages->collapse == variant && state_digest(restored) == state_digest(world),
+            "Collapse variant did not survive save");
+        const auto* extension = saved.find("nativePrototype");
+        require(extension && extension->find("schema")->as_number() == 1, "Collapse changed the extension schema");
+        world.regionalStages->regions[site.regionId.value].lastNeeds[0] = {1, 1};
+        rite(10, world.faithStage.happiness.back());
+        const auto returned = variant == Collapse::returnToHolder ? std::ceil(lost * rate) : 0;
+        require(allegiance(world.practiceVocabulary.player) == 90 - lost + returned, "Positive Rite returned the wrong share");
+        require(allegiance(world.practiceVocabulary.neutral) == (emigrating ? 0 : lost - returned),
+            "Positive Rite changed the wrong unaffiliated share");
+    }
+}
+
+void check_holding_attribution(RuntimeState state)
+{
+    using waffle::tools::HoldingLosses;
+    const auto id = first_player(state);
+    const auto& site = settlement::site_at(state, id);
+    populate(state, id, 90);
+    HoldingLosses losses(state);
+    const settlement::PopulationObservation observe(state, &HoldingLosses::population_changed, &losses);
+    state.hot.tSec = 4;
+    regional::collapse_population(state, id, 50);
+    state.hot.tSec = 5;
+    territory::resolve_control(state);
+    losses.sample();
+    losses.sample();
+    require(losses.records.size() == 1, "Unrest did not record exactly one holding loss");
+    const auto& loss = losses.records.front();
+    require(loss.find("region")->as_string() == state.name(site.regionId) &&
+        loss.find("second")->as_number() == 5 && loss.find("cause")->as_string() == "controlBelowThreshold",
+        "Holding loss has the wrong boundary or cause");
+    require(loss.find("peakLoyal")->as_number() == 90 && loss.find("loyal")->as_number() == 40,
+        "Holding loss has the wrong peak or final loyalty");
+    const auto& defections = *loss.find("decomposition")->find("defections");
+    require(defections.find("events")->as_number() == 1 && defections.find("loyalDelta")->as_number() == -50 &&
+        defections.find("populationDelta")->as_number() == 0, "Holding loss did not distinguish defections from deaths");
+    near(defections.find("sharePointsLost")->as_number(), loss.find("shareDeclinePoints")->as_number());
+}
+
 void check_shop(RuntimeState state)
 {
     using regional::Stage;
@@ -333,7 +424,7 @@ void check_mandate_measures(RuntimeState state)
     require(regional::mandate_slots(state) == 4, "Town and City should each add a slot");
     populate(state, a.id, 7);
     populate(state, b.id, 13);
-    require(regional::lose_population(state, a.id, 2, true) == 2, "Could not set up unaffiliated residents");
+    require(regional::collapse_population(state, a.id, 2) == 2, "Could not set up unaffiliated residents");
     auto& citizenA = a.detailedState.populationByClass.villager;
     auto& citizenB = b.detailedState.populationByClass.villager;
     citizenA.happiness.status = state.faithStage.happiness[1];
@@ -621,6 +712,8 @@ int main(int argc, char** argv)
         check_growth(prototype);
         check_food_room(prototype);
         check_population_loss(prototype);
+        check_collapse_variants(*capture);
+        check_holding_attribution(prototype);
         check_shop(prototype);
         check_replay(prototype);
         check_mandate_measures(prototype);

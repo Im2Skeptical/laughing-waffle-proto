@@ -360,7 +360,7 @@ void occupy_campaign_site(RuntimeState& state, Site& site)
         settlement::collect_population(state, site.detailedState.populationByClass, survivors);
         for (auto& bin : survivors)
             if (bin.key.allegiance != state.practiceVocabulary.player) bin.key.allegiance = state.practiceVocabulary.neutral;
-        settlement::write_population_bins(state, site.id, survivors, scratch);
+        settlement::write_population_bins(state, site.id, survivors, scratch, true, settlement::PopulationCause::conquest);
     }
     change_controller(state, site, state.practiceVocabulary.player, true);
     synchronize_sites(state);

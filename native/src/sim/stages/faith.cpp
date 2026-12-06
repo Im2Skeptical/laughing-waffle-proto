@@ -63,7 +63,8 @@ void account_chaos(RuntimeState& state, const std::array<double, 4>& population)
     const auto primordial = primordial_pressure(state);
     const auto unrest = round_chaos(chaos.pendingUnrestIncome.value_or(0));
     const auto premature = std::max(pending.prematureDeaths * settings.prematureDeathChaosWeight - mitigation, 0.0);
-    const auto external = state.regionalStages ? 0 : pending.externalEmigrants * settings.externalEmigrationChaosWeight;
+    const auto external = !state.regionalStages || state.regionalStages->collapse == regional::Collapse::emigrate
+        ? pending.externalEmigrants * settings.externalEmigrationChaosWeight : 0;
     const auto oldAge = pending.oldAgeDeaths * settings.oldAgeDeathChaosWeight;
     const auto internal = state.regionalStages ? 0 : pending.internalMigrants * settings.internalMigrationChaosWeight;
     const auto raw = primordial + premature + external + oldAge + internal + unrest;
@@ -195,7 +196,7 @@ bool faith(RuntimeState& state, StageContext& context)
             report.tSec = state.hot.tSec;
             const auto finishCollapse = [&](auto& result, settlement::Residency residency, double count) {
                 const auto wanted = js::ceil(count * settings.bronzeCollapseLossRate);
-                result.displaced = state.regionalStages ? regional::lose_population(state, id, wanted, true) :
+                result.displaced = state.regionalStages ? regional::collapse_population(state, id, wanted) :
                     settlement::reserve_migration(state, turn, id, residency, turn.phaseId, wanted);
                 result.collapseEntered = result.displaced > 0;
             };
@@ -211,13 +212,18 @@ bool faith(RuntimeState& state, StageContext& context)
                 settlement::reset_empty_stranger_cohort(state, stranger);
                 report.byClass.stranger.reset();
             }
+            if (playerControlled && state.regionalStages && state.regionalStages->collapse == regional::Collapse::returnToHolder &&
+                villager.happiness.status == cache.happiness[positive])
+                regional::rejoin_holder(state, id, settings.bronzeCollapseLossRate);
             if (floorActive) --floor->remainingResolutions;
             result.faith = Index<MoonRegionResultFaith>{reportRows.begin + id.value};
         }
         if (playerControlled) {
             const auto villagerRank = find_rank(cache.faith, villager.faith.tier);
             const auto strangerRank = find_rank(cache.faith, stranger.faith.tier);
-            if (villagerRank < faithPopulation.size()) faithPopulation[villagerRank] += villagers;
+            const auto residents = state.regionalStages && state.regionalStages->collapse == regional::Collapse::emigrate
+                ? settlement::cohort_total(settlement::cohort_view(state, villager)) : villagers;
+            if (villagerRank < faithPopulation.size()) faithPopulation[villagerRank] += residents;
             if (strangerRank < faithPopulation.size()) faithPopulation[strangerRank] += strangers;
         }
     }

@@ -14,6 +14,9 @@ const { values } = parseArgs({ options: {
     ? 'native/build/optimized/src/sim/waffle_parity.exe' : 'native/build/optimized/src/sim/waffle_parity' },
   divisor: { type: 'string' },
   calibration: { type: 'boolean' },
+  collapse: { type: 'string' },
+  'compare-collapse': { type: 'boolean' },
+  'check-replay': { type: 'boolean' },
 } });
 
 function integer(name, maximum, minimum = 1) {
@@ -36,7 +39,21 @@ const destination = resolve('artifacts/regional-stages/audit', values.label);
 const channels = ['Edible', 'Construction', 'Tool', 'Metal', 'Currency', 'conversion', 'Prestige'];
 const fullMap = 'full-map-redesign-v1';
 const regional = 'full-map-stages-v1';
-const variants = [
+const collapseVariants = ['defect', 'emigrate', 'return'];
+if (values.collapse !== undefined && !collapseVariants.includes(values.collapse))
+  throw new Error('--collapse must be defect, emigrate or return');
+if ((values.collapse && values['compare-collapse']) || (values.calibration && values['compare-collapse']))
+  throw new Error('--compare-collapse runs the full comparison independently of --collapse and --calibration');
+const comparison = Boolean(values.collapse || values['compare-collapse']) && !values.calibration;
+const policies = ['greedy', 'free'];
+const baselineKey = policy => policy === 'greedy' ? 'default' : 'default-free';
+const selectedCollapses = values['compare-collapse'] ? collapseVariants : [values.collapse ?? 'defect'];
+const variants = comparison ? [
+  ...policies.map(policy => ({ key: baselineKey(policy), ruleset: fullMap, policy })),
+  ...selectedCollapses.flatMap(collapse => policies.map(policy => ({
+    key: `${collapse}-${policy}`, ruleset: regional, policy, collapse,
+  }))),
+] : [
   { key: 'default', ruleset: fullMap, policy: 'greedy' },
   { key: 'greedy', ruleset: regional, policy: 'greedy' },
   ...values.calibration ? [] : [
@@ -59,7 +76,10 @@ await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, as
       const args = ['bot', '--seed', String(task.seed), '--years', String(years), '--ruleset', task.ruleset,
         '--policy', task.policy, '--out', out];
       if (task.channel) args.push('--triple', task.channel);
+      const collapse = task.collapse ?? (task.ruleset === regional ? values.collapse : undefined);
+      if (collapse) args.push('--collapse', collapse);
       if (divisor !== undefined && task.ruleset === regional) args.push('--divisor', String(divisor));
+      if (values['check-replay']) args.push('--check-replay');
       try {
         await run(executable, args, { timeout: 10 * 60 * 1000, windowsHide: true });
       } catch (error) {
@@ -79,7 +99,7 @@ const median = numbers => {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 };
 const key = name => queue.map(seed => seed.find(task => task.key === name).result);
-const greedy = key('greedy');
+const greedy = key(comparison ? `${selectedCollapses[0]}-greedy` : 'greedy');
 const baseline = key('default');
 const endYear = run => run.endSecond / run.yearSeconds;
 const extinct = run => ['monsterOverrun', 'territorialLoss'].includes(run.endReason);
@@ -88,10 +108,17 @@ const stageCount = run => (run.regionsReachingStage.Town ?? 0) + (run.regionsRea
 function medianExtinction(runs) {
   const endpoints = Map.groupBy(runs, endYear);
   let atRisk = runs.length;
-  let survival = 1;
+  // Compare the exact survival fraction against one half. Multiplying
+  // floats can put an exact 50% step just above the median boundary.
+  let survivalNumerator = 1n;
+  let survivalDenominator = 1n;
   for (const [year, group] of [...endpoints].sort(([a], [b]) => a - b)) {
-    survival *= 1 - group.filter(extinct).length / atRisk;
-    if (survival <= 0.5) return year;
+    const deaths = group.filter(extinct).length;
+    if (deaths) {
+      survivalNumerator *= BigInt(atRisk - deaths);
+      survivalDenominator *= BigInt(atRisk);
+      if (2n * survivalNumerator <= survivalDenominator) return year;
+    }
     atRisk -= group.length;
   }
   return null;
@@ -107,14 +134,34 @@ function earlyPrestige(run) {
 function summary(runs) {
   const endReasons = Object.fromEntries([...Map.groupBy(runs, run => run.endReason)]
     .map(([reason, members]) => [reason, members.length]));
+  const holdingLosses = runs.flatMap(run => run.holdingLosses);
+  const lossCauses = Object.fromEntries(['controlBelowThreshold', 'empty', 'monsterOverrun', 'other']
+    .map(cause => [cause, holdingLosses.filter(loss => loss.cause === cause).length]));
+  const mechanisms = {};
+  for (const loss of holdingLosses) {
+    const entries = Object.entries(loss.decomposition ?? {});
+    const leading = entries.reduce((best, [name, change]) => change.sharePointsLost > (best?.[1] ?? 0)
+      ? [name, change.sharePointsLost] : best, null)?.[0];
+    for (const [name, change] of entries) {
+      const total = mechanisms[name] ??= { events: 0, lossesAffected: 0, leadingLosses: 0,
+        loyalDelta: 0, populationDelta: 0, sharePointsLost: 0 };
+      total.events += change.events;
+      total.lossesAffected += Number(change.events > 0);
+      total.leadingLosses += Number(leading === name);
+      total.loyalDelta += change.loyalDelta;
+      total.populationDelta += change.populationDelta;
+      total.sharePointsLost += change.sharePointsLost;
+    }
+  }
   return {
-    endReasons,
+    endReasons, lossCauses, mechanisms,
     medianExtinctionYear: medianExtinction(runs),
     medianEndYear: median(runs.map(endYear)),
     medianTownCityCount: median(runs.map(stageCount)),
     earlyPrestigeMedian: median(runs.map(earlyPrestige)),
     medianWallMs: median(runs.map(run => run.timing.wallMilliseconds)),
     medianForecastAlternatives: median(runs.map(run => run.forecast.alternatives)),
+    medianForecastSeconds: median(runs.map(run => run.forecast.seconds)),
     medianOpeningForecastMsPerSecond: median(runs.map(run =>
       run.timing.openingForecastMilliseconds / run.forecast.openingSeconds)),
     medianDecisionForecastMsPerSecond: median(runs.filter(run => run.forecast.seconds > 0).map(run =>
@@ -144,7 +191,47 @@ const markdown = [
 const calibrated = prestigeRatio !== null && prestigeRatio >= 0.8 && prestigeRatio <= 1.2;
 const prestigeMeasured = `${format(greedySummary.earlyPrestigeMedian)} vs ${format(defaultSummary.earlyPrestigeMedian)} (${percent(prestigeRatio)})`;
 
-if (values.calibration) {
+if (comparison) {
+  const compare = (runs, free) => ({
+    later: runs.filter((run, i) => endYear(run) > endYear(free[i])).length,
+    tied: runs.filter((run, i) => endYear(run) === endYear(free[i])).length,
+    earlier: runs.filter((run, i) => endYear(run) < endYear(free[i])).length,
+  });
+  const rows = variants.map(variant => {
+    const runs = key(variant.key);
+    const metrics = summary(runs);
+    const comparisonBaseline = summary(key(baselineKey(variant.policy)));
+    const ratio = comparisonBaseline.earlyPrestigeMedian > 0
+      ? metrics.earlyPrestigeMedian / comparisonBaseline.earlyPrestigeMedian : null;
+    const deaths = runs.flatMap(run => run.vassalDeaths);
+    const mandateIncome = runs.flatMap(run => Object.entries(run.mandateIncome));
+    const totalIncome = sum(mandateIncome.map(([, n]) => n));
+    const freeKey = variant.collapse ? `${variant.collapse}-free` : 'default-free';
+    return { ...variant, ...metrics, prestigeRatio: ratio,
+      town60: variant.collapse ? runs.filter(run => run.firstStageYear.Town !== null && run.firstStageYear.Town <= 60).length : null,
+      city: variant.collapse ? runs.filter(run => run.firstStageYear.City !== null).length : null,
+      regionMoons: sum(runs.map(run => run.regionMoons)),
+      capMoons: sum(runs.map(run => run.regionMoonsAtCap)),
+      blockedCapMoons: sum(runs.map(run => run.regionMoonsAtCapWithUnproducibleNeed)),
+      medianHeld: median(deaths.map(death => death.prestigeHeld)),
+      deathCount: deaths.length,
+      medianDeathRatio: median(deaths.filter(death => death.mostExpensiveOffer > 0)
+        .map(death => death.prestigeHeld / death.mostExpensiveOffer)),
+      contentedShare: totalIncome ? sum(mandateIncome.filter(([id]) => id === 'contentedRealm').map(([, n]) => n)) / totalIncome : null,
+      greedyVsFree: variant.policy === 'greedy' ? compare(runs, key(freeKey)) : null,
+      multiPurchaseCheckouts: sum(runs.map(run => [...Map.groupBy(run.purchases, p => `${p.second}:${p.nodeId}`).values()]
+        .filter(cart => cart.length > 1).length)),
+    };
+  });
+  report.comparison = rows;
+  markdown.push(
+    '| Ruleset | Policy | Territorial runs | KM extinction year | Town by 60 | City | At cap | Prestige/year vs default | Held at death (offer multiple) | Contented Realm | Greedy later/tied/earlier | Holdings lost (threshold/empty/Monster/other) |',
+    '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+    ...rows.map(row => `| ${row.collapse ?? 'default'} | ${row.policy} | ${row.endReasons.territorialLoss ?? 0}/${seeds.length} | ${format(row.medianExtinctionYear)} | ${row.town60 ?? '—'} | ${row.city ?? '—'} | ${row.capMoons}/${row.regionMoons} (${percent(row.capMoons / row.regionMoons)}) | ${format(row.earlyPrestigeMedian)} (${percent(row.prestigeRatio)}) | ${row.medianHeld ?? '—'} (${row.medianDeathRatio === null ? '—' : format(row.medianDeathRatio) + '×'}) | ${percent(row.contentedShare)} | ${row.greedyVsFree ? Object.values(row.greedyVsFree).join('/') : '—'} | ${Object.values(row.lossCauses).join('/')} |`),
+    '', 'KM treats Monster overrun and territorial loss as extinction events. Cap uses housing for default and stage caps for the prototype. Prestige rates use elapsed years 0–30 and the default for the same policy. Paired counts compare observed endpoints, including censoring.',
+    '', 'The JSON summary includes mechanism counts, signed share-point contributions, and runtime costs.',
+  );
+} else if (values.calibration) {
   markdown.push(`Median Prestige/year, elapsed years 0–30 is ${prestigeMeasured}. ${status(calibrated)}.`);
 } else {
   const free = summary(key('free'));
