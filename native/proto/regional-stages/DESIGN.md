@@ -180,7 +180,10 @@ A test pins this table against the compiled content.
   ruleset, the same share leaves its allegiance in Rite and becomes
   unaffiliated, staying in the region. The selection uses the same
   deterministic allocation over adults, loyal bins first. This lowers the
-  holder's share before Influence checks control.
+  holder's share before Influence checks control. Cam kept defection on
+  7 Dec after the step-3c comparison. The prototype setting `collapse`
+  (`defect`, default; `emigrate`, proportional across adults; `return`)
+  keeps the alternatives available for tuning.
 - **Starvation:** when the starvation streak triggers, the unfed share dies
   instead of migrating. Deaths count in history, so they feed loss-scaled
   content and Chaos loss pressure as today.

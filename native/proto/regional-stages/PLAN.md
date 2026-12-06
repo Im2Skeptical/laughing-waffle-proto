@@ -41,11 +41,13 @@ display its systems need.
 | Runtime | Native `waffle_sim` ruleset variant, `full-map-stages-v1`; non-prototype hashes unchanged; browser untouched | Plan rev. 1, accepted |
 | Stage order | Hamlet → Village → Town → City | Cam, 6 Dec |
 | Access | Supply: needs are drawn as Stock each moon, from local and connected reach | Cam, 6 Dec |
-| Unhappy cohorts | Lose allegiance (become unaffiliated) instead of migrating | Cam, 6 Dec |
+| Unhappy cohorts | Lose allegiance (become unaffiliated) instead of migrating. Kept after the step-3c comparison with emigrate and return, which stay available as a prototype setting | Cam, 6 Dec; reconfirmed 7 Dec |
 | Piece phases | By job, not position | Cam, 6 Dec |
 | Stage values | Accepted as a starting point, with the City threshold at 400 to fit today's food economy | Cam, 6 Dec |
-| Biome requirements | Deferred until the stage UX is playtested; needs stay data so they can be added later | Cam, 6 Dec || Realm board | In this pass; Mandates replace the population term of node Prestige | Cam, 6 Dec |
+| Biome requirements | Deferred until the stage UX is playtested; needs stay data so they can be added later | Cam, 6 Dec |
+| Realm board | In this pass; Mandates replace the population term of node Prestige | Cam, 6 Dec |
 | Mandate Heirloom | Labelled "Reprieve" in this ruleset | Cam, 6 Dec |
+| City reach | No bot reaches City (the Ore/Fuel → Smelting → Toolmaking chain spans several shops). Keep City needs and judge reachability in Cam's playtest | Cam, 7 Dec |
 
 ## Order of work
 
