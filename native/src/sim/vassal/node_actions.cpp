@@ -24,7 +24,7 @@ using Receipt = browser::PurchaseReceipt;
 bool is_shop(const Node& node)
 {
     constexpr std::array families{"practiceReform"sv, "publicWorks"sv, "neutralMarket"sv,
-        "classMarket"sv, "foodShop"sv, "housingShop"sv, "stockShop"sv};
+        "classMarket"sv, "foodShop"sv, "housingShop"sv, "stockShop"sv, regional::court_family};
     return node.contentMode == "shop" || std::ranges::find(families, node.family) != families.end();
 }
 
@@ -91,6 +91,7 @@ ActionResult enter(RuntimeState& state, Vassal* actor, std::string_view id)
     const auto& graph = read(state, map.graph);
     const auto card = std::ranges::find(graph.nodes, id, &browser::LifeMapGraphNode::id);
     if (card == graph.nodes.end()) return {"invalidNode"};
+    if (card->family == regional::court_family && !state.regionalStages) return {"nodeFamilyNotPorted"};
     if (card->family == "campaign" && class_name(*actor) != "warrior") return {"warriorRequired"};
     auto nodes = read(state, map.nodeStates);
     if (std::ranges::find(nodes, id, &browser::LifeMapNodeStates::value_type::first) == nodes.end()) {
@@ -384,6 +385,14 @@ Order cancel_draft(const Order& order, const Receipt& purchase, std::size_t capa
     return next;
 }
 
+void restore_offer(Node& node, const Receipt& purchase)
+{
+    node.inventory.push_back({purchase.offerId, purchase.label.value_or(""), purchase.basePrestigeCost,
+        purchase.basePhaseCost.value_or(0), purchase.intervention, purchase.baseCurrencyCost, purchase.priceQuality,
+        whole(purchase.sourceInventoryIndex.value_or(node.inventory.size()))});
+    std::ranges::stable_sort(node.inventory, {}, &browser::ShopOffer::inventoryIndex);
+}
+
 ActionResult undo_purchase(RuntimeState& state, Vassal& actor, Node& node, const Site& site, std::string_view id)
 {
     auto selected = std::ranges::find(node.purchasedOffers, id, &Receipt::offerId);
@@ -449,12 +458,7 @@ ActionResult undo_purchase(RuntimeState& state, Vassal& actor, Node& node, const
             return edit.placementId == purchase.placement->placementId;
         });
     }
-    if (!purchase.sourceOfferId && change.kind != "practiceSlot") {
-        node.inventory.push_back({purchase.offerId, purchase.label.value_or(""), purchase.basePrestigeCost,
-            purchase.basePhaseCost.value_or(0), change, purchase.baseCurrencyCost, purchase.priceQuality,
-            whole(purchase.sourceInventoryIndex.value_or(node.inventory.size()))});
-        std::ranges::stable_sort(node.inventory, {}, &browser::ShopOffer::inventoryIndex);
-    }
+    if (!purchase.sourceOfferId && change.kind != "practiceSlot") restore_offer(node, purchase);
     refresh_receipt_ids(node);
     node.accumulatedPhaseCost = std::max(0.0, node.accumulatedPhaseCost - std::max(0.0, purchase.phaseCost));
     if (purchase.hourglassApplied.value_or(false)) node.heirloomTimeActionUsed = false;
@@ -582,8 +586,58 @@ ActionResult stage_unlock(RuntimeState& state, Vassal& actor, Node& node, const 
     return {};
 }
 
+ActionResult stage_mandate(RuntimeState& state, Vassal& actor, Node& node, const Value& payload, Receipt* quote)
+{
+    if (!node.purchasedOffers.empty()) return {"mandateAlreadyPurchased"};
+    const auto offer = std::ranges::find(node.inventory, string(payload, "offerId"), &browser::ShopOffer::offerId);
+    if (offer == node.inventory.end()) return {"offerUnavailable"};
+    const auto board = std::span(state.regionalStages->realmBoard).first(regional::mandate_slots(state));
+    const auto empty = std::ranges::find_if(board, [](const auto& slot) { return !slot; });
+    const auto position = number(payload, "toIndex").value_or(double(empty - board.begin()));
+    if (const auto* raw = payload.find("toIndex"); raw && raw->kind() != Kind::null && raw->kind() != Kind::number)
+        return {"invalidMandateSlot"};
+    if (!(position >= 0 && position < board.size() && position == std::floor(position))) {
+        if (quote && empty == board.end()) {
+            quote->prestigeCost = regional::mandate_price + regional::replacement_price;
+            quote->phaseCost = phase_cost(state, actor, node, offer->basePhaseCost);
+        }
+        return {"invalidMandateSlot"};
+    }
+    const bool replacing = board[static_cast<std::size_t>(position)].has_value();
+    const auto cost = regional::mandate_price + (replacing ? regional::replacement_price : 0);
+    const auto phases = phase_cost(state, actor, node, offer->basePhaseCost);
+    Receipt receipt{.offerId = offer->offerId, .label = offer->label, .basePrestigeCost = offer->basePrestigeCost,
+        .basePhaseCost = offer->basePhaseCost, .intervention = offer->intervention,
+        .inventoryIndex = offer->inventoryIndex, .prestigeCost = cost, .phaseCost = phases,
+        .purchasedSec = state.hot.tSec, .purchaseSequence = next_purchase_sequence(node),
+        .sourceInventoryRoll = node.inventoryRoll, .sourceInventoryIndex = offer->inventoryIndex,
+        .hourglassApplied = !node.heirloomTimeActionUsed.value_or(false), .tableauIndex = position};
+    if (quote) *quote = receipt;
+    if (cost > prestige(state, actor)) return {"insufficientPrestige"};
+    node.purchasedOffers.push_back(std::move(receipt));
+    node.inventory.erase(offer);
+    refresh_receipt_ids(node);
+    node.accumulatedPhaseCost += phases;
+    node.heirloomTimeActionUsed = true;
+    return {};
+}
+
+ActionResult undo_mandate(Node& node, std::string_view id)
+{
+    if (node.purchasedOffers.empty() || node.purchasedOffers.front().offerId != id) return {"purchaseUnavailable"};
+    const auto purchase = node.purchasedOffers.front();
+    restore_offer(node, purchase);
+    node.purchasedOffers.clear();
+    refresh_receipt_ids(node);
+    node.accumulatedPhaseCost = std::max(0.0, node.accumulatedPhaseCost - purchase.phaseCost);
+    if (purchase.hourglassApplied.value_or(false)) node.heirloomTimeActionUsed = false;
+    return {};
+}
+
 ActionResult purchase(RuntimeState& state, Vassal& actor, Node& node, const Value& payload, Receipt* quote = nullptr)
 {
+    if (state.regionalStages && node.family == regional::court_family)
+        return stage_mandate(state, actor, node, payload, quote);
     const auto wanted = string(payload, "offerId");
     const auto* site = settlement::detailed_site(state, actor.locationRegionId);
     if (!site) return {"shopUnavailable"};
@@ -775,6 +829,28 @@ void intervention_event(RuntimeState& state, Vassal& actor, NodeId node, const R
 ActionResult confirm(RuntimeState& state, Vassal& actor, Node& node, NodeId id, const Value& payload)
 {
     if (needs_specialty(node)) return {"shopSpecialtyRequired"};
+    if (state.regionalStages && node.family == regional::court_family) {
+        if (node.purchasedOffers.empty()) {
+            node.accumulatedPhaseCost = phase_cost(state, actor, node, court_phase_cost(state));
+        } else {
+            const auto& purchase = node.purchasedOffers.front();
+            const auto offer = std::string_view(purchase.offerId);
+            const auto* def = offer.starts_with("court:") ? regional::find_mandate(state, offer.substr(6)) : nullptr;
+            const auto slot = purchase.tableauIndex.value_or(-1);
+            if (!def || !(slot >= 0 && slot < regional::mandate_slots(state) && slot == std::floor(slot)))
+                return {"invalidMandateSlot"};
+            auto& board = *state.regionalStages;
+            auto& installed = board.realmBoard[static_cast<std::size_t>(slot)];
+            const auto cost = regional::mandate_price + (installed ? regional::replacement_price : 0);
+            if (cost > prestige(state, actor)) return {"insufficientPrestige"};
+            prestige(state, actor) -= cost;
+            installed = def->key;
+            board.lastMandateIncome[static_cast<std::size_t>(slot)] = 0;
+            intervention_event(state, actor, id, purchase);
+        }
+        begin_resolution(state, actor, node, id, browser::PendingLifeMapKind::nodeResolution, whole(node.accumulatedPhaseCost));
+        return {};
+    }
     if (!is_shop(node)) {
         const auto selected = std::ranges::find(node.options, node.selectedOptionId.value_or(""), &browser::LifeMapOption::id);
         auto* option = node.rewardAcquisition ? &*node.rewardAcquisition :
@@ -938,14 +1014,20 @@ ActionResult dispatch_node_action(RuntimeState& state, const Action& action)
     else if (kind == "vassalRerollShop") result = reroll_shop(state, *actor, node, *actor->lifeMap.currentNodeId);
     else if (kind == "vassalPurchaseShopOffer") result = purchase(state, *actor, node, action.payload);
     else if (kind == "vassalMoveShopStructure") {
+        if (node.family == regional::court_family) return {"placementUnavailable"};
         const auto* site = settlement::detailed_site(state, actor->locationRegionId);
         result = site ? move_structure(state, *site, node, action.payload) : ActionResult{"placementUnavailable"};
     } else if (kind == "vassalUndoShopPurchase" || kind == "vassalReorderShopPurchase") {
-        const auto* site = settlement::detailed_site(state, actor->locationRegionId);
-        if (!site) return {"shopUnavailable"};
-        result = kind == "vassalUndoShopPurchase"
-            ? undo_purchase(state, *actor, node, *site, string(action.payload, "offerId"))
-            : reorder_purchase(state, *actor, node, *site, action.payload);
+        if (state.regionalStages && node.family == regional::court_family) {
+            result = kind == "vassalUndoShopPurchase" ? undo_mandate(node, string(action.payload, "offerId"))
+                : ActionResult{"invalidPurchaseOrder"};
+        } else {
+            const auto* site = settlement::detailed_site(state, actor->locationRegionId);
+            if (!site) return {"shopUnavailable"};
+            result = kind == "vassalUndoShopPurchase"
+                ? undo_purchase(state, *actor, node, *site, string(action.payload, "offerId"))
+                : reorder_purchase(state, *actor, node, *site, action.payload);
+        }
     } else result = confirm(state, *actor, node, *actor->lifeMap.currentNodeId, action.payload);
     if (result) {
         replace(state, actor->lifeMap.nodeStates, nodes);

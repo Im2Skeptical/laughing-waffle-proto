@@ -130,6 +130,8 @@ bool apply_stock(RuntimeState& state, const runtime::Site& site, const StockPlan
 // calls the local pass for every site before routing any shortage.
 double consume_meal_stock(RuntimeState& state, const runtime::Site& site, double amount, bool localOnly);
 double consume_stage_stock(RuntimeState& state, const runtime::Site& site, runtime::TraitId trait, double amount);
+double consume_stock_units(RuntimeState& state, const runtime::Site& site, runtime::TraitId trait,
+                           double units, unsigned amountPerUnit);
 double garrison_upkeep_cost(const RuntimeState& state, const runtime::Site& site);
 bool pay_garrison_stock(RuntimeState& state, const runtime::Site& site, double amount, bool localOnly);
 

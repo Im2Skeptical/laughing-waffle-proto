@@ -372,6 +372,24 @@ Inventory shop_inventory(RuntimeState& state, Vassal& actor, browser::LifeMapNod
 {
     if (node.shopSelection.has_key() && node.shopSelection.value() && !node.shopSelection.value()->selectedTag) return {};
     const auto& family = node.family;
+    if (state.regionalStages && family == regional::court_family) {
+        const auto classId = class_name(actor);
+        const auto classPool = classId == "scholar" ? regional::Pool::scholar :
+            classId == "warrior" ? regional::Pool::warrior : regional::Pool::common;
+        std::vector<const regional::Mandate*> candidates;
+        for (const auto& def : state.compiledContent->mandates)
+            if (def.pool == regional::Pool::common || def.pool == classPool) candidates.push_back(&def);
+        shuffle(state, candidates);
+        // Ordinary mixed shops reserve a common offer and prefer eligible class cards.
+        std::ranges::stable_partition(candidates, [](const auto* def) { return def->pool != regional::Pool::common; });
+        Inventory offers;
+        for (const auto* def : std::span(candidates).first(3)) {
+            offers.push_back({.offerId = "court:" + std::string(def->id), .label = std::string(def->label),
+                .basePrestigeCost = regional::mandate_price, .basePhaseCost = court_phase_cost(state),
+                .intervention = {.kind = "mandate", .mode = "install"}, .inventoryIndex = double(offers.size())});
+        }
+        return offers;
+    }
     const bool ordinary = family == "practiceReform" || family == "publicWorks" || family == "neutralMarket"
         || family == "classMarket" || family == "foodShop" || family == "housingShop" || family == "stockShop";
     const bool tagged = node.signatureNode && node.signatureNode->groupId == "tagShop";

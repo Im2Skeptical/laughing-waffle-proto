@@ -22,6 +22,17 @@ std::string_view state_name(browser::InheritanceState state)
 
 }
 
+std::string_view mandate_protection_label(const RuntimeState& state)
+{
+    const auto label = state.compiledContent->mandateProtectionLabel;
+    return label.empty() ? "Mandate of Heaven" : label;
+}
+
+std::string_view heirloom_label(const RuntimeState& state, const HeirloomDef& def)
+{
+    return def.mandate ? mandate_protection_label(state) : def.label;
+}
+
 Bonuses bonuses(const RuntimeState& state, const Vassal& actor)
 {
     Bonuses result;
@@ -71,7 +82,7 @@ void inherit(RuntimeState& state, Vassal& actor)
             const auto to = from == sanctified ? sanctified : fragile;
             const auto* def = definition(*item);
             report.entries.push_back({
-                item->instanceId, item->definitionId, def ? std::string(def->label) : item->definitionId,
+                item->instanceId, item->definitionId, def ? std::string(heirloom_label(state, *def)) : item->definitionId,
                 def ? std::string(def->quality) : "bronze", std::string(state_name(from)),
                 broke ? "broke" : "survived", broke ? std::nullopt : std::optional(std::string(state_name(to))),
             });

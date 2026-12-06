@@ -78,6 +78,8 @@ bool removes_structure(std::string_view id)
 
 void compile(CompiledContent& compiled)
 {
+    compiled.mandates = mandate_content();
+    compiled.mandateProtectionLabel = "Reprieve";
     auto& tables = compiled.tables;
     auto practices = tables.view(compiled.values.gamepieces.practices);
     compiled.originalLunarTiming.resize(practices.size(), Activation::season);
@@ -115,6 +117,7 @@ void compile(CompiledContent& compiled)
 
 void start(RuntimeState& state, std::span<const int> provinces)
 {
+    state.regionalStages->researchAtLastRite = state.hot.civilization.research.total;
     auto& regional = state.regionalStages->regions;
     const auto world = state.tables.view(state.hot.world.regions);
     const auto capital = state.hot.civilization.remnant->capitalRegionId;
@@ -152,8 +155,17 @@ Value export_extension(const RuntimeState& state)
             {"stage", Value(std::string(settings_for(region.stage).name))},
             {"needStreak", Value(double(region.needStreak))}, {"lastNeeds", std::move(needs)}}));
     }
+    const auto& data = *state.regionalStages;
+    Value::Array board, income;
+    for (std::size_t slot = 0; slot < max_mandate_slots; ++slot) {
+        const auto mandate = data.realmBoard[slot];
+        board.push_back(mandate ? Value(std::string(mandate_definition(state, *mandate).id)) : Value{});
+        income.emplace_back(double(data.lastMandateIncome[slot]));
+    }
     return Value(Value::Object{{"rulesetId", Value(std::string(ruleset_id))},
-                               {"schema", Value(double(schema))}, {"regions", std::move(regions)}});
+        {"schema", Value(double(schema))}, {"regions", std::move(regions)},
+        {"realmBoard", Value(std::move(board))}, {"lastMandateIncome", Value(std::move(income))},
+        {"researchAtLastRite", Value(data.researchAtLastRite)}, {"repelledStrength", Value(data.repelledStrength)}});
 }
 
 void import_extension(RuntimeState& state, const Value& extension)
@@ -187,6 +199,28 @@ void import_extension(RuntimeState& state, const Value& extension)
             state.indexes.sites[site.id.value].byResidency[1].total() != 0)
             throw std::invalid_argument("Invalid regional stages slots or residency");
     }
+    auto& data = *state.regionalStages;
+    const auto& board = required(extension, "realmBoard").as_array();
+    const auto& income = required(extension, "lastMandateIncome").as_array();
+    if (board.size() != max_mandate_slots || income.size() != max_mandate_slots)
+        throw std::invalid_argument("Invalid realm board slot count");
+    for (std::size_t slot = 0; slot < max_mandate_slots; ++slot) {
+        data.realmBoard[slot].reset();
+        if (board[slot].kind() != Value::Kind::null) {
+            const auto* def = find_mandate(state, board[slot].as_string());
+            if (!def) throw std::invalid_argument("Unknown realm board Mandate");
+            data.realmBoard[slot] = def->key;
+        }
+        const auto amount = income[slot].as_number();
+        if (!(amount >= 0 && amount < 0x1p53 && amount == std::floor(amount)))
+            throw std::invalid_argument("Invalid Mandate income");
+        data.lastMandateIncome[slot] = static_cast<std::uint64_t>(amount);
+    }
+    data.researchAtLastRite = required(extension, "researchAtLastRite").as_number();
+    data.repelledStrength = required(extension, "repelledStrength").as_number();
+    if (!(std::isfinite(data.researchAtLastRite) && data.researchAtLastRite >= 0 &&
+          std::isfinite(data.repelledStrength) && data.repelledStrength >= 0))
+        throw std::invalid_argument("Invalid Mandate measurement window");
 }
 
 bool upkeep_met(const Region& region) { return met(region, settings_for(region.stage)); }

@@ -1,9 +1,12 @@
 #include "sim/browser/detail/json_path.hpp"
 #include "sim/browser/generated/game_state.hpp"
+#include "sim/stages/housing.hpp"
 #include "sim/state/runtime_state.hpp"
 #include "sim/step/advance_second.hpp"
 #include "sim/step/stages.hpp"
 #include "sim/settlement/site_access.hpp"
+#include "sim/vassal/detail.hpp"
+#include "sim/vassal/presentation.hpp"
 #include "sim/world/new_game.hpp"
 #include "tools/json_file.hpp"
 #include "tools/parity_masks.hpp"
@@ -405,54 +408,151 @@ std::filesystem::path scenario_config_file(std::string_view scenario)
     throw std::invalid_argument("new-game: no captured opening config for scenario " + std::string(scenario));
 }
 
-void run_regional_years(sim::RuntimeState& state, std::uint32_t seed, unsigned years, const std::filesystem::path& out)
+double loyalty(const sim::RuntimeState& state, const runtime::Site& site)
 {
-    namespace regional = sim::regional;
-    Value::Array samples;
-    const auto record = [&] {
-        const auto extension = regional::export_extension(state);
-        const auto* records = extension.find("regions");
-        Value::Object regions;
-        for (const auto& region : state.tables.view(state.hot.world.regions)) {
-            if (region.controller != state.practiceVocabulary.player) continue;
-            const auto regionId = state.name(region.id);
-            auto row = *records->find(regionId);
-            const auto stage = state.regionalStages->regions[region.id.value].stage;
-            const auto* site = sim::settlement::detailed_site(state, region.id);
-            const auto population = site ? sim::settlement::population_totals(state, site->id).byResidency[0].total() : 0;
-            row.set("population", Value(double(population)));
-            row.set("cap", Value(double(regional::settings_for(stage).cap)));
-            regions.push_back({std::string(regionId), std::move(row)});
+    const auto factions = sim::settlement::faction_totals(state, site.id);
+    const auto loyal = std::ranges::find(factions, state.practiceVocabulary.player, &sim::FactionPopulationTotal::key);
+    return loyal == factions.end() ? 0 : loyal->value;
+}
+
+struct YearObservation {
+    struct Losses { double starvation{}, defection{}; };
+    sim::RuntimeState& state;
+    std::vector<Losses> regionalLosses;
+    double nodeIncome{}, territoryIncome{}, mandateIncome{}, contentedRealmMaximumWeight{};
+
+    static void observe(void* data, sim::Stage stage, bool before)
+    {
+        auto& observation = *static_cast<YearObservation*>(data);
+        const auto& state = observation.state;
+        const auto actor = state.indexes.currentVassal;
+        if (before) {
+            if (stage != sim::Stage::vassal_check || !actor) return;
+            const auto& vassal = state.tables.at(actor).value;
+            const auto& pending = vassal.lifeMap.pendingResolution;
+            if (!pending || pending->resolveSec > state.hot.tSec || pending->kind != browser::PendingLifeMapKind::nodeResolution)
+                return;
+            const auto& nodes = sim::vassal::detail::read(state, vassal.lifeMap.nodeStates);
+            const auto node = std::ranges::find(nodes, state.name(pending->nodeId), &browser::LifeMapNodeStates::value_type::first);
+            if (node == nodes.end()) return;
+            const auto gains = sim::vassal::resolution_gains(state, vassal, node->second.family);
+            observation.nodeIncome += gains.prestige - gains.territoryPrestige;
+            observation.territoryIncome += gains.territoryPrestige;
+            return;
         }
-        samples.emplace_back(Value::Object{{"year", Value(state.hot.year)}, {"second", Value(state.hot.tSec)},
-                                           {"regions", Value(std::move(regions))}});
-    };
-    const auto endSec = years * state.hot.seasonDurationSec * state.hot.seasons.size();
-    auto observedYear = state.hot.year;
-    auto best = regional::Stage::hamlet;
-    const auto observe = [&] {
-        for (const auto& region : state.tables.view(state.hot.world.regions))
-            if (region.controller == state.practiceVocabulary.player)
-                best = std::max(best, state.regionalStages->regions[region.id.value].stage);
-    };
-    record();
-    observe();
-    while (state.hot.tSec < endSec && sim::advance_one_second(state)) {
-        observe();
-        if (state.hot.year != observedYear) {
-            observedYear = state.hot.year;
-            record();
+        if (!state.regionalStages) return;
+        if (stage == sim::Stage::faith) {
+            for (const auto income : state.regionalStages->lastMandateIncome) observation.mandateIncome += double(income);
+            auto contented = sim::regional::mandate_definition(state, sim::regional::MandateId::contentedRealm).prestigeIncome;
+            contented.divisor = 1;
+            observation.contentedRealmMaximumWeight = std::max(observation.contentedRealmMaximumWeight,
+                sim::regional::measure_income(observation.state, contented));
+            for (const auto& [region, row] : state.tables.view(state.hot.civilization.currentMoonTurn->regions)) {
+                if (!row.faith || state.tables.view(state.hot.world.regions)[region.value].controller != state.practiceVocabulary.player)
+                    continue;
+                observation.regionalLosses[region.value].defection += state.tables.at(*row.faith).byClass.villager.displaced;
+            }
+        } else if (stage == sim::Stage::food) {
+            const auto regions = state.tables.view(state.hot.world.regions);
+            for (const auto id : sim::settlement::detailed_sites(state)) {
+                const auto& site = sim::settlement::site_at(state, id);
+                if (regions[site.regionId.value].controller != state.practiceVocabulary.player) continue;
+                const auto& history = site.detailedState.history;
+                if (history && history->lastDeathSec == state.hot.tSec)
+                    observation.regionalLosses[site.regionId.value].starvation += history->lastDeathCount.value_or(0);
+            }
         }
     }
+};
+
+void run_new_game_years(sim::RuntimeState& state, std::uint32_t seed, unsigned years, const std::filesystem::path& out)
+{
+    namespace regional = sim::regional;
+    const bool prototype = state.regionalStages.has_value();
+    const auto world = state.tables.view(state.hot.world.regions);
+    YearObservation observation{state, std::vector<YearObservation::Losses>(world.size())};
+    Value::Array samples, holdingsLost;
+    const auto region_rows = [&] {
+        const auto extension = prototype ? regional::export_extension(state) : Value{};
+        const auto* records = prototype ? extension.find("regions") : nullptr;
+        Value::Object regions;
+        for (const auto& region : world) {
+            if (region.controller != state.practiceVocabulary.player) continue;
+            const auto regionId = state.name(region.id);
+            auto row = prototype ? *records->find(regionId) : Value(Value::Object{});
+            const auto* site = sim::settlement::detailed_site(state, region.id);
+            double population = 0, cap = 0;
+            if (site) {
+                const auto& people = sim::settlement::population_totals(state, site->id).byResidency;
+                population = double(people[0].total() + people[1].total());
+                cap = sim::stages::housing_capacity(state, *site);
+                row.set("loyalPopulation", Value(loyalty(state, *site)));
+            }
+            if (prototype) cap = regional::settings_for(state.regionalStages->regions[region.id.value].stage).cap;
+            row.set("population", Value(population));
+            row.set("cap", Value(cap));
+            regions.push_back({std::string(regionId), std::move(row)});
+        }
+        return Value(std::move(regions));
+    };
+    const auto opening = Value(Value::Object{{"second", Value(state.hot.tSec)},
+        {"prestigeHeld", Value(state.hot.civilization.prestige.value_or(0))}, {"regions", region_rows()}});
+    const auto yearSec = state.hot.seasonDurationSec * state.hot.seasons.size();
+    auto startSecond = state.hot.tSec;
+    unsigned year = 0;
+    const auto record = [&] {
+        samples.emplace_back(Value::Object{{"year", Value(double(year++))}, {"startSecond", Value(startSecond)},
+            {"second", Value(state.hot.tSec)}, {"prestigeHeld", Value(state.hot.civilization.prestige.value_or(0))},
+            {"prestigeEarned", Value(Value::Object{{"nodeIncome", Value(observation.nodeIncome)},
+                {"territoryTerm", Value(observation.territoryIncome)}, {"mandates", Value(observation.mandateIncome)}})},
+            {"regions", region_rows()}});
+        if (prototype) samples.back().set("contentedRealmMaximumMoonWeight", Value(observation.contentedRealmMaximumWeight));
+        startSecond = state.hot.tSec;
+        observation.nodeIncome = observation.territoryIncome = observation.mandateIncome = 0;
+        observation.contentedRealmMaximumWeight = 0;
+    };
+    auto best = regional::Stage::hamlet;
+    std::vector<runtime::SiteId> held(world.size());
+    const auto observe = [&] {
+        for (const auto& region : world) {
+            auto& previous = held[region.id.value];
+            if (region.controller == state.practiceVocabulary.player) {
+                if (const auto* site = sim::settlement::detailed_site(state, region.id)) previous = site->id;
+                if (prototype) best = std::max(best, state.regionalStages->regions[region.id.value].stage);
+            } else if (previous) {
+                const auto& site = sim::settlement::site_at(state, previous);
+                const auto& people = sim::settlement::population_totals(state, previous).byResidency;
+                const auto [starvation, defection] = observation.regionalLosses[region.id.value];
+                const auto meal = site.detailedState.lastMeal;
+                holdingsLost.emplace_back(Value::Object{{"region", Value(std::string(state.name(region.id)))},
+                    {"second", Value(state.hot.tSec)}, {"monsterAttack", Value(region.lostAtSec == state.hot.tSec)},
+                    {"population", Value(double(people[0].total() + people[1].total()))},
+                    {"loyalPopulation", Value(loyalty(state, site))}, {"starvationDeaths", Value(starvation)},
+                    {"defections", Value(defection)}, {"lastMealRatio", meal ? Value(state.tables.at(*meal).ratio) : Value{}}});
+                previous = {};
+                observation.regionalLosses[region.id.value] = {};
+            }
+        }
+    };
+    observe();
+    while (state.hot.tSec < years * yearSec && sim::advance_one_second(state, &YearObservation::observe, &observation)) {
+        observe();
+        if (state.hot.tSec >= (year + 1) * yearSec) record();
+    }
+    if (startSecond != state.hot.tSec) record();
     const bool terminal = state.hot.runStatus && state.hot.runStatus->complete;
+    constexpr std::array reasons{"monsterOverrun", "territorialLoss", "tenuresExhausted"};
+    const auto reason = terminal ? reasons[static_cast<std::size_t>(state.hot.runStatus->reason)] :
+        state.hot.tSec >= years * yearSec ? "yearLimit" : "paused";
     Value result(Value::Object{
-        {"rulesetId", Value(std::string(regional::ruleset_id))}, {"seed", Value(double(seed))},
-        {"requestedYears", Value(double(years))}, {"endSecond", Value(state.hot.tSec)},
-        {"terminal", Value(terminal)}, {"highestPlayerStage", Value(std::string(regional::settings_for(best).name))},
-        {"years", Value(std::move(samples))}});
+        {"rulesetId", Value(std::string(prototype ? regional::ruleset_id : "full-map-redesign-v1"))},
+        {"seed", Value(double(seed))},
+        {"requestedYears", Value(double(years))}, {"endSecond", Value(state.hot.tSec)}, {"endReason", Value(std::string(reason))},
+        {"terminal", Value(terminal)}, {"opening", opening}, {"years", Value(std::move(samples))},
+        {"holdingsLost", Value(std::move(holdingsLost))}});
+    if (prototype) result.set("highestPlayerStage", Value(std::string(regional::settings_for(best).name)));
     write_file(out, json::stringify(result) + '\n');
-    std::cout << "Seed " << seed << ": second " << state.hot.tSec << ", highest player stage "
-              << regional::settings_for(best).name << (terminal ? ", terminal.\n" : ".\n");
+    std::cout << "Seed " << seed << ": " << reason << " at second " << state.hot.tSec << ".\n";
 }
 
 int new_game(int argc, char** argv)
@@ -494,10 +594,9 @@ int new_game(int argc, char** argv)
         }
     }
     if (!seed || out.empty())
-        throw std::invalid_argument("Usage: waffle_parity new-game --seed <n> [--scenario <id>] --out <path> [--time] [--ruleset full-map-stages-v1 [--years <n>]]");
+        throw std::invalid_argument("Usage: waffle_parity new-game --seed <n> [--scenario <id>] --out <path> [--time | --years <n>] [--ruleset full-map-stages-v1]");
 
-    if (years && (!regionalStages || time))
-        throw std::invalid_argument("new-game: --years requires --ruleset full-map-stages-v1 and cannot be timed");
+    if (years && time) throw std::invalid_argument("new-game: --years cannot be timed");
     const auto fixture = json::parse(read_file(scenario_config_file(scenario)));
     const auto* capture = fixture.find("gameConfig");
     if (!capture) throw std::invalid_argument("new-game: missing captured gameConfig");
@@ -506,7 +605,7 @@ int new_game(int argc, char** argv)
     const auto begin = Clock::now();
     auto state = sim::build_new_game(*seed, config, capture, regionalStages);
     if (years) {
-        run_regional_years(state, *seed, *years, out);
+        run_new_game_years(state, *seed, *years, out);
         return 0;
     }
     if (time) {

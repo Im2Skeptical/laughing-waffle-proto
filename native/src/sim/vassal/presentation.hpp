@@ -19,7 +19,7 @@ struct AgeRisk {
 AgeRisk mortality_at(const RuntimeState&, const runtime::Vassal&, double second);
 
 inline constexpr double development_threshold = 10;
-struct ResolutionGains { double prestige{}, exp{}; };
+struct ResolutionGains { double prestige{}, exp{}, territoryPrestige{}; };
 ResolutionGains resolution_gains(const RuntimeState&, const runtime::Vassal&, std::string_view family);
 
 struct CampaignForce { double prowess{}, retinue{}, warriors{}; };

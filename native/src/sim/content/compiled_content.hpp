@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sim/content/content_types.generated.hpp"
+#include "sim/settlement/mandates.hpp"
 
 #include <memory>
 
@@ -29,6 +30,8 @@ struct CompiledContent {
     std::vector<ContentDiagnostic> diagnostics;
     // Remapped timing still reads original phase-specific recipe amounts.
     std::vector<content::Activation> originalLunarTiming;
+    std::span<const regional::Mandate> mandates;
+    std::string_view mandateProtectionLabel;
 
     auto practices() const { return tables.view(values.gamepieces.practices); }
     auto structures() const { return tables.view(values.gamepieces.structures); }

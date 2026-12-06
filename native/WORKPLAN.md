@@ -2,6 +2,44 @@
 
 ## Handoff
 
+- **6 Dec 2026, regional stages prototype step 2** (`proto/stops-simple-moon`).
+  The native prototype compiles eight Mandates, pays the realm board in Rite,
+  replaces the territory term of node Prestige, and adds Court through staged
+  purchases. Faith and defection use the ordinary player/Unrest scope. Court
+  purchases use `toIndex` for the active board slot and default to the first
+  empty slot. Learning and Arms count the interval ending at Rite, so Arms
+  includes Reckoning's defence from the preceding lunar cycle.
+
+  Run `waffle_parity new-game --seed <n> --years 60 --out <path>` with and
+  without `--ruleset full-map-stages-v1`. The paired runs for seeds 1–6 are in
+  artifacts/regional-stages/step-2/. Every default run reached second 1920.
+  Prototype runs lost territory at 492, 240, 474, 522, 240 and 504. All stayed
+  at Village. The region loss records show Bronze-faith defection or
+  starvation. None of the lost player holdings was attacked by a Monster.
+  The provisional divisor is 115. Both seed-level and pooled medians for
+  years 0–30 were 0 Prestige/year. The default runs completed zero nodes.
+  Contented Realm earned 34 Prestige across nine run-years in five prototype
+  seeds. Divisor 114 would pay in twelve seeds and yield a positive
+  seed-level median. Revisit calibration with the step 3 bot so the default
+  territory term has a positive comparison. Phone UI and Android runtime
+  verification remain later work.
+
+  From the repo root, `. native/tools/env.ps1`, then `cmake --preset dev`,
+  `cmake --build --preset dev`, and `ctest --preset dev --output-on-failure`
+  in `native/` passed all 70 tests. The separate Development case suite
+  passed its reopen, replay, and save-isolation checks. All four generated
+  default cases matched the step 1 payloads apart from build metadata.
+  MSVC and Clang matched the 200-second prototype digest stream and all six
+  60-year prototype summaries. Both L0 adapters matched 307 browser trace
+  states and 3,154 schema snapshots. `cmake --preset android` and
+  `cmake --build --preset android --target waffle_parity --parallel 6`
+  built the Android arm64 parity executable. No Android device was connected.
+  Full `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
+  passed 166 checks, including 30 default step windows and 252 replay
+  checkpoints on each Windows compiler. Summary:
+  artifacts/verify-native/20261206T093642397Z-bbeda1a0/summary.json.
+  `git diff --stat -- src/` was empty.
+
 - **6 Dec 2026, regional stages prototype step 1** (`proto/stops-simple-moon`).
   [Design](proto/regional-stages/DESIGN.md) sections 1–4, 6–7 and the matching
   state and replay plumbing are implemented in the native simulation. The

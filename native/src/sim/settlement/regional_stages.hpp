@@ -57,9 +57,20 @@ struct Region {
     std::array<NeedSupply, need_names.size()> lastNeeds;
 };
 
+enum class MandateId : std::uint8_t {
+    contentedRealm, charterOfTowns, provisionedRealm, tribute, wardens, faith, learning, arms
+};
+inline constexpr std::size_t max_mandate_slots = 5;
+
 struct State {
     std::vector<Region> regions;
+    std::array<std::optional<MandateId>, max_mandate_slots> realmBoard{MandateId::contentedRealm};
+    std::array<std::uint64_t, max_mandate_slots> lastMandateIncome{};
+    double researchAtLastRite{};
+    double repelledStrength{};
 };
+
+void pay_mandates(RuntimeState& state);
 
 bool removes_structure(std::string_view id);
 void compile(CompiledContent& content);

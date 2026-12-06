@@ -721,6 +721,10 @@ std::uint64_t state_digest(const RuntimeState& state)
                 digest.add(need.supplied);
             }
         }
+        for (const auto id : state.regionalStages->realmBoard) digest.add(id);
+        for (const auto income : state.regionalStages->lastMandateIncome) digest.add(income);
+        digest.add(state.regionalStages->researchAtLastRite);
+        digest.add(state.regionalStages->repelledStrength);
     }
     return hash ^ (hash >> 32);
 }

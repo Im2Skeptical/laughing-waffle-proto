@@ -487,7 +487,7 @@ browser::LifeMapNodeStateOptions relic_options(RuntimeState& state, const Vassal
         }
         const auto& def = *eligible[index];
         const auto quality = quality_index(def.quality);
-        offers.push_back({.id = "relic:" + std::string(def.id), .label = std::string(def.label),
+        offers.push_back({.id = "relic:" + std::string(def.id), .label = std::string(heirloom_label(state, def)),
             .phaseCost = (quality ? 224.0 : 128.0) + pick(state, quality > 1 ? 97 : 65),
             .immediateDeathChance = special ? .35 : 0.0,
             .effects = browser::PracticeDefinitionEffects{browser::PracticeEffectaddMonsterPressure{.amount = pressure[quality]}},
@@ -511,7 +511,7 @@ void roll_tour_reward(RuntimeState& state, const Vassal& actor, Option& option)
     if (roll(state) < reward.relicChance && !eligible.empty()) {
         const auto& def = *eligible[pick(state, eligible.size())];
         option.definitionId = def.id;
-        option.label = def.label;
+        option.label = heirloom_label(state, def);
         option.quality = def.quality;
         option.description = def.description;
         option.immediateDeathChance = option.immediateDeathChance.value_or(0);
@@ -782,7 +782,8 @@ ActionResult commit_node_choice(RuntimeState& state, Vassal& actor, Node& node, 
         if (spend_mandate(state, actor)) {
             node.mandatePreventedDeath = true;
             add_event(state, actor, "mandatePrevented", {}, actor.lifeMap.currentNodeId, {}, {},
-                relic ? "Mandate of Heaven prevented a fatal Relic search." : "Mandate of Heaven prevented a fatal Crisis.", {}, cause);
+                std::string(mandate_protection_label(state)) +
+                    (relic ? " prevented a fatal Relic search." : " prevented a fatal Crisis."), {}, cause);
         } else {
             node.resolutionResult = relic ? "relicDeath" : "crisisDeath";
             finish_vassal(state, actor, cause);

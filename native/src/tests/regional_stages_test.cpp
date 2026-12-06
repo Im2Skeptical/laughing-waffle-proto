@@ -2,7 +2,9 @@
 #include "sim/settlement/prelude.hpp"
 #include "sim/step/replay.hpp"
 #include "sim/step/stages.hpp"
+#include "sim/vassal/action_choices.hpp"
 #include "sim/vassal/detail.hpp"
+#include "sim/vassal/presentation.hpp"
 #include "sim/world/new_game.hpp"
 #include "tools/json_file.hpp"
 
@@ -258,6 +260,274 @@ void check_replay(const RuntimeState& initial)
     require(result.result && state_digest(*result.state) == state_digest(live), "Prototype replay differed");
 }
 
+void check_mandate_measures(RuntimeState state)
+{
+    using enum regional::MandateId;
+    using enum regional::Stage;
+    const auto sites = vassal::detail::player_sites(state);
+    require(sites.size() == 2, "Expected two opening regions");
+    const auto measure = [&](regional::MandateId id, unsigned divisor = 0) {
+        auto op = regional::mandate_definition(state, id).prestigeIncome;
+        if (divisor) op.divisor = divisor;
+        return regional::measure_income(state, op);
+    };
+    auto& data = *state.regionalStages;
+    auto& a = settlement::site_at(state, sites[0]);
+    auto& b = settlement::site_at(state, sites[1]);
+    auto& regionA = data.regions[a.regionId.value];
+    auto& regionB = data.regions[b.regionId.value];
+    require(regional::mandate_slots(state) == 2 && data.realmBoard[0] == contentedRealm, "Wrong opening realm board");
+    regionA.stage = town;
+    regionB.stage = city;
+    require(regional::mandate_slots(state) == 4, "Town and City should each add a slot");
+    populate(state, a.id, 7);
+    populate(state, b.id, 13);
+    require(regional::lose_population(state, a.id, 2, true) == 2, "Could not set up unaffiliated residents");
+    auto& citizenA = a.detailedState.populationByClass.villager;
+    auto& citizenB = b.detailedState.populationByClass.villager;
+    citizenA.happiness.status = state.faithStage.happiness[1];
+    citizenB.happiness.status = state.faithStage.happiness[2];
+    citizenA.faith.tier = state.faithStage.faith[0];
+    citizenB.faith.tier = state.faithStage.faith[3];
+    require(measure(contentedRealm, 10) == 3, "Loyal weights must exclude unaffiliated and floor after summing regions");
+    citizenB.happiness.status = state.faithStage.happiness[0];
+    require(measure(contentedRealm, 1) == 5, "Negative happiness should have zero weight");
+    require(measure(charterOfTowns) == 2, "Wrong stage weights");
+    require(measure(faith, 10) == 3, "Wrong faith weights");
+    regionA.lastNeeds[1] = {2, 1};
+    require(measure(provisionedRealm) == 0, "An undersupplied region counted");
+    regionA.lastNeeds[1].supplied = 2;
+    require(measure(provisionedRealm) == 1, "Supplied regions did not count");
+
+    auto& civ = state.hot.civilization;
+    civ.chaos.chaosPower = 9;
+    civ.chaos.lastMoonIncome.emplace().resistance = 8;
+    require(measure(wardens) == 0, "Wardens paid below containment");
+    civ.chaos.lastMoonIncome->resistance = 9;
+    require(measure(wardens) == 1, "Resistance equal to accumulated Chaos should contain it");
+    civ.research.total = 14;
+    data.researchAtLastRite = 9;
+    require(measure(learning) == 2, "Learning should count the window's Research once");
+    data.repelledStrength = 7;
+    require(measure(arms) == 7, "Arms should count Strength");
+
+    // A fraction of a Currency token cannot fund a region and must remain in Stock.
+    for (auto& stock : state.practiceStock) if (stock) *stock = 0;
+    const auto host = a.detailedState.practiceSlots.slots[0];
+    state.tables.at(host).practiceId = state.find_id<PracticeId>("fm_hearthBarter");
+    state.practiceStock[host.value] = 0.5;
+    require(measure(tribute) == 0 && state.practiceStock[host.value] == 0.5, "Tribute debited a failed payment");
+    state.practiceStock[host.value] = 1.5;
+    data.realmBoard = {tribute, tribute, learning, arms, charterOfTowns};
+    const auto prestige = *civ.prestige;
+    const auto grossIncome = civ.treasury->grossIncome;
+    regional::pay_mandates(state);
+    require(data.lastMandateIncome == std::array<std::uint64_t, 5>{2, 0, 2, 7, 0} &&
+        state.practiceStock[host.value] == 0.5, "Mandates must pay and consume from left to right");
+    require(*civ.prestige == prestige + 11 && civ.treasury->grossIncome == grossIncome + 11,
+        "Mandate income did not post to the shared treasury");
+    require(data.researchAtLastRite == 14 && data.repelledStrength == 0, "Timed measures were counted twice");
+
+    const auto regions = state.tables.view(state.hot.world.regions);
+    for (auto& region : regions) {
+        if (region.controller == state.practiceVocabulary.player) continue;
+        region.controller = state.practiceVocabulary.player;
+        data.regions[region.id.value].stage = town;
+        if (regional::mandate_slots(state) == 5) break;
+    }
+    require(regional::mandate_slots(state) == 5 && data.realmBoard.back() == charterOfTowns, "Fifth slot should reactivate");
+    regionA.stage = village;
+    regionB.stage = hamlet;
+    regional::pay_mandates(state);
+    require(regional::mandate_slots(state) == 3 && data.realmBoard[3] == arms && !data.lastMandateIncome[3],
+        "Losing slots should keep inactive Mandates");
+
+    auto rounding = state;
+    auto& board = *rounding.regionalStages;
+    board.realmBoard = {learning, learning};
+    rounding.hot.civilization.research.total += 1;
+    regional::pay_mandates(rounding);
+    require(board.lastMandateIncome[0] == 0 && board.lastMandateIncome[1] == 0,
+        "Each Mandate must floor its own income before credit");
+}
+
+void check_faith_scope(RuntimeState state)
+{
+    const auto sites = settlement::active_sites(state);
+    const auto found = std::ranges::find_if(sites, [&](auto id) {
+        const auto& site = settlement::site_at(state, id);
+        return practice::detail::holder(state, site.regionId) == state.practiceVocabulary.external;
+    });
+    require(found != sites.end(), "Expected a Crown region");
+    const auto id = *found;
+    auto& cohort = settlement::site_at(state, id).detailedState.populationByClass.villager;
+    cohort.faith = {state.faithStage.faith.front()};
+    cohort.happiness.status = state.faithStage.happiness.front();
+    settlement::begin_moon_turn(state, lunar_schedule_at_second(1, 1));
+    state.hot.tSec = 4;
+    StageContext rite{.lunar = lunar_schedule_at_second(4, 1)};
+    require(run_stage(Stage::faith, state, rite), "Rite failed");
+    require(!cohort.faith.collapseActive.value_or(false), "Crown should not run Bronze defection");
+}
+
+void check_territory_income(const RuntimeState& ordinary, const RuntimeState& prototype)
+{
+    Vassal actor{.stats = {.cunning = 2}};
+    auto baseline = ordinary;
+    auto variant = prototype;
+    for (auto* state : {&baseline, &variant}) {
+        actor.heirlooms = vassal::detail::store<decltype(actor.heirlooms)>(*state, browser::VassalHeirlooms{});
+        const auto sites = vassal::detail::player_sites(*state);
+        populate(*state, sites[0], 39);
+        populate(*state, sites[1], 59);
+        const auto gains = vassal::resolution_gains(*state, actor, "court");
+        const auto territory = state->regionalStages ? 0 : 3;
+        require(gains.prestige == 5 + territory && gains.territoryPrestige == territory,
+            "Territory income should floor per region and apply only in the default full-map ruleset");
+    }
+}
+
+using json::Value;
+
+void check_court(RuntimeState state)
+{
+    using namespace vassal::detail;
+    const auto candidate = read(state, state.hot.civilization.vassalLineage.pendingCandidates).front();
+    const auto select = apply_action(state, {0, "settlementSelectVassal", Value(Value::Object{{"candidateIndex", Value(0.0)}})});
+    require(bool(select), select.reason);
+    auto& actor = state.tables.at(state.indexes.currentVassal).value;
+    auto graph = read(state, actor.lifeMap.graph);
+    std::vector<std::string> courts;
+    const auto collect_courts = [&] {
+        courts.clear();
+        for (const auto& node : graph.nodes) {
+            if (node.family != regional::court_family) continue;
+            require(node.band == "mid" || node.band == "late", "Court appeared Early");
+            courts.push_back(node.id);
+        }
+    };
+    collect_courts();
+    for (std::uint32_t i = 1; courts.size() < 2 && i <= 64; ++i) {
+        auto seed = i;
+        if (auto generated = action_graph(state, candidate, state.name(actor.vassalId), seed)) {
+            graph = std::move(*generated);
+            collect_courts();
+        }
+    }
+    require(courts.size() >= 2, "Expected two Courts on a generated Life Map");
+    const auto first = courts[0];
+    const auto second = courts[1];
+    std::erase_if(graph.edges, [&](const auto& edge) { return edge.fromNodeId == first; });
+    graph.edges.push_back({first, second});
+    replace(state, actor.lifeMap.graph, graph);
+    replace(state, actor.lifeMap.availableNodeIds, browser::StringArray{first});
+    actor.initialAge = 18;
+    actor.stats.effectiveness = 0;
+    *state.hot.civilization.prestige = 100;
+    const auto initial = state;
+
+    const auto current_node = [](const RuntimeState& world) {
+        const auto& vassal = world.tables.at(world.indexes.currentVassal).value;
+        const auto nodes = read(world, vassal.lifeMap.nodeStates);
+        const auto active = std::ranges::find(nodes, world.name(*vassal.lifeMap.currentNodeId),
+                                             &browser::LifeMapNodeStates::value_type::first);
+        return active->second;
+    };
+    auto trial = state;
+    const auto enter = Action{0, "vassalEnterLifeNode", Value(Value::Object{{"nodeId", Value(first)}})};
+    require(bool(apply_action(trial, enter)), "Could not enter duplicate Court");
+    Value::Array actions;
+    const auto act = [&](std::string kind, std::string node, Value::Object extra = {}) {
+        extra.push_back({"nodeId", Value(std::move(node))});
+        Action action{state.hot.tSec, std::move(kind), Value(std::move(extra))};
+        const auto result = apply_action(state, action);
+        require(bool(result), result.reason);
+        actions.emplace_back(Value::Object{{"tSec", Value(action.tSec)}, {"kind", Value(std::move(action.kind))},
+            {"payload", std::move(action.payload)}});
+    };
+    act("vassalEnterLifeNode", first);
+    const auto inventory = current_node(state).inventory;
+    require(inventory.size() == 3 && state_digest(state) == state_digest(trial), "Court offers differed for the same seed");
+    require(state.hot.rng.vassalSeed != initial.hot.rng.vassalSeed &&
+        state.hot.rng.vassalLifeMapSeed == initial.hot.rng.vassalLifeMapSeed, "Court used the wrong RNG substream");
+    require(std::ranges::none_of(inventory, [](const auto& offer) {
+        return offer.offerId == "court:mandateOfArms" || offer.offerId == "court:mandateOfLearning";
+    }), "Unclassed Vassal drew a class Mandate");
+    for (const auto [identity, allowed, banned] : {
+        std::tuple{browser::SpecialistClass::scholar, "court:mandateOfLearning", "court:mandateOfArms"},
+        std::tuple{browser::SpecialistClass::warrior, "court:mandateOfArms", "court:mandateOfLearning"}}) {
+        auto classed = trial.tables.at(trial.indexes.currentVassal).value;
+        classed.classId = identity;
+        auto room = current_node(trial);
+        const auto offers = shop_inventory(trial, classed, room);
+        require(std::ranges::find(offers, allowed, &browser::ShopOffer::offerId) != offers.end() &&
+            std::ranges::find(offers, banned, &browser::ShopOffer::offerId) == offers.end(), "Court class pool was wrong");
+    }
+    const auto chosen = inventory.front().offerId;
+    act("vassalPurchaseShopOffer", first, {{"offerId", Value(chosen)}});
+    require(current_node(state).purchasedOffers.front().prestigeCost == 30 && *state.hot.civilization.prestige == 100 &&
+        !state.regionalStages->realmBoard[1], "Court purchase should stage into the first empty slot");
+    const auto other = inventory.back().offerId;
+    require(apply_action(state, {0, "vassalPurchaseShopOffer",
+        Value(Value::Object{{"nodeId", Value(first)}, {"offerId", Value(other)}})}).reason == "mandateAlreadyPurchased",
+        "Court allowed a second purchase");
+    act("vassalUndoShopPurchase", first, {{"offerId", Value(chosen)}});
+    require(current_node(state).inventory.front().offerId == chosen && current_node(state).purchasedOffers.empty(),
+        "Undo did not restore Court inventory");
+    act("vassalPurchaseShopOffer", first, {{"offerId", Value(chosen)}});
+    auto restored = admit_native_state(export_native_state(state));
+    require(state_digest(restored) == state_digest(state), "Staged Court purchase did not round-trip");
+    const Action confirm{0, "vassalConfirmLifeNode", Value(Value::Object{{"nodeId", Value(first)}})};
+    require(bool(apply_action(restored, confirm)), "Restored Court purchase could not confirm");
+    act(confirm.kind, first);
+    require(state_digest(restored) == state_digest(state), "Restored Court confirmation differed");
+    const auto* installed = regional::find_mandate(state, std::string_view(chosen).substr(6));
+    const auto& pending = state.tables.at(state.indexes.currentVassal).value.lifeMap.pendingResolution;
+    require(state.regionalStages->realmBoard[1] == installed->key && *state.hot.civilization.prestige == 70 &&
+        pending && pending->resolveSec == 160, "Court should commit one Mandate and resolve in five years");
+    while (state.hot.tSec < 160) require(advance_one_second(state), "Court fixture ended before node resolution");
+
+    act("vassalEnterLifeNode", second);
+    const auto choices = current_node(state).inventory;
+    const auto replacement = std::ranges::find_if(choices, [](const auto& offer) { return offer.offerId != "court:contentedRealm"; });
+    const auto before = *state.hot.civilization.prestige;
+    act("vassalPurchaseShopOffer", second, {{"offerId", Value(replacement->offerId)}, {"toIndex", Value(0.0)}});
+    require(current_node(state).purchasedOffers.front().prestigeCost == 40, "Court replacement price differed");
+    act("vassalConfirmLifeNode", second);
+    const auto* def = regional::find_mandate(state, std::string_view(replacement->offerId).substr(6));
+    require(*state.hot.civilization.prestige == before - 40 && state.regionalStages->realmBoard[0] == def->key,
+        "Court replacement did not discard the prior Mandate");
+    const auto journal = ActionJournal::from_json(Value(std::move(actions)));
+    const auto rebuilt = rebuildStateAtSecond(initial, journal, 160);
+    require(rebuilt.result && state_digest(*rebuilt.state) == state_digest(state), "Court replay differed");
+    const auto saved = export_native_state(state);
+    restored = admit_native_state(saved);
+    require(json::stringify(export_native_state(restored)) == json::stringify(saved) &&
+        state_digest(restored) == state_digest(state), "Purchased board did not round-trip");
+}
+
+void check_reprieve(RuntimeState state, bool prototype)
+{
+    using namespace vassal::detail;
+    const auto result = apply_action(state, {0, "settlementSelectVassal", Value(Value::Object{{"candidateIndex", Value(0.0)}})});
+    require(bool(result), result.reason);
+    auto& actor = state.tables.at(state.indexes.currentVassal).value;
+    const auto def = std::ranges::find(heirloomDefs, "mandateOfHeaven", &HeirloomDef::id);
+    const auto label = prototype ? "Reprieve" : "Mandate of Heaven";
+    require(heirloom_label(state, *def) == label, "Wrong protection Heirloom label");
+    const auto acquired = acquire_relic(state, actor, def->id, Value(Value::Object{{"destination", Value(std::string("equip"))}}), true);
+    require(bool(acquired), acquired.reason);
+    browser::LifeMapNodeState node{.family = "crisis"};
+    const browser::LifeMapOption danger{.id = "test-danger", .immediateDeathChance = 1.0};
+    require(bool(commit_node_choice(state, actor, node, danger, 0)), "Danger resolution failed");
+    require(node.mandatePreventedDeath.value_or(false) && state.indexes.currentVassal, "Protection behavior changed");
+    const auto vassals = export_runtime(state).civilization.vassalLineage.vassalsById;
+    const auto& events = vassals.front().second.lifeEvents;
+    require(std::ranges::any_of(events, [&](const auto& event) {
+        return event.text == std::string(label) + " prevented a fatal Crisis.";
+    }), "Protection event used the wrong label");
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -278,6 +548,12 @@ int main(int argc, char** argv)
         check_population_loss(prototype);
         check_shop(prototype);
         check_replay(prototype);
+        check_mandate_measures(prototype);
+        check_faith_scope(prototype);
+        check_territory_income(ordinary, prototype);
+        check_court(prototype);
+        check_reprieve(ordinary, false);
+        check_reprieve(prototype, true);
         std::cout << "Regional stages checks passed.\n";
         return 0;
     } catch (const std::exception& error) {

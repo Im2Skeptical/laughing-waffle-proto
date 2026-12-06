@@ -18,6 +18,7 @@ add_library(waffle_sim STATIC
 	world/opening_towns.cpp
 	settlement/population.cpp
 	settlement/regional_stages.cpp
+	settlement/mandates.cpp
 	settlement/migration_reservation.cpp
 	settlement/prelude.cpp
 	territory/control.cpp

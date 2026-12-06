@@ -115,9 +115,23 @@ Removed:
 - the Housing assessment, overcrowding caps and overflow;
 - external and internal migrant Chaos weights, which have no inputs left.
 
-Births keep their RNG draws. When the stage cap or unmet upkeep blocks
-growth, the births are rolled and then dropped, so a blocked moon draws the
-same RNG as an open one. Newborns take the region's current allegiance
+**Growth is food-led (rev. 3, after step 2).** Housing used to hold each
+region near 30 people, about what its food fed, and sent the overflow away.
+Without it, step-2 no-action runs grew past their food, starved, collapsed
+in faith, defected and lost every holding by year 16. The default ruleset
+survived all 60 years on the same seeds. So births are admitted up to the
+smaller of two rooms:
+- **Stage room:** the stage cap minus population.
+- **Food room:** the people the region's spare Edible could feed next moon.
+  In Growth, regions are visited in authored region order. Each one reserves,
+  without consuming, ceil((population + births) / 30) Edible from the Edible
+  held within its meal reach after Feast (same provider order as meals),
+  less what earlier regions reserved this moon. Births stop at the largest
+  count whose meal fits. Reservations clear at the end of Growth.
+
+Births keep their RNG draws. When the stage cap, food room or unmet upkeep
+blocks growth, the births are rolled and then dropped, so a blocked moon draws
+the same RNG as an open one. Newborns take the region's current allegiance
 proportions, as today.
 
 ## 3. Piece phases
@@ -180,7 +194,7 @@ A test pins this table against the compiled content.
   Losing a slot leaves the rightmost Mandate inactive, not removed, until a
   slot returns.
 - **Opening:** the board starts with Contented Realm in the first slot.
-- Mandates pay Prestige in Rite, left to right, each rounded down once.
+- Mandates pay Prestige in Rite, left to right, with the carry in §5.3.
   Income credits the shared treasury as node Prestige does today.
 
 ### 5.2 What Mandates replace
@@ -202,7 +216,9 @@ Mandates are a new gamepiece kind with one generalized DSL operation,
 - an optional `consume` (Stock drawn per counted unit, from that region's reach;
   units that can't be supplied don't count).
 
-Income per moon is floor(Σ weight × count / divisor).
+Income per moon is floor((carry + Σ weight × count) / divisor). The integer
+remainder is carried per slot to the next moon, so small realms are not
+rounded to zero every moon. A Mandate that leaves its slot drops its carry.
 
 | Measure | Counts | Grades |
 | --- | --- | --- |
@@ -231,6 +247,12 @@ Income per moon is floor(Σ weight × count / divisor).
 Prestige per year over years 0–30, with the full game's typical node lengths,
 must be within ±20% of today's. Neutral is the opening norm, so Contented Realm
 alone reproduces today's income. Unhappy realms earn less.
+
+Step 2 could not calibrate: the no-action policy completes no nodes, so
+today's territory term was 0. Provisional *D* = 530 comes from the formula:
+floor(population / 20) per node at about one node per 5 years is population
+/ 100 a year, or population / 533 a moon at Neutral. The step-3 bot sets the
+final value.
 
 ### 5.5 Getting Mandates
 

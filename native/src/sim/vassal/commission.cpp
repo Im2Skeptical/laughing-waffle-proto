@@ -151,12 +151,16 @@ CommissionOffer make_offer(RuntimeState& state, const Vassal& actor, const Commi
     return offer;
 }
 
+void post_treasury(RuntimeState& state, double income)
+{
+    *state.hot.civilization.prestige += income;
+    state.hot.civilization.treasury->grossIncome += income;
+}
+
 void post_income(RuntimeState& state, Vassal& actor, double income)
 {
-    if (state.hot.rulesetId) {
-        *state.hot.civilization.prestige += income;
-        state.hot.civilization.treasury->grossIncome += income;
-    } else actor.prestige += income;
+    if (state.hot.rulesetId) post_treasury(state, income);
+    else actor.prestige += income;
 }
 
 void finish_commission(RuntimeState& state, Vassal& actor, ActiveCommission goal)
@@ -230,6 +234,14 @@ void credit_prestige(RuntimeState& state, Vassal& actor, double amount)
     const auto income = whole(amount);
     post_income(state, actor, income);
     if (income != 0) record_commission_event(state, actor, "prestigeGained", {}, income);
+}
+
+void credit_realm_prestige(RuntimeState& state, double amount)
+{
+    if (!amount) return;
+    const auto actor = state.indexes.currentVassal;
+    if (actor) credit_prestige(state, state.tables.at(actor).value, amount);
+    else post_treasury(state, amount);
 }
 
 void record_commission_event(RuntimeState& state, Vassal& actor, std::string_view kind,

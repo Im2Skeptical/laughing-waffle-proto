@@ -154,15 +154,27 @@ double consume_meal_stock(RuntimeState& state, const Site& site, double amount, 
     return amount - remaining;
 }
 
-double consume_stage_stock(RuntimeState& state, const Site& site, TraitId trait, double amount)
+namespace {
+
+double consume_reachable_stock(RuntimeState& state, const Site& site, TraitId trait, double amount,
+                               unsigned unit)
 {
     const bool localOnly = holder(state, site.regionId) != state.practiceVocabulary.player;
     const auto& sources = stock_sources(state, site, localOnly);
+    const auto eligible = [&](const auto& source) {
+        return !source.priced && source.remaining > 0 && has(source.traits, trait);
+    };
+    if (unit) {
+        double available = 0;
+        for (const auto& source : sources)
+            if (eligible(source)) available += source.remaining;
+        amount = std::min(amount, std::floor(available / unit) * unit);
+    }
     StockPlan plan;
     auto remaining = amount;
     for (const auto& source : sources) {
         if (remaining <= 0) break;
-        if (source.priced || source.remaining <= 0 || !has(source.traits, trait)) continue;
+        if (!eligible(source)) continue;
         const auto taken = std::min(remaining, source.remaining);
         add_debit(state, plan, source, trait, taken);
         remaining -= taken;
@@ -170,6 +182,18 @@ double consume_stage_stock(RuntimeState& state, const Site& site, TraitId trait,
     plan.ok = true;
     apply_stock(state, site, plan);
     return amount - remaining;
+}
+
+} // namespace
+
+double consume_stage_stock(RuntimeState& state, const Site& site, TraitId trait, double amount)
+{
+    return consume_reachable_stock(state, site, trait, amount, 0);
+}
+
+double consume_stock_units(RuntimeState& state, const Site& site, TraitId trait, double units, unsigned amountPerUnit)
+{
+    return consume_reachable_stock(state, site, trait, units * amountPerUnit, amountPerUnit) / amountPerUnit;
 }
 
 double garrison_upkeep_cost(const RuntimeState& state, const Site& site)

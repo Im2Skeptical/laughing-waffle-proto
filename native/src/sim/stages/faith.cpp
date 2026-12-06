@@ -174,7 +174,7 @@ bool faith(RuntimeState& state, StageContext& context)
         auto& site = settlement::site_at(state, id);
         auto& local = site.detailedState;
         const bool playerControlled = regions[site.regionId.value].controller == player;
-        const bool update = !site.neutral && (state.regionalStages || playerControlled || (local.control && local.control->unrest));
+        const bool update = !site.neutral && (playerControlled || (local.control && local.control->unrest));
         if (!update && !playerControlled) continue;
 
         auto& villager = local.populationByClass.villager;
@@ -222,6 +222,7 @@ bool faith(RuntimeState& state, StageContext& context)
         }
     }
     account_chaos(state, faithPopulation);
+    if (state.regionalStages) regional::pay_mandates(state);
     return true;
 }
 
