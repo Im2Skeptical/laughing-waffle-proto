@@ -21,8 +21,8 @@ a death schedule. Cam replaced that with the scope below.
 3. **Population:** remove residency and migration. Keep age, allegiance,
    specialties, happiness and faith.
 4. **Regional stages** (Hamlet, Village, Town, City), the main new idea.
-   - Advancing needs population and access to Stock. Requirements depend on
-     biome, tried in this pass.
+   - Advancing needs population and access to Stock. Biome-specific
+     requirements are deferred until the stage UX has been playtested.
    - The stage sets the population cap (replacing Housing) and the Practice
      slots (replacing the Prestige slot purchases).
    - The Vassal's region caps shop tiers. Research becomes odds within that cap.
@@ -44,8 +44,7 @@ display its systems need.
 | Unhappy cohorts | Lose allegiance (become unaffiliated) instead of migrating | Cam, 6 Dec |
 | Piece phases | By job, not position | Cam, 6 Dec |
 | Stage values | Accepted as a starting point, with the City threshold at 400 to fit today's food economy | Cam, 6 Dec |
-| Biome requirements | In this pass | Cam, 6 Dec. Read "try it out in this pass" as referring to biome requirements |
-| Realm board | Mandates replace the population term of node Prestige | Cam, 6 Dec |
+| Biome requirements | Deferred until the stage UX is playtested; needs stay data so they can be added later | Cam, 6 Dec || Realm board | In this pass; Mandates replace the population term of node Prestige | Cam, 6 Dec |
 | Mandate Heirloom | Labelled "Reprieve" in this ruleset | Cam, 6 Dec |
 
 ## Order of work

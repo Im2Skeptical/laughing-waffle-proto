@@ -30,16 +30,17 @@ threshold is therefore 400, fitted to today's economy. All values are settings.
 
 ### 1.2 Requirements
 
-| Step | Population | Core needs | Biome need |
-| --- | ---: | --- | --- |
-| Hamlet → Village | 40 | Edible | none |
-| Village → Town | 100 | Edible, Construction | Town good |
-| Town → City | 400 | Edible, Construction, Tool, Metal | City good |
+| Step | Population | Needs |
+| --- | ---: | --- |
+| Hamlet → Village | 40 | Edible |
+| Village → Town | 100 | Edible, Construction |
+| Town → City | 400 | Edible, Construction, Tool, Metal |
 
-The biome need is Cam's "try it out in this pass". It is the one need that
-varies by the region's biome. Each good is produced by a Common offer, so
-Scholar, Warrior and unclassed realms can all reach it. Map seeds add
-inherited sources.
+Needs are the same in every biome. Keep the need list as data (one list per
+step) so biome-specific needs can be added later without new code.
+
+**Deferred (Cam, 6 Dec):** biome-specific needs wait until the stage UX has
+been playtested. The draft candidate list, for that later pass:
 
 | Biome | Town good | City good | Common producers |
 | --- | --- | --- | --- |
@@ -335,7 +336,7 @@ Acceptance targets:
 | --- | --- |
 | Greedy runs reaching a Town by year 60 | ≥ 70% |
 | Greedy runs reaching a City at any point | 20–60% |
-| Output channels (Edible, Construction, Tool, Metal, biome goods, Currency, conversion, Prestige) tripled one at a time | each moves median extinction year or stage count materially; none moves it more than about 3× the weakest |
+| Output channels (Edible, Construction, Tool, Metal, Currency, conversion, Prestige) tripled one at a time | each moves median extinction year or stage count materially; none moves it more than about 3× the weakest |
 | Region-moons at the population cap with the next need not producible within reach | < 25% |
 | Region-moons at the population cap overall | < 50% |
 | Prestige per year at years 0–30 | within ±20% of the full game |
@@ -343,6 +344,12 @@ Acceptance targets:
 | Greedy against free-only | median extinction year clearly later (≥ 25%) |
 | Contented Realm share of Mandate income in greedy runs | < 70% (other Mandates are worth taking) |
 | Forecast speed | no worse than the full-map ruleset on the same seed |
+
+Also report the highest Edible per region-moon reached and the cards that
+produced it. On paper, five Common Practices top out near 15–20 a moon, and
+class engines with imported inputs reach 55–80. Trail Provisioning's Monster
+Trophy bonus has no cap, so only Stock capacity limits it; flag runs where
+capacity Structures let it run away.
 
 Reports go to `native/proto/regional-stages/history/`. Large sweeps go to
 ignored `artifacts/regional-stages/`.
@@ -372,3 +379,4 @@ Settled by Cam on 6 Dec 2026:
 
 1. **Scale:** the City threshold is 400, fitted to today's food economy.
 2. **Rename:** the "Mandate" Heirloom is labelled "Reprieve" in this ruleset.
+3. **Biome needs:** deferred until the stage UX has been playtested (§1.2).
