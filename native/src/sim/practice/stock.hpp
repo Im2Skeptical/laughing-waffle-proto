@@ -129,6 +129,16 @@ bool apply_stock(RuntimeState& state, const runtime::Site& site, const StockPlan
 // Meals debit actual Edible only and may be partly supplied. The Food stage
 // calls the local pass for every site before routing any shortage.
 double consume_meal_stock(RuntimeState& state, const runtime::Site& site, double amount, bool localOnly);
+inline constexpr unsigned people_per_edible = 30;
+struct MealReservations {
+    void reset(const RuntimeState& state);
+    void clear();
+    std::uint64_t admit_births(const RuntimeState& state, const runtime::Site& site,
+                              std::uint64_t population, std::uint64_t proposed);
+
+private:
+    std::vector<double> practices, markets;
+};
 double consume_stage_stock(RuntimeState& state, const runtime::Site& site, runtime::TraitId trait, double amount);
 double consume_stock_units(RuntimeState& state, const runtime::Site& site, runtime::TraitId trait,
                            double units, unsigned amountPerUnit);

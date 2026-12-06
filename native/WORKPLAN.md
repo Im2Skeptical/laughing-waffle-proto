@@ -2,6 +2,37 @@
 
 ## Handoff
 
+- **6 Dec 2026, regional stages prototype step 3** (`proto/stops-simple-moon`).
+  Native Growth reserves reachable Edible in authored region order, then caps
+  births by food and stage while retaining the existing draws. Mandates carry
+  per-slot remainders in the schema-1 prototype extension and clear carry on
+  replacement. D=900 yielded 3.49 Prestige per year versus 3.23 for default
+  greedy on tuning seeds 1–24. The headless bot uses the staged Life Map actions
+  and can verify its journal against authoritative replay.
+
+  By year 60 all six no-action default runs and five prototype runs reached
+  the horizon. Prototype seed 5 lost all holdings at second 216 after
+  Bronze-faith defections. The [tuning report](proto/regional-stages/history/2026-12-06-step-3.md)
+  records the 24-seed audit and rerun commands. Six greedy runs reached a Town
+  by year 60, none reached City. The next acceptance run is the parent's
+  200 fresh seeds. Browser simulation sources remained unchanged.
+
+  Development configuration, build and CTest passed all 71 tests. The focused
+  stage, bot and timegraph suite passed again after pinning the scripted bot's
+  action journal. MSVC and Clang matched 401 state digests from the seed 5
+  greedy journal, including seven replay anchors. Both L0 adapters matched
+  307 browser trace states and 3,154 schema snapshots. Four generated default
+  case payloads matched the earlier run after excluding source-build metadata.
+  Full `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
+  passed 166 checks, including 30 default step windows and 252 browser
+  replay checkpoints on each compiler. Summary:
+  artifacts/verify-native/20261206T110603310Z-8b3a37ac/summary.json.
+  Both Android arm64 APK profiles built. No Android device was attached.
+  Seed 5 reopened in a fresh Windows Development process at second 215 on
+  the Atlas with R09 selected. The case and screenshot are in
+  artifacts/regional-stages/step-3-case/. The private LAN install page listed
+  the case and served its matching snapshot digest.
+
 - **6 Dec 2026, regional stages prototype step 2** (`proto/stops-simple-moon`).
   The native prototype compiles eight Mandates, pays the realm board in Rite,
   replaces the territory term of node Prestige, and adds Court through staged

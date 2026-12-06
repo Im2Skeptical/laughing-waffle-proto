@@ -36,6 +36,7 @@ std::span<const Mandate> mandate_content();
 const Mandate& mandate_definition(const RuntimeState& state, MandateId id);
 const Mandate* find_mandate(const RuntimeState& state, std::string_view id);
 std::size_t mandate_slots(const RuntimeState& state);
+unsigned mandate_divisor(const RuntimeState& state, const PrestigeIncome& op);
 double measure_income(RuntimeState& state, const PrestigeIncome& op);
 
 } // namespace waffle::sim::regional

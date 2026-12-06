@@ -723,6 +723,9 @@ std::uint64_t state_digest(const RuntimeState& state)
         }
         for (const auto id : state.regionalStages->realmBoard) digest.add(id);
         for (const auto income : state.regionalStages->lastMandateIncome) digest.add(income);
+        for (const auto carry : state.regionalStages->mandateCarry) digest.add(carry);
+        digest.add(state.regionalStages->mandateDivisor);
+        digest.add(state.regionalStages->tripledOutput);
         digest.add(state.regionalStages->researchAtLastRite);
         digest.add(state.regionalStages->repelledStrength);
     }

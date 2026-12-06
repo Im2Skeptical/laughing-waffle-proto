@@ -1,6 +1,6 @@
 # Regional stages prototype: design spec
 
-**Status: draft 2, decisions settled (6 Dec 2026).** The scope and decisions are
+**Status: draft 3, decisions settled (6 Dec 2026).** The scope and decisions are
 in [PLAN.md](PLAN.md). This spec is what implementation is delegated against.
 Values marked *tune* are first-pass numbers that the audit (§10) may change.
 
@@ -248,11 +248,9 @@ Prestige per year over years 0–30, with the full game's typical node lengths,
 must be within ±20% of today's. Neutral is the opening norm, so Contented Realm
 alone reproduces today's income. Unhappy realms earn less.
 
-Step 2 could not calibrate: the no-action policy completes no nodes, so
-today's territory term was 0. Provisional *D* = 530 comes from the formula:
-floor(population / 20) per node at about one node per 5 years is population
-/ 100 a year, or population / 533 a moon at Neutral. The step-3 bot sets the
-final value.
+The provisional *D* = 530 came from floor(population / 20) per node at about
+one node per 5 years, or population / 533 a moon at Neutral. The step-3
+bot calibrated *D* = 900. See the [tuning audit](history/2026-12-06-step-3.md).
 
 ### 5.5 Getting Mandates
 
@@ -320,8 +318,8 @@ forecast is unchanged.
 - **New serialized state:**
   - per region: `stage`, `needStreak`, `lastNeeds` (per need: required,
     supplied);
-  - civilization: `realmBoard` (Mandate ids or null), `lastMandateIncome` (per
-    slot).
+  - civilization: `realmBoard` (Mandate ids or null), `lastMandateIncome`
+    and `mandateCarry` (per slot).
 
   These are written in a prototype extension that is absent from
   non-prototype saves, so their bytes don't change. Native prototype saves

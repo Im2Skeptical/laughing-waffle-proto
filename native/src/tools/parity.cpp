@@ -13,6 +13,7 @@
 #include "tools/parity_run.hpp"
 #include "tools/replay_checks.hpp"
 #include "tools/reference_topology.hpp"
+#include "tools/regional_bot.hpp"
 #include "tools/timegraph_tool.hpp"
 
 #include <algorithm>
@@ -555,17 +556,23 @@ void run_new_game_years(sim::RuntimeState& state, std::uint32_t seed, unsigned y
     std::cout << "Seed " << seed << ": " << reason << " at second " << state.hot.tSec << ".\n";
 }
 
-int new_game(int argc, char** argv)
+int new_game(int argc, char** argv, bool bot = false)
 {
     std::optional<std::uint32_t> seed;
     std::string_view scenario;
     std::filesystem::path out;
-    bool time = false, regionalStages = false;
-    std::optional<unsigned> years;
+    bool time = false, regionalStages = false, explicitRules = false, checkReplay = false;
+    std::optional<unsigned> years, divisor;
+    std::optional<waffle::tools::BotPolicy> policy;
+    std::optional<sim::regional::Output> tripled;
     for (int i = 2; i < argc; ++i) {
         const std::string_view flag = argv[i];
-        if (flag == "--time" && !time) {
+        if (flag == "--time" && !time && !bot) {
             time = true;
+            continue;
+        }
+        if (flag == "--check-replay" && bot && !checkReplay) {
+            checkReplay = true;
             continue;
         }
         if (i + 1 == argc || std::string_view(argv[i + 1]).empty())
@@ -573,14 +580,26 @@ int new_game(int argc, char** argv)
         const std::string_view value = argv[++i];
         if (flag == "--scenario" && scenario.empty()) scenario = value;
         else if (flag == "--out" && out.empty()) out = value;
-        else if (flag == "--ruleset" && !regionalStages && value == sim::regional::ruleset_id) regionalStages = true;
-        else if (flag == "--years" && !years) {
-            unsigned parsedYears{};
+        else if (flag == "--ruleset" && !explicitRules && (value == sim::regional::ruleset_id || value == "full-map-redesign-v1")) {
+            explicitRules = true;
+            regionalStages = value == sim::regional::ruleset_id;
+        } else if (bot && flag == "--policy" && !policy) {
+            const auto& names = waffle::tools::bot_policy_names;
+            const auto found = std::ranges::find(names, value);
+            if (found == names.end()) throw std::invalid_argument("bot: expected greedy, free or script");
+            policy = static_cast<waffle::tools::BotPolicy>(found - names.begin());
+        } else if (bot && flag == "--triple" && !tripled) {
+            const auto& names = sim::regional::output_names;
+            const auto found = std::ranges::find(names, value);
+            if (found == names.end()) throw std::invalid_argument("bot: unknown output channel");
+            tripled = static_cast<sim::regional::Output>(found - names.begin());
+        } else if ((flag == "--years" && !years) || (bot && flag == "--divisor" && !divisor)) {
+            unsigned number{};
             const auto end = value.data() + value.size();
-            const auto parsed = std::from_chars(value.data(), end, parsedYears);
-            if (parsed.ec != std::errc{} || parsed.ptr != end || parsedYears == 0)
-                throw std::invalid_argument("new-game: --years must be a positive integer");
-            years = parsedYears;
+            const auto parsed = std::from_chars(value.data(), end, number);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || number == 0)
+                throw std::invalid_argument(std::string(flag) + " must be a positive integer");
+            (flag == "--years" ? years : divisor) = number;
         }
         else if (flag == "--seed" && !seed) {
             std::uint32_t parsedSeed{};
@@ -593,8 +612,13 @@ int new_game(int argc, char** argv)
             throw std::invalid_argument("new-game: unknown or repeated option " + std::string(flag));
         }
     }
+    if (bot && (!seed || out.empty() || !years || !policy))
+        throw std::invalid_argument("Usage: waffle_parity bot --seed <n> --policy greedy|free|script --years <n> --out <path> "
+            "[--ruleset <id>] [--triple <channel>] [--divisor <n>] [--check-replay]");
     if (!seed || out.empty())
-        throw std::invalid_argument("Usage: waffle_parity new-game --seed <n> [--scenario <id>] --out <path> [--time | --years <n>] [--ruleset full-map-stages-v1]");
+        throw std::invalid_argument("Usage: waffle_parity new-game --seed <n> [--scenario <id>] --out <path> [--time | --years <n>] [--ruleset <id>]");
+    if ((divisor || tripled) && !regionalStages) throw std::invalid_argument("bot: audit settings require full-map-stages-v1");
+    if (divisor && *divisor > 1000000) throw std::invalid_argument("bot: --divisor must be at most 1000000");
 
     if (years && time) throw std::invalid_argument("new-game: --years cannot be timed");
     const auto fixture = json::parse(read_file(scenario_config_file(scenario)));
@@ -604,6 +628,17 @@ int new_game(int argc, char** argv)
     using Clock = std::chrono::steady_clock;
     const auto begin = Clock::now();
     auto state = sim::build_new_game(*seed, config, capture, regionalStages);
+    if (bot) {
+        if (regionalStages) {
+            state.regionalStages->mandateDivisor = divisor;
+            state.regionalStages->tripledOutput = tripled.value_or(sim::regional::Output::normal);
+        }
+        auto report = waffle::tools::play_regional_bot(std::move(state), *seed, *policy, *years, checkReplay);
+        if (divisor) report.set("divisorOverride", Value(double(*divisor)));
+        if (tripled) report.set("tripledOutput", Value(std::string(sim::regional::output_names[static_cast<unsigned>(*tripled)])));
+        write_file(out, json::stringify(report) + '\n');
+        return 0;
+    }
     if (years) {
         run_new_game_years(state, *seed, *years, out);
         return 0;
@@ -914,13 +949,14 @@ int main(int argc, char** argv)
             return diff_files(json::parse(read_file(argv[2])), json::parse(read_file(argv[3])));
         if (command == "step") return step(parse_step_options(argc, argv));
         if (command == "new-game") return new_game(argc, argv);
+        if (command == "bot") return new_game(argc, argv, true);
         if (command == "stage") return stage(parse_stage_options(argc, argv));
         if (command == "run") return waffle::tools::parity_run(argc, argv);
         if (command == "timegraph") return waffle::tools::timegraph_tool(argc, argv);
 
         throw std::invalid_argument("Usage: waffle_parity (roundtrip | runtime-roundtrip) <state.json> [--out <path>] | "
                                     "runtime-stats <state.json> | "
-                                    "hash <state.json> | diff <a.json> <b.json> | new-game [options] | "
+                                    "hash <state.json> | diff <a.json> <b.json> | new-game [options] | bot [options] | "
                                     "step [options] | stage [options] | run [options] | timegraph [options]");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

@@ -846,6 +846,7 @@ ActionResult confirm(RuntimeState& state, Vassal& actor, Node& node, NodeId id, 
             prestige(state, actor) -= cost;
             installed = def->key;
             board.lastMandateIncome[static_cast<std::size_t>(slot)] = 0;
+            board.mandateCarry[static_cast<std::size_t>(slot)] = 0;
             intervention_event(state, actor, id, purchase);
         }
         begin_resolution(state, actor, node, id, browser::PendingLifeMapKind::nodeResolution, whole(node.accumulatedPhaseCost));

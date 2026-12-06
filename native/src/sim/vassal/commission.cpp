@@ -163,10 +163,16 @@ void post_income(RuntimeState& state, Vassal& actor, double income)
     else actor.prestige += income;
 }
 
+double earned_prestige(const RuntimeState& state, double amount)
+{
+    return whole(amount) * (state.regionalStages &&
+        state.regionalStages->tripledOutput == regional::Output::prestige ? 3 : 1);
+}
+
 void finish_commission(RuntimeState& state, Vassal& actor, ActiveCommission goal)
 {
     actor.commission = browser::OptionalNullable<ActiveCommission>{std::nullopt};
-    post_income(state, actor, whole(goal.prestige));
+    post_income(state, actor, earned_prestige(state, goal.prestige));
     actor.completedCommissions = actor.completedCommissions.value_or(0) + 1;
     const auto history = actor.commissionHistory.value_or(Range<SymbolId>{});
     const auto retained = std::min<std::size_t>(11, history.size());
@@ -229,19 +235,22 @@ void step_commission(RuntimeState& state, Vassal& actor)
         finish_commission(state, actor, *goal);
 }
 
-void credit_prestige(RuntimeState& state, Vassal& actor, double amount)
+double credit_prestige(RuntimeState& state, Vassal& actor, double amount)
 {
-    const auto income = whole(amount);
+    const auto income = earned_prestige(state, amount);
     post_income(state, actor, income);
     if (income != 0) record_commission_event(state, actor, "prestigeGained", {}, income);
+    return income;
 }
 
-void credit_realm_prestige(RuntimeState& state, double amount)
+double credit_realm_prestige(RuntimeState& state, double amount)
 {
-    if (!amount) return;
+    if (!amount) return 0;
     const auto actor = state.indexes.currentVassal;
-    if (actor) credit_prestige(state, state.tables.at(actor).value, amount);
-    else post_treasury(state, amount);
+    if (actor) return credit_prestige(state, state.tables.at(actor).value, amount);
+    const auto income = earned_prestige(state, amount);
+    post_treasury(state, income);
+    return income;
 }
 
 void record_commission_event(RuntimeState& state, Vassal& actor, std::string_view kind,

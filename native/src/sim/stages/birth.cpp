@@ -2,6 +2,7 @@
 
 #include "core/js_number.hpp"
 #include "sim/practice/practice.hpp"
+#include "sim/practice/stock.hpp"
 #include "sim/settlement/population.hpp"
 #include "sim/settlement/prelude.hpp"
 
@@ -25,6 +26,7 @@ struct BirthWorkspace {
     CohortScratch cohorts;
     std::array<Cohort, 3> legacy;
     Cohort combined;
+    practice::MealReservations meals;
     std::size_t capacity{};
 
     void reserve(std::size_t binsPerSite);
@@ -331,7 +333,10 @@ void resolve_birth(RuntimeState& state, SiteId id, const BirthSettings& settings
                                              work, report.byClass.villager);
     if (state.regionalStages) {
         const auto& site = site_at(state, id);
-        auto remaining = regional::birth_room(state, site.regionId, population_totals(state, id).byResidency[0].total());
+        const auto population = population_totals(state, id).byResidency[0].total();
+        const auto proposed = std::min(regional::birth_room(state, site.regionId, population),
+                                 static_cast<std::uint64_t>(report.byClass.villager.births));
+        auto remaining = work.meals.admit_births(state, site, population, proposed);
         for (auto& roll : villagerRolls) {
             const auto admitted = std::min(roll.births, remaining);
             report.byClass.villager.births -= static_cast<double>(roll.births - admitted);
@@ -395,12 +400,20 @@ void resolve_birth_cohorts(RuntimeState& state)
     auto& work = birthWork;
     work.reserve(state.birthStorage.binCapacityHint);
     std::size_t next = 0;
-    for (const auto id : detailed_sites(state)) {
+    const auto resolve = [&](SiteId id) {
         const auto& site = site_at(state, id);
-        if (site.neutral) continue;
+        if (site.neutral) return;
         const auto index = Index<MoonRegionResultBirth>{reports.begin + id.value};
         resolve_birth(state, id, settings, work, state.tables.at(index));
         ensure_moon_region_result(state, turn, site.regionId, &next).birth = index;
+    };
+    if (state.regionalStages) {
+        work.meals.reset(state);
+        for (const auto& region : state.tables.view(state.hot.world.regions))
+            if (const auto* site = detailed_site(state, region.id)) resolve(site->id);
+        work.meals.clear();
+    } else {
+        for (const auto id : detailed_sites(state)) resolve(id);
     }
     civ.lastPopulationAgingYear = std::max(lastYear, year);
 }

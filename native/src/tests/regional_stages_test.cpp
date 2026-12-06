@@ -140,6 +140,11 @@ void check_growth(RuntimeState state)
     require(stage.stage == regional::Stage::town && stage.needStreak == 0, "Unmet upkeep changed stage");
 
     auto supplied = state;
+    const auto foodHost = site.detailedState.practiceSlots.slots[0];
+    for (auto* world : {&state, &supplied}) {
+        world->tables.at(foodHost).practiceId = world->find_id<PracticeId>("forage");
+        world->practiceStock[foodHost.value] = 17;
+    }
     supplied.regionalStages->regions[site.regionId.value].lastNeeds[1].supplied = 2;
     const auto growth = lunar_schedule_at_second(3, 1);
     StageContext context{.lunar = growth};
@@ -159,6 +164,52 @@ void check_growth(RuntimeState state)
     require(run_stage(Stage::faith, state, context), "Rite failed");
     require(site.detailedState.populationByClass.villager.happiness.status == state.faithStage.happiness[1],
         "Unmet upkeep failed to cap happiness");
+}
+
+void check_food_room(RuntimeState state)
+{
+    auto content = std::make_shared<CapturedContent>(*state.content);
+    content->config.settings.values.birthRateDiamond = 0.99;
+    state.content = std::move(content);
+    auto players = vassal::detail::player_sites(state);
+    require(players.size() == 2, "Expected two Growth test regions");
+    std::ranges::sort(players, {}, [&](SiteId id) { return settlement::site_at(state, id).regionId; });
+    const auto& a = settlement::site_at(state, players[0]);
+    const auto& b = settlement::site_at(state, players[1]);
+    require(practice::detail::has(state.topology->neighbors(a.regionId), b.regionId), "Opening regions cannot share meals");
+    for (const auto id : players) {
+        auto& site = settlement::site_at(state, id);
+        populate(state, id, 59);
+        site.detailedState.populationByClass.villager.faith.tier = state.faithStage.faith.back();
+        state.regionalStages->regions[site.regionId.value].lastNeeds[0] = {1, 1};
+    }
+    for (auto& stock : state.practiceStock) if (stock) *stock = 0;
+    const auto host = b.detailedState.practiceSlots.slots[0];
+    state.tables.at(host).practiceId = state.find_id<PracticeId>("forage");
+    state.practiceStock[host.value] = 2;
+    state.hot.world.connections = state.tables.table<Connection>().append(1, "Growth test road");
+    state.tables.view(state.hot.world.connections).front() = {a.regionId, b.regionId};
+    rebuild_runtime_indexes(state);
+    auto ample = state;
+    ample.practiceStock[host.value] = 8;
+    auto disconnected = state;
+    disconnected.hot.world.connections = {};
+    rebuild_runtime_indexes(disconnected);
+
+    for (auto* world : {&state, &ample, &disconnected}) {
+        world->hot.tSec = 3;
+        StageContext context{.lunar = lunar_schedule_at_second(3, 1)};
+        require(run_stage(Stage::regional_growth, *world, context), "Could not run food-led Growth");
+    }
+    const auto total = [](const RuntimeState& world, SiteId id) {
+        return settlement::population_totals(world, id).byResidency[0].total();
+    };
+    require(total(ample, players[0]) > 60 && total(ample, players[1]) > 59, "Growth fixture did not roll the expected births");
+    require(total(state, players[0]) == 60 && total(state, players[1]) == 59, "Earlier authored region did not reserve the shared meal");
+    require(total(disconnected, players[0]) == 59 && total(disconnected, players[1]) == 60, "Unconnected region reserved remote Edible");
+    require(state.practiceStock[host.value] == 2 && ample.practiceStock[host.value] == 8, "Growth reservations consumed Edible");
+    require(state.hot.rng.seed == ample.hot.rng.seed && state.hot.rng.seed == disconnected.hot.rng.seed,
+            "Food-blocked births changed the RNG draws");
 }
 
 void check_population_loss(RuntimeState state)
@@ -351,6 +402,27 @@ void check_mandate_measures(RuntimeState state)
         "Each Mandate must floor its own income before credit");
 }
 
+void check_mandate_carry(RuntimeState state)
+{
+    auto& board = *state.regionalStages;
+    board.realmBoard = {regional::MandateId::learning};
+    ++state.hot.civilization.research.total;
+    regional::pay_mandates(state);
+    require(board.mandateCarry[0] == 1 && board.lastMandateIncome[0] == 0, "Learning did not retain its remainder");
+    auto restored = admit_native_state(export_native_state(state));
+    require(state_digest(restored) == state_digest(state), "Mandate carry did not survive a native save");
+    auto withoutCarry = restored;
+    withoutCarry.regionalStages->mandateCarry[0] = 0;
+    require(state_digest(withoutCarry) != state_digest(state), "State digest omitted Mandate carry");
+    for (auto* world : {&state, &restored}) {
+        ++world->hot.civilization.research.total;
+        regional::pay_mandates(*world);
+        const auto& data = *world->regionalStages;
+        require(data.mandateCarry[0] == 0 && data.lastMandateIncome[0] == 1, "Learning did not combine two moons");
+    }
+    require(state_digest(restored) == state_digest(state), "Restored carry paid a different amount");
+}
+
 void check_faith_scope(RuntimeState state)
 {
     const auto sites = settlement::active_sites(state);
@@ -488,6 +560,7 @@ void check_court(RuntimeState state)
     while (state.hot.tSec < 160) require(advance_one_second(state), "Court fixture ended before node resolution");
 
     act("vassalEnterLifeNode", second);
+    require(state.regionalStages->mandateCarry[0] > 0, "Court fixture has no carry to discard");
     const auto choices = current_node(state).inventory;
     const auto replacement = std::ranges::find_if(choices, [](const auto& offer) { return offer.offerId != "court:contentedRealm"; });
     const auto before = *state.hot.civilization.prestige;
@@ -497,6 +570,7 @@ void check_court(RuntimeState state)
     const auto* def = regional::find_mandate(state, std::string_view(replacement->offerId).substr(6));
     require(*state.hot.civilization.prestige == before - 40 && state.regionalStages->realmBoard[0] == def->key,
         "Court replacement did not discard the prior Mandate");
+    require(state.regionalStages->mandateCarry[0] == 0, "Court replacement retained the prior Mandate carry");
     const auto journal = ActionJournal::from_json(Value(std::move(actions)));
     const auto rebuilt = rebuildStateAtSecond(initial, journal, 160);
     require(rebuilt.result && state_digest(*rebuilt.state) == state_digest(state), "Court replay differed");
@@ -545,10 +619,12 @@ int main(int argc, char** argv)
         const auto prototype = build_new_game(1, config, capture, true);
         check_content(prototype);
         check_growth(prototype);
+        check_food_room(prototype);
         check_population_loss(prototype);
         check_shop(prototype);
         check_replay(prototype);
         check_mandate_measures(prototype);
+        check_mandate_carry(prototype);
         check_faith_scope(prototype);
         check_territory_income(ordinary, prototype);
         check_court(prototype);

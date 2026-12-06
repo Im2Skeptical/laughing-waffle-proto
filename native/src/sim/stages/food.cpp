@@ -15,7 +15,7 @@ using settlement::Residency;
 using RegionalFood = Entry<RegionId, double>;
 namespace js = core::js;
 
-constexpr double populationPerEdible = 30;
+constexpr double populationPerEdible = practice::people_per_edible;
 constexpr auto storagePath = "Food stage";
 
 double round_food(double value)

@@ -93,6 +93,14 @@ sim::RuntimeState load(const Options& options)
         config.set("settings", std::move(settings));
         input.set("gameConfig", std::move(config));
     }
+    if (input.find("nativePrototype")) {
+        if (options.topology.empty()) return sim::admit_native_state(input);
+        const auto* world = input.find("world");
+        const auto* definition = world ? world->find("definitionId") : nullptr;
+        if (!definition) throw std::invalid_argument("timegraph: missing prototype world definition");
+        const auto topology = read_reference_topology(options.topology, definition->as_string());
+        return sim::admit_native_state(input, &topology);
+    }
     const auto mirror = sim::browser::import_game_state(input);
     const auto topology = reference_topology_override(options.topology, WAFFLE_REFERENCE_TOPOLOGY_DIR,
                                                       mirror.world.definitionId);

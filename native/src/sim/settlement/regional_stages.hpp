@@ -61,11 +61,17 @@ enum class MandateId : std::uint8_t {
     contentedRealm, charterOfTowns, provisionedRealm, tribute, wardens, faith, learning, arms
 };
 inline constexpr std::size_t max_mandate_slots = 5;
+enum class Output : std::uint8_t { normal, edible, construction, tool, metal, currency, conversion, prestige };
+inline constexpr std::array<std::string_view, 8> output_names{
+    "none", "Edible", "Construction", "Tool", "Metal", "Currency", "conversion", "Prestige"};
 
 struct State {
     std::vector<Region> regions;
     std::array<std::optional<MandateId>, max_mandate_slots> realmBoard{MandateId::contentedRealm};
     std::array<std::uint64_t, max_mandate_slots> lastMandateIncome{};
+    std::array<unsigned, max_mandate_slots> mandateCarry{};
+    std::optional<unsigned> mandateDivisor;
+    Output tripledOutput{};
     double researchAtLastRite{};
     double repelledStrength{};
 };

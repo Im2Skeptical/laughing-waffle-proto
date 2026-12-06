@@ -290,7 +290,9 @@ bool plan_population(const RuntimeState& state, SiteId siteId, const Site& site,
             break;
         }
         if (!target) return false;
-        select(state, scratch, filter, faction, amount(state, siteId, site, def, worker, mods, effects[effectIndex], timing));
+        const bool tripled = state.regionalStages && state.regionalStages->tripledOutput == regional::Output::conversion;
+        const auto output = amount(state, siteId, site, def, worker, mods, effects[effectIndex], timing);
+        select(state, scratch, filter, faction, output * (tripled ? 3 : 1));
         // Each supporting Structure can add only the people still eligible.
         Buffer<StockInput, 32> consume, require;
         for (const auto* support : supports) {
@@ -316,7 +318,7 @@ bool plan_population(const RuntimeState& state, SiteId siteId, const Site& site,
                 if (support->filter->kind) combined.kind = support->filter->kind;
                 if (support->filter->specialty) combined.specialty = support->filter->specialty;
             }
-            auto left = support->amount.value_or(0);
+            auto left = support->amount.value_or(0) * (tripled ? 3 : 1);
             const auto desired = left;
             for (const auto& bin : scratch.bins) {
                 if (left <= 0) break;
@@ -464,6 +466,13 @@ void generate(RuntimeState& state, const Site& site, Index<PracticeSlot> slotInd
 {
     const auto& slot = state.tables.at(slotIndex);
     const auto& def = definition(state, slot.practiceId);
+    if (state.regionalStages) {
+        const auto channel = state.regionalStages->tripledOutput;
+        if (channel >= regional::Output::edible && channel <= regional::Output::currency) {
+            const auto trait = state.find_id<TraitId>(regional::output_names[static_cast<unsigned>(channel)]);
+            if (has(state.compiledContent->tables.view(def.stockTraits), trait)) amount *= 3;
+        }
+    }
     auto& stock = state.practiceStock[slotIndex.value];
     const auto before = std::max(0.0, stock.value_or(0));
     stock = std::max(before, std::min(stock_capacity(state, site, slotIndex, scholar),

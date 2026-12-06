@@ -113,8 +113,8 @@ bool apply_timed_class_action(RuntimeState& state, Vassal& actor, const browser:
 bool commission_due(const RuntimeState& state, const Vassal& actor);
 void ensure_commission_offers(RuntimeState& state, Vassal& actor);
 void step_commission(RuntimeState& state, Vassal& actor);
-void credit_prestige(RuntimeState& state, Vassal& actor, double amount);
-void credit_realm_prestige(RuntimeState& state, double amount);
+double credit_prestige(RuntimeState& state, Vassal& actor, double amount);
+double credit_realm_prestige(RuntimeState& state, double amount);
 std::string_view heirloom_label(const RuntimeState& state, const HeirloomDef& def);
 std::string_view mandate_protection_label(const RuntimeState& state);
 void record_commission_event(RuntimeState& state, Vassal& actor, std::string_view kind,

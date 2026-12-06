@@ -156,16 +156,22 @@ Value export_extension(const RuntimeState& state)
             {"needStreak", Value(double(region.needStreak))}, {"lastNeeds", std::move(needs)}}));
     }
     const auto& data = *state.regionalStages;
-    Value::Array board, income;
+    Value::Array board, income, carry;
     for (std::size_t slot = 0; slot < max_mandate_slots; ++slot) {
         const auto mandate = data.realmBoard[slot];
         board.push_back(mandate ? Value(std::string(mandate_definition(state, *mandate).id)) : Value{});
         income.emplace_back(double(data.lastMandateIncome[slot]));
+        carry.emplace_back(double(data.mandateCarry[slot]));
     }
-    return Value(Value::Object{{"rulesetId", Value(std::string(ruleset_id))},
+    Value extension(Value::Object{{"rulesetId", Value(std::string(ruleset_id))},
         {"schema", Value(double(schema))}, {"regions", std::move(regions)},
         {"realmBoard", Value(std::move(board))}, {"lastMandateIncome", Value(std::move(income))},
+        {"mandateCarry", Value(std::move(carry))},
         {"researchAtLastRite", Value(data.researchAtLastRite)}, {"repelledStrength", Value(data.repelledStrength)}});
+    if (data.mandateDivisor) extension.set("mandateDivisor", Value(double(*data.mandateDivisor)));
+    if (data.tripledOutput != Output::normal)
+        extension.set("tripledOutput", Value(std::string(output_names[static_cast<unsigned>(data.tripledOutput)])));
+    return extension;
 }
 
 void import_extension(RuntimeState& state, const Value& extension)
@@ -200,9 +206,19 @@ void import_extension(RuntimeState& state, const Value& extension)
             throw std::invalid_argument("Invalid regional stages slots or residency");
     }
     auto& data = *state.regionalStages;
+    if (const auto* divisor = extension.find("mandateDivisor")) {
+        data.mandateDivisor = whole(*divisor, 1000000);
+        if (!*data.mandateDivisor) throw std::invalid_argument("Invalid Mandate divisor");
+    }
+    if (const auto* output = extension.find("tripledOutput")) {
+        const auto found = std::ranges::find(output_names, output->as_string());
+        if (found == output_names.end()) throw std::invalid_argument("Invalid tripled output");
+        data.tripledOutput = static_cast<Output>(found - output_names.begin());
+    }
     const auto& board = required(extension, "realmBoard").as_array();
     const auto& income = required(extension, "lastMandateIncome").as_array();
-    if (board.size() != max_mandate_slots || income.size() != max_mandate_slots)
+    const auto& carry = required(extension, "mandateCarry").as_array();
+    if (board.size() != max_mandate_slots || income.size() != max_mandate_slots || carry.size() != max_mandate_slots)
         throw std::invalid_argument("Invalid realm board slot count");
     for (std::size_t slot = 0; slot < max_mandate_slots; ++slot) {
         data.realmBoard[slot].reset();
@@ -215,6 +231,9 @@ void import_extension(RuntimeState& state, const Value& extension)
         if (!(amount >= 0 && amount < 0x1p53 && amount == std::floor(amount)))
             throw std::invalid_argument("Invalid Mandate income");
         data.lastMandateIncome[slot] = static_cast<std::uint64_t>(amount);
+        const auto def = data.realmBoard[slot];
+        const auto maxCarry = def ? mandate_divisor(state, mandate_definition(state, *def).prestigeIncome) - 1 : 0;
+        data.mandateCarry[slot] = whole(carry[slot], maxCarry);
     }
     data.researchAtLastRite = required(extension, "researchAtLastRite").as_number();
     data.repelledStrength = required(extension, "repelledStrength").as_number();

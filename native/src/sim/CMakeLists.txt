@@ -65,7 +65,8 @@ if(MSVC)
 	target_compile_options(waffle_sim PRIVATE /bigobj)
 endif()
 
-add_executable(waffle_parity ../tools/parity.cpp ../tools/parity_masks.cpp ../tools/parity_run.cpp)
+add_executable(waffle_parity ../tools/parity.cpp ../tools/parity_masks.cpp ../tools/parity_run.cpp
+	../tools/regional_bot.cpp ../tools/regional_bot_policy.cpp)
 target_link_libraries(waffle_parity PRIVATE waffle_sim)
 target_compile_definitions(waffle_parity PRIVATE
 	"WAFFLE_REFERENCE_TOPOLOGY_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../../reference/topology\"")
@@ -177,6 +178,9 @@ if(NOT ANDROID)
 
 	find_program(WAFFLE_NODE_EXECUTABLE NAMES node)
 	if(WAFFLE_NODE_EXECUTABLE)
+		add_test(NAME regional_bot
+			COMMAND "${WAFFLE_NODE_EXECUTABLE}" "${native_dir}/src/tests/regional-bot.mjs" $<TARGET_FILE:waffle_parity>)
+		set_tests_properties(regional_bot PROPERTIES TIMEOUT 240)
 		add_test(NAME pipeline_steady_state_allocations
 			COMMAND "${WAFFLE_NODE_EXECUTABLE}" "${native_dir}/src/tests/pipeline-allocations.mjs"
 				$<TARGET_FILE:waffle_history_test> "${CMAKE_CURRENT_BINARY_DIR}/allocation-late-state.json")

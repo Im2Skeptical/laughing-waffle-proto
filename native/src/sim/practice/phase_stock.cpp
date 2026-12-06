@@ -32,6 +32,15 @@ double local_currency(const RuntimeState& state, const Sources& sources, RegionI
     return total;
 }
 
+bool can_route_meal(const RuntimeState& state, const Site& site)
+{
+    const auto held = holder(state, site.regionId);
+    return (held == state.practiceVocabulary.player ||
+            (state.hot.rulesetId && held == state.practiceVocabulary.external)) &&
+           !(site.detailedState.control && site.detailedState.control->unrest) &&
+           !roads(state, site.regionId).empty();
+}
+
 void add_payment(const RuntimeState& state, Sources& sources, StockPlan& plan,
                  RegionId buyer, RegionId seller, double owed)
 {
@@ -123,11 +132,7 @@ double consume_meal_stock(RuntimeState& state, const Site& site, double amount, 
 
     // No writer can refill the local Edible between the local and shared
     // passes. A town without routing therefore still has nothing to take.
-    const auto held = holder(state, site.regionId);
-    if ((held != state.practiceVocabulary.player &&
-         (!state.hot.rulesetId || held != state.practiceVocabulary.external)) ||
-        (site.detailedState.control && site.detailedState.control->unrest) ||
-        roads(state, site.regionId).empty()) return 0;
+    if (!can_route_meal(state, site)) return 0;
 
     // Payment emits events into the FIFO; it never re-enters Stock planning.
     auto& sources = stock_sources(state, site, false);
@@ -152,6 +157,65 @@ double consume_meal_stock(RuntimeState& state, const Site& site, double amount, 
     }
     record_meal_transfers(state, site.regionId, transfers.view());
     return amount - remaining;
+}
+
+void MealReservations::reset(const RuntimeState& state)
+{
+    practices.assign(state.practiceStock.size(), 0);
+    markets.assign(state.tables.rows<NeutralStock>().size(), 0);
+}
+
+void MealReservations::clear()
+{
+    practices.clear();
+    markets.clear();
+}
+
+std::uint64_t MealReservations::admit_births(const RuntimeState& state, const Site& site,
+                                            std::uint64_t population, std::uint64_t proposed)
+{
+    const auto& vocabulary = state.practiceVocabulary;
+    auto& sources = stock_sources(state, site, !can_route_meal(state, site));
+    const auto reserved = [&](const Source& source) -> double& {
+        return source.market ? markets[source.market.value] : practices[source.practice.value];
+    };
+    for (auto& source : sources) source.remaining -= reserved(source);
+
+    const auto meal = [](std::uint64_t people) {
+        return (people + people_per_edible - 1) / people_per_edible;
+    };
+    const auto reserve = [&](double demand, bool commit) {
+        double currency = local_currency(state, sources, site.regionId);
+        double remaining = demand;
+        for (auto& source : sources) {
+            if (remaining <= 0) break;
+            if (!has(source.traits, vocabulary.edible) || source.remaining <= 0) continue;
+            const auto price = source.priced ? state.tables.at(source.market).price : 0;
+            const auto available = price > 0 ? std::floor(currency / price) : source.remaining;
+            const auto taken = std::min({remaining, source.remaining, available});
+            const auto payment = taken * price;
+            const auto localCurrency = source.region == site.regionId && has(source.traits, vocabulary.currency);
+            currency -= payment + (localCurrency ? taken : 0);
+            remaining -= taken;
+            if (!commit) continue;
+            reserved(source) += taken;
+            source.remaining -= taken;
+            auto owed = payment;
+            for (auto& payer : sources) {
+                if (owed <= 0 || payer.region != site.regionId) break;
+                if (!has(payer.traits, vocabulary.currency)) continue;
+                const auto paid = std::min(payer.remaining, owed);
+                reserved(payer) += paid;
+                payer.remaining -= paid;
+                owed -= paid;
+            }
+        }
+        return demand - remaining;
+    };
+    const auto fed = static_cast<std::uint64_t>(reserve(double(meal(population + proposed)), false)) * people_per_edible;
+    const auto admitted = fed > population ? std::min(proposed, fed - population) : 0;
+    reserve(double(meal(population + admitted)), true);
+    return admitted;
 }
 
 namespace {
