@@ -4,6 +4,7 @@
 #include "timegraph/forecast.hpp"
 #include "ui/connected_model.hpp"
 #include "ui/card_model.hpp"
+#include "ui/card_rules.hpp"
 #include "ui/forecast_chart.hpp"
 #include "ui/life_map.hpp"
 #include "ui/settlement_model.hpp"
@@ -57,6 +58,12 @@ public:
     sim::vassal::ResearchProgression research() const;
     ResearchLibrary researchLibrary() const;
     std::optional<CardReading> card(std::string_view id, std::string_view tier = {}) const;
+    std::optional<PieceFace> pieceFace(std::string_view id, std::string_view tier = {}) const;
+    std::optional<CardRules> cardRules(std::string_view id, double qualityBonus = 0) const;
+    // A Structure printed or placed above its minimum quality scales its bonuses.
+    std::optional<CardRules> cardRulesAt(std::string_view id, std::string_view tier) const;
+    std::vector<CardSymbol> cardSymbols(const PieceFace&, const CardRules&, double output = 1, double capacity = 1) const;
+    std::vector<std::string> gamepieceIds() const;
     ChaosReading chaos() const;
     std::string_view lastActionKind() const;
     std::string calendarCost(double seconds) const;
@@ -69,10 +76,16 @@ public:
     std::span<const TransferReading> recoveredTransfers() const { return recoveredTransfers_; }
     void live();
     bool followForecast();
-    bool setPlayback(int rate);
+    // The Hold lever's control position, -4..4. |control| <= 1 plays at
+    // that many seconds per second; the outer travel crosses the visible
+    // graph span in eight seconds at full throw (browser parity).
+    static constexpr double maxPlaybackControl = 4;
+    bool setPlayback(double control);
+    void setPlaybackSpan(Second span) { playbackSpan_ = span; }
     void updatePlayback(double elapsed);
     bool followingForecast() const { return followingForecast_; }
-    int playbackRate() const { return playbackRate_; }
+    double playbackControl() const { return playbackControl_; }
+    double playbackRate() const;
     double playbackTime() const;
     std::optional<RunOutcome> projectedOutcome() const { return projectedOutcome_; }
     Second bestSurvivalYear() const { return bestSurvivalYear_; }
@@ -159,7 +172,8 @@ private:
     std::optional<RunOutcome> projectedOutcome_;
     Second bestSurvivalYear_{};
     double playbackSecond_{};
-    int playbackRate_{};
+    double playbackControl_{};
+    Second playbackSpan_{32};
     bool followingForecast_{};
     bool scrubPending_{};
     timegraph::SummaryChanges changes_;

@@ -112,6 +112,9 @@ set(WAFFLE_CONNECTED_SOURCES
 	src/app/connected_settlement_view.cpp
 	src/app/connected_shop_view.cpp
 	src/app/connected_card_view.cpp
+	src/app/connected_piece_face.cpp
+	src/app/connected_choice_view.cpp
+	src/app/connected_stone.cpp
 	src/app/connected_shell.cpp
 	src/app/connected_shell_view.cpp
 	src/app/connected_smoke.cpp
@@ -123,6 +126,7 @@ set(WAFFLE_CONNECTED_SOURCES
 	src/ui/forecast_chart.cpp
 	src/ui/life_map.cpp
 	src/ui/card_model.cpp
+	src/ui/card_rules.cpp
 	src/ui/settlement_model.cpp
 	src/ui/time_inspection.cpp
 )
@@ -228,6 +232,16 @@ else()
 			connected_crests_desktop connected_crests_compact PROPERTIES TIMEOUT 60
 			ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 		find_program(WAFFLE_LIFE_TEST_NODE NAMES node)
+		if(WAFFLE_LIFE_TEST_NODE AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+			# Card rules text must match the browser's readings for every gamepiece.
+			set(card_rules_json "${CMAKE_CURRENT_BINARY_DIR}/card-rules.json")
+			add_test(NAME card_rules_dump COMMAND waffle_native_game --seed 42 --card-rules-json "${card_rules_json}")
+			set_tests_properties(card_rules_dump PROPERTIES FIXTURES_SETUP card_rules TIMEOUT 60
+				ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+			add_test(NAME card_rules_parity COMMAND "${WAFFLE_LIFE_TEST_NODE}"
+				"${CMAKE_CURRENT_LIST_DIR}/tools/check-card-rules.mjs" "${card_rules_json}")
+			set_tests_properties(card_rules_parity PROPERTIES FIXTURES_REQUIRED card_rules TIMEOUT 60)
+		endif()
 		if(WAFFLE_LIFE_TEST_NODE)
 			set(inspection_fixture "${CMAKE_CURRENT_BINARY_DIR}/time-inspection.json")
 			add_test(NAME time_inspection_fixture COMMAND "${WAFFLE_LIFE_TEST_NODE}"

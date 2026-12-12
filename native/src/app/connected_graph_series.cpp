@@ -2,8 +2,6 @@
 #include "connected_graph_series.hpp"
 #include "connected_markup.hpp"
 
-#include <RmlUi/Core/ElementText.h>
-
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -172,8 +170,9 @@ void View::refreshSeriesKey()
         readingLine_->series == Series::playerResidents ? "Player regions" : label;
     key.RemoveAttribute("disabled");
     key.SetAttribute("aria-label", label + " · Inspect series");
-    key.SetInnerRML(cardIcon(graphIcon(*readingLine_, catalog)) + "<span class='graph-key-name'>" +
-        markup::escape(shortLabel) + "</span><span class='graph-key-ink' style='background-color:" + ink + "'></span>");
+    key.SetInnerRML("<span class='graph-key-name'>" + markup::escape(shortLabel) + "</span>" +
+        "<span class='graph-key-face'>" + cardIcon(graphIcon(*readingLine_, catalog)) +
+        "<span class='graph-key-ink' style='background-color:" + ink + "'></span></span>");
 }
 
 void View::showSeriesHelp(std::optional<GraphLine> series)
@@ -305,7 +304,6 @@ void View::refreshRegionalOverlay(const Snapshot* snapshot, bool visible)
         }
         markersDirty_ = true;
     }
-    const auto soulsIcon = tab == GraphTab::population ? cardIcon("birth") : "";
     const auto foodIcon = tab == GraphTab::resources ? cardIcon("stock-edible") : "";
     const auto currencyIcon = tab == GraphTab::resources ? cardIcon("stock-currency") : "";
     const auto value = [](const std::string& icon, double amount, std::string_view cls = "") {
@@ -320,11 +318,6 @@ void View::refreshRegionalOverlay(const Snapshot* snapshot, bool visible)
         std::string content, details;
         float width = 44, height = 17, detailHeight = 0;
         const bool unrest = crest.unrestYears.has_value();
-        const auto previousPopulation = badge.population;
-        if (tab == GraphTab::population && region.hasSite && !region.ruin && !crest.monster && !unrest) {
-            badge.population = GraphBadge::Population{std::floor(region.population), region.holder};
-            if (badge.population == previousPopulation) continue;
-        } else badge.population.reset();
         if (tab == GraphTab::chaos) {
             if (unrest) {
                 width = 66;
@@ -342,29 +335,25 @@ void View::refreshRegionalOverlay(const Snapshot* snapshot, bool visible)
                 content = "<span class='warning'>At risk</span>";
             }
         } else if (region.hasSite && !region.ruin && !crest.monster) {
-            if (tab == GraphTab::population) {
-                if (!unrest) content = value(soulsIcon, region.population);
-            } else {
-                width = 63;
-                const auto warning = region.lastMealShort ? "shortage" : region.food < region.mealDemand ? "warning" : "";
-                content = value(foodIcon, region.food, warning) + value(currencyIcon, region.currency);
-                if (snapshot->stockCatalog) {
-                    for (const auto& stock : region.stock) {
-                        if (!stock.type) break;
-                        const auto& traits = snapshot->stockCatalog->traits(stock.type);
-                        if (traits.size() == 1 && (traits.front() == "Edible" || traits.front() == "Currency")) continue;
-                        const GraphLine line{Series::food, stock.type};
-                        details += "<span class='graph-badge-stock'>" +
-                            value(cardIcon(graphIcon(line, snapshot->stockCatalog.get())), stock.amount) + " " +
-                            markup::escape(graphName(line, snapshot->stockCatalog.get())) + "</span>";
-                        detailHeight += 13;
-                    }
-                    for (const auto& issue : crest.stock) {
-                        if (issue.issue != StockException::missing) continue;
-                        details += "<span class='graph-badge-stock shortage'>" + cardIcon(stockIcon(issue.trait)) +
-                            "! " + markup::escape(issue.trait) + "</span>";
-                        detailHeight += 13;
-                    }
+            width = 63;
+            const auto warning = region.lastMealShort ? "shortage" : region.food < region.mealDemand ? "warning" : "";
+            content = value(foodIcon, region.food, warning) + value(currencyIcon, region.currency);
+            if (snapshot->stockCatalog) {
+                for (const auto& stock : region.stock) {
+                    if (!stock.type) break;
+                    const auto& traits = snapshot->stockCatalog->traits(stock.type);
+                    if (traits.size() == 1 && (traits.front() == "Edible" || traits.front() == "Currency")) continue;
+                    const GraphLine line{Series::food, stock.type};
+                    details += "<span class='graph-badge-stock'>" +
+                        value(cardIcon(graphIcon(line, snapshot->stockCatalog.get())), stock.amount) + " " +
+                        markup::escape(graphName(line, snapshot->stockCatalog.get())) + "</span>";
+                    detailHeight += 13;
+                }
+                for (const auto& issue : crest.stock) {
+                    if (issue.issue != StockException::missing) continue;
+                    details += "<span class='graph-badge-stock shortage'>" + cardIcon(stockIcon(issue.trait)) +
+                        "! " + markup::escape(issue.trait) + "</span>";
+                    detailHeight += 13;
                 }
             }
         }
@@ -377,12 +366,7 @@ void View::refreshRegionalOverlay(const Snapshot* snapshot, bool visible)
         }
         badge.compact = std::move(content);
         badge.detail = std::move(details);
-        if (previousPopulation && badge.population) {
-            // The population badge retains its icon and count span across scrubs.
-            auto& label = *node.GetLastChild()->GetChild(0);
-            static_cast<Rml::ElementText&>(label).SetText(markup::number(badge.population->count));
-            badge.content = badge.compact;
-        } else badge.refreshContent();
+        badge.refreshContent();
         if (badge.compact.empty()) continue;
         const auto set = [&](const char* cls, bool on) {
             if (node.IsClassSet(cls) != on) node.SetClass(cls, on);

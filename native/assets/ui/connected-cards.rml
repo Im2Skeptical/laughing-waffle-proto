@@ -4,6 +4,8 @@
         <div id="shop-composer"></div>
         <div id="shop-checkout"></div>
     </div>
+    <div id="shop-candidate-layer" aria-hidden="true"></div>
+    <div id="shop-drag-ghost" aria-hidden="true"></div>
 </div>
 <div id="cards-layer">
     <div id="research-scrim"></div>
@@ -19,7 +21,12 @@
     <div id="card-scrim"></div>
     <div id="card-window" class="panel card-window" role="dialog" aria-modal="true" aria-labelledby="card-window-title">
         <div class="card-window-head"><h2 id="card-window-title"></h2>
-            <button class="button" id="card-close" data-op="cards-close">Close</button></div>
-        <div id="card-window-scroll" class="card-window-scroll"></div>
+            <button class="button" id="card-close" data-op="cards-close" aria-label="Close">×</button></div>
+        <div id="card-window-body">
+            <div id="card-window-face"></div>
+            <div id="card-window-scroll" class="card-window-scroll"></div>
+            <div id="card-window-symbols" class="card-window-scroll"></div>
+        </div>
+        <div id="card-reference"></div>
     </div>
 </div>

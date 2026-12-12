@@ -3,8 +3,8 @@
 The bootstrap versions below were checked against the publishers' releases on
 14 November 2026. License texts for fetched dependencies are in their sources
 (`native/build/<preset>/_deps` after configure). The vendored math notices are
-reproduced below. Build output that ships `LatoLatin-Regular.ttf` also
-copies RmlUi's `Samples/assets/LICENSE.txt` beside it as `FONT-LICENSE.txt`.
+reproduced below. Build output that ships the Lato Latin faces also
+copies RmlUi's `Samples/assets/LICENSE.txt` beside them as `FONT-LICENSE.txt`.
 
 | Piece | Version | Source | License |
 | --- | --- | --- | --- |
@@ -17,7 +17,7 @@ copies RmlUi's `Samples/assets/LICENSE.txt` beside it as `FONT-LICENSE.txt`.
 | RmlUi | 6.3 (22 Aug 2026), tag `6.3`, commit `ba95ffe8bfb6370efb2cdcca927eaad4710c5413` | https://github.com/mikke89/RmlUi/releases/tag/6.3 | MIT. Tag archive sha256 `d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede` computed from `https://github.com/mikke89/RmlUi/archive/refs/tags/6.3.tar.gz`. |
 | stb_image | 2.30, commit `013ac3beddff3dbffafd5177e7972067cd2b5083` | https://github.com/nothings/stb/tree/013ac3beddff3dbffafd5177e7972067cd2b5083 | Dual MIT or public domain. This build uses the public-domain dedication. Commit archive `stb-013ac3be.tar.gz` sha256 `b01aa93e1a968aed55f43e072c98ee401d2f20e897aabdb1a166c7166886ed11`. |
 | libwebp | 1.6.0 | https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz | BSD-3-Clause with a separate patent grant. Archive sha256 `e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564`. |
-| Lato Latin Regular | file shipped in RmlUi 6.3 `Samples/assets/LatoLatin-Regular.ttf` | copyright 2010-2015 Łukasz Dziedzic, reserved name Lato. http://www.latofonts.com/ | SIL Open Font License 1.1. Notice and license text: `RmlUi-6.3/Samples/assets/LICENSE.txt` in that archive. |
+| Lato Latin Regular and Bold | faces from RmlUi 6.3 `Samples/assets/` | copyright 2010-2015 Łukasz Dziedzic, reserved name Lato. http://www.latofonts.com/ | SIL Open Font License 1.1. Notice and license text: `RmlUi-6.3/Samples/assets/LICENSE.txt` in that archive. |
 
 ## V8 and fdlibm math
 

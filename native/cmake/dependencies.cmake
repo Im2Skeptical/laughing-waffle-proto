@@ -89,6 +89,20 @@ FetchContent_Declare(RmlUi
 )
 FetchContent_MakeAvailable(RmlUi)
 
+# RmlUi 6.3 drops fractional tracking per glyph. Keep the patch with the pin
+# so Windows and Android use identical line measurement and glyph placement.
+find_package(Git REQUIRED)
+set(rmlui_tracking_patch "${CMAKE_CURRENT_LIST_DIR}/rmlui-fractional-tracking.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_tracking_patch}")
+get_filename_component(rmlui_source_parent "${rmlui_SOURCE_DIR}" DIRECTORY)
+set(rmlui_apply ${CMAKE_COMMAND} -E env "GIT_CEILING_DIRECTORIES=${rmlui_source_parent}"
+	"${GIT_EXECUTABLE}" -C "${rmlui_SOURCE_DIR}" apply)
+execute_process(COMMAND ${rmlui_apply} --reverse --check "${rmlui_tracking_patch}"
+	RESULT_VARIABLE rmlui_patch_applied ERROR_QUIET)
+if(NOT rmlui_patch_applied EQUAL 0)
+	execute_process(COMMAND ${rmlui_apply} "${rmlui_tracking_patch}" COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
 # stb_image 2.30, compiled with only the PNG decoder enabled.
 waffle_pinned_url(WAFFLE_STB_URL "stb-013ac3be.tar.gz" "https://codeload.github.com/nothings/stb/tar.gz/013ac3beddff3dbffafd5177e7972067cd2b5083")
 FetchContent_Declare(stb

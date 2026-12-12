@@ -5,6 +5,7 @@
 #include "sdl_asset_file.hpp"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <ft2build.h>
 #include FT_FREETYPE_H
@@ -31,8 +32,9 @@ void prepareSymbols(CrestArtwork& art, int& index)
     if (!image) throw std::runtime_error("Could not decode the resource icon sheet");
     for (const auto& row : artField(manifest, "frames").as_object()) {
         const auto key = std::filesystem::path(row.key).stem().string();
-        if (key != "prestige" && key != "stock" && key != "housing" && key != "phase" && key != "death" &&
-            !key.starts_with("stock-")) continue;
+        constexpr std::array symbols{"prestige", "stock", "housing", "phase", "death", "birth", "food", "faith",
+            "migration", "money"};
+        if (std::ranges::find(symbols, key) == symbols.end() && !key.starts_with("stock-")) continue;
         const auto& frame = artField(row.value, "frame");
         const auto read = [&](std::string_view field) { return static_cast<int>(artField(frame, field).as_number()); };
         const MapRect source{read("x"), read("y"), read("w"), read("h")};
@@ -89,7 +91,7 @@ std::shared_ptr<const CrestArtwork> prepareCrestArtwork()
     auto art = std::make_shared<CrestArtwork>();
     auto& pixels = art->atlas.pixels;
     pixels.width = cell * columns;
-    pixels.height = cell * 5;
+    pixels.height = cell * 6;
     pixels.rgba.resize(static_cast<std::size_t>(pixels.width) * pixels.height * 4);
     std::fill_n(pixels.at(1, 1), 4, 255);
     int index = 1;

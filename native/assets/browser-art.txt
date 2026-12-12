@@ -1,4 +1,5 @@
 images/sprite-sheets/chronicle-gate.png
+images/dark-fantasy/chronicle-gate-v1/chronicle-gate.png
 images/sprite-sheets/full-map-content-prototype.json
 images/sprite-sheets/full-map-content-prototype.png
 images/sprite-sheets/settlement-pieces-0.json
@@ -32,11 +33,22 @@ images/dark-fantasy/class-picker-frames-v1/window-corner-bl.png
 images/dark-fantasy/class-picker-frames-v1/window-corner-br.png
 images/dark-fantasy/chronicle-hud-frames-v1/lintel-mid.png
 images/dark-fantasy/chronicle-hud-frames-v1/stat-plaque.png
+images/dark-fantasy/chronicle-hud-frames-v1/lintel-cap-left.png
+images/dark-fantasy/chronicle-hud-frames-v1/lintel-cap-right.png
+images/dark-fantasy/chronicle-hud-frames-v1/medallion.png
+images/dark-fantasy/chronicle-hud-frames-v1/medallion-scholar.png
+images/dark-fantasy/chronicle-hud-frames-v1/medallion-warrior.png
+images/dark-fantasy/chronicle-hud-frames-v1/pendant.png
+images/dark-fantasy/chronicle-hud-frames-v1/exp-groove-empty.png
+images/dark-fantasy/chronicle-hud-frames-v1/exp-groove-full.png
+images/dark-fantasy/chronicle-hud-frames-v1/tab.png
+images/dark-fantasy/class-picker-frames-v1/socket.png
 images/dark-fantasy/chronicle-illustrations-v1/crisis.png
 images/dark-fantasy/chronicle-illustrations-v1/development.png
 images/dark-fantasy/chronicle-illustrations-v1/legacy.png
 images/dark-fantasy/chronicle-illustrations-v1/patronage.png
 images/dark-fantasy/chronicle-illustrations-v1/travel.png
+images/dark-fantasy/piece-frames-v1/structure-1.png
 images/dark-fantasy/resource-language-v1/solar-wheel.png
 images/dark-fantasy/resource-language-v1/moon-wheel.png
 images/dark-fantasy/resource-language-v1/year.png
@@ -98,3 +110,8 @@ images/dark-fantasy/map-generation-prototype/assets/runtime/landmarks-v1.json
 images/dark-fantasy/map-generation-prototype/assets/runtime/landmarks-v1.webp
 images/dark-fantasy/map-generation-prototype/assets/runtime/bank-profiles-v1.webp
 images/dark-fantasy/timegraph-chronicle-v1/timegraph-chronicle-assembly.png
+images/dark-fantasy/chronicle-illustrations-v1/settlement.png
+images/dark-fantasy/resource-language-v1/cost-frame.png
+images/dark-fantasy/piece-frames-v1/time-year.png
+images/dark-fantasy/piece-frames-v1/time-moon.png
+images/dark-fantasy/piece-frames-v1/time-phase.png

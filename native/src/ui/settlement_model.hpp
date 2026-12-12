@@ -94,6 +94,7 @@ struct Building {
     std::optional<double> completedCycles;
     double cycles{};
     std::vector<CardFigure> recipe;
+    PieceFace face;
 };
 
 struct StructureReading {
@@ -118,6 +119,8 @@ struct PracticeFace {
     double workers{}, capacity{}, charge{}, threshold{};
     bool scholar{};
     unsigned effects{};
+    std::optional<PieceFace> piece;
+    std::optional<std::pair<double, double>> multipliers;
 };
 
 enum FaceEffect : unsigned { faceActivation = 1, faceStock = 2, faceResearch = 4, faceAllegiance = 8, faceCharge = 16 };

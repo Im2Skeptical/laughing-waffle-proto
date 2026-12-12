@@ -4,6 +4,7 @@
 #include "sdl_asset_file.hpp"
 #include "sim/content/compiled_content.hpp"
 #include "sim/territory/detail.hpp"
+#include "sim/vassal/detail.hpp"
 #include "sim/world/generate.hpp"
 #include "sim/world/new_game.hpp"
 #include "sim/world/topology.hpp"
@@ -784,7 +785,7 @@ bool Session::scrub(Second second)
 {
     noteScrubInput();
     followingForecast_ = false;
-    playbackRate_ = 0;
+    playbackControl_ = 0;
     if (!requestPreview(second, true)) return false;
     scrubPending_ = true;
     return true;
@@ -809,7 +810,7 @@ void Session::clearTransferRecovery()
 
 void Session::updateTransferRecovery(bool dragging)
 {
-    if (!previewReady() || followingForecast_ || playbackRate_ || suspended_ || busy()) return;
+    if (!previewReady() || followingForecast_ || playbackControl_ || suspended_ || busy()) return;
     // Even a slow foreground restore gets its own frame before recovery can start.
     if (!transferPreviewPrepared_) {
         transferPreviewPrepared_ = true;
@@ -862,7 +863,7 @@ void Session::live()
     clearTransferRecovery();
     suspendedView_.reset();
     followingForecast_ = false;
-    playbackRate_ = 0;
+    playbackControl_ = 0;
     requested_.reset();
     restore_ = {};
     scrubPending_ = false;
@@ -875,28 +876,41 @@ bool Session::followForecast()
 {
     if (!run_ || run_->snapshot.terminal || opening_ || busy() || suspended_ ||
         chart_.through <= run_->snapshot.second) return false;
-    playbackRate_ = 0;
+    playbackControl_ = 0;
     clearTransferRecovery();
     followingForecast_ = true;
     requestPreview(*chart_.through, false);
     return true;
 }
 
-bool Session::setPlayback(int rate)
+bool Session::setPlayback(double control)
 {
     if (!run_ || opening_ || busy() || suspended_ || !browseThrough()) return false;
+    control = std::isfinite(control) ? std::clamp(control, -maxPlaybackControl, maxPlaybackControl) : 0.;
     followingForecast_ = false;
-    playbackRate_ = rate;
-    if (rate) clearTransferRecovery();
-    playbackSecond_ = static_cast<double>(requested_.value_or(displayed()->second));
-    if (rate) requestPreview(static_cast<Second>(playbackSecond_), true);
+    // A lever drag updates the control every frame; keep the fractional
+    // transport clock so the viewed second does not stall between moves.
+    const bool continuing = playbackControl_ && control && (playbackControl_ > 0) == (control > 0) &&
+        static_cast<Second>(playbackSecond_) == requested_.value_or(displayed()->second);
+    playbackControl_ = control;
+    if (control) clearTransferRecovery();
+    if (!continuing) playbackSecond_ = static_cast<double>(requested_.value_or(displayed()->second));
+    if (control) requestPreview(static_cast<Second>(playbackSecond_), true);
     return true;
+}
+
+double Session::playbackRate() const
+{
+    const auto magnitude = std::abs(playbackControl_);
+    if (magnitude <= 1) return playbackControl_;
+    const auto maxRate = std::max(1., static_cast<double>(playbackSpan_) / 8.);
+    return std::copysign(1. + (magnitude - 1.) / (maxPlaybackControl - 1.) * (maxRate - 1.), playbackControl_);
 }
 
 double Session::playbackTime() const
 {
     const auto second = displayed()->second;
-    return playbackRate_ && static_cast<Second>(playbackSecond_) == second
+    return playbackControl_ && static_cast<Second>(playbackSecond_) == second
         ? playbackSecond_ : static_cast<double>(second);
 }
 
@@ -904,18 +918,19 @@ void Session::updatePlayback(double elapsed)
 {
     if (followingForecast_ && chart_.through) {
         if (!restore_.valid()) requestPreview(*chart_.through, false);
-    } else if (playbackRate_) {
+    } else if (playbackControl_) {
         const auto through = browseThrough();
-        if (!through) { playbackRate_ = 0; return; }
+        if (!through) { playbackControl_ = 0; return; }
         const auto first = static_cast<double>(chart_.start);
         const auto last = static_cast<double>(*through);
-        playbackSecond_ = std::clamp(playbackSecond_ + playbackRate_ * elapsed, first, last);
+        const auto rate = playbackRate();
+        playbackSecond_ = std::clamp(playbackSecond_ + rate * elapsed, first, last);
         // Give each restore a chance to present even if the transport clock
         // advances multiple seconds while the worker is occupied.
         if (restore_.valid()) return;
         requestPreview(static_cast<Second>(playbackSecond_), true);
-        if ((playbackRate_ < 0 && playbackSecond_ == first) || (playbackRate_ > 0 && playbackSecond_ == last))
-            playbackRate_ = 0;
+        if ((rate < 0 && playbackSecond_ == first) || (rate > 0 && playbackSecond_ == last))
+            playbackControl_ = 0;
     }
 }
 
@@ -971,6 +986,42 @@ ResearchLibrary Session::researchLibrary() const
 std::optional<CardReading> Session::card(std::string_view id, std::string_view tier) const
 {
     return readCard(previewState_ ? *previewState_ : *run_->live, id, tier);
+}
+
+std::optional<PieceFace> Session::pieceFace(std::string_view id, std::string_view tier) const
+{
+    return readPieceFace(previewState_ ? *previewState_ : *run_->live, id, tier);
+}
+
+std::optional<CardRules> Session::cardRules(std::string_view id, double qualityBonus) const
+{
+    return readCardRules(previewState_ ? *previewState_ : *run_->live, id, qualityBonus);
+}
+
+std::optional<CardRules> Session::cardRulesAt(std::string_view id, std::string_view tier) const
+{
+    const auto& state = previewState_ ? *previewState_ : *run_->live;
+    const auto& structures = state.content->config.gamepieces.structures;
+    const auto it = std::ranges::find(structures, id, [](const auto& entry) -> const auto& { return entry.first; });
+    double bonus = 0;
+    if (it != structures.end() && !tier.empty())
+        bonus = std::max(0.0, static_cast<double>(sim::vassal::detail::quality_index(tier)) -
+            static_cast<double>(sim::vassal::detail::quality_index(it->second.minimumQuality)));
+    return readCardRules(state, id, bonus);
+}
+
+std::vector<CardSymbol> Session::cardSymbols(const PieceFace& face, const CardRules& rules, double output, double capacity) const
+{
+    return waffle::connected::cardSymbols(previewState_ ? *previewState_ : *run_->live, face, rules, output, capacity);
+}
+
+std::vector<std::string> Session::gamepieceIds() const
+{
+    const auto& defs = (previewState_ ? *previewState_ : *run_->live).content->config.gamepieces;
+    std::vector<std::string> ids;
+    for (const auto& [id, def] : defs.practices) ids.push_back(id);
+    for (const auto& [id, def] : defs.structures) ids.push_back(id);
+    return ids;
 }
 
 ChaosReading Session::chaos() const

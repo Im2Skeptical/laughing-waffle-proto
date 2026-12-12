@@ -2,6 +2,21 @@
 
 ## Handoff
 
+- **5 Dec 2026: [N07j browser UX parity](#n07j---browser-ux-parity-audit-and-first-fixes).**
+  Cam reported that browser UX had not carried over. The cause: N07a and
+  N07i compared native against the art-less performance-graphics browser.
+  Full-art references and paired sheets are in `artifacts/ux-audit/`.
+  - Done: direct commits after dock Confirm, checkout, Delve, reroll and
+    loadout; Life Map node double-tap; the browser Hold lever in place of
+    the ±256× buttons; browser-width graph traces with series emphasis.
+    Advance Live was removed (Cam).
+  - Done (N07j-2): one browser card face across board, construction, Shop,
+    Library and inspector.
+  - Done (N07j-3): the browser's Vassal crest replaces the text row above
+    the Life Map. Cam skipped the Life Map item (5 Dec 2026): that system
+    is likely to change.
+  - Next: choice surfaces and serif typography.
+
 - **1 Dec 2026, v1.1.101: [N07i phone landscape fit](#n07i---phone-landscape-fit).**
   Cam's first Pixel run of the rebuilt layout found screens that scrolled or
   clipped. The cause was that Android used the display scale (about 891×411 dp
@@ -9065,6 +9080,593 @@ drawn snapshot. The native harness records the requested and presented
 frames on a miss. The browser has separate restore scheduling and was
 unchanged in this review.
 
+## N07j - Browser UX parity audit and first fixes
+
+Owner: Claude session on `t3/audit-native-ux-parity` (5 Dec 2026). Status:
+N07j-1 to N07j-4 done. Commission and recap tablets and offer footers are ready.
+
+### Audit
+
+Cam reported that much of the browser's UX did not carry over. N07a and
+N07i compared native against the browser's performance-graphics mode, which
+draws no art. Those checks matched placement but never saw the browser's
+components. New full-art browser references were captured with GPU Chromium
+(`--use-gl=angle --use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist`,
+`N07A_FULL=1`, 892×412 at DPR 2). There are 24 screens in
+`artifacts/ux-audit/browser-full/892x412/`. Paired browser-over-native sheets
+are `artifacts/ux-audit/compare-*.png`, and `compare-card-face.png` shows one
+Practice card.
+
+Findings, most important first. The ones not fixed here are the ready
+backlog:
+
+1. Card faces (board, Shop, Library, offers). Browser cards show the
+   Stock/capacity plaque with input icons, art at its own aspect, a timing
+   seal, the output amount, a ×multiplier box, a worker silo and a seal
+   strip. Native stretches the art with a `fill` decorator and shows a slot
+   number, a small badge, house-icon worker counts and a text label. Port
+   one shared card-face component.
+2. Choice surfaces. Crossroads options lose descriptions and share one
+   picture. Level-up loses icons and stat colours. Recap, Commission,
+   founder and dossier tablets became text boxes, and native adds "Clear
+   choice".
+3. Typography. Native loads only Lato. The browser's serif small-caps
+   hierarchy (Georgia, about 20 uses) needs an OFL substitute such as Gelasio.
+4. Chronicle HUD frame. The medallion, lintel, plaques, EXP groove, sockets
+   and location banner are a text row in native. `lintel-cap-*`,
+   `medallion*`, `pendant`, `exp-groove-*`, `tab`, `socket` and
+   `piece-frames` are not in `browser-art.txt`.
+5. Life Map. The browser has curved routes, large node art, class badges
+   and a backdrop. Native has small boxes on orthogonal lines, and its node
+   popup covers the next nodes.
+6. Atlas. Native adds name and population chips on every region and a
+   legend. Faction borders are fainter. The Coming Dark panel lost its
+   illustration.
+7. Card readings (confirmed 6 Dec 2026; Cam flagged them). The browser
+   has an anchored quick read on hover, or on a touch tap
+   (`practice-reading-pixi.js` `addPracticeReading`). It shows tag chips, a
+   title plaque, a phase › effect band with linked terms, the requirement
+   text and a flavour line. Its deliberate inspection
+   (`chronicle-inspection.js`) adds the large live face and a Symbols panel
+   whose icon and term rows open the glossary (`inspection-symbols-pixi.js`,
+   `inspection-keywords-pixi.js`, `inspection-terms.js`, `tooltip-pixi.js`).
+   Native shows a `data-help` line on hover and a text modal: a small face,
+   a rarity line, effect sentences, "Pin card help" and effect-topic buttons.
+   There are no chips, linked terms, symbol glossary or anchored quick read.
+   References: `artifacts/ux-audit/browser-full/892x412/research-inspector.png`
+   and native `artifacts/ux-fixes/choice/life/15b-shop-card-inspector.png`.
+8. Fixed in this item: extra confirmations, no node double-tap, the
+   five-button transport, hairline graph traces and Advance Live.
+
+Carried over correctly: dock positions, the parchment frame, Shop drag and
+drop, the node entry dialog, Chronicle Gate art and founder portraits.
+
+### First batch (done)
+
+- Commit flow. The dock Confirm (life choices, relic replacement), Shop
+  checkout, Delve, candidate reroll and Heirloom loadout or vault now commit
+  directly, as in the browser (`vassal-node-decision-modal-pixi.js`,
+  `settlement-vassal-flow.js`). Node entry and founder appointment keep
+  their dialogs, which the browser also has. `Confirmation::shop` was
+  removed.
+- Life Map double-tap. A second pointer tap on the same available node
+  within 360 ms opens the entry dialog (browser `DOUBLE_CLICK_WINDOW_MS`).
+- Hold lever. The ±256×, ±1× and Hold buttons became the browser's lever
+  (`time-lever-pixi.js`, `settlement-playback.js`). The control runs −4..4
+  on a 1.5 curve with detents at −1, 0 and +1. Up to ±1 it is the rate in
+  seconds per second. Beyond that it rises linearly, so full throw crosses
+  the visible graph span in 8 s. Releasing under 0.5 holds. The label shows
+  HOLD, AUTO or the signed rate. The handle tone is bone for hold, red for
+  rewind and teal above 1.05×. Arrow keys step −4, −2, −1, 0, 1, 2, 4. Space
+  holds and Home returns to Present. `Session::setPlayback` takes the
+  control as a double and derives the rate from the span the View supplies.
+  Timeline audio accepts fractional rates and re-seeks only on a 5% change.
+- Graph ink. Series strokes use the browser's widths: 2.8 design units
+  (1.4 dp), 3 for a series being read, and 1.5 at 22% strength for the
+  others. A series is being read while its key is hovered or its help is
+  open. Square joins cover step corners.
+- Advance Live was removed from the HUD (Cam, 5 Dec 2026). It had no browser
+  counterpart. `Session::advanceTarget` and `advanceLive` remain for
+  developer cases and smoke scaffolding only.
+
+Impact: View, Session transport and assets only. Simulation, RNG, schemas,
+journals and replay are untouched. The commands that used to sit behind
+the removed dialogs are unchanged.
+
+Verification. The optimized MSVC build passed. Before the Advance Live
+removal,
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
+exited 0 with 166 passed and 0 failed
+(`artifacts/verify-native/20261205T032422417Z-daaf072b/summary.json`).
+That run covers the interaction, run, life, vassal and fit smokes at
+1120×640, 640×360, `pixel6pro` and `phone20x9`. After the removal, the same command again
+exited 0 with 166 passed and 0 failed
+(`artifacts/verify-native/20261205T042246347Z-1b4df43f/summary.json`).
+
+Smokes now assert the following. Checkout, node choice, Heirloom loadout,
+relic replacement and reroll commit without a dialog. The lever's +1 detent
+gives exactly 1×. A release at 0.3 holds. Full throw plays to the bound.
+Keyboard Down steps to −1, then −4. The HUD has no `#run-advance`.
+
+Native cases (Development build, fresh reopen at the Pixel preset):
+- `artifacts/ux-fixes/cases/n07j-hold-lever.waffle-case.json` is seed 42 at
+  second 6 on the Atlas. It shows the lever on HOLD, the 1.4 dp traces and
+  the HUD without Advance Live. Evidence:
+  `artifacts/ux-fixes/reopen/n07j-hold-lever/case.png`.
+- `artifacts/ux-fixes/cases/life-decision.waffle-case.json` is the founder's
+  Practice Reform at second 0 (`life-decision`, R12). Its dock Confirm now
+  checks out with no second dialog. Evidence:
+  `artifacts/ux-fixes/reopen/life-decision/case.png`.
+- No LAN page link yet. Serve these cases with
+  `native/tools/phone-build.ps1 -Dev`.
+
+### N07j-2 card faces (done, 5 Dec 2026)
+
+Cam asked for the card fix and a phone build. One native card face now
+serves the regional board, the construction strip, Shop offers, the Shop
+tableau and recovery rail, the Research Library and the card inspector.
+`connected_piece_face.cpp` ports `settlement-piece-pixi.js` and
+`piece-face-chrome.js`:
+- Art is cover-cropped inside the painted `piece-frames-v1/structure-1.png`
+  rim (nine-patch), so it no longer stretches. A tier jewel names quality.
+- Each Practice face has its own docks. The Stock plaque has trait sockets and
+  current/capacity, and rises above the rim as in the browser. There is a
+  Research tray, an allegiance tray for Influence, an output plate and an
+  input tray (−consume, ◇require, +chaos or pressure). A timing seal turns
+  with cycle progress on the moon or solar wheel and shows the next season.
+  The worker silo has a ×multiplier plate. Charge cards have a chambered gauge
+  with trigger symbols.
+- Structures show the bonus tray (+Housing, capacity or output by trait,
+  support %). Sites under construction show braces, the per-cycle recipe, the
+  cycle seal and a completed/required tally.
+- Board Practices that produce Stock carry the carved Output/Capacity twin
+  sockets underneath (`multiplier-fitting.js`).
+- Slot numbers, name bars, house-icon worker counts and corner badges are
+  gone from placed cards. Names stay in `aria-label` and the quick read.
+
+Geometry stays in browser piece units (170×238 Practice, 120×160 per
+Structure cell). `View::fitPieceFaces` sizes each `.piece-fit` to its slot
+after layout, like the browser's `fitPiece`. It sets one font-size, where
+1em is 10 units, and re-runs only when a slot's size changes.
+`readPieceFace` (`card_model.cpp`) builds the printed face from the authored
+definition. `practiceFaces` and `readSettlementStructures` overwrite live
+Stock, capacity, workers, multiplier, Charge, allegiance and construction.
+A pinned board card shows the live face. Offers and the Library show the
+printed face.
+
+Assets:
+- `tools/make-face-icons.py` rasterizes the browser's code-drawn symbols
+  (research, population, support, monster, chaos and the others) into
+  `assets/ui/face-icons.png`. The renderer loads `/ui/...` textures from
+  the game assets.
+- The resource atlas gains birth, food, faith, migration and money, and
+  grows to six rows.
+- `browser-art.txt` adds the rim.
+
+Smokes now check the face rim, the inspector face, an underway Structure's
+recipe and tally, and the activation pulse on a face dock.
+
+Known gaps:
+- Numerals use Lato until the serif typography item lands.
+- The seal has no progress arc; the wheel turns instead.
+- Missing-input and full-Stock outlines are not ported.
+- Shop tableau pieces show the printed face, not live Stock.
+
+Impact: View, UI readings and assets only. Simulation, RNG, schemas and
+replay are untouched.
+
+Native case: `artifacts/ux-fixes/cases/n07j-card-faces.waffle-case.json`,
+seed 42 at second 6, settlement Overview of Central Plains (R12). Expect
+Fallow Fields 3/6, Hand Quern 6/6 and Hearth Barter 1/1 with their docks and
+×1/×1.5 sockets, plus three construction faces. Fresh reopen:
+`artifacts/ux-fixes/reopen/n07j-card-faces/case.png`. Shop and Library
+captures: `artifacts/ux-fixes/cards/{life,research,smoke}/`.
+
+Verification. Dev and optimized MSVC builds passed.
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
+exited 0 with 166 passed and 0 failed
+(`artifacts/verify-native/20261205T083306595Z-ce59f32a/summary.json`).
+An earlier run caught two problems, both fixed: a C++20-only call in the
+demo renderer, and Shop cells clipping the raised Stock plaque. Faces now
+reserve 12 units of headroom inside the fit.
+
+### N07j-3 Vassal crest (done, 6 Dec 2026)
+
+Cam asked for the Vassal bar and skipped the Life Map item, because that
+system is likely to change. The text row above the Life Map (name, Age,
+Prestige button, stat words, EXP line, dot sockets, Heirlooms button,
+Commission text) became the browser's Chronicle crest. `vassalHud`
+(`connected_vassal_view.cpp`) ports `vassal-life-hud-pixi.js`:
+- The lintel (caps and tiled middle) and the class medallion: the scholar
+  or warrior ring, or the neutral ring, around a round portrait. The
+  portrait still opens the Vassal's region.
+- The Age/Level plaque over the EXP groove, with the three quarter studs.
+  It glows while level choices are pending.
+- The Prestige bank pendant opens the ledger. The income pendant is joined
+  by two brass rods. Both widths follow the browser's measuring.
+- Four stat plaques with the browser's icons (Cunning Prestige, Wisdom
+  Faith, Effectiveness phase, Intelligence instrument, Ingenuity knowledge,
+  Prowess arms). The label and effect live in the help.
+- Three Heirloom sockets and the bag on painted sockets. They open the
+  equipped and carried readers as before.
+- Hanging tabs for the Commission (with progress) or Retinue, and the
+  location. They are measured right to left from x 1690 and share the
+  remaining room.
+
+Geometry is the browser's `CREST` table in stage units. 1em is 10 units on
+`#life-hud`, which sits at the bar's pivot. Carved pieces use the browser's
+five-slice cuts, as clipped windows onto one texture. `View::syncWindow`
+applies `getCrestLayout`: the crest grows up to 1.3x so its numerals stay at
+least 11 CSS px. That is 1.3 on the Pixel 6 Pro and 1.0 at 1120×640. The
+route starts at 10% of the body (it was 11%), so the crest overhangs only
+its empty top band. The art comes from `chronicle-hud-frames-v1` and the
+class-picker socket and stud, now listed in `browser-art.txt`.
+
+Decision layering. The browser draws its crest above decisions (z 188
+against 170), and its decision windows leave room for it. Native decision
+tableaux start at 12.4% with content at the top, so a crest on top hid
+titles and first rows. Until choice surfaces take the browser's geometry,
+the crest stays under the decision overlay. To check Heirlooms during a
+decision, Minimize, tap the bag or a socket, close the reader, and reopen
+from the dock.
+
+Smokes check the life plaque, the Prestige pendant, four stat plaques, four
+socket controls and a location tab. A new Vassal shows no EXP fill. The
+relic comparison now uses Minimize, the bag, the reader's Equipped tab and
+the dock reopen.
+
+Known gaps:
+- Lato instead of the browser's serif.
+- No count-up tween or choice deltas on the crest.
+- The crest sits under decisions (see above). Revisit with choice surfaces.
+
+The portrait is 90 units, not the browser's 106, because RmlUi does not clip
+it round. At 90 its square corners stay under the opaque ring. The tabs draw
+beneath the stat plaques and sockets, so a long Commission tab no longer
+covers stat values.
+
+Impact: View, one UI reading (`VassalStatus.identity`, `pendingLevels`) and
+assets only. Simulation, RNG, schemas and replay are untouched.
+
+Native case: `artifacts/ux-fixes/cases/n07j-vassal-crest.waffle-case.json`
+is the Commission fixture after resolution at second 1, on the Life Map.
+Expect a scholar medallion, AGE 22 LV 0 with an EXP sliver, 25 Prestige and
++5, the stats 0/1/0/1, and the tabs "Gain 30 Prestige 5/30" and "Northern
+Forest". Fresh reopen at the Pixel preset:
+`artifacts/ux-fixes/reopen/n07j-vassal-crest/case.png`. Decision captures:
+`artifacts/ux-fixes/crest/vassal/`.
+
+Verification. The dev build passed.
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
+exited 0 with 166 passed and 0 failed
+(`artifacts/verify-native/20261205T144505557Z-1428867c/summary.json`).
+An earlier run with the crest drawn above decisions failed the relic
+comparison: the tableau covered the bag. That led to the layering above.
+
+Choice surfaces and typography followed in N07j-4.
+
+### N07j-4 Typography and choice surfaces (done, 6 Dec 2026)
+
+Cam asked to continue with choice surfaces and serif typography: "The exact
+font we were using on the web build was pretty good".
+
+Typography follows the browser's text policy (`text-policy.js`). Body text
+is Georgia, and titles are Libron small caps. Muted and body copy that the
+browser sets in Arial stays in Lato.
+- `tools/make-fonts.py` converts the browser's Libron woff2 files to TTF and
+  subsets them to Latin. Libron's OFL Reserved Font Name requires a rename, so
+  the faces are "Waffle Titling" (plain) and "Waffle Titling SC" (every glyph
+  with an `smcp` substitute remapped, figures included). The four TTFs and
+  `titling-OFL.txt` are in `assets/ui/` and `game-ui.txt`.
+- `View::loadFonts` (`connected_view.cpp`) loads the system Georgia on Windows
+  (`georgia*.ttf`). On Android it loads the `/system/etc/fonts.xml` serif
+  family (Noto Serif). Elsewhere it falls back to the Waffle Titling plain
+  faces. The Android path is untested on a device.
+- RCSS: `body` and buttons use Georgia. `h1`-`h3` and `.titling` use Titling
+  bold. Titling also covers the HUD figures and dock pads, census and resident
+  numbers, recap tiles and the crest values. Dock pad captions are 13dp so
+  SETTLEMENT fits.
+
+Choice surfaces (`connected_choice_view.cpp`, new) port
+`vassal-node-decision/cards.js`, `resource-cost-pixi.js` and
+`vassal-level-up-modal-pixi.js`:
+- `actionCard`: art (cover-cropped), title plate, optional summary shade and
+  the Inspect/Selected/Choose face label. The face inspects and the cost
+  footer chooses. `outcomeCard` lists each outcome in gain or loss colours.
+- `costFooter` ports `addCostPanel`: time coins (year, moon, phase), rules,
+  Prestige cost (red when short), the Prestige gain, monster pressure and the
+  check or "!" mark. `cost-frame.png` and the time coins are now listed in
+  `browser-art.txt`. `LifePreview` gains `time`, `prestigeCost`,
+  `prestigeGain`, `summary`, `power` and `outcomes` (`life_map.cpp`
+  `timeParts`, `statPower` and an `optionEffect` port).
+- Crossroads: Move, Build a route and Tour this region (or Local activity) as
+  illustrated cards with the browser summaries, quoting the selected option
+  or the cheapest open one. The target cards are gone, because targets are
+  picked on the map and named in the reading. Choosing Tour picks its single
+  option. Clear choice is gone. The cards are 270 units wide with a 6dp gap,
+  because the native world column is narrower than the browser's.
+- Level up: a centred window with a small-caps title banner. Three carved
+  tablets (`paintedPanel`: carved corners and tiled edges), each with a
+  socketed stat icon, the name in its stat colour, before → after numerals
+  and the effect after the point, such as "+4 EXP per completed node". The
+  arrow is drawn in CSS because the fonts carry no arrow glyph. The chosen
+  tablet lifts with a gold rim and the others dim. The "Level up
+  Ingenuity" plaque confirms.
+- General illustrated options use action cards, at `min(400, fit)` units.
+  Patronage and development outcomes use outcome cards.
+
+Known gaps:
+- Commission, recap, founder and dossier tablets are still text cards.
+- Training uses the legacy illustration. The browser does the same: it keys
+  the art on the node family, and Training has none.
+- The Practice Reform and Shop offers keep the old text cost and a separate
+  Inspect button. The browser uses the same coin footer there.
+- No banner pips on level-up. Native-only Minimize remains on level-up.
+- The crest still sits under decision overlays (N07j-3).
+
+Smokes: the level-up check requires the chosen tablet's effect and the ready
+plaque. Crossroads requires three illustrated mode cards, the chosen card's
+selected footer and no `life-clear-choice`.
+
+Impact: View, UI readings (`LifePreview`), fonts and assets only. Simulation,
+RNG, schemas, journals and replay are untouched.
+
+Native case: `artifacts/ux-fixes/cases/n07j4-crossroads.waffle-case.json` is
+the `action-crossroads-travel` scenario at second 0 with node `life-d02-r02`
+entered (`life-decision`). The case exporter needs an open decision, so the
+state was made by applying only the scenario's `vassalEnterLifeNode`. Expect
+MOVE (From, 2-phase coin), BUILD A ROUTE (5 phases, 14 Prestige) and TOUR
+THIS REGION (3 phases, "25% ordinary relic · 75% +1 a random ability").
+Fresh reopen at the Pixel preset:
+`artifacts/ux-fixes/reopen/n07j4-crossroads/case.png`. Level-up and other
+decision captures: `artifacts/ux-fixes/choice/vassal/`. Typography reopen
+captures: `artifacts/ux-fixes/type/`.
+
+Verification. The dev build passed.
+`powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
+exited 0 with 166 passed and 0 failed
+(`artifacts/verify-native/20261206T004350997Z-a2dce2a6/summary.json`).
+The first run failed 60 fit checks, because the serif faces are wider and
+taller than Lato. The fixes:
+- The dock pad captions dropped to 11dp, so SETTLEMENT fits.
+- The run-strip cause is 11dp.
+- The Save & menu line height with a save time rose to 13dp.
+- Crest stat values may overhang their plaque cut.
+The second run failed only the 640×360 Coming Dark panel, by 2 px, and
+tighter heading and paragraph margins fixed it. The fit failure message now
+reports the ink and box sizes.
+
+Next ready action: Commission and recap tablets, then the offer cost
+footers.
+
+### N07j-5 Card reading, choices, founders and atlas (done, 6 Dec 2026)
+
+Cam asked for every remaining audit item except the Life Map ("we are likely
+changing that system"). A `gpt-6.2-sol` worker ported the dossier, the atlas
+items and the crest check. The orchestrator audited its captures and the
+verify summary.
+- Card reading (`connected_card_view.cpp`, `card_rules.cpp`): the browser's
+  three-column inspection (face, reading, SYMBOLS). Terms are whole-word,
+  case-insensitive links that open a nested reference with Back and close.
+  The SYMBOLS rows port `getPracticeSymbols`. Hovering a card with
+  `data-card` shows the quick read (`refreshHelp`). `card_rules_parity`
+  covers 279 gamepieces.
+- Shop and Practice Reform tickets use the coin `costFooter`. The face
+  inspects, the footer chooses, and dragging the face still places the offer.
+- Commission cards follow `vassal-commission-picker-pixi.js`. A separator
+  byte-offset bug that printed "+0 Prestige" is fixed. Recap plates follow
+  `consequential-time-pixi.js`: before → after counters, then AGE, PRESTIGE
+  and EXP lines.
+- Founder introduction and dossier (`connected_vassal_view.cpp`) port
+  `protovassal-introduction-pixi.js` and `protovassal-dossier-pixi.js`:
+  warrior first, class banner, attribute chips with the replaced stat,
+  class-attribute panel, ability cards, Back to leaders, the tab rail, the
+  browser tooltip text as `data-help`, and the dock Confirm.
+- Level-up banner pips: one amber stud per queued level, at most five.
+- Atlas: the native-only resting region chips and legend are gone, borders
+  are stronger, and the Coming Dark summary has its illustration. The crest
+  draws above decision windows.
+- Generated assets, all in `assets/ui/`. Rerun their scripts when the
+  browser art changes:
+  - `tools/make-founder-portraits.py`: founder portraits.
+  - `tools/make-level-pip.py`: `level-pip.png`.
+  - `tools/make-dossier-illustrations.py`: dossier illustrations.
+  - `tools/make-face-icons.py`: `face-icons.png`.
+- Open for Cam: decision windows keep the native-only Minimize button. On a
+  phone it is the only way to read the Life Map behind a decision, so it
+  stays until the Life Map redesign settles.
+
+Verification: `native/tools/verify-native.ps1` exited 0 with 166 pass, 0
+fail and 0 skip (`artifacts/verify-native/20261206T044407394Z-17ac133f/summary.json`).
+Captures are in `artifacts/ux-fixes/handoff-vassal-{1120,640}/`,
+`final-atlas-*` and `final-training-*`. Cases are in
+`artifacts/ux-fixes/parity-cases/`. Desktop evidence only: Android is not yet
+tested on a device.
+
+### N07j-6 Shop touch drag and full Relic bag (6 Dec 2026)
+
+Implementation scope is Shop input and presentation and the Relic destination
+picker. Market and Recovery rails lock the gesture at 5 dp. A held card uses an
+inert face and a detached board preview while the original drop surfaces stay
+in place. The return targets use the dragged receipt ID. A right-hand Practice
+drop discards the Practice and a Shop-side drop returns its purchase. The native
+Market and Recovery retain vertical scrolling, the named drop rejection message
+and the existing Insert, tap and keyboard paths. The full Relic bag picker asks
+for the equipped item to move and for a carried item to discard. Both flows use
+existing commands. Simulation, save schema, RNG and replay code stayed out of
+the patch.
+
+Reproduce from `native/` with `cmake.exe --build --preset dev --parallel 6`
+after sourcing `tools/env.ps1`, then run
+`ctest.exe --test-dir build/dev -R "connected_life_map|connected_vassal|connected_interaction|connected_research|connected_settlement" --output-on-failure`.
+The Life Map fixture is generated by `native/src/tests/life_ui_fixture.mjs`.
+Run the Development game with `--seed 42 --life-smoke FIXTURE_DIR` and
+`--device pixel6pro` for the phone viewport.
+
+The Development build and all 10 targeted CTests passed. The Life Map smoke
+passed at 1120×640 and at the Pixel 6 Pro preset. The compact and Pixel 6 Pro fit
+checks each passed 32 checkpoints after the Staged label moved to its full
+Structure footprint. The named-removal fixture matches the installed Practice's
+tier. The Vassal smoke compares the full-bag swap against the
+browser journal and resulting state.
+
+Full Windows verification exited 0 with 166 passed, 0 failed and 0 skipped
+(`artifacts/verify-native/20261206T063953770Z-853ae6a0/summary.json`). The
+rerun reused the reference corpus generated by the initial verification.
+
+Evidence is under `artifacts/ux-fixes/drag/`. The full-art captures are in
+`desktop-final/` and `pixel6pro-final/`. Fresh local cases in `cases/` reopen
+Practice Reform at second 12 on the specialty choice and Public Works at second
+0 on the construction board. Physical phone follow-up covers diagonal pickup
+versus vertical rail scroll, recovery from a scrolled pile, the footprint under
+the finger, Motion Reduced and drag cancellation across app background and
+resume. The cases were reopened locally under the no-publish constraint.
+
+### N07j-7 Consequential motion (6 Dec 2026)
+
+The [animation investigation](../artifacts/investigate-anim/findings.md) guided
+the native port. The 2.2-second Sun/Moon clock runs when a Life recap appears
+and on each Foreseen extinction open. The retained digits update inside fixed
+text boxes, with the before values and result rows visible from the first frame. The projected
+plot and Present pulse together. Monster overrun adds a warm stroke and a
+count at the covered endpoint of the visible Monsters trace. Accepted node
+choices close toward their Life Map node, and a ready recap can immediately
+replace the exit. Motion Reduced snaps the clock and uses steady guidance.
+All presentation state lives in the view. The existing replay and journal
+checks exercise the same authoritative decision results.
+
+Build from `native/` with `cmake.exe --build --preset dev --parallel 6` after
+sourcing `tools/env.ps1`. The targeted Vassal, Life Map, shell, interaction,
+research, settlement and crest CTest selection passed 14/14. The seed-42
+`--life-smoke build/dev/life-exhibits-1120 --device pixel6pro` passed, and the
+Vassal smoke passed all 17 exhibits and 45 fit checkpoints at the Pixel 6 Pro
+preset. The projected shell smoke passed 23 fit checkpoints. Full Windows
+verification exited 0 with 166 passed, 0 failed and 0 skipped. It reused the
+frozen browser reference corpus and checked the MSVC and Clang presets.
+[Verification summary](../artifacts/verify-native/20261206T072653804Z-9101098d/summary.json)
+
+Capture commands use `--seed 42`, `--vassal-smoke build/dev/vassal-exhibits-1120`
+or `--shell-smoke`, and `--size 1120 640` or `--device pixel6pro`. The
+`anim-*` frames in `artifacts/ux-fixes/anim/` use controlled presentation time.
+The [Founding case](../artifacts/ux-fixes/anim/cases/founding-close.waffle-case.json)
+reopens locally at second 0 on the Founding decision with its choice staged.
+The [fresh Pixel-size capture](../artifacts/ux-fixes/anim/cases/fresh-reopen/case.png)
+shows the Confirm button. The case was verified through replay at second 6.
+The case has no LAN install link for this build.
+
+With the projected Chaos graph visible, optimized Windows samples of 48
+prepared, drawn and submitted frames gave motion/reduced p50 and p95 values of
+0.61/1.00 and 0.56/0.84 ms at 1120×640, and 0.59/1.98 and 0.66/1.75 ms at the
+Pixel 6 Pro viewport. The terminal label scales with display density. Timings
+include application submission and exclude physical display and touch latency.
+Physical-phone follow-up covers the moving clock's legibility at arm's length,
+an immediate Continue tap during the sweep, the Present highlight and Monster
+count, and frame pacing and Motion Reduced on the device.
+
+Orchestrator audit: the recap wheel had shrunk to 68dp. It is now 86dp and
+tucks 12dp behind the counter plates, as the browser's mechanism does (its
+counters sit at 308 of 342 units). The browser recap panel runs over the graph
+strip to y 1060. Native docks draw above the Life overlay, so a window
+extended that far was clipped by the dock and hid the final-tenure Choose
+Vassal handoff (the vassal smoke timed out waiting for the outcome). The
+recap therefore still stops at the dock. Matching the browser's depth would
+need a dock z-order change, which is a layout proposal for Cam. 86dp is the
+largest wheel that keeps the commission-progress recap (the longest) unscrolled.
+
+### N07j-8 Carved stone and window rims (7 Dec 2026)
+
+The shared native stone decorator uses the 64×64 hatching baked from
+`chronicle-skin.js` by `python native/tools/make-stone-tile.py`. It paints
+the chamfer, bevel and studs inside the existing boxes. Commission, ordinary
+decisions, and the inspector use fine brass trim. Recaps and outcomes use a
+simpler edge. The Library header and tier plates share the stone, and the
+dock uses the browser's brass, blue and green pad colours, larger icons and
+inset contour. Dock positions, hit boxes and focus feedback are preserved.
+Founder, dossier and level-up use 32dp carved corners with 64dp strip repeats.
+The dossier banner uses that scale, and tablets and subcards keep the 12.8dp
+corners and 25.6dp repeats. These are presentation changes. Simulation, RNG,
+serialization and replay are outside the change.
+
+Build from `native/` with `. .\tools\env.ps1` and
+`cmake.exe --build --preset dev --parallel 6`. From the repo root, the
+before/after D3D11 images, exact smoke invocations and logs are in
+`artifacts/ux-fixes/material/`. The captures use seed 42 and the 1120×640
+and Pixel 6 Pro presets. The local Atlas and Practice Reform cases reopen
+at second 0 with D3D11 screenshots under `material/case/`.
+
+At 892×412, 640×360, Pixel 6 Pro and 20:9, each D3D11 fit run set passed
+6 of 7 smokes and 120 screen checkpoints. The per-size counts were Atlas
+16, normal Settlement 13, Research 8, Life 32, Vassal 45 and last-tenure
+outcome 6. The depth fixture failed its first check at `01-overview-live`
+in each size. Its population column content and viewport heights exactly
+matched the baseline at all four sizes. The same fixture completed its
+14-checkpoint capture with fit checking omitted. Validation was on Windows
+with phone presets. Android and the remaining audit items are pending.
+
+### N07j-9 Native text roles, tracking and effects (7 Dec 2026)
+
+The fitted stage now uses Libron SC via Titling for display, Georgia for
+narrative, and Lato for functional labels and tabular figures. Quiet functional
+copy keeps the sans face with muted ink. Settlement ledgers, Library filters
+and chances, inspector chips, and Shop controls use the functional roles.
+The inspector title and commission descriptions use the narrative face.
+Lato Latin Bold comes from the pinned RmlUi sample fonts and ships with
+Regular under SIL OFL 1.1. Windows and Android stage the existing
+`ui/FONT-LICENSE.txt` alongside them. Android binds the configured system
+serif to Georgia using its regular and bold weights, with named Noto Serif
+fallbacks. The application debug log lists the selected narrative faces once.
+
+The native View resolves outline widths and shadow offsets to physical
+pixels at each fitted density, then reuses stylesheets keyed by their
+rounded values and colours. Canvas strokes map to half-width outward
+outlines. Crest and card figures use these outlines, and level-up uses
+the browser shadow angle on the numerals and title. The pinned RmlUi 6.3
+tracking patch keeps the advance fractional through glyph placement and
+word wrapping. A headless test checks cumulative tracking across multiple
+words at both phone densities. Libron SC Regular and Bold store 2,497 and
+2,574 Basic Latin and curly-quote pairs from the source GPOS kern in a legacy
+table. This covers mixed case and makes those pairs available to FreeType.
+Compact population detail uses −0.2dp tracking to fit the existing columns.
+
+The 892×412 raster A/B kept the smallest 10dp text at 7 ppem in both variants.
+Round-to-nearest clipped the 640×360 HUD text “Monster overrun” at the first
+settlement checkpoint. Its ink measured 63×7px in a 56×14px box. Keep the
+original floor. The headless effect probe measured 384→352 KiB of text atlas
+at 892×412 and 4,096 KiB in both Pixel variants. It recorded 25→26 text mesh
+submissions per frame with the banner shadow. CPU-only p95 was 1.64→1.51ms
+and 1.66→1.75ms respectively in the fixture; these runs were concurrent with
+other local captures. The probe excludes GPU time and game simulation.
+
+Build from `native/` using `. .\tools\env.ps1`, `cmake.exe --preset dev`, and
+`cmake.exe --build --preset dev --parallel 6`. The seed 42 D3D11 fit logs,
+two sets of ten before/after typography crops, contact sheets and ppem
+captures are in `artifacts/ux-fixes/type/`. The checked-in smoke entry
+points can be run together from the repository root with
+`python artifacts/ux-fixes/type/run-smokes.py final`. The Settlement overview
+case in the same folder reopened at second 0 in a fresh Pixel 6 Pro preset
+process. Windows phone-sized captures and Android asset staging are verified.
+The physical Android face selection and on-device rendering remain to be tested.
+
+Across 892×412, 640×360, Pixel 6 Pro and 20:9, each fit set passed six
+smokes and 140 screen checkpoints. Each size passed Atlas 26, Settlement 13,
+Research 8, Life 32, Vassal 45 and Crest 16. The focused `headless_rmlui`,
+`headless_utf8_assets` and `connected_dev_reload` tests passed. The FreeType
+probe read `AV` at −186 and `Av` at −150 font units in Libron SC Bold.
+
+The existing deep-settlement fixture still stops at `01-overview-live`.
+The population column's content height changed as follows in the same viewport.
+
+| Viewport | Before | After | Viewport height |
+| --- | ---: | ---: | ---: |
+| 892×412 | 309px | 308px | 264px |
+| 640×360 | 224px | 224px | 188px |
+| Pixel 6 Pro | 1,046px | 1,017px | 887px |
+| 20:9 phone | 848px | 824px | 714px |
+
+The stage and panel arrangement are preserved. Simulation state, RNG, schema,
+serialization and replay are outside this work. Typography hierarchy and size
+restoration are the next audit step.
+
 ## N05 - Iteration and installed profiles (pending N04)
 
 Finish development, performance and full-art installed profiles sharing the same
@@ -9104,3 +9706,153 @@ v1.1.74 content pass replaces blanket terrain effects with captured card rules
 and uses GameState 52. Regenerate only `native/reference/corpus/` after checking
 live/JSON/replay parity, then run its frozen verifier. No native gameplay or
 N02/N03 implementation is included; the existing ready items retain their owners.
+
+### N07j-10 Settlement hierarchy and timegraph cabinet (7 Dec 2026)
+
+Step 3a of the visual parity audit. The fixed Settlement Overview bands show
+residency, control, provisions and Faith. Their existing detail reader and
+hover help expose age cohorts, Elder ages, specialist counts, meal and housing
+conditions, control and garrison context, and the causes of Faith and mood.
+Stock sources, Roads, the Local Moon, and garrison assignment retain their
+entry points. The population and Census lanes are fit-checked even with
+scrolling disabled. The deep settlement fixture now runs through the fit
+matrix at 892×412, 640×360, Pixel 6 Pro and 20:9.
+
+Tabular resident figures, the Census age and capacity readings, the Library
+tier chance headlines, and dock captions return to their browser hierarchy.
+The Library scroll edge stays fixed below its 67dp tier band and 34dp filters.
+The graph's group plates and key glyph sit in the cabinet recesses, with
+separate larger hit bounds. The plot sits on the parchment with room for
+the native time status. Tests exercise the visible plates and larger graph
+buttons and assert exclusive category selection. Simulation, RNG, schemas,
+serialization and replay are unchanged.
+
+Built the Windows Development executable with
+`. .\tools\env.ps1 *> $null; cmake.exe --build --preset dev --parallel 6`
+from `native/`. The targeted runs use `--crest-smoke --fit-smoke` for Atlas
+fit and `--smoke --capture` for Atlas screenshots. Settlement runs with and
+without `--load settlement-depth.json`. Research, Life, Vassal, and time
+inspection use the existing smoke entry points and fixtures. The exact
+commands and raw captures are recorded in `artifacts/ux-fixes/hierarchy/`.
+
+The disposable case `artifacts/native-cases/deep-settlement-overview.waffle-case.json`
+opens region R12 on Settlement Overview at Live second 0. From the root,
+fresh reopen with `native/build/dev/waffle_native_game.exe --device pixel6pro
+--case artifacts/native-cases/deep-settlement-overview.waffle-case.json
+--case-check --capture artifacts/ux-fixes/hierarchy/case-reopen`. The
+reopened frame is `case.png` in that directory.
+The [LAN install page](http://192.168.1.103:5200/) serves the verified case
+and the v1.1.101 arm64 Player and Development builds. The fresh reopen
+and screenshot used Windows D3D11 with the Pixel 6 Pro preset.
+
+[Before and after contact sheet](../artifacts/ux-fixes/hierarchy/contact-sheet.jpg)
+covers Overview, Census, Library, dock and cabinet at 892×412 and Pixel 6 Pro.
+The deep fixture passed all 14 checkpoints at each of the four viewports.
+
+| Viewport | Fit checkpoints passed | Fit checkpoints failed | D3D11 scenarios passed |
+| --- | ---: | ---: | ---: |
+| 892×412 | 143 | 0 | 7 |
+| 640×360 | 143 | 0 | 7 |
+| Pixel 6 Pro | 143 | 0 | 7 |
+| 20:9 phone | 143 | 0 | 7 |
+
+Each viewport ran Atlas (16), Settlement (13), deep Settlement (14),
+Research (8), Life (32), Vassal (45), and time inspection (15) fit checkpoints.
+The [verification record](../artifacts/ux-fixes/hierarchy/verification.json)
+lists the executable fingerprint, exact commands and per-scenario logs.
+
+The supplemental Pixel 6 Pro Territory smoke passed garrison assignment,
+recall and replay. Its fit variant reports the existing scroll at
+06-garrison-choices, where the chooser has 896px of content in 708px,
+on the pre-change optimized build and the updated Development build.
+This chooser is outside the Overview and the requested fit matrix.
+
+### N07j-11 Outcome, recap and decision proportions (7 Dec 2026)
+
+Step 3b of the visual parity audit. Dynasty Complete uses the 1320 × 502
+design-unit card, 56-unit content inset, 18-unit radius and 76-unit actions.
+The terminal composition is centred on the stage. Foreseen extinction keeps
+its compact panel above the graph cabinet. The run smoke checks that gap on
+both ending fixtures.
+
+The recap starts 35 design units higher and keeps the same clearance above the
+dock. Its disk is 208 units across, with ticks out to 232 units. The three
+counter plates cover the lower arc and have four studs each. The right-aligned
+Continue action is 386 × 68 units. The heading clears the optional Commission
+or Retinue ribbon. The last-tenure handoff and successor dock use the existing
+stacking and actions. Reaching the browser's 810-unit recap depth would
+require Cam to choose how the overlay and dock should share the lower stage.
+
+The Founder mystery art already has a transparent silhouette in the D3D11
+baseline. Its display box is now 200 × 206 units, matching the source aspect.
+The dossier already uses the 64-unit banner rim from N07j-8. Shop Practice
+slots grow from 252 to 292 units tall with 14-unit gutters. The recovery recess
+stays in the side rail, and offers and recovered pieces keep collection
+scrolling. The specialty screen displays the existing choices, installed
+Practices and construction before opening the Shop. The Atlas Practice face
+grows from approximately 195 × 277 to 235 × 332 units, with population,
+Food, loyalty and holding Force in the header. The regional panel and
+construction strip retain their anchors.
+
+The decision heading picks up its family colour. The Crossroads well gets
+an eight-unit inset edge and selected level-up sockets carry a graduated
+inner glow. The existing Chronicle Gate painting sits behind the Life Map
+routes at 15% opacity. The Territory chooser trims repeated vertical
+spacing above and between its destination controls.
+
+The window and content changes live in the native view. The Development case
+checker verifies the captured origin before a saved pending Life decision
+resumes and compares the resolved recap's second against authoritative
+replay. The case format, simulation state, RNG, schemas, serialization and
+replay code are unaffected.
+
+The Vassal fit runs exercise ordinary resolution, queued choices, death,
+retirement, resumed Commission progress and the last tenure. Retirement
+is the tallest ended recap. Commission progress and the Commission reward
+recap share the tightest content lane. All figures are output pixels.
+
+| Windows viewport | Commission progress content / lane | Retirement content / lane | Recap clearance above dock |
+| --- | ---: | ---: | ---: |
+| 892 × 412 | 166.1 / 167.7 | 167.7 / 192.0 | 3.6 |
+| 640 × 360 | 119.8 / 120.7 | 120.9 / 138.2 | 2.7 |
+| Pixel 6 Pro preset | 551.4 / 560.0 | 556.8 / 641.0 | 10.7 |
+| 20:9 phone preset | 445.6 / 451.9 | 449.9 / 517.3 | 8.9 |
+
+The [LAN install page](http://192.168.1.103:5200/) lists and serves these
+three disposable cases. Its APKs are from the earlier local build. Each
+case was reopened in a fresh Windows Development process with D3D11 and
+`--device pixel6pro --case FILE --case-check --capture DIR`.
+
+| Case | Expected display | Fresh reopen |
+| --- | --- | --- |
+| [Dynasty Complete](../artifacts/native-cases/dynasty-complete.waffle-case.json) | Second 1, Dynasty Complete over Atlas | [PNG](../artifacts/ux-fixes/proportions/case-reopen/dynasty-complete/case.png) |
+| [Delve recap](../artifacts/native-cases/turning-point-recap.waffle-case.json) | Saved Life decision at second 1, Delve resolved recap at second 2 | [PNG](../artifacts/ux-fixes/proportions/case-reopen/turning-point-recap/case.png) |
+| [Public Works](../artifacts/native-cases/public-works-shop.waffle-case.json) | Second 0, Public Works construction shop at Life node life-d02-r01 | [PNG](../artifacts/ux-fixes/proportions/case-reopen/public-works-shop/case.png) |
+
+Build from `native/` with `. .\tools\env.ps1 *> $null` and
+`cmake.exe --build --preset dev --parallel 6`. From the repo root, run
+`python artifacts/ux-fixes/proportions/run-smokes.py final` for the scenario
+matrix and use the recorded compact capture and Territory commands for
+the supplemental captures. The [verification record](../artifacts/ux-fixes/proportions/verification.json)
+lists the actual commands and build fingerprints. The four focused CTests
+`headless_rmlui`, `headless_utf8_assets`, `headless_presentation_math` and
+`connected_dev_reload` passed.
+
+Each viewport passed 131 fit checkpoints with zero failures on the final
+layout. Atlas contributed 16, Settlement 13, Life and Shop 32, Vassal
+45, last-tenure 7, territorial-loss 7 and Territory 11. Shop exercising
+touch drag, rejected drop, undo and checkout passed with the existing journal
+and replay comparisons. The Territory fixture reached the assigned and local
+recall states without chooser scrolling. D3D11 validation used Windows
+phone-sized viewports.
+
+All eight D3D11 scenarios passed per size. The first parallel 892 × 412
+standard Atlas run hit the known forecast-predecessor assertion. The
+standalone rerun passed and captured all 26 standard frames.
+
+The [before and after contact sheet](../artifacts/ux-fixes/proportions/contact-sheet.jpg)
+covers 892 × 412 and Pixel 6 Pro. The baseline projected extinction capture
+comes from the shell fixture and the updated capture comes from the
+last-tenure fixture. Both show the separation between panel and graph.
+
+Audit note (N07j-8 to N07j-11, lead): full `verify-native.ps1` passed after each step (166, 166, 174, 174 pass; latest summary `artifacts/verify-native/20261206T183335178Z-c91e0490/summary.json`); published to the desktop store. Open for Cam: (1) at 640x360 and Pixel 6 Pro the hanging Life HUD chips (commission goal, region) overlap the recap title; it predates N07j-11 and needs a HUD or overlay stacking decision. (2) Full browser recap depth (810u) still needs the dock z-order change. Physical-phone check pending.

@@ -2,10 +2,16 @@
 #include "connected_view.hpp"
 #include "connected_layout.hpp"
 #include "connected_markup.hpp"
+#include "sim/vassal/presentation.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <functional>
+#include <numeric>
+#include <optional>
 #include <span>
+#include <vector>
 
 namespace waffle::connected {
 namespace {
@@ -60,28 +66,159 @@ std::string_view traitEffect(std::string_view trait)
     return "Replaces Intelligence. Each point gives +1 Martial Force and increases base RISK success chance by 15%, up to 100%.";
 }
 
+std::vector<std::size_t> candidateOrder(const LifeReading& life)
+{
+    std::vector<std::size_t> indices(life.candidates.size());
+    std::iota(indices.begin(), indices.end(), 0);
+    if (life.choosingFounder)
+        std::ranges::stable_partition(indices, [&](auto index) { return life.candidates[index].identity == "warrior"; });
+    return indices;
 }
 
-std::string candidateCards(const LifeReading& life, std::string_view selected, bool dossier, bool disabled)
+std::string_view founderArt(bool warrior)
+{
+    return warrior ? "/ui/founder-warrior.png" : "/ui/founder-scholar.png";
+}
+
+constexpr std::string_view mysteryArt = "/images/dark-fantasy/vassal-class-v1/mystery.png";
+constexpr std::string_view lockedTip = "Future founding class · Another founding class joins a later run. "
+    "Begin with a Warlord or Philosopher for now.";
+
+std::string_view founderStatTip(std::string_view name)
+{
+    if (name == "Cunning")
+        return "Base attribute · +1 Prestige per completed node, on top of 3 base. Scholars replace this with "
+            "Ingenuity and keep the base income.";
+    if (name == "Intelligence")
+        return "Base attribute · 8% off Prestige costs per point, up to 60%. Costs round up. Warriors replace "
+            "this with Prowess and lose the discount.";
+    if (name == "Wisdom")
+        return "Base attribute · +1 EXP per completed node, on top of 2 base. Both classes keep this attribute.";
+    if (name == "Effectiveness")
+        return "Base attribute · 8% off time costs per point, up to 60%. Costs round up. Also discounts Delve.";
+    if (name == "Prowess")
+        return "Class attribute · Replaces Intelligence. Each point gives +1 global Martial Force and +15% of "
+            "the base RISK success chance. A base chance of 50% becomes 57.5% at 1 and 65% at 2, capped at 100%. "
+            "Loses Intelligence’s 8% Prestige-cost discount. Natural mortality is a separate roll.";
+    return "Class attribute · Replaces Cunning. Each point gives +5% shop-quality chance and +1 Research on "
+        "DISCOVERY. Above 100%, surplus rolls for another tier. 125% is one sure tier and a 25% chance of a "
+        "second, up to Diamond. Prices stay the same. Loses Cunning’s extra Prestige per node. The 3 base stays.";
+}
+
+struct FounderAbility {
+    std::string_view title, summary, art, tip;
+};
+
+constexpr FounderAbility warriorAbilities[]{
+    {"Personal Retinue", "+1 Martial Force per 10 held Prestige", "vigil",
+        "+1 global Martial Force per 10 Prestige you hold. No population cap. Spending Prestige lowers the "
+        "bonus. Supplied Retinue improvements add Force directly."},
+    {"Risk reward", "+15 Prestige on RISK success", "crisis",
+        "+15 Prestige on every successful RISK, on top of the action reward. Applies to all risky node actions, "
+        "including Relic searches. Protection after a failed roll does not count as success."},
+};
+constexpr FounderAbility scholarAbilities[]{
+    {"Commissions", "Gain Prestige each Commission completion", "patronage",
+        "Always keep one Commission underway. Finish it through your nodes, then pick the next of 3. "
+        "Easy 20 · Medium 40 · Hard 60 Prestige. Structures pay when construction starts. Gain 30 Prestige "
+        "and Gold-or-better Relics are tiered tasks."},
+    {"Delve", "Spend 10 years to reroll shop offers", "study",
+        "Spend 10 base years to refresh a shop’s offers, less Effectiveness. No Prestige cost. Repeatable "
+        "before purchases are staged. Time, aging and mortality resolve before new offers appear."},
+};
+
+std::string dossierHelp(std::string_view classes, std::string_view title, std::string_view tip)
+{
+    return "<button class=\"button dossier-control " + std::string(classes) + "\" data-op=\"help-pin\" data-id=\"" +
+        escape(title) + "\" data-help=\"" + escape(tip) + "\" aria-label=\"" + escape(title) + "\">";
+}
+
+// The Chronicle crest (vassal-life-hud-pixi.js). Geometry is the browser's
+// CREST table in stage units; 1em is 10 units, so View::syncWindow scales the
+// whole crest about the bar's pivot by setting one font-size on #life-hud.
+namespace crest {
+
+constexpr double pivotX = 712, top = 34;
+constexpr std::string_view artDir = "/images/dark-fantasy/chronicle-hud-frames-v1/";
+
+std::string em(double units) { return number(units / 10, 3) + "em"; }
+
+std::string box(double x, double y, double w, double h)
+{
+    return "left:" + em(x) + ";top:" + em(y) + ";width:" + em(w) + ";height:" + em(h) + ";";
+}
+
+// Stage position to crest position.
+std::string stage(double x, double y, double w, double h) { return box(x - pivotX, y - top, w, h); }
+
+// Shows texture rows/columns [from, to) stretched into a box: the browser's addSliced pieces.
+std::string window(std::string_view file, double texW, double texH, double fromX, double fromY,
+    double x, double y, double w, double h, double sx, double sy, std::string_view extra = {})
+{
+    return "<div class=\"crest-slice\" style=\"" + box(x, y, w, h) + "\"><div style=\"" +
+        box(-fromX * sx, -fromY * sy, texW * sx, texH * sy) + "decorator:image(" + std::string(artDir) +
+        std::string(file) + " fill);" + std::string(extra) + "\"></div></div>";
+}
+
+// Five-slice carving: ends and centre ornament keep their size; the plain runs stretch.
+std::string sliced(std::string_view file, double texW, double texH, std::array<double, 4> cuts, double width,
+    double unit, std::optional<std::pair<double, double>> rows = {}, double height = 0)
+{
+    const auto [a, b, c, d] = cuts;
+    const double fixed = (a + (c - b) + (texW - d)) * unit;
+    const double extra = std::max(0., width - fixed - ((b - a) + (d - c)) * unit);
+    const std::array<std::array<double, 3>, 5> spans{{{0, a, 0}, {a, b, .5}, {b, c, 0}, {c, d, .5}, {d, texW, 0}}};
+    std::vector<std::array<double, 3>> bands{{0, texH, texH * unit}};
+    if (rows) {
+        const auto [r0, r1] = *rows;
+        bands = {{0, r0, r0 * unit}, {r0, r1, std::max(1., height - (r0 + texH - r1) * unit)}, {r1, texH, (texH - r1) * unit}};
+    }
+    std::string html;
+    double atY = 0;
+    for (const auto& [y0, y1, h] : bands) {
+        double atX = 0;
+        for (const auto& [x0, x1, share] : spans) {
+            if (x1 <= x0) continue;
+            const double w = (x1 - x0) * unit + extra * share;
+            html += window(file, texW, texH, x0, y0, atX, atY, w, h, w / (x1 - x0), h / (y1 - y0));
+            atX += w;
+        }
+        atY += h;
+    }
+    return html;
+}
+
+std::string text(double x, double y, double w, double h, std::string_view classes, const std::string& value)
+{
+    return "<div class=\"crest-text " + std::string(classes) + "\" style=\"" + box(x, y, w, h) + "line-height:" + em(h) +
+        ";\"><span>" + escape(value) + "</span></div>";
+}
+
+// The browser measures plaques with an Arial probe (about 0.56 em per figure).
+double textWidth(std::string_view value, double size) { return static_cast<double>(value.size()) * size * .56; }
+
+std::string_view statIcon(std::string_view label)
+{
+    if (label == "Cunning") return "prestige";
+    if (label == "Intelligence") return "stock-instrument";
+    if (label == "Wisdom") return "faith";
+    if (label == "Effectiveness") return "phase";
+    if (label == "Ingenuity") return "stock-knowledge";
+    return "stock-arms";
+}
+
+}
+
+}
+
+std::string candidateCards(const LifeReading& life, std::string_view selected, bool disabled)
 {
     const bool founder = life.choosingFounder;
-    auto html = std::string(dossier ? "<div class=\"founder-dossier\">" : "<div class=\"life-candidates\">");
-    if (dossier) {
-        const auto candidate = std::ranges::find(life.candidates, selected, &LifeCandidate::id);
-        if (candidate != life.candidates.end())
-            html += "<button class=\"button founder-hero\" data-op=\"life-candidate-focus\" aria-label=\"Preview birthplace on atlas\">" +
-                portrait(candidate->art, "founder-portrait") + "<h2>" + escape(candidate->name) +
-                "</h2><p class=\"quiet\">" + escape(candidate->location) + " · View on atlas</p></button>";
-        html += "<div class=\"founder-tabs\" role=\"group\" aria-label=\"Founder classes\">";
-    }
-    for (std::size_t i = 0; i < life.candidates.size(); ++i) {
+    auto html = std::string("<div class=\"life-candidates\">");
+    for (const auto i : candidateOrder(life)) {
         const auto& candidate = life.candidates[i];
         const auto id = std::to_string(i);
         const auto chosen = candidate.id == selected;
-        if (dossier) {
-            html += button("life-candidate", id, candidate.name, chosen ? "founder-tab chosen" : "founder-tab");
-            continue;
-        }
         if (!founder) {
             html += "<div class=\"life-candidate-slot" + std::string(chosen ? " chosen" : "") +
                 "\"><button class=\"button successor-face\" data-op=\"life-candidate\" data-id=\"" + id +
@@ -102,45 +239,92 @@ std::string candidateCards(const LifeReading& life, std::string_view selected, b
             html += "</div>";
             continue;
         }
-        html += "<button class=\"button life-candidate" + std::string(chosen ? " chosen" : "") +
-            "\" data-op=\"life-candidate\" data-id=\"" + id + "\" aria-pressed=\"" +
-            (chosen ? "true" : "false") + "\">" +
-            portrait(candidate.art, "life-portrait") + "<h3>" + escape(candidate.name) + "</h3>";
-        html += "<p class=\"gold\">Unlocks " + std::string(candidate.identity == "scholar" ? "Scholars" : "Warriors") + "</p>" +
-            "<p class=\"quiet\">" + std::string(classSummary(candidate.identity)) + "</p></button>";
+        // protovassal-introduction-pixi.js: a 520-unit painted panel in the
+        // class colours, the framed founder portrait, name, unlock and playstyle.
+        const bool warrior = candidate.identity == "warrior";
+        std::string name;
+        for (const char c : candidate.name) name += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        html += "<button class=\"button founder-card class-" + candidate.identity + (chosen ? " chosen" : "") +
+            "\" data-op=\"life-candidate\" data-id=\"" + id + "\" aria-pressed=\"" + (chosen ? "true" : "false") +
+            "\" aria-label=\"" + escape(candidate.name) + " details\"><div class=\"founder-fill\"></div>" +
+            paintedPanel() +
+            portrait(founderArt(warrior), "founder-crest") +
+            "<div class=\"founder-name titling\">" + escape(name) + "</div><div class=\"founder-unlocks\">UNLOCKS " +
+            (warrior ? "WARRIOR" : "SCHOLAR") + "</div><div class=\"founder-playstyle\">" +
+            std::string(classSummary(candidate.identity)) + "</div>" + (chosen ? "<div class=\"founder-focus\"></div>" : "") +
+            "</button>";
     }
     if (founder) {
         for (std::size_t i = life.candidates.size(); i < 4; ++i) {
-            if (dossier) html += "<span class=\"founder-tab locked\" data-help=\"Future founder class\" aria-label=\"Future class slot locked\">Locked</span>";
-            else html += "<div class=\"life-candidate locked\" data-help=\"Future founder class\">" +
-                portrait("/images/dark-fantasy/vassal-class-v1/mystery.png", "life-portrait") +
-                "<p>Locked</p></div>";
+            html += "<div class=\"founder-card locked\" data-help=\"" + escape(lockedTip) + "\">"
+                "<div class=\"founder-fill\"></div>" + paintedPanel() +
+                portrait(mysteryArt, "founder-crest founder-mystery") +
+                "<div class=\"founder-question titling\">?</div><div class=\"founder-name titling\">LOCKED</div></div>";
         }
     }
-    return html + (dossier ? "</div></div>" : "</div>");
+    return html + "</div>";
 }
 
-std::string candidateDetails(const LifeReading& life, const LifeCandidate& candidate)
+std::string candidateDossier(const LifeReading& life, const LifeCandidate& candidate,
+    const std::function<std::string(std::string_view)>& icon)
 {
-    std::string html = "<div class=\"founder-details\"><p class=\"quiet\">" + escape(candidate.location) +
-        " · Age " + number(candidate.age) + " · " + number(candidate.prestige) + " Prestige</p>";
-    html += "<p class=\"life-state\">" + std::string(classSummary(candidate.identity)) + "</p>";
-    if (life.choosingFounder)
-        html += "<p class=\"quiet\">Appointment begins this tenure. The Founding milestone later establishes the specialist class and unlocks its abilities.</p>";
-    if (!candidate.signature.empty())
-        html += "<div class=\"vassal-preview\"><p class=\"gold\">Signature · " + escape(candidate.signature) +
-            "</p><p>" + escape(candidate.signatureDetail) + "</p></div>";
-    html += "<div class=\"candidate-traits\">";
-    for (const auto& [trait, value] : candidate.stats)
-        html += "<p><strong>" + escape(trait) + " " + number(value) + "</strong><br/>" +
-            escape(traitEffect(trait)) + "</p>";
+    const bool warrior = candidate.identity == "warrior";
+    const std::string_view replaced = warrior ? "Intelligence" : "Cunning";
+    const std::string_view featured = warrior ? "Prowess" : "Ingenuity";
+    const auto style = warrior ? "class-warrior" : "class-scholar";
+    std::string html = "<div class=\"founder-dossier " + std::string(style) + "\">"
+        "<button class=\"button dossier-control dossier-banner class-panel\" data-op=\"life-candidate-focus\" "
+        "aria-label=\"Preview birthplace on the atlas\" data-help=\"Preview birthplace on the atlas.\">" +
+        paintedPanel(true) + portrait(founderArt(warrior), "dossier-portrait") +
+        "<div class=\"dossier-name titling\">" + (warrior ? "WARLORD" : "PHILOSOPHER") +
+        "</div><div class=\"dossier-unlocks\">" + (warrior ? "UNLOCKS WARRIOR" : "UNLOCKS SCHOLAR") +
+        "</div><div class=\"dossier-flavour\">" +
+        (warrior ? "Their courage outlives their name." : "A patient mind leaves its mark.") + "</div></button>";
+    html += "<div class=\"dossier-label dossier-attributes\">ATTRIBUTES</div><div class=\"dossier-stats\">";
+    for (const std::string_view base : {"Cunning", "Intelligence", "Wisdom", "Effectiveness"}) {
+        const bool special = base == replaced;
+        const auto name = special ? featured : base;
+        html += dossierHelp(special ? "dossier-chip class-panel" : "dossier-chip", name, founderStatTip(name));
+        if (special) html += "<div class=\"dossier-halo\"></div>";
+        html +=
+            paintedPanel() + "<div class=\"tablet-socket\"><div class=\"tablet-ring\"></div>"
+            "<div class=\"tablet-icon\">" + icon(crest::statIcon(name)) + "</div></div><div class=\"dossier-stat titling\">" +
+            escape(name) + "</div>";
+        if (special) html += "<div class=\"dossier-replacement\"><span>" + escape(base) + "</span> replaced</div>";
+        html += "</button>";
+    }
+    html += "</div>" + dossierHelp("dossier-feature class-panel", featured, founderStatTip(featured)) +
+        "<div class=\"dossier-halo\"></div>" + paintedPanel() +
+        "<div class=\"dossier-feature-title\">CLASS ATTRIBUTE · " +
+        (warrior ? "PROWESS" : "INGENUITY") + "</div><div class=\"dossier-effects\">" +
+        (warrior ? "<div><span></span>+1 Martial Force per point</div><div><span></span>15% increased RISK success chance per point</div>" :
+            "<div><span></span>+5% shop-quality chance per point</div><div><span></span>+1 Research on DISCOVERY per point</div>") +
+        "</div><div class=\"dossier-chevron\">›</div></button>";
+    html += "<div class=\"dossier-label dossier-ability-label\">CLASS ABILITIES</div><div class=\"dossier-abilities\">";
+    for (const auto& ability : warrior ? warriorAbilities : scholarAbilities) {
+        html += dossierHelp("dossier-ability", ability.title, "Class ability · " + std::string(ability.tip)) +
+            "<div class=\"dossier-ability-art art-" + std::string(ability.art) + "\"></div>" +
+            paintedPanel() + "<div class=\"dossier-info\">i</div><div class=\"dossier-accent\"></div>"
+            "<div class=\"dossier-ability-name titling\">" + escape(ability.title) + "</div><div class=\"dossier-summary\">" +
+            escape(ability.summary) + "</div><div class=\"dossier-more\">DETAILS ›</div></button>";
+    }
+    html += "</div>" + button("life-candidate-back", {}, "‹  BACK TO LEADERS", "dossier-back") +
+        "<div class=\"dossier-tabs\" role=\"group\" aria-label=\"Founder classes\">";
+    for (const auto index : candidateOrder(life)) {
+        const auto& tab = life.candidates[index];
+        const bool chosen = tab.id == candidate.id;
+        html += "<button class=\"button dossier-control founder-tab class-" + escape(tab.identity) +
+            (chosen ? " chosen class-panel" : "") + "\" data-op=\"life-candidate\" data-id=\"" + std::to_string(index) +
+            "\" aria-pressed=\"" + (chosen ? "true" : "false") + "\">" +
+            (chosen ? "<div class=\"dossier-halo\"></div>" : "") + paintedPanel() +
+            portrait(founderArt(tab.identity == "warrior"), "dossier-emblem") +
+            "<div class=\"dossier-tab-name\">" + escape(tab.name) + "</div></button>";
+    }
+    for (auto slot = life.candidates.size(); slot < 4; ++slot)
+        html += dossierHelp("founder-tab locked", "Locked tradition", lockedTip) + paintedPanel() +
+            portrait(mysteryArt, "dossier-emblem") + "<div class=\"dossier-lock\"><div></div></div>"
+            "<div class=\"dossier-tab-name\">Locked</div></button>";
     html += "</div>";
-    if (candidate.identity == "scholar")
-        html += "<p><strong>Commissions</strong> · Complete tasks for 20, 40 or 60 Prestige.</p>"
-            "<p><strong>Delve</strong> · Refresh shop offers for 10 base years, reduced by Effectiveness.</p>";
-    if (candidate.identity == "warrior")
-        html += "<p><strong>Personal Retinue</strong> · +1 Martial Force per 10 held Prestige.</p>"
-            "<p><strong>Risk reward</strong> · +15 Prestige for a successful RISK roll.</p>";
     return html + "</div>";
 }
 
@@ -186,36 +370,155 @@ std::string nodeInspection(const LifeReading& life, const LifeNode& node)
     return html;
 }
 
-std::string vassalHud(const LifeReading& life)
+std::string vassalHud(const LifeReading& life, const std::function<std::string(std::string_view)>& icon)
 {
     if (!life.status) return {};
     const auto& hud = *life.status;
-    std::string html = "<div class=\"vassal-hud\"><div class=\"vassal-lintel\"></div><div class=\"vassal-hud-head\">";
-    if (!hud.portrait.empty())
-        html += "<button class=\"button vassal-hud-portrait-button\" data-op=\"life-location\" data-help=\"Open " +
-            escape(life.location) + "\" aria-label=\"Open the Vassal's current region\">" +
-            portrait(hud.portrait, "vassal-hud-portrait") + "</button>";
-    html += "<h2>" + escape(life.name) + "</h2><span>Age " + number(hud.age) + "</span></div>" +
-        button("life-prestige", {}, number(hud.prestige) + " Prestige", "vassal-ledger-button", "Inspect Prestige sources") +
-        "<div class=\"vassal-stats\">";
-    for (const auto& [label, value] : hud.stats)
-        html += "<span>" + escape(label) + " <strong>" + number(value) + "</strong></span>";
-    html += "</div><div class=\"vassal-exp\">Level " + number(hud.level) + " · " + number(hud.exp, 1) + "/10 EXP";
-    if (hud.exp > 0)
-        html += "<div class=\"progress\"><div class=\"progress-fill\" style=\"width:" +
-            number(std::clamp(hud.exp * 10, 0., 100.)) + "%;\"></div></div>";
-    html += "</div><div class=\"vassal-heirlooms\">";
-    for (const auto& item : hud.equipped) {
-        const auto label = item.id.empty() ? "Empty heirloom socket" : item.label + " · " + item.rarity;
-        html += "<button class=\"button vassal-relic\" data-op=\"life-heirlooms\" data-id=\"Equipped\" data-help=\"" +
-            escape(label) + "\" aria-label=\"" + escape(label) + "\">" +
-            (item.id.empty() ? "<div class=\"vassal-relic-image\">·</div>" : relicArt(item.id, "vassal-relic-image")) + "</button>";
+    using namespace crest;
+    std::string html = "<div class=\"crest\">";
+
+    // Lintel: neutral stone; class identity lives in the medallion.
+    html += "<div class=\"crest-lintel\" style=\"" + stage(680, 74, 960, 65) + "\">";
+    for (int i = 0; i < 4; ++i)
+        html += "<div class=\"crest-art\" style=\"" + box(i * 256, 0, 256, 65) + "decorator:image(" + std::string(artDir) +
+            "lintel-mid.png fill);\"></div>";
+    html += "</div><div class=\"crest-art\" style=\"" + stage(620, 74, 89, 113) + "decorator:image(" + std::string(artDir) +
+        "lintel-cap-left.png fill);\"></div><div class=\"crest-art\" style=\"" + stage(1700 - 81, 74, 81, 113) +
+        "decorator:image(" + std::string(artDir) + "lintel-cap-right.png fill);\"></div>";
+
+    // Portrait medallion breaking the bar's left end. The portrait is 90 units (browser 106)
+    // so its square corners stay under the opaque ring; RmlUi does not clip it round.
+    const auto location = "Open " + life.location;
+    html += "<button class=\"button crest-portrait\" data-op=\"life-location\" style=\"" + stage(515, 66, 90, 90) +
+        "\" data-help=\"" + escape(life.name + " · " + location) + "\" aria-label=\"" + escape(life.name) +
+        ". Open the Vassal's current region\">" + (hud.portrait.empty() ? "" : portrait(hud.portrait, "crest-portrait-art")) +
+        "</button>";
+    const bool classRing = hud.identity == "scholar" || hud.identity == "warrior";
+    html += "<div class=\"crest-art\" style=\"" + (classRing ? stage(483, 34, 154, 154) : stage(489.5, 38.5, 141, 145)) +
+        "decorator:image(" + std::string(artDir) + (classRing ? "medallion-" + hud.identity : std::string("medallion")) +
+        ".png fill);\"></div>";
+
+    // Life plaque: Age and Level over the EXP groove.
+    constexpr double threshold = 10, lifeW = 180, lifeH = 86;
+    const auto level = number(hud.level);
+    const auto age = number(std::floor(hud.age));
+    const auto exp = std::max(0., std::floor(hud.exp));
+    const auto pending = hud.pendingLevels;
+    html += "<div class=\"crest-life\" style=\"" + stage(646, 56, lifeW, lifeH) + "\" data-help=\"" +
+        escape("Age " + age + " · Level " + level + " · EXP " + number(exp) + " / " + number(threshold) + " · " +
+            (pending > 0 ? number(pending) + (pending == 1 ? " level" : " levels") + " to choose." :
+                "Completed nodes add EXP; each full groove is a level and an attribute point.")) +
+        "\" aria-label=\"" + escape("Age " + age + ", Level " + level + ", " + number(exp) + " of 10 EXP") + "\">" +
+        sliced("stat-plaque.png", 62, 57, {12, 20, 42, 50}, lifeW, 1.15, std::pair{24., 46.}, lifeH);
+    if (pending > 0) html += "<div class=\"crest-glow\" style=\"" + box(lifeW / 2 - 14, -6, 28, 28) + "\"></div>";
+    html += text(15, 26, lifeW * .58 - 18, 24, "crest-age", "AGE " + age) +
+        text(lifeW * .42, 26, lifeW * .58 - 15, 24, "crest-level", "LV " + level);
+    const double ratio = std::clamp(exp / threshold, 0., 1.), gx = 14, gy = 52, gw = lifeW - 28, gh = 20, gu = gh / 23;
+    html += "<div class=\"crest-slice\" style=\"" + box(gx, gy, gw, gh) + "\">" +
+        sliced("exp-groove-empty.png", 122, 23, {8, 60, 62, 114}, gw, gu) + "</div>";
+    if (ratio > 0) {
+        const double inner = 6 * gu;
+        html += "<div class=\"crest-slice crest-exp-full\" style=\"" + box(gx, gy, inner + (gw - 2 * inner) * ratio, gh) + "\">" +
+            sliced("exp-groove-full.png", 122, 23, {8, 60, 62, 114}, gw, gu) + "</div>";
     }
-    html += button("life-heirlooms", "Carry", "Heirlooms", "vassal-ledger-button", "Inspect carried and vaulted Heirlooms") + "</div>";
-    if (!hud.commission.empty())
-        html += "<div class=\"vassal-goal\" data-help=\"" + escape(hud.commissionHelp) + "\"><strong>" +
-            escape(hud.commission) + "</strong><p>" + escape(hud.commissionDetail) + "</p></div>";
-    else if (!hud.retinue.empty()) html += "<p class=\"vassal-goal\">" + escape(hud.retinue) + "</p>";
+    for (int q = 1; q <= 3; ++q) {
+        const double sx = gx + 7 + (gw - 14) * q / 4, sy = gy + gh / 2;
+        html += "<div class=\"crest-slice\" style=\"" + box(sx - 5.5, sy - 5.5, 11, 11) + "\"><div style=\"" +
+            box(-6 * 1.1, -5 * 1.1, 64 * 1.1, 64 * 1.1) +
+            "decorator:image(/images/dark-fantasy/class-picker-frames-v1/window-corner-tl.png fill);" +
+            (ratio >= q / 4. ? "" : "image-color:#5f5c55;") + "\"></div></div>";
+    }
+    html += "</div>";
+
+    // Prestige bank and income pendants, joined by two brass rods.
+    const auto prestige = number(std::max(0., hud.prestige));
+    const double pendantX = 836, pendantY = 62, pendantU = 1.15;
+    const double pendantW = std::clamp(textWidth(prestige, 26) + 74, 104., 200.);
+    html += "<button class=\"button crest-pendant\" data-op=\"life-prestige\" style=\"" +
+        stage(pendantX, pendantY, pendantW, 75) + "\" data-help=\"" +
+        escape("Prestige " + prestige + " · Spent on Lifegraph choices; earned by completed nodes.") +
+        "\" aria-label=\"" + escape(prestige + " Prestige. Inspect Prestige sources") + "\">" +
+        sliced("pendant.png", 90, 65, {28, 45, 45, 60}, pendantW, pendantU) +
+        "<div class=\"crest-icon\" style=\"" + box(12, 33, 28, 28) + "\">" + icon("prestige") + "</div>" +
+        text(46, 33, pendantW - 58, 28, "crest-prestige", prestige) + "</button>";
+    const double incomeX = pendantX + pendantW + 6, incomeW = 104;
+    for (const double y : {32., 62.})
+        html += "<div class=\"crest-rod\" style=\"" + stage(pendantX + pendantW - 5, pendantY + y - 1.5, incomeX - pendantX - pendantW + 10, 3) + "\"></div>";
+    const auto income = "+" + number(hud.prestigeIncome);
+    html += "<div class=\"crest-income\" style=\"" + stage(incomeX, pendantY, incomeW, 75) + "\" data-help=\"" +
+        escape(income + " Prestige per completed node, from the Vassal and player-held regions. "
+            "Node rewards are additional; Delve and campaign encounters award no node income.") +
+        "\" aria-label=\"" + escape(income + " Prestige income") + "\">" +
+        sliced("pendant.png", 90, 65, {28, 45, 45, 60}, incomeW, pendantU) +
+        text(14, 33, incomeW - 28, 28, "crest-income-value", income) + "</div>";
+    const double prestigeRight = incomeX + incomeW;
+
+    // Tabs draw beneath the plaques and sockets so stat values stay readable.
+    std::string upper;
+    // Stat plaques: icon and value; the label lives in the help.
+    const double statsX = std::max(1080., prestigeRight + 8);
+    for (std::size_t i = 0; i < hud.stats.size(); ++i) {
+        const auto& [label, value] = hud.stats[i];
+        upper += "<div class=\"crest-stat\" style=\"" + stage(statsX + static_cast<double>(i) * 74, 68, 68, 63) +
+            "\" data-help=\"" + escape(label + " " + number(value) + " · " + std::string(traitEffect(label))) +
+            "\" aria-label=\"" + escape(label + " " + number(value)) + "\"><div class=\"crest-art\" style=\"" +
+            box(0, 0, 68.2, 62.7) + "decorator:image(" + std::string(artDir) + "stat-plaque.png fill);\"></div>" +
+            "<div class=\"crest-icon\" style=\"" + box(6, 28, 26, 26) + "\">" + icon(statIcon(label)) + "</div>" +
+            text(34, 29, 30, 24, "crest-stat-value", number(value)) + "</div>";
+    }
+
+    // Heirloom sockets and the bag.
+    const double heirloomsX = 1386 + statsX - 1080, size = 54, step = 62, cy = 100;
+    std::size_t carried = 0;
+    for (const auto& item : hud.carry) carried += !item.id.empty();
+    for (int i = 0; i < 4; ++i) {
+        const double cx = heirloomsX + i * step + size / 2;
+        upper += "<div class=\"crest-socket\" style=\"" + stage(cx - 31, cy - 31, 62, 62) + "\"><div class=\"crest-socket-well\"></div>"
+            "<div class=\"crest-socket-ring\"></div></div>";
+        const auto slot = stage(cx - size / 2, cy - size / 2, size, size);
+        if (i < 3) {
+            const auto& item = hud.equipped[static_cast<std::size_t>(i)];
+            const auto label = item.id.empty() ? std::string("Empty heirloom socket") : item.label + " · " + item.rarity;
+            upper += "<button class=\"button crest-heirloom\" data-op=\"life-heirlooms\" data-id=\"Equipped\" style=\"" + slot +
+                "\" data-help=\"" + escape(label) + "\" aria-label=\"" + escape(label) + "\">" +
+                (item.id.empty() ? std::string{} : relicArt(item.id, "crest-heirloom-art")) + "</button>";
+        } else {
+            const auto label = "Heirloom bag · " + std::to_string(carried) + "/3 carried. Open to inspect active, carried and stored heirlooms.";
+            upper += "<button class=\"button crest-heirloom\" data-op=\"life-heirlooms\" data-id=\"Carry\" style=\"" + slot +
+                "\" data-help=\"" + escape(label) + "\" aria-label=\"" + escape(label) + "\">" +
+                relicArt("bag", "crest-heirloom-art") +
+                (carried ? text(28, 32, 24, 20, "crest-bag-count", std::to_string(carried)) : std::string{}) + "</button>";
+        }
+    }
+
+    // Hanging tabs: task (Commission or Retinue) and location, measured right to left.
+    struct Tab { std::string value, help; };
+    std::vector<Tab> tabs;
+    if (!hud.commission.empty()) {
+        const auto progress = hud.commissionDetail.substr(0, hud.commissionDetail.find(" · "));
+        tabs.push_back({hud.commission + (progress.find('/') != std::string::npos ? " " + progress : ""),
+            hud.commission + " · " + hud.commissionDetail + (hud.commissionHelp.empty() ? "" : " · " + hud.commissionHelp)});
+    } else if (!hud.retinue.empty()) {
+        tabs.push_back({hud.retinue.substr(0, hud.retinue.find(" · ")), "Personal Retinue · " + hud.retinue});
+    }
+    tabs.push_back({life.location, life.location + " · The Vassal's current region."});
+    constexpr double tabsRight = 1690, tabY = 113, tabMin = 76, tabGap = 8, tabU = .9;
+    double natural = 0;
+    for (const auto& tab : tabs) natural += std::max(tabMin, textWidth(tab.value, 20) + 34);
+    const double available = tabsRight - (prestigeRight + tabGap * 2) - tabGap * static_cast<double>(tabs.size() - 1);
+    const double fit = std::min(1., available / natural);
+    double right = tabsRight;
+    for (auto tab = tabs.rbegin(); tab != tabs.rend(); ++tab) {
+        const double w = std::max(tabMin, textWidth(tab->value, 20) + 34) * fit;
+        const double x = right - w;
+        right = x - tabGap;
+        const double type = std::min(1., (w - 30) / std::max(1., textWidth(tab->value, 20)));
+        html += "<div class=\"crest-tab\" style=\"" + stage(x, tabY, w, 73) + "\" data-help=\"" + escape(tab->help) +
+            "\" aria-label=\"" + escape(tab->help) + "\">" + sliced("tab.png", 80, 81, {16, 28, 52, 64}, w, tabU) +
+            "<div class=\"crest-text crest-tab-text\" style=\"" + box(4, 22, w - 8, 24) + "line-height:" + em(24) +
+            ";\"><span style=\"font-size:" + number(2 * type, 3) + "em;\">" + escape(tab->value) + "</span></div></div>";
+    }
+    html += upper;
     return html + "</div>";
 }
 
@@ -237,6 +540,24 @@ std::string View::decisionCard(std::size_t index, const LifeChoice& choice, bool
     const bool commission = choice.command.kind == "vassalChooseCommission";
     const bool development = choice.command.kind == "vassalChooseDevelopmentStat";
     const auto& preview = choice.preview;
+    if (commission && preview && preview->consequences.size() >= 3) {
+        // vassal-commission-picker-pixi.js: label, description, difficulty and
+        // reward in gold, and the ACCEPT cue. The whole card accepts.
+        auto difficulty = preview->consequences[1];
+        for (auto& c : difficulty) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        const auto& reward = preview->consequences[2];
+        constexpr std::string_view separator = " · ";
+        const auto at = reward.find(separator);
+        const auto prestige = reward.substr(at == std::string::npos ? 0 : at + separator.size());
+        return "<button class=\"button life-choice commission-card" + std::string(selected ? " chosen" : "") +
+            (choice.reason.empty() ? "" : " blocked") + "\" data-op=\"life-choice\" data-id=\"" + std::to_string(index) +
+            "\" data-help=\"" + escape(choice.reason.empty() ? preview->consequences[0] : choice.reason) + "\" aria-label=\"Accept " +
+            escape(choice.label) + "\" aria-pressed=\"" + (selected ? "true" : "false") + (disabled ? "\" disabled=\"disabled" : "") +
+            "\"><div class=\"commission-title titling\">" + escape(choice.label) + "</div><p class=\"commission-description\">" +
+            escape(preview->consequences[0]) + "</p><p class=\"commission-reward\">" + escape(difficulty + " · +" + prestige) +
+            "</p><p class=\"commission-accept\">ACCEPT ›</p>" +
+            (choice.reason.empty() ? "" : "<p class=\"blocked-reason\">" + escape(choice.reason) + "</p>") + "</button>";
+    }
     auto detail = preview && !confirm ? std::string{} : choice.detail;
     if (preview && preview->incoming && !confirm)
         detail = preview->incoming->rarity + " · " + preview->incoming->effect;
@@ -296,29 +617,47 @@ std::string View::decisionPreview(const LifePreview& preview) const
     return html + "</div>";
 }
 
+// vassal-resolution-recap-pixi.js and consequential-time-pixi.js: the calendar
+// counters before and after the turning point on riveted plates, then the Age,
+// Prestige and EXP lines.
 std::string lifeRecap(const LifeResolution& recap, const std::array<Second, 4>& calendar)
 {
-    const auto elapsed = recap.after.second - recap.start;
     const auto year = std::max<Second>(1, calendar[3]);
     const auto moon = std::max<Second>(1, calendar[1]);
     const auto phase = std::max<Second>(1, moon / 6);
-    const auto tile = [&](std::string_view label, std::string_view icon, Second count) {
-        return "<div class=\"recap-tile\">" + portrait("/images/dark-fantasy/resource-language-v1/" +
-            std::string(icon) + ".png", "recap-tile-icon") + "<span>" + std::string(label) + "</span><strong>" +
-            std::to_string(count) + "</strong></div>";
+    const auto counters = [&](Second second) {
+        const auto total = std::max<Second>(0, second);
+        return std::array<Second, 3>{total / year, total % year / moon, total % year % moon / phase};
     };
-    const auto change = [](std::string_view label, double before, double after, int precision) {
-        return "<div class=\"recap-change\"><span>" + std::string(label) + "</span><strong>" +
-            number(before, precision) + " to " + number(after, precision) + "</strong></div>";
-    };
+    const auto before = counters(recap.start), after = counters(recap.after.second);
+    constexpr std::string_view arrow = "<span class=\"recap-arrow\"><span class=\"arrow-shaft\"></span><span class=\"arrow-head\"></span></span>";
+    constexpr std::string_view studs = "<span class=\"left\"></span><span class=\"right\"></span></span>";
+    constexpr std::array<std::array<std::string_view, 2>, 3> cells{{{"year", "Year"}, {"moon", "Moon"}, {"phase", "Phase"}}};
+    std::string html = "<div class=\"vassal-recap\"><div id=\"recap-clock-face\" class=\"recap-wheel\"></div>"
+        "<div id=\"recap-clock-readings\" class=\"recap-calendar\">";
+    for (std::size_t i = 0; i < cells.size(); ++i) {
+        html += "<div class=\"recap-tile" + std::string(before[i] != after[i] ? " changed" : "") + "\">" +
+            "<span class=\"recap-rivets\">" + std::string(studs) + "<span class=\"recap-rivets lower\">" + std::string(studs) +
+            portrait("/images/dark-fantasy/piece-frames-v1/time-" + std::string(cells[i][0]) + ".png", "recap-tile-icon") +
+            "<span class=\"recap-tile-name titling\">" + std::string(cells[i][1]) + "</span><span class=\"recap-before titling\">" +
+            std::to_string(before[i]) + "</span>" + std::string(arrow) + "<strong class=\"recap-after\" id=\"recap-clock-" +
+            std::string(cells[i][0]) + "\">0</strong></div>";
+    }
+    html += "</div>";
+    if (!recap.ended && !recap.delve) {
+        const auto change = [&](std::string_view label, std::string from, std::string to) {
+            return "<div class=\"recap-change" + std::string(from != to ? " changed" : "") + "\"><span class=\"titling\">" +
+                std::string(label) + "</span><strong class=\"titling\">" + from + std::string(arrow) + to + "</strong></div>";
+        };
+        const auto threshold = "/" + number(sim::vassal::development_threshold);
+        html += "<div class=\"recap-changes\">" + change("AGE", number(recap.before.age), number(recap.after.age)) +
+            change("PRESTIGE", number(recap.before.prestige), number(recap.after.prestige)) +
+            change("EXP", number(recap.before.exp) + threshold, number(recap.after.exp) + threshold) + "</div>";
+    }
     std::string events;
     for (const auto& line : recap.events) events += "<p class=\"gold\">" + escape(line) + "</p>";
-    return "<div class=\"vassal-recap\"><div class=\"recap-wheel\"><div class=\"recap-moon-wheel\"></div></div>"
-        "<div class=\"recap-calendar\">" + tile("Year", "year", elapsed / year) + tile("Moon", "moon", elapsed % year / moon) +
-        tile("Phase", "phase", elapsed % year % moon / phase) + "</div><div class=\"recap-changes\">" +
-        change("Age", recap.before.age, recap.after.age, 0) + change("Prestige", recap.before.prestige, recap.after.prestige, 1) +
-        change("EXP", recap.before.exp, recap.after.exp, 1) + "</div><p class=\"recap-result quiet\">" +
-        (recap.delve ? "Delve time · " : "") + escape(recap.title) + " · " + escape(recap.result) + "</p>" + events +
+    return html + "<p class=\"recap-result quiet\">" + (recap.delve ? "Delve time · " : "") + escape(recap.title) + " · " +
+        escape(recap.result) + "</p>" + events +
         (recap.resumed ? "<p class=\"quiet\">Changes since the saved resolution.</p>" : "") + "</div>";
 }
 
@@ -510,6 +849,7 @@ void View::continueLife()
     const auto* recap = session_.lifeResolution();
     const auto* live = session_.liveSnapshot();
     if (!recap || !recap->ready || !live || session_.previewing()) return;
+    recapPassage_.reset();
     dismissedLifeRecap_ = session_.generation();
     runHudKey_.reset();
     lifeDirty_ = true;

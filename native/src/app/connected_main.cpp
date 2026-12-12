@@ -6,6 +6,7 @@
 #include "connected_smoke.hpp"
 #include "connected_latency.hpp"
 #include "connected_layout.hpp"
+#include "connected_stone.hpp"
 #include "connected_view.hpp"
 #include "demo_benchmark.hpp"
 #include "diagnostics.hpp"
@@ -49,7 +50,7 @@ struct Options {
     std::filesystem::path saveSmokeDirectory;
 #if WAFFLE_DEV_CASES
     std::string casePath, casePanel, caseRegion, caseNode, caseTab, caseLabel, caseNote;
-    std::filesystem::path exportCase, starterCases;
+    std::filesystem::path exportCase, starterCases, cardRulesJson;
     std::optional<Second> caseSecond;
     bool caseCheck{}, caseToolsSmoke{};
 #endif
@@ -80,6 +81,7 @@ bool parse(int argc, char** argv, Options& options)
         else if (arg == "--export-case" && i + 1 < argc) options.exportCase = std::filesystem::u8path(argv[++i]);
         else if (arg == "--make-starter-cases" && i + 1 < argc) options.starterCases = std::filesystem::u8path(argv[++i]);
         else if (arg == "--case-check") options.caseCheck = true;
+        else if (arg == "--card-rules-json" && i + 1 < argc) options.cardRulesJson = std::filesystem::u8path(argv[++i]);
         else if (arg == "--case-tools-smoke") options.caseToolsSmoke = true;
         else if (arg == "--case-panel" && i + 1 < argc) options.casePanel = argv[++i];
         else if (arg == "--case-region" && i + 1 < argc) options.caseRegion = argv[++i];
@@ -197,6 +199,43 @@ bool validCaseOptions(const Options& options)
         (!modes || (!options.smoke && !scripted(options) && !options.frames && options.saveSmokeDirectory.empty() &&
             options.latencyFixture.empty() && options.startupProfile.empty() && (!options.direct || exporting) &&
             (options.capture.empty() || options.caseCheck)));
+}
+
+// Writes every gamepiece's rules reading for card-rules-parity.mjs.
+void writeCardRules(const Options& options)
+{
+    Session session;
+    session.open(options.launch);
+    waitFor(session, [&] { return !session.opening(); }, {});
+    const auto quote = [](std::string_view text) {
+        std::string out = "\"";
+        for (const char c : text) {
+            if (c == '"' || c == '\\') { out += '\\'; out += c; }
+            else if (c == '\n') out += "\\n";
+            else out += c;
+        }
+        return out + "\"";
+    };
+    std::string json = "{";
+    bool first = true;
+    for (const auto& id : session.gamepieceIds()) {
+        const auto rules = session.cardRules(id);
+        if (!rules) continue;
+        json += std::string(first ? "" : ",") + "\n" + quote(id) + ":{\"type\":" + quote(rules->type) +
+            ",\"classLabel\":" + quote(rules->classLabel) + ",\"trigger\":" + quote(rules->trigger) +
+            ",\"flavour\":" + quote(rules->flavour) + ",\"effects\":[";
+        for (std::size_t i = 0; i < rules->effects.size(); ++i)
+            json += std::string(i ? "," : "") + "[" + quote(rules->effects[i].timing) + "," + quote(rules->effects[i].text) + "]";
+        json += "],\"requirements\":[";
+        for (std::size_t i = 0; i < rules->requirements.size(); ++i) json += std::string(i ? "," : "") + quote(rules->requirements[i]);
+        json += "],\"mechanics\":[";
+        for (std::size_t i = 0; i < rules->mechanics.size(); ++i) json += std::string(i ? "," : "") + quote(rules->mechanics[i].name);
+        json += "]}";
+        first = false;
+    }
+    json += "\n}\n";
+    check(SDL_SaveFile(options.cardRulesJson.string().c_str(), json.data(), json.size()), SDL_GetError());
+    std::printf("Card rules written for %zu gamepieces\n", session.gamepieceIds().size());
 }
 
 void exportCaseFromLaunch(const Options& options)
@@ -620,6 +659,10 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         exportCaseFromLaunch(options);
         return 0;
     }
+    if (!options.cardRulesJson.empty()) {
+        writeCardRules(options);
+        return 0;
+    }
     if (!options.casePath.empty()) options.launch.caseFile = std::make_shared<CaseFile>(readCase(options.casePath));
 #endif
     const auto latency = options.latencyFixture.empty() ? std::nullopt :
@@ -708,11 +751,13 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
     const bool paced = SDL_SetRenderVSync(graphics.renderer, isAutomated && !profiling && !latency ? 0 : 1);
     if (latency) check(paced, "Input latency fixture requires renderer vsync");
     graphics.bridge = std::make_unique<SdlRmlRenderer>(graphics.renderer, waffle::gameAssetPath(""));
+    graphics.bridge->SetUiRoot(waffle::gameAssetPath("ui/"));
     Rml::SetSystemInterface(&system);
     Rml::SetFileInterface(&files);
     Rml::SetRenderInterface(graphics.bridge.get());
     check(Rml::Initialise(), "Could not initialize RmlUi");
     graphics.initialized = true;
+    registerStoneDecorator();
     int width{}, height{};
     check(SDL_GetRenderOutputSize(graphics.renderer, &width, &height), SDL_GetError());
     auto* context = Rml::CreateContext("connected", {width, height});
@@ -735,10 +780,24 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
 #if WAFFLE_DEV_CASES
     if (options.caseCheck) {
         if (!options.capture.empty()) std::filesystem::create_directories(std::filesystem::u8path(options.capture));
-        waitFor(session, [&] { return view.caseVisualReady(); }, [&](const char*) {
+        const auto presentCase = [&](const char*) {
             shell.update();
             present();
-        });
+        };
+        waitFor(session, [&] { return view.caseVisualReady(); }, presentCase);
+        const auto& file = *options.launch.caseFile;
+        const bool resumesDecision = session.lifePending() &&
+            (file.intent.panel == CasePanel::lifeMap || file.intent.panel == CasePanel::lifeDecision);
+        const auto openedSecond = session.displayed()->second;
+        if (resumesDecision) {
+            // The regular Life view advances a saved pending decision before
+            // showing its recap. Check the case origin while it is still open.
+            checkCaseOrigin(session, view, file);
+            waitFor(session, [&] {
+                const auto* recap = session.lifeResolution();
+                return recap && recap->ready;
+            }, presentCase);
+        }
         for (unsigned frame = 0; frame < 24; ++frame) {
             shell.update();
             present();
@@ -750,7 +809,13 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
                 SDL_RenderReadPixels(graphics.renderer, nullptr), SDL_DestroySurface);
             check(surface && SDL_SavePNG(surface.get(), (options.capture + "/case.png").c_str()), SDL_GetError());
         }
-        checkCaseReplay(session, view, *options.launch.caseFile);
+        if (resumesDecision) {
+            const auto second = session.displayed()->second;
+            check(session.liveDigest() == session.replayDigest(second), "Resumed case recap differs from replay");
+            std::printf("Case check passed second=%llu panel=%s recapSecond=%llu\n",
+                static_cast<unsigned long long>(openedSecond), casePanelName(file.intent.panel).data(),
+                static_cast<unsigned long long>(second));
+        } else checkCaseReplay(session, view, file);
         check(shell.autosave(), "Disposable case blocked on save");
         check(shell.returnToTitle(), "Disposable case could not close");
         return 0;
@@ -817,7 +882,8 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
             if (options.shellSmoke) shell.update();
             const std::string_view label = capture ? capture : "";
             if (options.record && label == "04-forecast-edit") recordActive = true;
-            if (capture && !options.capture.empty() && label != "06-forecast-running" && !label.starts_with("n04k-live-")) {
+            if (capture && !options.capture.empty() && label != "06-forecast-running" &&
+                !label.starts_with("n04k-live-") && !label.starts_with("anim-")) {
                 // Settle decorative motion before capturing the named state.
                 for (int frame = 0; frame < 18; ++frame) {
                     if (options.shellSmoke) shell.update();

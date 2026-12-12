@@ -1,0 +1,188 @@
+--- a/Include/RmlUi/Core/FontEngineInterface.h
++++ b/Include/RmlUi/Core/FontEngineInterface.h
+@@ -88,6 +88,10 @@
+ 	virtual int GetStringWidth(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context,
+ 		Character prior_character = Character::Null);
+ 
++	/// Unsnapped advance for measuring successive tokens on the same line.
++	virtual float GetStringWidthUnrounded(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context,
++		Character prior_character);
++
+ 	/// Called by RmlUi when it wants to retrieve the meshes required to render a single line of text.
+ 	/// @param[in] render_manager The render manager responsible for rendering the string.
+ 	/// @param[in] face_handle The font handle.
+--- a/Source/Core/FontEngineInterface.cpp
++++ b/Source/Core/FontEngineInterface.cpp
+@@ -51,6 +51,12 @@
+ 	return 0;
+ }
+ 
++float FontEngineInterface::GetStringWidthUnrounded(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context,
++	Character prior_character)
++{
++	return float(GetStringWidth(handle, string, text_shaping_context, prior_character));
++}
++
+ int FontEngineInterface::GenerateString(RenderManager& /*render_manager*/, FontFaceHandle /*face_handle*/, FontEffectsHandle /*font_effects_handle*/,
+ 	StringView /*string*/, Vector2f /*position*/, ColourbPremultiplied /*colour*/, float /*opacity*/,
+ 	const TextShapingContext& /*text_shaping_context*/, TexturedMeshList& /*mesh_list*/)
+--- a/Source/Core/FontEngineDefault/FontEngineInterfaceDefault.h
++++ b/Source/Core/FontEngineDefault/FontEngineInterfaceDefault.h
+@@ -38,6 +38,9 @@
+ 	int GetStringWidth(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context, Character prior_character) override;
+ 
+ 	/// Generates the geometry required to render a single line of text.
++	float GetStringWidthUnrounded(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context,
++		Character prior_character) override;
++
+ 	int GenerateString(RenderManager& render_manager, FontFaceHandle face_handle, FontEffectsHandle effects_handle, StringView string,
+ 		Vector2f position, ColourbPremultiplied colour, float opacity, const TextShapingContext& text_shaping_context,
+ 		TexturedMeshList& mesh_list) override;
+--- a/Source/Core/FontEngineDefault/FontEngineInterfaceDefault.cpp
++++ b/Source/Core/FontEngineDefault/FontEngineInterfaceDefault.cpp
+@@ -53,8 +53,14 @@
+ int FontEngineInterfaceDefault::GetStringWidth(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context,
+ 	Character prior_character)
+ {
++	return Math::Max(Math::RoundToInteger(GetStringWidthUnrounded(handle, string, text_shaping_context, prior_character)), 0);
++}
++
++float FontEngineInterfaceDefault::GetStringWidthUnrounded(FontFaceHandle handle, StringView string,
++	const TextShapingContext& text_shaping_context, Character prior_character)
++{
+ 	auto handle_default = reinterpret_cast<FontFaceHandleDefault*>(handle);
+-	return handle_default->GetStringWidth(string, text_shaping_context, prior_character);
++	return handle_default->GetStringWidthUnrounded(string, text_shaping_context, prior_character);
+ }
+ 
+ int FontEngineInterfaceDefault::GenerateString(RenderManager& render_manager, FontFaceHandle handle, FontEffectsHandle font_effects_handle,
+--- a/Source/Core/FontEngineDefault/FontFaceHandleDefault.h
++++ b/Source/Core/FontEngineDefault/FontFaceHandleDefault.h
+@@ -30,7 +30,7 @@
+ 	/// @param[in] prior_character The optionally-specified character that immediately precedes the string. This may have an impact on the string
+ 	/// width due to kerning.
+ 	/// @return The width, in pixels, this string will occupy if rendered with this handle.
+-	int GetStringWidth(StringView string, const TextShapingContext& text_shaping_context, Character prior_character = Character::Null);
++	float GetStringWidthUnrounded(StringView string, const TextShapingContext& text_shaping_context, Character prior_character = Character::Null);
+ 
+ 	/// Generates, if required, the layer configuration for a given list of font effects.
+ 	/// @param[in] font_effects The list of font effects to generate the configuration for.
+--- a/Source/Core/FontEngineDefault/FontFaceHandleDefault.cpp
++++ b/Source/Core/FontEngineDefault/FontFaceHandleDefault.cpp
+@@ -56,13 +56,13 @@
+ 	return glyphs;
+ }
+ 
+-int FontFaceHandleDefault::GetStringWidth(StringView string, const TextShapingContext& text_shaping_context, Character prior_character)
++float FontFaceHandleDefault::GetStringWidthUnrounded(StringView string, const TextShapingContext& text_shaping_context, Character prior_character)
+ {
+ 	RMLUI_ZoneScoped;
+ 
+ 	bool has_set_size = false;
+ 	bool is_kerning_enabled = IsKerningEnabled(text_shaping_context);
+-	int width = 0;
++	float width = 0;
+ 	for (auto it_string = StringIteratorU8(string); it_string; ++it_string)
+ 	{
+ 		Character character = *it_string;
+@@ -77,12 +77,12 @@
+ 
+ 		// Adjust the cursor for this character's advance.
+ 		width += glyph->advance;
+-		width += (int)text_shaping_context.letter_spacing;
++		width += text_shaping_context.letter_spacing;
+ 
+ 		prior_character = character;
+ 	}
+ 
+-	return Math::Max(width, 0);
++	return width;
+ }
+ 
+ int FontFaceHandleDefault::GenerateLayerConfiguration(const FontEffectList& font_effects)
+@@ -175,7 +175,7 @@
+ 	RMLUI_ASSERT(layer_configuration_index < (int)layer_configurations.size());
+ 
+ 	int geometry_index = 0;
+-	int line_width = 0;
++	float line_width = 0;
+ 	bool has_set_size = false;
+ 	bool is_kerning_enabled = IsKerningEnabled(text_shaping_context);
+ 
+@@ -236,14 +236,14 @@
+ 			layer->GenerateGeometry(&mesh_list[geometry_index], character, Vector2f(position.x + line_width, position.y), glyph_color);
+ 
+ 			line_width += glyph->advance;
+-			line_width += (int)text_shaping_context.letter_spacing;
++			line_width += text_shaping_context.letter_spacing;
+ 			prior_character = character;
+ 		}
+ 
+ 		geometry_index += num_textures;
+ 	}
+ 
+-	return Math::Max(line_width, 0);
++	return Math::Max(Math::RoundToInteger(line_width), 0);
+ }
+ 
+ bool FontFaceHandleDefault::UpdateLayersOnDirty()
+--- a/Source/Core/ElementText.cpp
++++ b/Source/Core/ElementText.cpp
+@@ -251,6 +251,7 @@
+ 	// Starting at the line_begin character, we generate sections of the text (we'll call them tokens) depending on the
+ 	// white-space parsing parameters. Each section is then appended to the line if it can fit. If not, or if an
+ 	// endline is found (and we're processing them), then the line is ended. kthxbai!
++	float line_advance = 0;
+ 	const char* token_begin = text.c_str() + line_begin;
+ 	const char* string_end = text.c_str() + text.size();
+ 	while (token_begin != string_end)
+@@ -265,20 +266,21 @@
+ 		// Generate the next token and determine its pixel-length.
+ 		bool break_line = BuildToken(token, next_token_begin, string_end, line.empty() && trim_whitespace_prefix, collapse_white_space,
+ 			break_at_endline, text_transform_property, decode_escape_characters);
+-		int token_width = font_engine_interface->GetStringWidth(font_face_handle, token, text_shaping_context, previous_codepoint);
++		float token_advance = font_engine_interface->GetStringWidthUnrounded(font_face_handle, token, text_shaping_context, previous_codepoint);
++		const auto snapped_width = [&] { return Math::Max(Math::RoundToInteger(line_advance + token_advance), 0); };
+ 
+ 		// If we're breaking to fit a line box, check if the token can fit on the line before we add it.
+ 		if (break_at_line)
+ 		{
+ 			const bool is_last_token = LastToken(next_token_begin, string_end, collapse_white_space, break_at_endline);
+-			int max_token_width = RoundDownToIntegerClamped(maximum_line_width - (is_last_token ? line_width + right_spacing_width : line_width));
+-
+-			if (token_width > max_token_width)
++			int max_line_width = RoundDownToIntegerClamped(maximum_line_width - (is_last_token ? right_spacing_width : 0));
++
++			if (snapped_width() > max_line_width)
+ 			{
+ 				if (word_break == WordBreak::BreakAll || (word_break == WordBreak::BreakWord && line.empty()))
+ 				{
+ 					// Try to break up the word
+-					max_token_width = RoundDownToIntegerClamped(maximum_line_width - line_width);
++					max_line_width = RoundDownToIntegerClamped(maximum_line_width);
+ 					const int token_max_size = int(next_token_begin - token_begin);
+ 					const char* partial_string_end = token_begin + token_max_size;
+ 
+@@ -303,9 +305,9 @@
+ 						next_token_begin = token_begin;
+ 						BuildToken(token, next_token_begin, partial_string_end, line.empty() && trim_whitespace_prefix, collapse_white_space,
+ 							break_at_endline, text_transform_property, decode_escape_characters);
+-						token_width = font_engine_interface->GetStringWidth(font_face_handle, token, text_shaping_context, previous_codepoint);
+-
+-						if (force_loop_break_at_end || token_width <= max_token_width)
++						token_advance = font_engine_interface->GetStringWidthUnrounded(font_face_handle, token, text_shaping_context, previous_codepoint);
++
++						if (force_loop_break_at_end || snapped_width() <= max_line_width)
+ 							break;
+ 					}
+ 
+@@ -322,7 +324,8 @@
+ 		// The token can fit on the end of the line, so add it onto the end and increment our width and length counters.
+ 		line += token;
+ 		line_length += (int)(next_token_begin - token_begin);
+-		line_width += token_width;
++		line_width = float(snapped_width());
++		line_advance += token_advance;
+ 
+ 		// Break out of the loop if an endline was forced.
+ 		if (break_line && (allow_empty || !line.empty()))

@@ -7,9 +7,9 @@
       <div id="outcome-clock">
         <div id="outcome-clock-face"></div>
         <div id="outcome-clock-readings">
-          <div><span>Year</span><strong id="outcome-clock-year"></strong></div>
-          <div><span>Moon</span><strong id="outcome-clock-moon"></strong></div>
-          <div><span>Phase</span><strong id="outcome-clock-phase"></strong></div>
+          <div><span>Year</span><strong id="outcome-clock-year">0</strong></div>
+          <div><span>Moon</span><strong id="outcome-clock-moon">0</strong></div>
+          <div><span>Phase</span><strong id="outcome-clock-phase">0</strong></div>
         </div>
       </div>
       <h3 id="outcome-cause"></h3>
