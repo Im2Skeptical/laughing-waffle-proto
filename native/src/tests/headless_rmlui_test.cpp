@@ -58,6 +58,26 @@ void Click(Rml::Context& context, Rml::Vector2f point) {
 	context.ProcessMouseButtonUp(0, 0);
 }
 
+bool CheckFractionalTracking(Rml::Context& context) {
+	auto* document = context.LoadDocumentFromMemory(R"(<rml><head><style>
+		body { font-family: Lato; }
+		span { display: inline-block; font-size: 16dp; }
+		#tracked { letter-spacing: 1dp; }
+	</style></head><body><span id="plain">A A A</span><span id="tracked">A A A</span></body></rml>)");
+	if (!document) return false;
+	document->Show();
+	bool matches = true;
+	for (const float density : {.736f, 2.455f}) {
+		context.SetDensityIndependentPixelRatio(density);
+		context.Update();
+		const float plain = document->GetElementById("plain")->GetBox().GetSize().x;
+		const float tracked = document->GetElementById("tracked")->GetBox().GetSize().x;
+		matches &= plain > 0 && tracked - plain == std::round(5 * density);
+	}
+	document->Close();
+	return matches;
+}
+
 int CheckDocument(const std::string& rml_path, const std::string& font_path) {
 	waffle::DemoClock clock;
 	waffle::Utf8Files files;
@@ -106,6 +126,7 @@ int CheckDocument(const std::string& rml_path, const std::string& font_path) {
 	if (renderer.art != 5 || !renderer.generated || !renderer.compiles || !renderer.draws || !renderer.scissors ||
 		!renderer.transforms || renderer.masks || renderer.layers || renderer.filters)
 		return Fail("unexpected renderer features or missing assets");
+	if (!CheckFractionalTracking(*context)) return Fail("tracking did not accumulate across a multi-word line");
 	std::printf("headless-rmlui ok art=%d fonts=%d draws=%d scissors=%d transforms=%d\n",
 		renderer.art, renderer.generated, renderer.draws, renderer.scissors, renderer.transforms);
 	return 0;

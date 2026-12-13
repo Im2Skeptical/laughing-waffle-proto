@@ -1,15 +1,18 @@
 #pragma once
 
 #include <string>
+#include <string_view>
+#include <optional>
 
 namespace waffle {
 
-// Title-screen build identity beside game_build_info.hpp's version and commit:
-// the Android channel (empty on desktop) and, for dev installs, the slot or
-// branch and per-lane hashes from the deploy record that phone.ps1 or the
-// in-app updater writes beside the asset overlay.
+enum class NewGameRuleset { standard, regionalStages };
+
+std::optional<NewGameRuleset> parseNewGameRuleset(std::string_view id);
+NewGameRuleset profileNewGameRuleset();
+
 struct BuildLabel {
-	std::string channel;
+	std::string title;
 	std::string detail;
 };
 

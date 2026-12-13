@@ -1,6 +1,7 @@
 param(
 	[string]$ToolsRoot = "",
 	[string]$OutputDirectory = "",
+	[string]$Store = (Join-Path $env:LOCALAPPDATA 'WaffleDev'),
 	[ValidateSet('arm64-v8a', 'x86_64')]
 	[string]$Abi = 'arm64-v8a',
 	[switch]$Dev,
@@ -246,6 +247,8 @@ Set-Content -LiteralPath (Join-Path $android "local.properties") -Value $localPr
 $keystore = Join-Path $tools "android-debug.keystore"
 # Installed apps only accept updates signed with the same key, so keep a copy
 # outside the checkout and restore it rather than generate a new one.
+# The signing key is fixed per user, independent of -Store: a temporary
+# update store must not mint a key that later reaches the shared store.
 $keystoreBackup = Join-Path $env:LOCALAPPDATA "WaffleDev\signing\android-debug.keystore"
 if (-not (Test-Path $keystore) -and (Test-Path $keystoreBackup)) {
 	Copy-Item -LiteralPath $keystoreBackup -Destination $keystore

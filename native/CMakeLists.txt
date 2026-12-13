@@ -13,6 +13,8 @@ endif()
 
 project(waffle_native LANGUAGES C CXX)
 
+include(cmake/build-profile.cmake)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -112,6 +114,9 @@ set(WAFFLE_CONNECTED_SOURCES
 	src/app/connected_settlement_view.cpp
 	src/app/connected_shop_view.cpp
 	src/app/connected_card_view.cpp
+	src/app/connected_piece_face.cpp
+	src/app/connected_choice_view.cpp
+	src/app/connected_stone.cpp
 	src/app/connected_shell.cpp
 	src/app/connected_shell_view.cpp
 	src/app/connected_smoke.cpp
@@ -123,6 +128,7 @@ set(WAFFLE_CONNECTED_SOURCES
 	src/ui/forecast_chart.cpp
 	src/ui/life_map.cpp
 	src/ui/card_model.cpp
+	src/ui/card_rules.cpp
 	src/ui/settlement_model.cpp
 	src/ui/time_inspection.cpp
 )
@@ -213,14 +219,21 @@ else()
 		add_test(NAME connected_slice_smoke COMMAND waffle_native_game --smoke --seed 42)
 		add_test(NAME connected_interaction_smoke COMMAND waffle_native_game --interaction-smoke --seed 42)
 		add_test(NAME connected_interaction_compact COMMAND waffle_native_game --interaction-smoke --seed 42 --size 640 360)
-		add_test(NAME connected_shell_desktop COMMAND waffle_native_game --shell-smoke --seed 42 --size 1120 640)
-		add_test(NAME connected_shell_compact COMMAND waffle_native_game --shell-smoke --seed 42 --size 640 360)
+		add_test(NAME connected_shell_desktop COMMAND waffle_native_game --shell-smoke --new-game-ruleset standard --seed 42 --size 1120 640)
+		add_test(NAME connected_shell_compact COMMAND waffle_native_game --shell-smoke --new-game-ruleset standard --seed 42 --size 640 360)
+		if(profile_ruleset STREQUAL "regional-stages")
+			add_test(NAME connected_profile_new_game COMMAND waffle_native_game --profile-new-game-smoke --device pixel6pro)
+			set_tests_properties(connected_profile_new_game PROPERTIES TIMEOUT 60
+				ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_AUDIO_DRIVER=dummy")
+		endif()
 		add_test(NAME connected_settlement_desktop COMMAND waffle_native_game --settlement-smoke --seed 42)
 		add_test(NAME connected_settlement_compact COMMAND waffle_native_game --settlement-smoke --seed 42 --size 640 360)
 		add_test(NAME connected_chaos_desktop COMMAND waffle_native_game --chaos-smoke --seed 42)
 		add_test(NAME connected_chaos_compact COMMAND waffle_native_game --chaos-smoke --seed 42 --size 640 360)
 		add_test(NAME connected_research_desktop COMMAND waffle_native_game --research-smoke --seed 42 --size 1120 640)
 		add_test(NAME connected_research_compact COMMAND waffle_native_game --research-smoke --seed 42 --size 640 360)
+		set_property(TEST connected_research_desktop connected_research_compact
+			APPEND PROPERTY ENVIRONMENT "WAFFLE_TEST_WINDOW=hidden")
 		add_test(NAME connected_crests_desktop COMMAND waffle_native_game --crest-smoke --seed 42)
 		add_test(NAME connected_crests_compact COMMAND waffle_native_game --crest-smoke --seed 42 --size 640 360)
 		set_tests_properties(connected_interaction_smoke connected_interaction_compact connected_shell_desktop connected_shell_compact
@@ -228,6 +241,16 @@ else()
 			connected_crests_desktop connected_crests_compact PROPERTIES TIMEOUT 60
 			ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 		find_program(WAFFLE_LIFE_TEST_NODE NAMES node)
+		if(WAFFLE_LIFE_TEST_NODE AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+			# Card rules text must match the browser's readings for every gamepiece.
+			set(card_rules_json "${CMAKE_CURRENT_BINARY_DIR}/card-rules.json")
+			add_test(NAME card_rules_dump COMMAND waffle_native_game --seed 42 --card-rules-json "${card_rules_json}")
+			set_tests_properties(card_rules_dump PROPERTIES FIXTURES_SETUP card_rules TIMEOUT 60
+				ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+			add_test(NAME card_rules_parity COMMAND "${WAFFLE_LIFE_TEST_NODE}"
+				"${CMAKE_CURRENT_LIST_DIR}/tools/check-card-rules.mjs" "${card_rules_json}")
+			set_tests_properties(card_rules_parity PROPERTIES FIXTURES_REQUIRED card_rules TIMEOUT 60)
+		endif()
 		if(WAFFLE_LIFE_TEST_NODE)
 			set(inspection_fixture "${CMAKE_CURRENT_BINARY_DIR}/time-inspection.json")
 			add_test(NAME time_inspection_fixture COMMAND "${WAFFLE_LIFE_TEST_NODE}"

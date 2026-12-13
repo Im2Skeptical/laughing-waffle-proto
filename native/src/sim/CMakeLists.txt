@@ -17,6 +17,8 @@ add_library(waffle_sim STATIC
 	world/new_game.cpp
 	world/opening_towns.cpp
 	settlement/population.cpp
+	settlement/regional_stages.cpp
+	settlement/mandates.cpp
 	settlement/migration_reservation.cpp
 	settlement/prelude.cpp
 	territory/control.cpp
@@ -63,7 +65,8 @@ if(MSVC)
 	target_compile_options(waffle_sim PRIVATE /bigobj)
 endif()
 
-add_executable(waffle_parity ../tools/parity.cpp ../tools/parity_masks.cpp ../tools/parity_run.cpp)
+add_executable(waffle_parity ../tools/parity.cpp ../tools/parity_masks.cpp ../tools/parity_run.cpp
+	../tools/regional_bot.cpp ../tools/regional_bot_policy.cpp ../tools/regional_bot_losses.cpp)
 target_link_libraries(waffle_parity PRIVATE waffle_sim)
 target_compile_definitions(waffle_parity PRIVATE
 	"WAFFLE_REFERENCE_TOPOLOGY_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../../reference/topology\"")
@@ -87,6 +90,8 @@ if(NOT ANDROID)
 	target_link_libraries(waffle_history_test PRIVATE waffle_sim)
 	add_executable(waffle_world_topology_test ../tests/world_topology_test.cpp)
 	target_link_libraries(waffle_world_topology_test PRIVATE waffle_sim)
+	add_executable(waffle_regional_stages_test ../tests/regional_stages_test.cpp ../tools/regional_bot_losses.cpp)
+	target_link_libraries(waffle_regional_stages_test PRIVATE waffle_sim)
 	add_executable(waffle_regional_generation_test ../tests/regional_generation_test.cpp)
 	target_link_libraries(waffle_regional_generation_test PRIVATE waffle_sim)
 	add_executable(waffle_faith_stage_test ../tests/faith_stage_test.cpp)
@@ -100,12 +105,15 @@ if(NOT ANDROID)
 		target_link_options(waffle_settlement_ledger_test PRIVATE -static)
 		target_link_options(waffle_history_test PRIVATE -static)
 		target_link_options(waffle_world_topology_test PRIVATE -static)
+		target_link_options(waffle_regional_stages_test PRIVATE -static)
 		target_link_options(waffle_regional_generation_test PRIVATE -static)
 		target_link_options(waffle_faith_stage_test PRIVATE -static)
 		target_link_options(waffle_action_validation_test PRIVATE -static)
 	endif()
 
 	set(native_dir "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+	add_test(NAME regional_stages COMMAND waffle_regional_stages_test "${native_dir}/reference/fixtures/seed-1/state-0.json")
+	set_tests_properties(regional_stages PROPERTIES TIMEOUT 90)
 	add_test(NAME regional_generation COMMAND waffle_regional_generation_test "${native_dir}/reference/topology")
 	set_tests_properties(regional_generation PROPERTIES TIMEOUT 60)
 	add_test(NAME world_topology_test COMMAND waffle_world_topology_test
@@ -170,6 +178,9 @@ if(NOT ANDROID)
 
 	find_program(WAFFLE_NODE_EXECUTABLE NAMES node)
 	if(WAFFLE_NODE_EXECUTABLE)
+		add_test(NAME regional_bot
+			COMMAND "${WAFFLE_NODE_EXECUTABLE}" "${native_dir}/src/tests/regional-bot.mjs" $<TARGET_FILE:waffle_parity>)
+		set_tests_properties(regional_bot PROPERTIES TIMEOUT 240)
 		add_test(NAME pipeline_steady_state_allocations
 			COMMAND "${WAFFLE_NODE_EXECUTABLE}" "${native_dir}/src/tests/pipeline-allocations.mjs"
 				$<TARGET_FILE:waffle_history_test> "${CMAKE_CURRENT_BINARY_DIR}/allocation-late-state.json")

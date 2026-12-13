@@ -6,6 +6,28 @@ namespace waffle::sim::settlement {
 
 enum class Residency { villager, stranger };
 enum class PopulationTie { ledger_key, input_order };
+enum class PopulationCause {
+    other, defection, starvation, otherDeath, conversion, birthOrMaturation, conquest, emigration, returnToHolder
+};
+
+// Scoped diagnostics for a single live state. Forecast/replay copies and
+// ordinary gameplay have no observer. This neither saves nor changes state.
+class PopulationObservation {
+public:
+    using Callback = void (*)(void*, runtime::SiteId, PopulationCause);
+    PopulationObservation(const RuntimeState& state, Callback callback, void* context);
+    ~PopulationObservation();
+    PopulationObservation(const PopulationObservation&) = delete;
+    PopulationObservation& operator=(const PopulationObservation&) = delete;
+
+    static void publish(const RuntimeState& state, runtime::SiteId site, PopulationCause cause);
+private:
+    static thread_local const PopulationObservation* active;
+    const PopulationObservation* previous;
+    const RuntimeState& observed;
+    Callback callback;
+    void* context;
+};
 
 struct PopulationBin {
     Residency residency{};
@@ -82,7 +104,8 @@ void collect_population(const RuntimeState& state, const runtime::PopulationByCl
 void remove_population(std::span<PopulationBin> bins, std::span<const PopulationBin> selected,
                        std::vector<PopulationBin>& removed);
 void write_population_bins(RuntimeState& state, runtime::SiteId site,
-                           std::span<const PopulationBin> bins, LedgerScratch& scratch, bool joint = true);
+                           std::span<const PopulationBin> bins, LedgerScratch& scratch, bool joint = true,
+                           PopulationCause cause = PopulationCause::other);
 runtime::PopulationComposition write_population_composition(
     RuntimeState& state, std::span<const PopulationBin> bins, bool joint, LedgerScratch& scratch,
     std::uint32_t& jointCursor, std::uint32_t& elderCursor);

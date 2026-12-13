@@ -69,7 +69,7 @@ void run_construction(RuntimeState& state)
             auto& cell = state.tables.at(cellIndex);
             if (!cell.construction || cell.structureId.value >= definitions.size()) continue;
             const auto& recipe = definitions[cell.structureId.value].value.construction;
-            if (recipe.activation.type != content::Activation::housing) continue;
+            if (recipe.activation.type != (state.regionalStages ? content::Activation::work : content::Activation::housing)) continue;
             if (pay_construction(state, site, cell, recipe, true, completed)) continue;
             if (retryCount == retries.size()) retries.resize(std::max(std::size_t{1}, retries.size() * 2));
             retries[retryCount++] = {id, cellIndex};
@@ -84,7 +84,9 @@ void run_construction(RuntimeState& state)
     if (completed) practice::rebuild_listeners(state);
 }
 
-double structure_housing(const RuntimeState& state, const Site& site)
+}
+
+double housing_capacity(const RuntimeState& state, const runtime::Site& site)
 {
     const auto& housing = state.content->migration.structureHousing;
     double capacity = 0;
@@ -94,9 +96,20 @@ double structure_housing(const RuntimeState& state, const Site& site)
         const double quality = 1 + .25 * std::max(0.0, cell.qualityBonus.value_or(0));
         capacity += js::floor(base * quality);
     }
-    return capacity;
+    const auto modifiers = state.tables.view(state.hot.civilization.phaseModifiers.housingByRegion);
+    const auto modifier = std::ranges::find(modifiers, site.regionId, &practice::RecipeStorage::RegionalModifier::key);
+    return capacity + (modifier == modifiers.end() ? 0.0 : modifier->value);
 }
 
+bool regional_work(RuntimeState& state, StageContext& context)
+{
+    settlement::begin_moon_turn(state, context.lunar);
+    state.hot.civilization.phaseModifiers.faithResistance = 0;
+    state.hot.civilization.phaseModifiers.foodByRegion = {};
+    practice::activate(state, content::Activation::work);
+    run_construction(state);
+    practice::drain(state);
+    return true;
 }
 
 void prepare_housing(RuntimeState& state)
@@ -122,7 +135,6 @@ bool housing(RuntimeState& state, StageContext& context)
     const auto reportRows = state.housingStage.reports[state.settlementPrelude.nextMoonBuffer ^ 1];
     const auto reports = state.tables.view(reportRows);
     const auto regions = state.tables.view(state.hot.world.regions);
-    const auto regionalModifiers = state.tables.view(modifiers);
     const auto [negative, neutral, positive] = state.faithStage.happiness;
     const auto player = state.practiceVocabulary.player;
     const auto negativeRatio = state.compiledContent->settings().overHousingNegativeRatio;
@@ -136,8 +148,7 @@ bool housing(RuntimeState& state, StageContext& context)
         const auto& totals = settlement::population_totals(state, id).byResidency;
         const auto reserved = settlement::reserved_migration_population(state, turn, region);
         const double population = std::max(0.0, static_cast<double>(totals[0].total() + totals[1].total()) - reserved);
-        const auto modifier = std::ranges::find(regionalModifiers, region, &practice::RecipeStorage::RegionalModifier::key);
-        const auto capacity = structure_housing(state, site) + (modifier == regionalModifiers.end() ? 0.0 : modifier->value);
+        const auto capacity = housing_capacity(state, site);
         const auto overflow = std::max(0.0, population - capacity);
         const auto cap = population <= capacity ? positive : population > capacity * negativeRatio ? negative : neutral;
         const auto migrants = settlement::reserve_housing_migration(state, turn, id, overflow);

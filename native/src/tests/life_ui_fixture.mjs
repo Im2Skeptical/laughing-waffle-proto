@@ -39,6 +39,24 @@ const shop = exhibit("action-shop-currency");
 const routes = exhibit("action-shop-connections");
 shop.inventory.push(routes.inventory[0]);
 save("shop", serializeGameState(shop.state));
+const drag = exhibit("action-structure-shop");
+const plan = drag.inventory[0];
+plan.label = "Build Silver Longhouse";
+plan.intervention.structureId = "longhouse";
+plan.intervention.tier = plan.priceQuality = "silver";
+drag.state.civilization.prestige = 100;
+drag.inventory.push({
+  ...plan,
+  offerId: "life-d02-r01:r0:practice:2",
+  label: "Remove Fallow Fields",
+  inventoryIndex: 2,
+  priceQuality: "bronze",
+  intervention: {
+    kind: "practice", mode: "remove", practiceId: "fm_fallowFields", tier: "bronze",
+    targetRegionId: plan.intervention.targetRegionId,
+  },
+});
+save("shop-drag", serializeGameState(drag.state));
 const succession = createStart({ start: { kind: "newGame", seed: 1 } }, 0);
 prepareActionExhibit(succession, "legacy-successor");
 save("retirement", serializeGameState(succession));

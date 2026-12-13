@@ -1,0 +1,40 @@
+/* Shared RELIC chrome. Decorators paint inside the supplied boxes. */
+@decorator stone-fill : stone-surface { profile: slab; }
+@decorator stone-edge : stone-surface { profile: fine; }
+@decorator stone-studs : stone-surface { profile: studded; }
+@decorator stone-recap : stone-surface { profile: fine; rim: #6b5a40; }
+
+/* 64 design-unit corners on wide windows and banners; 25.6 on tablets
+   and subcards. Each edge uses the full source strip at a fixed repeat
+   length (64dp and 25.6dp), including the last partial repeat. */
+/* The children share their parent's box and only the rim scale differs. */
+.painted-panel { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
+.painted-panel > div { position: absolute; pointer-events: none; }
+.rim-tl, .rim-tr, .rim-bl, .rim-br { width: 12.8dp; height: 12.8dp; }
+.rim-top, .rim-bottom { left: 12.8dp; right: 12.8dp; height: 12.8dp; }
+.rim-left, .rim-right { top: 12.8dp; bottom: 12.8dp; width: 12.8dp; }
+.wide-rim .rim-tl, .wide-rim .rim-tr, .wide-rim .rim-bl, .wide-rim .rim-br { width: 32dp; height: 32dp; }
+.wide-rim .rim-top, .wide-rim .rim-bottom { left: 32dp; right: 32dp; height: 32dp; }
+.wide-rim .rim-left, .wide-rim .rim-right { top: 32dp; bottom: 32dp; width: 32dp; }
+.rim-tl { left: 0; top: 0; decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-corner-tl.png fill); }
+.rim-tr { right: 0; top: 0; decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-corner-tr.png fill); }
+.rim-bl { left: 0; bottom: 0; decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-corner-bl.png fill); }
+.rim-br { right: 0; bottom: 0; decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-corner-br.png fill); }
+/* RmlUi repeats whole images at their natural size. Scale each strip
+   about its origin so the full and small rims repeat at 64dp and 25.6dp. */
+.painted-panel .rim-strip { position: absolute; left: 0; top: 0; pointer-events: none;
+  transform-origin: 0 0; transform: scale(.2); }
+.rim-top, .rim-bottom, .rim-left, .rim-right { overflow: hidden; clip: none; }
+.rim-top { top: 0; }
+.rim-bottom { bottom: 0; }
+.rim-left { left: 0; }
+.rim-right { right: 0; }
+.rim-top .rim-strip, .rim-bottom .rim-strip { width: 500%; height: 64dp; }
+.rim-left .rim-strip, .rim-right .rim-strip { width: 64dp; height: 500%; }
+.wide-rim .rim-strip { transform: scale(.5); }
+.wide-rim .rim-top .rim-strip, .wide-rim .rim-bottom .rim-strip { width: 200%; }
+.wide-rim .rim-left .rim-strip, .wide-rim .rim-right .rim-strip { height: 200%; }
+.rim-top .rim-strip { decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-edge-top.png repeat-x); }
+.rim-bottom .rim-strip { decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-edge-bottom.png repeat-x); }
+.rim-left .rim-strip { decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-edge-left.png repeat-y); }
+.rim-right .rim-strip { decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-edge-right.png repeat-y); }

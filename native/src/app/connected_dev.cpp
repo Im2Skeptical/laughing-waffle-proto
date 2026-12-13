@@ -283,9 +283,7 @@ void DevelopmentUi::reloadLayout(const std::string& css)
             StagedDocument old(view_.context_, markup_);
             layout_->edit(*view_.document_, *old.node, *candidate.node);
         }
-        auto copy = Rml::MakeShared<Rml::StyleSheetContainer>();
-        copy->MergeStyleSheetContainer(*sheet);
-        view_.document_->SetStyleSheetContainer(std::move(copy));
+        view_.setBaseStyleSheet(*sheet);
     }
     markup_ = std::move(next);
     view_.bindings_.DirtyAllVariables();

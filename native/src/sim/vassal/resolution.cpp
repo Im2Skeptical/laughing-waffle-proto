@@ -133,7 +133,7 @@ bool complete(RuntimeState& state, Vassal& actor)
             node.mandatePreventedDeath = true;
             node.resolutionResult = "mandatePrevented";
             add_event(state, actor, "mandatePrevented", {}, pending.nodeId, {}, {},
-                      "Mandate of Heaven prevented natural mortality.", {}, "naturalMortality");
+                      std::string(mandate_protection_label(state)) + " prevented natural mortality.", {}, "naturalMortality");
         } else {
             node.resolutionResult = "naturalDeath";
             died = true;
@@ -192,7 +192,7 @@ ResolutionGains resolution_gains(const RuntimeState& state, const Vassal& actor,
 {
     const auto mods = bonuses(state, actor);
     double territory = 0;
-    if (state.hot.rulesetId) {
+    if (state.hot.rulesetId && !state.regionalStages) {
         for (const auto id : player_sites(state)) {
             const auto& people = settlement::population_totals(state, id).byResidency;
             territory += static_cast<double>((people[0].total() + people[1].total()) / 20);
@@ -200,7 +200,8 @@ ResolutionGains resolution_gains(const RuntimeState& state, const Vassal& actor,
     }
     return {core::js::round((3 + (has_identity(state, actor, "scholar") ? 0
         : whole(whole(actor.stats.cunning) + mods.cunning))) + (family == "patronage" ? mods.patronage : 0) + territory),
-        2 + whole(whole(actor.stats.wisdom) * mods.wisdomMultiplier) + mods.development + (family == "crossroads" ? mods.crossroads : 0)};
+        2 + whole(whole(actor.stats.wisdom) * mods.wisdomMultiplier) + mods.development + (family == "crossroads" ? mods.crossroads : 0),
+        territory};
 }
 
 AgeRisk mortality_at(const RuntimeState& state, const runtime::Vassal& actor, double second)

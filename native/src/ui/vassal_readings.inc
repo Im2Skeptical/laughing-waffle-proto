@@ -18,6 +18,7 @@ inline constexpr ReadingText heirloomEffects[] = {
 };
 
 inline constexpr ReadingText nodeDescriptions[] = {
+    {"court", "Buy a Mandate to earn Prestige in Rite. Install it on the realm board."},
     {"philosopherFounding", "A Philosopher establishes the Scholars."},
     {"warlordFounding", "A Warlord establishes the Warriors through training."},
     {"training", "Grow an established specialist class."},

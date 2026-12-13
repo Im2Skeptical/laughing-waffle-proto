@@ -3,6 +3,8 @@
 #include "sdl_rml_renderer.hpp"
 
 #include <RmlUi/Core/ElementText.h>
+#include <RmlUi/Core/ElementUtilities.h>
+#include <RmlUi/Core/Transform.h>
 
 #include <algorithm>
 #include <cmath>
@@ -10,6 +12,32 @@
 
 namespace waffle::connected {
 namespace {
+
+constexpr std::array recapDigits{"recap-clock-year", "recap-clock-moon", "recap-clock-phase"};
+constexpr std::array outcomeDigits{"outcome-clock-year", "outcome-clock-moon", "outcome-clock-phase"};
+constexpr double sweepStart = 180, sweepEnd = 1900, liftMs = 85;
+constexpr double turn = 2 * std::numbers::pi;
+
+auto calendarDigits(const CalendarPassage& span, Second second)
+{
+    const auto elapsed = span.outcomeYear && second ? second - 1 : second;
+    const auto phase = span.moon / moonPhases.size();
+    return std::array<Second, 3>{
+        span.outcomeYear && second == span.end ? *span.outcomeYear : elapsed / span.year,
+        elapsed % span.year / span.moon, (span.outcomeYear ? elapsed : elapsed % span.year) % span.moon / phase};
+}
+
+double visibleTurns(double turns, double maximum)
+{
+    return turns <= 0 ? 0 : std::clamp(std::floor(turns), 1., maximum) + std::fmod(turns, 1.);
+}
+
+void shift(Rml::Element& element, double dp)
+{
+    if (dp == 0) element.RemoveProperty("transform");
+    else element.SetProperty(Rml::PropertyId::Transform,
+        Rml::Transform::MakeProperty({Rml::Transforms::TranslateY(static_cast<float>(dp), Rml::Unit::DP)}));
+}
 
 double angleAt(SDL_FRect face, SDL_FPoint point)
 {
@@ -21,12 +49,180 @@ void visible(Rml::Element& node, bool show, const char* display = "block")
     node.SetProperty("display", show ? display : "none");
 }
 
+void drawRecapTicks(SDL_Renderer* renderer, SDL_FRect face)
+{
+    constexpr int count = 48;
+    const SDL_FPoint centre{face.x + face.w * .5f, face.y + face.h * .5f};
+    const auto point = [&](double angle, float radius) {
+        const auto distance = face.w * radius / 332.f;
+        return SDL_FPoint{centre.x + distance * static_cast<float>(std::cos(angle)),
+            centre.y + distance * static_cast<float>(std::sin(angle))};
+    };
+    std::array<SDL_FPoint, count + 1> rim;
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer, 139, 112, 73, 210);
+    for (int i = 0; i <= count; ++i) rim[i] = point(turn * i / count, 174);
+    SDL_RenderLines(renderer, rim.data(), static_cast<int>(rim.size()));
+    SDL_SetRenderDrawColor(renderer, 195, 164, 105, 150);
+    for (int i = 0; i <= count; ++i) rim[i] = point(turn * i / count, 182);
+    SDL_RenderLines(renderer, rim.data(), static_cast<int>(rim.size()));
+    for (int i = 0; i < count; ++i) {
+        const auto angle = turn * i / count;
+        const auto inner = point(angle, i % 4 == 0 ? 174.f : 179.f);
+        const auto outer = point(angle, 185.f);
+        SDL_RenderLine(renderer, inner.x, inner.y, outer.x, outer.y);
+    }
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+}
+
+}
+
+CalendarPose sampleCalendarPassage(const CalendarPassage& span, Uint64 elapsedMs)
+{
+    CalendarPose pose;
+    const auto t = static_cast<double>(elapsedMs);
+    if (t < sweepStart) pose.recoil = -.035 * std::sin(t / sweepStart * std::numbers::pi);
+    else if (t < sweepEnd) {
+        const auto p = (t - sweepStart) / (sweepEnd - sweepStart);
+        pose.progress = p * p * (3 - 2 * p);
+    } else {
+        pose.progress = 1;
+        pose.locked = elapsedMs >= passageDurationMs;
+        const auto p = std::min(1., (t - sweepEnd) / (passageDurationMs - sweepEnd));
+        pose.recoil = .045 * std::sin(3 * std::numbers::pi * p) * (1 - p) * (1 - p);
+    }
+
+    const auto duration = span.end - span.start;
+    const auto elapsed = duration * pose.progress;
+    pose.second = span.start + elapsed;
+    const auto second = static_cast<Second>(std::floor(pose.second));
+    const auto lunarTime = [](double second) { return std::max(0., second - 1.); };
+    const auto moonStart = lunarTime(static_cast<double>(span.start));
+    const auto moonElapsed = lunarTime(pose.second) - moonStart;
+    const auto moonSpan = lunarTime(static_cast<double>(span.end)) - moonStart;
+    pose.sunTurns = static_cast<double>(span.start % span.year) / span.year - .65 * pose.recoil / turn +
+        (span.outcomeYear ? visibleTurns(static_cast<double>(duration) / span.year, 1) * pose.progress : elapsed / span.year);
+    pose.moonTurns = std::fmod(moonStart, span.moon) / span.moon + pose.recoil / turn +
+        (span.outcomeYear ? visibleTurns(moonSpan / span.moon, 2) * pose.progress : moonElapsed / span.moon);
+    const auto orbit = pose.moonTurns - std::floor(pose.moonTurns);
+    pose.moonPhase = static_cast<std::size_t>(std::floor(orbit * moonPhases.size() + 1e-9)) % moonPhases.size();
+    pose.digits = calendarDigits(span, second);
+
+    if (!duration || second <= span.start || t >= sweepEnd + liftMs) return pose;
+    const auto offset = span.outcomeYear ? Second{1} : Second{0};
+    const auto bucketSecond = second - offset;
+    const auto yearEdge = bucketSecond - bucketSecond % span.year;
+    const auto moonEdge = bucketSecond - (bucketSecond - yearEdge) % span.moon;
+    const auto phaseEdge = bucketSecond - (span.outcomeYear ? bucketSecond : bucketSecond - moonEdge) %
+        (span.moon / moonPhases.size());
+    const std::array edges{yearEdge + offset, moonEdge + offset, phaseEdge + offset};
+    for (std::size_t i = 0; i < edges.size(); ++i) {
+        auto edge = edges[i];
+        if (i == 0 && span.outcomeYear && second == span.end && pose.digits[0] != bucketSecond / span.year)
+            edge = span.end;
+        if (edge <= span.start || calendarDigits(span, edge - 1)[i] == pose.digits[i]) continue;
+        // Invert smoothstep to locate the most recent bucket change even when a
+        // frame skipped across several buckets. The lift remains wall-clock sized.
+        const auto fraction = static_cast<double>(edge - span.start) / duration;
+        const auto p = .5 - std::sin(std::asin(1 - 2 * fraction) / 3);
+        const auto tick = sweepStart + p * (sweepEnd - sweepStart);
+        pose.lift[i] = 4.f * static_cast<float>(std::clamp(1 - (t - tick) / liftMs, 0., 1.));
+    }
+    return pose;
+}
+
+void View::updatePassage(std::optional<PassagePlayback>& passage, bool projected)
+{
+    if (!passage || passage->pose.locked) return;
+    const auto now = animationNow();
+    if (!passage->started) passage->started = now;
+    const auto elapsed = reduced_ ? passageDurationMs : now - *passage->started;
+    const auto pose = sampleCalendarPassage(passage->span, elapsed);
+    auto& tiles = element(projected ? "outcome-clock-readings" : "recap-clock-readings");
+    if (tiles.IsClassSet("clock-locked") != pose.locked) tiles.SetClass("clock-locked", pose.locked);
+    if (!passage->initialized || passage->pose.recoil != pose.recoil) shift(tiles, pose.recoil * 6);
+    const auto& ids = projected ? outcomeDigits : recapDigits;
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        auto& leaf = element(ids[i]);
+        if (!passage->initialized || passage->pose.lift[i] != pose.lift[i]) shift(leaf, -pose.lift[i] * .5);
+    }
+    passage->pose = pose;
+    passage->initialized = true;
+}
+
+void View::layoutPassageDigits(PassagePlayback& passage, bool projected)
+{
+    const auto& ids = projected ? outcomeDigits : recapDigits;
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        auto& leaf = element(ids[i]);
+        auto& text = *static_cast<Rml::ElementText*>(leaf.GetChild(0));
+        const auto& lines = text.GetLines();
+        const auto font = text.GetFontFaceHandle();
+        if (!font || lines.empty()) continue;
+        const bool changed = passage.shownDigits[i] != passage.pose.digits[i];
+        if (changed) {
+            text.SuppressAutoLayout();
+            text.SetText(std::to_string(passage.pose.digits[i]));
+            passage.shownDigits[i] = passage.pose.digits[i];
+        }
+        if (changed || passage.digitFonts[i] != font) {
+            passage.digitFonts[i] = font;
+            passage.digitWidths[i] = Rml::ElementUtilities::GetStringWidth(&text, text.GetText());
+        }
+        const auto x = std::round((leaf.GetBox().GetSize().x - passage.digitWidths[i]) / 2.f);
+        if (lines.size() == 1 && lines.front().text == text.GetText() && lines.front().position.x == x) continue;
+        text.ClearLines();
+        text.AddLine({x, 0}, text.GetText());
+    }
+}
+
+void View::drawPassage(const PassagePlayback& passage, bool projected)
+{
+    auto face = bounds(projected ? "outcome-clock-face" : "recap-clock-face");
+    if (face.w <= 0 || face.h <= 0) return;
+    const auto& pose = passage.pose;
+    face.y += static_cast<float>(pose.recoil * 17.5) * density_;
+    if (!projected) {
+        // The counters cover the lower arc of the wheel. They are drawn by
+        // RmlUi before the animated disk pass, so clip that pass at their top.
+        const auto counters = bounds("recap-clock-readings");
+        const auto stage = bounds("layout-frame");
+        const auto left = static_cast<int>(std::floor(stage.x));
+        const auto top = static_cast<int>(std::floor(stage.y));
+        const SDL_Rect clip{left, top, static_cast<int>(std::ceil(stage.x + stage.w)) - left,
+            static_cast<int>(std::floor(counters.y)) - top};
+        SDL_SetRenderClipRect(renderer_, &clip);
+        drawRecapTicks(renderer_, face);
+    }
+    const auto inset = [&](float scale) {
+        const auto pad = (1.f - scale) * .5f;
+        return SDL_FRect{face.x + face.w * pad, face.y + face.h * pad, face.w * scale, face.h * scale};
+    };
+    bridge_.DrawCalendarRegion(calendarSprites_[0], face, 360 * std::remainder(pose.sunTurns, 1.));
+    bridge_.DrawCalendarRegion(calendarSprites_[1], inset(.67f), 360 * std::remainder(pose.moonTurns, 1.));
+    for (std::size_t i = 0; i < moonPhases.size(); ++i) {
+        const auto angle = turn * (pose.moonTurns - .25 - static_cast<double>(i) / moonPhases.size());
+        auto icon = inset(.115f);
+        icon.x += .235f * face.w * static_cast<float>(std::cos(angle));
+        icon.y += .235f * face.h * static_cast<float>(std::sin(angle));
+        bridge_.DrawCalendarRegion(calendarSprites_[i + 2], icon, 360 * std::remainder(pose.moonTurns - i / 6., 1.));
+    }
+    bridge_.DrawCalendarRegion(calendarBezel_, inset(.32f));
+    bridge_.DrawCalendarRegion(calendarSprites_[pose.moonPhase + 2], inset(.13f));
+    if (!projected) SDL_SetRenderClipRect(renderer_, nullptr);
 }
 
 void View::refreshCalendar(bool moving)
 {
     const auto* viewed = session_.displayed();
     if (!viewed) return;
+    const bool regional = viewed->realm.has_value();
+    const auto& phases = regional ? regionalMoonPhases : moonPhases;
+    if (regionalCalendar_ != regional) {
+        regionalCalendar_ = regional;
+        calendarShown_.reset();
+        moonReportedPhase_.reset();
+    }
     if (calendarEnabled_ != moving) {
         calendarEnabled_ = moving;
         for (auto* button : calendarWheels_) {
@@ -48,7 +244,7 @@ void View::refreshCalendar(bool moving)
         }
         if (initialize || activePhase_ != phaseIndex) {
             activePhase_ = phaseIndex;
-            const auto& phase = moonPhases[phaseIndex];
+            const auto& phase = phases[phaseIndex];
             calendarLabels_[1]->SetText(phase.name);
         }
     }
@@ -60,9 +256,9 @@ void View::refreshCalendar(bool moving)
         auto& button = *tabs.GetChild(static_cast<int>(i));
         button.SetClass("on", i == selectedPhase_);
         button.SetAttribute("aria-pressed", i == selectedPhase_ ? "true" : "false");
-        button.SetInnerRML(std::string(moonPhases[i].name) + (i == activePhase_ ? " •" : ""));
+        button.SetInnerRML(std::string(phases[i].name) + (i == activePhase_ ? " •" : ""));
     }
-    const auto& phase = moonPhases[selectedPhase_];
+    const auto& phase = phases[selectedPhase_];
     const auto report = session_.moonPhase(selectedPhase_);
     constexpr std::array sources{"Awaiting first result", "Previous Moon", "Current Moon"};
     std::string rml = "<p>" + std::string(phase.rule) + "</p><div class=\"quiet\">" +
@@ -75,6 +271,8 @@ void View::refreshCalendar(bool moving)
 
 void View::drawCalendar()
 {
+    constexpr std::array regionalGlyphs{2u, 1u, 0u, 3u, 4u, 5u};
+    const auto glyph = [&](std::size_t phase) { return calendarSprites_[2 + (regionalCalendar_ ? regionalGlyphs[phase] : phase)]; };
     for (const bool moon : {false, true}) {
         const auto face = bounds(*calendarWheels_[moon]);
         const auto pad = 1.f;
@@ -89,12 +287,12 @@ void View::drawCalendar()
                 const auto angle = turn * (calendarAngles_[1] / 360. - .25 - static_cast<double>(i) / moonPhases.size());
                 const SDL_FRect phase{centre.x + radius * static_cast<float>(std::cos(angle)) - size * .5f,
                     centre.y + radius * static_cast<float>(std::sin(angle)) - size * .5f, size, size};
-                bridge_.DrawCalendarRegion(calendarSprites_[i + 2], phase);
+                bridge_.DrawCalendarRegion(glyph(i), phase);
             }
             const SDL_FRect bezel{centre.x - face.w * .23f, centre.y - face.h * .23f, face.w * .46f, face.h * .46f};
             const SDL_FRect icon{centre.x - size * .65f, centre.y - size * .65f, size * 1.3f, size * 1.3f};
             bridge_.DrawCalendarRegion(calendarBezel_, bezel);
-            bridge_.DrawCalendarRegion(calendarSprites_[activePhase_ + 2], icon);
+            bridge_.DrawCalendarRegion(glyph(activePhase_), icon);
         }
     }
 }

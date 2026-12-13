@@ -292,7 +292,7 @@ auto weighted(const Range& entries, std::uint32_t& seed, Weight weight)
     return entries.back();
 }
 
-bool roll_legacy_families(LifeMapGraph& graph, std::uint32_t& seed)
+bool roll_legacy_families(LifeMapGraph& graph, std::uint32_t& seed, bool court)
 {
     using Weights = browser::NodeFamilyWeights;
     constexpr std::array members{&Weights::patronage, &Weights::development, &Weights::crossroads,
@@ -315,12 +315,17 @@ bool roll_legacy_families(LifeMapGraph& graph, std::uint32_t& seed)
             ++entries;
         }
         const auto& weights = node.band == "early" ? config.weights.early : node.band == "mid" ? config.weights.mid : config.weights.late;
-        const auto weight = [&](std::size_t i) { return weights.*members[i]; };
+        const auto weight = [&](std::size_t i) {
+            return i == members.size() ? weights.publicWorks : weights.*members[i];
+        };
         std::vector<std::size_t> eligible;
         for (std::size_t i = 0; i < members.size(); ++i)
             if (weight(i) > 0 && !contains(excluded, families[i])) eligible.push_back(i);
+        if (court && (node.band == "mid" || node.band == "late") && weights.publicWorks > 0 &&
+            !contains(excluded, regional::court_family)) eligible.push_back(members.size());
         if (eligible.empty()) return false;
-        const auto family = families[weighted(eligible, seed, weight)];
+        const auto selected = weighted(eligible, seed, weight);
+        const auto family = selected == members.size() ? regional::court_family : families[selected];
         node.family = family == "specialRelic" ? "relic" : family;
         if (node.family == "relic") node.specialRelic = family == "specialRelic";
     }
@@ -407,10 +412,21 @@ void place_legacy_rooms(LifeMapGraph& graph, std::uint32_t& seed, const browser:
 }
 
 bool populate(LifeMapGraph& graph, std::uint32_t& seed, const browser::Candidate& candidate, const StockOutputs& outputs,
-              std::string_view identity)
+              std::string_view identity, bool court)
 {
     const auto& config = graph.generatorConfig;
     const auto& design = config.design;
+    const auto rule = [&](std::string_view id) -> const browser::LifeMapNodeRule* {
+        if (court && id == regional::court_family) return &design.nodes.publicWorks;
+        return rule_for(design.nodes, id);
+    };
+    constexpr auto withCourt = [] {
+        std::array<std::string_view, families.size() + 1> result{};
+        std::ranges::copy(families, result.begin());
+        result.back() = regional::court_family;
+        return result;
+    }();
+    const auto ordinary = std::span(withCourt).first(families.size() + court);
     auto& nodes = graph.nodes;
     const auto& edges = graph.edges;
     const bool founder = candidate.founderClassId.has_value();
@@ -426,15 +442,15 @@ bool populate(LifeMapGraph& graph, std::uint32_t& seed, const browser::Candidate
         return class_at(node).empty() ? outputs.common : outputs.classed;
     };
     const auto enabled = [&](std::string_view id, std::string_view classId, std::string_view timing = {}) {
-        const auto* rule = rule_for(design.nodes, id);
-        return rule && rule->enabled && scope_matches(rule->scope, classId) &&
+        const auto* entry = rule(id);
+        return entry && entry->enabled && scope_matches(entry->scope, classId) &&
             (id != "signature:legacyPlus" || design.bookends.legacy.enabled) &&
-            (timing.empty() || contains(rule->timings, timing));
+            (id != regional::court_family || timing == "mid" || timing == "late") &&
+            (timing.empty() || contains(entry->timings, timing));
     };
     const auto pool_for = [&](const Node& node) -> std::string_view {
-        const auto* rule = node.signatureNode ? rule_for(design.nodes, "signature:" + node.signatureNode->variantId)
-                                             : rule_for(design.nodes, node_type(node));
-        return rule ? rule->poolId : ""sv;
+        const auto* entry = node.signatureNode ? rule("signature:" + node.signatureNode->variantId) : rule(node_type(node));
+        return entry ? entry->poolId : ""sv;
     };
     std::vector<std::vector<std::size_t>> parents(nodes.size()), children(nodes.size());
     for (const auto& edge : edges) {
@@ -445,16 +461,16 @@ bool populate(LifeMapGraph& graph, std::uint32_t& seed, const browser::Candidate
     const auto targets = [&](std::string_view type, std::string_view id) {
         std::vector<std::string_view> result;
         if (type == "node") result.push_back(id);
-        else for (auto family : families)
-            if (rule_for(design.nodes, family)->poolId == id) result.push_back(family);
+        else for (auto family : ordinary)
+            if (rule(family)->poolId == id) result.push_back(family);
         return result;
     };
     const auto eligibility = [&](const Node& node, const auto& ids, bool milestone = false) {
         std::vector<std::string_view> result;
         const auto n = index(node.id);
         for (auto id : ids) {
-            const auto* rule = rule_for(design.nodes, id);
-            if (!rule || (!milestone && rule->milestonesOnly) || !enabled(id, class_at(node), node.band) ||
+            const auto* entry = rule(id);
+            if (!entry || (!milestone && entry->milestonesOnly) || !enabled(id, class_at(node), node.band) ||
                 (id == "stockShop" && outputs_at(node).empty())) continue;
             const auto family_matches = [&](auto i) { return node_type(nodes[i]) == id; };
             if (contains(config.nonRepeatFamilyIds, id) && (std::ranges::any_of(parents[n], family_matches) ||
@@ -477,7 +493,7 @@ bool populate(LifeMapGraph& graph, std::uint32_t& seed, const browser::Candidate
         };
         std::vector<const browser::LifeMapDesignPoolsEntry*> pools, spaced;
         for (const auto& pool : design.pools) {
-            if (std::ranges::none_of(candidates, [&](auto id) { return rule_for(design.nodes, id)->poolId == pool.id; }))
+            if (std::ranges::none_of(candidates, [&](auto id) { return rule(id)->poolId == pool.id; }))
                 continue;
             pools.push_back(&pool);
             if (std::ranges::all_of(parents[index(node.id)], [&](auto i) {
@@ -487,8 +503,8 @@ bool populate(LifeMapGraph& graph, std::uint32_t& seed, const browser::Candidate
         if (pools.empty()) return {};
         const auto* pool = weighted(spaced.empty() ? pools : spaced, seed, [&](auto* row) { return occurrence(row->occurrence); });
         auto choices = candidates;
-        std::erase_if(choices, [&](auto id) { return rule_for(design.nodes, id)->poolId != pool->id; });
-        return weighted(choices, seed, [&](auto id) { return occurrence(rule_for(design.nodes, id)->occurrence); });
+        std::erase_if(choices, [&](auto id) { return rule(id)->poolId != pool->id; });
+        return weighted(choices, seed, [&](auto id) { return occurrence(rule(id)->occurrence); });
     };
     const auto assign = [&](Node& node, std::string_view family) {
         node.family = family == "specialRelic" ? "relic" : family;
@@ -614,7 +630,7 @@ bool populate(LifeMapGraph& graph, std::uint32_t& seed, const browser::Candidate
     }
     for (auto& node : nodes) {
         if (!node.family.empty()) continue;
-        const auto family = choose(node, families);
+        const auto family = choose(node, ordinary);
         if (family.empty()) return false;
         assign(node, family);
     }
@@ -730,10 +746,11 @@ std::optional<LifeMapGraph> action_graph(const RuntimeState& state, const browse
         .generationSeed = core::js::floor(seed), .generatorConfig = config,
         .generationContext = {identity.empty() ? std::nullopt : std::optional(identity), candidate.founderClassId}};
     if (!draw_routes(graph, seed)) return std::nullopt;
-    if (!config.design.enabled && !roll_legacy_families(graph, seed)) return std::nullopt;
+    const bool court = !state.compiledContent->mandates.empty();
+    if (!config.design.enabled && !roll_legacy_families(graph, seed, court)) return std::nullopt;
     apply_columns(graph, id, identity, candidate.founderClassId.has_value());
     const auto output = stock_outputs(state, identity);
-    if (config.design.enabled && !populate(graph, seed, candidate, output, identity)) return std::nullopt;
+    if (config.design.enabled && !populate(graph, seed, candidate, output, identity, court)) return std::nullopt;
     dedupe(graph);
     if (!config.design.enabled) place_legacy_rooms(graph, seed, candidate, output, identity);
     for (auto& node : graph.nodes) if (node.family != "relic") node.specialRelic.reset();

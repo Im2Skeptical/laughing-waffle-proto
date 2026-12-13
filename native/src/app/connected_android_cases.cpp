@@ -50,6 +50,22 @@ extern "C" JNIEXPORT void JNICALL Java_org_waffle_nativedemo_DevWaffleActivity_c
 
 namespace waffle::connected {
 
+bool openAndroidBuilds()
+{
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    if (!env) return false;
+    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!activity) return false;
+    auto type = env->GetObjectClass(activity);
+    const auto open = type ? env->GetMethodID(type, "openBuilds", "()V") : nullptr;
+    if (open) env->CallVoidMethod(activity, open);
+    const bool failed = env->ExceptionCheck();
+    if (failed) env->ExceptionClear();
+    env->DeleteLocalRef(type);
+    env->DeleteLocalRef(activity);
+    return open && !failed;
+}
+
 void pollAndroidCase(Session& session, Shell& shell)
 {
     if (!pending.load(std::memory_order_acquire) || session.busy() || session.suspended() ||

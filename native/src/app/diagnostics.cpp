@@ -144,7 +144,14 @@ std::string_view Diagnostics::exceptionText(const std::exception& failure) noexc
         "Incompatible case build. Open the case with its source version and commit",
         "Incompatible case GameState schema",
         "Incompatible case content. The captured configuration does not match its digest",
-        "Unknown case panel. Use atlas, settlement, life-map or life-decision", "Unknown case region",
+        "Unknown case panel. Use atlas, settlement, life-map, life-decision, regional-advance, settlement-advance, realm or moon",
+        "Unknown case region", "Case advancement panel needs an active Regional Stages settlement",
+        "Case panel needs an active Regional Stages run", "Case panel did not restore", "Reopened case snapshot digest differs",
+        "Prototype did not open the slot book", "Regional New Game opened the default ruleset",
+        "Prototype did not open Save and menu",
+        "Prototype save did not return to title", "Reload did not restore the prototype opening",
+        "Court did not show three offers", "Court did not stage into the tapped slot", "Court staged the wrong quote",
+        "Undo did not restore offers without changing live state", "Court checkout did not install the staged Mandate",
         "Case RNG does not match its snapshot", "Case exceeds the 8 MiB size limit",
     };
     for (const auto message : messages)

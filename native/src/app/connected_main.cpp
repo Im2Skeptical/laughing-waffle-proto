@@ -6,6 +6,7 @@
 #include "connected_smoke.hpp"
 #include "connected_latency.hpp"
 #include "connected_layout.hpp"
+#include "connected_stone.hpp"
 #include "connected_view.hpp"
 #include "demo_benchmark.hpp"
 #include "diagnostics.hpp"
@@ -39,7 +40,8 @@ struct Options {
     Launch launch;
     bool smoke{}, interactionSmoke{}, settlementSmoke{}, crestSmoke{}, runSmoke{}, direct{}, record{}, noMapEffects{};
     bool researchSmoke{}, timeInspectionSmoke{}, shellSmoke{}, shellPreferences{}, chaosSmoke{}, atlasStudy{}, benchmarkReduced{};
-    bool fitSmoke{};
+    bool fitSmoke{}, profileNewGameSmoke{};
+    std::optional<waffle::NewGameRuleset> newGameRuleset;
     std::filesystem::path lifeShop, vassalFixture, territoryFixture;
     unsigned frames{};
     int width = 1120, height = 640;
@@ -49,7 +51,7 @@ struct Options {
     std::filesystem::path saveSmokeDirectory;
 #if WAFFLE_DEV_CASES
     std::string casePath, casePanel, caseRegion, caseNode, caseTab, caseLabel, caseNote;
-    std::filesystem::path exportCase, starterCases;
+    std::filesystem::path exportCase, starterCases, cardRulesJson;
     std::optional<Second> caseSecond;
     bool caseCheck{}, caseToolsSmoke{};
 #endif
@@ -71,15 +73,22 @@ bool parse(int argc, char** argv, Options& options)
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
         if (arg == "--smoke") options.smoke = true;
+        else if (arg == "--profile-new-game-smoke") options.profileNewGameSmoke = true;
+        else if (arg == "--new-game-ruleset" && i + 1 < argc) {
+            options.newGameRuleset = waffle::parseNewGameRuleset(argv[++i]);
+            if (!options.newGameRuleset) return false;
+        }
 #if WAFFLE_DEVELOPMENT
         else if (arg == "--reload-smoke") options.reloadSmoke = true;
         else if (arg == "--force-startup-crash") options.forceStartupCrash = true;
 #endif
 #if WAFFLE_DEV_CASES
+        else if (arg == "--regional-stages") options.launch.regionalStages = true;
         else if (arg == "--case" && i + 1 < argc) options.casePath = argv[++i];
         else if (arg == "--export-case" && i + 1 < argc) options.exportCase = std::filesystem::u8path(argv[++i]);
         else if (arg == "--make-starter-cases" && i + 1 < argc) options.starterCases = std::filesystem::u8path(argv[++i]);
         else if (arg == "--case-check") options.caseCheck = true;
+        else if (arg == "--card-rules-json" && i + 1 < argc) options.cardRulesJson = std::filesystem::u8path(argv[++i]);
         else if (arg == "--case-tools-smoke") options.caseToolsSmoke = true;
         else if (arg == "--case-panel" && i + 1 < argc) options.casePanel = argv[++i];
         else if (arg == "--case-region" && i + 1 < argc) options.caseRegion = argv[++i];
@@ -141,7 +150,7 @@ bool parse(int argc, char** argv, Options& options)
         } else return false;
     }
     return (!options.fitSmoke || !options.frames) &&
-        !(options.frames && (options.smoke || options.interactionSmoke || options.shellSmoke || options.shellPreferences ||
+        !(options.frames && (options.smoke || options.interactionSmoke || options.shellSmoke || options.shellPreferences || options.profileNewGameSmoke ||
         options.settlementSmoke || options.researchSmoke || options.crestSmoke || options.runSmoke ||
         options.timeInspectionSmoke || options.chaosSmoke || !options.lifeShop.empty() || !options.territoryFixture.empty() || !options.capture.empty())) &&
 #if WAFFLE_DEVELOPMENT
@@ -158,16 +167,16 @@ bool parse(int argc, char** argv, Options& options)
         (!options.benchmarkReduced || options.frames) &&
         (!options.atlasStudy || !options.capture.empty()) &&
         (options.startupProfile.empty() || (!options.frames && !options.smoke && !options.interactionSmoke &&
-            !options.shellSmoke && !options.shellPreferences && !options.settlementSmoke && !options.researchSmoke &&
+            !options.shellSmoke && !options.shellPreferences && !options.profileNewGameSmoke && !options.settlementSmoke && !options.researchSmoke &&
             !options.crestSmoke && !options.runSmoke && !options.timeInspectionSmoke && !options.chaosSmoke &&
             options.capture.empty() && options.saveSmokeDirectory.empty() && options.launch.save.empty() &&
             options.lifeShop.empty() && options.vassalFixture.empty() && options.territoryFixture.empty()));
 }
 
-bool scripted(const Options& options)
+bool scripted(const Options& options, bool includeFit = true)
 {
-    return options.fitSmoke || options.interactionSmoke || options.settlementSmoke || options.researchSmoke || options.crestSmoke ||
-        options.runSmoke || options.timeInspectionSmoke || options.shellSmoke || options.shellPreferences ||
+    return (includeFit && options.fitSmoke) || options.interactionSmoke || options.settlementSmoke || options.researchSmoke || options.crestSmoke ||
+        options.runSmoke || options.timeInspectionSmoke || options.shellSmoke || options.shellPreferences || options.profileNewGameSmoke ||
 #if WAFFLE_DEV_CASES
         options.caseToolsSmoke ||
 #endif
@@ -194,9 +203,47 @@ bool validCaseOptions(const Options& options)
     const bool metadata = options.caseSecond || !options.casePanel.empty() || !options.caseRegion.empty() ||
         !options.caseNode.empty() || !options.caseTab.empty() || !options.caseLabel.empty() || !options.caseNote.empty();
     return modes <= 1 && (!metadata || exporting) && (!options.caseCheck || opening) &&
-        (!modes || (!options.smoke && !scripted(options) && !options.frames && options.saveSmokeDirectory.empty() &&
+        (!modes || (!options.smoke && !scripted(options, false) && (!options.fitSmoke || options.caseCheck) &&
+            !options.frames && options.saveSmokeDirectory.empty() &&
             options.latencyFixture.empty() && options.startupProfile.empty() && (!options.direct || exporting) &&
             (options.capture.empty() || options.caseCheck)));
+}
+
+// Writes every gamepiece's rules reading for card-rules-parity.mjs.
+void writeCardRules(const Options& options)
+{
+    Session session;
+    session.open(options.launch);
+    waitFor(session, [&] { return !session.opening(); }, {});
+    const auto quote = [](std::string_view text) {
+        std::string out = "\"";
+        for (const char c : text) {
+            if (c == '"' || c == '\\') { out += '\\'; out += c; }
+            else if (c == '\n') out += "\\n";
+            else out += c;
+        }
+        return out + "\"";
+    };
+    std::string json = "{";
+    bool first = true;
+    for (const auto& id : session.gamepieceIds()) {
+        const auto rules = session.cardRules(id);
+        if (!rules) continue;
+        json += std::string(first ? "" : ",") + "\n" + quote(id) + ":{\"type\":" + quote(rules->type) +
+            ",\"classLabel\":" + quote(rules->classLabel) + ",\"trigger\":" + quote(rules->trigger) +
+            ",\"flavour\":" + quote(rules->flavour) + ",\"effects\":[";
+        for (std::size_t i = 0; i < rules->effects.size(); ++i)
+            json += std::string(i ? "," : "") + "[" + quote(rules->effects[i].timing) + "," + quote(rules->effects[i].text) + "]";
+        json += "],\"requirements\":[";
+        for (std::size_t i = 0; i < rules->requirements.size(); ++i) json += std::string(i ? "," : "") + quote(rules->requirements[i]);
+        json += "],\"mechanics\":[";
+        for (std::size_t i = 0; i < rules->mechanics.size(); ++i) json += std::string(i ? "," : "") + quote(rules->mechanics[i].name);
+        json += "]}";
+        first = false;
+    }
+    json += "\n}\n";
+    check(SDL_SaveFile(options.cardRulesJson.string().c_str(), json.data(), json.size()), SDL_GetError());
+    std::printf("Card rules written for %zu gamepieces\n", session.gamepieceIds().size());
 }
 
 void exportCaseFromLaunch(const Options& options)
@@ -221,9 +268,10 @@ void exportCaseFromLaunch(const Options& options)
     intent.tab = options.caseTab;
     const auto& displayed = *session.displayed();
     const auto life = session.lifeMap(true);
-    if (intent.panel == CasePanel::settlement) {
+    if (intent.panel == CasePanel::settlement || intent.panel == CasePanel::settlementAdvance ||
+        intent.panel == CasePanel::regionalAdvance) {
         if (intent.region.empty()) intent.region = displayed.capital;
-        if (intent.tab.empty()) intent.tab = "overview";
+        if (intent.panel == CasePanel::settlement && intent.tab.empty()) intent.tab = "overview";
     }
     if (intent.panel == CasePanel::lifeDecision && intent.node.empty()) intent.node = life.current;
     const auto region = std::ranges::find(displayed.regions, intent.region, &Region::id);
@@ -237,8 +285,11 @@ void exportCaseFromLaunch(const Options& options)
 
 bool automated(const Options& options)
 {
-    return !options.capture.empty() || scripted(options) || options.frames || !options.startupProfile.empty() ||
-        !options.latencyFixture.empty();
+    return options.smoke || !options.capture.empty() || scripted(options) || options.frames ||
+#if WAFFLE_DEV_CASES
+        options.caseCheck ||
+#endif
+        !options.startupProfile.empty() || !options.latencyFixture.empty();
 }
 
 struct Graphics {
@@ -620,6 +671,10 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         exportCaseFromLaunch(options);
         return 0;
     }
+    if (!options.cardRulesJson.empty()) {
+        writeCardRules(options);
+        return 0;
+    }
     if (!options.casePath.empty()) options.launch.caseFile = std::make_shared<CaseFile>(readCase(options.casePath));
 #endif
     const auto latency = options.latencyFixture.empty() ? std::nullopt :
@@ -658,11 +713,21 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     if (options.timeInspectionSmoke) SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    bool testWindowHidden = false;
 #if defined(__ANDROID__)
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#else
+    if (isAutomated) {
+        SDL_SetHintWithPriority(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0", SDL_HINT_OVERRIDE);
+        const auto* testWindow = SDL_getenv("WAFFLE_TEST_WINDOW");
+        // CTest supplies the hidden default even when the verifier requests shown windows.
+        testWindowHidden = testWindow && std::string_view(testWindow) == "hidden" &&
+            !SDL_getenv("WAFFLE_TEST_SHOW_WINDOWS");
+    }
 #endif
     check(SDL_Init(SDL_INIT_VIDEO), SDL_GetError());
-    const auto flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY
+    const auto flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+        (testWindowHidden ? SDL_WINDOW_HIDDEN : 0)
 #if defined(__ANDROID__)
         | SDL_WINDOW_FULLSCREEN
 #endif
@@ -678,7 +743,12 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
     auto preparingArt = std::async(std::launch::async, prepareArtwork);
     diagnostics.phase("Reading save slots and device preferences");
     TemporarySaves temporary;
-    if ((isScripted || profiling || latency) && options.capture.empty()) {
+    const bool disposableSaves = isScripted || profiling || latency
+#if WAFFLE_DEV_CASES
+        || options.caseCheck
+#endif
+        ;
+    if (disposableSaves && options.capture.empty()) {
         const auto parent = latency ? std::filesystem::absolute(std::filesystem::u8path(options.latencyReport)).parent_path() :
             std::filesystem::temp_directory_path();
         const auto path = parent /
@@ -687,12 +757,15 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         temporary.directory = path;
     }
     const auto store = !options.capture.empty() ?
-        SaveSlots(std::filesystem::u8path(options.capture) / "saves") : isScripted || profiling || latency ?
+        SaveSlots(std::filesystem::u8path(options.capture) / "saves") : disposableSaves ?
         SaveSlots(temporary.directory / "saves") : SaveSlots::forUser();
-    Shell shell(session, selection, store, !isAutomated || options.shellSmoke, &diagnostics);
-    if (!profiling
+    const auto ruleset = options.newGameRuleset.value_or(!isAutomated || options.profileNewGameSmoke
+        ? waffle::profileNewGameRuleset() : waffle::NewGameRuleset::standard);
+    const bool shellFlow = options.shellSmoke || options.profileNewGameSmoke;
+    Shell shell(session, selection, store, !isAutomated || shellFlow, &diagnostics, ruleset);
+    if (!profiling && !options.profileNewGameSmoke
 #if WAFFLE_DEV_CASES
-        && !options.caseToolsSmoke
+        && !options.caseToolsSmoke && !(options.launch.regionalStages && options.shellSmoke)
 #endif
     ) {
 #if WAFFLE_DEV_CASES
@@ -701,18 +774,21 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
             waitFor(session, [&] { return session.liveSnapshot() != nullptr; }, {});
         } else
 #endif
-        if (!isAutomated && options.direct && options.launch.save.empty()) shell.start(std::to_string(options.launch.seed));
+        if (!isAutomated && options.direct && options.launch.save.empty() && !options.launch.regionalStages)
+            shell.start(std::to_string(options.launch.seed));
         else if (isAutomated || options.direct) shell.open(options.launch);
     }
     diagnostics.phase("Initializing RmlUi");
     const bool paced = SDL_SetRenderVSync(graphics.renderer, isAutomated && !profiling && !latency ? 0 : 1);
     if (latency) check(paced, "Input latency fixture requires renderer vsync");
     graphics.bridge = std::make_unique<SdlRmlRenderer>(graphics.renderer, waffle::gameAssetPath(""));
+    graphics.bridge->SetUiRoot(waffle::gameAssetPath("ui/"));
     Rml::SetSystemInterface(&system);
     Rml::SetFileInterface(&files);
     Rml::SetRenderInterface(graphics.bridge.get());
     check(Rml::Initialise(), "Could not initialize RmlUi");
     graphics.initialized = true;
+    registerStoneDecorator();
     int width{}, height{};
     check(SDL_GetRenderOutputSize(graphics.renderer, &width, &height), SDL_GetError());
     auto* context = Rml::CreateContext("connected", {width, height});
@@ -720,7 +796,8 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
     diagnostics.phase("Preparing startup artwork");
     auto art = preparingArt.get();
     installArtworkTextures(*graphics.bridge, art);
-    View view(*context, graphics.renderer, session, selection, shell, std::move(art), *graphics.bridge, options.phonePreset);
+    View view(*context, graphics.renderer, session, selection, shell, std::move(art), *graphics.bridge,
+        options.phonePreset, testWindowHidden);
     if (options.frames) view.setBenchmarkDisplay(options.noMapEffects ? stillMap : MapGraphics{}, options.benchmarkReduced);
     const auto present = [&] {
         paint(view, system.clock, start);
@@ -735,14 +812,32 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
 #if WAFFLE_DEV_CASES
     if (options.caseCheck) {
         if (!options.capture.empty()) std::filesystem::create_directories(std::filesystem::u8path(options.capture));
-        waitFor(session, [&] { return view.caseVisualReady(); }, [&](const char*) {
+        const auto presentCase = [&](const char*) {
             shell.update();
             present();
-        });
+        };
+        waitFor(session, [&] { return view.caseVisualReady(); }, presentCase);
+        const auto& file = *options.launch.caseFile;
+        const bool resumesDecision = session.lifePending() &&
+            (file.intent.panel == CasePanel::lifeMap || file.intent.panel == CasePanel::lifeDecision);
+        const auto openedSecond = session.displayed()->second;
+        if (resumesDecision) {
+            // The regular Life view advances a saved pending decision before
+            // showing its recap. Check the case origin while it is still open.
+            checkCaseOrigin(session, view, file);
+            waitFor(session, [&] {
+                const auto* recap = session.lifeResolution();
+                return recap && recap->ready;
+            }, presentCase);
+        }
         for (unsigned frame = 0; frame < 24; ++frame) {
             shell.update();
             present();
             SDL_Delay(17);
+        }
+        if (options.fitSmoke) {
+            checkScreenFit(view, casePanelName(options.launch.caseFile->intent.panel));
+            std::printf("Fit check passed panel=%s\n", casePanelName(options.launch.caseFile->intent.panel).data());
         }
         if (!options.capture.empty()) {
             paint(view, system.clock, start);
@@ -750,7 +845,23 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
                 SDL_RenderReadPixels(graphics.renderer, nullptr), SDL_DestroySurface);
             check(surface && SDL_SavePNG(surface.get(), (options.capture + "/case.png").c_str()), SDL_GetError());
         }
-        checkCaseReplay(session, view, *options.launch.caseFile);
+        if (options.fitSmoke && !resumesDecision && file.intent.panel == CasePanel::lifeDecision)
+            courtPlacementSmoke(session, view, [&](const char* label) {
+                present();
+                if (!label) return;
+                checkScreenFit(view, label);
+                if (options.capture.empty()) return;
+                const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
+                    SDL_RenderReadPixels(graphics.renderer, nullptr), SDL_DestroySurface);
+                check(surface && SDL_SavePNG(surface.get(), (options.capture + "/" + label + ".png").c_str()), SDL_GetError());
+            });
+        if (resumesDecision) {
+            const auto second = session.displayed()->second;
+            check(session.liveDigest() == session.replayDigest(second), "Resumed case recap differs from replay");
+            std::printf("Case check passed second=%llu panel=%s recapSecond=%llu\n",
+                static_cast<unsigned long long>(openedSecond), casePanelName(file.intent.panel).data(),
+                static_cast<unsigned long long>(second));
+        } else checkCaseReplay(session, view, file);
         check(shell.autosave(), "Disposable case blocked on save");
         check(shell.returnToTitle(), "Disposable case could not close");
         return 0;
@@ -814,13 +925,14 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
             saveFrame(filename.str());
         };
         const auto frame = [&](const char* capture) {
-            if (options.shellSmoke) shell.update();
+            if (shellFlow) shell.update();
             const std::string_view label = capture ? capture : "";
             if (options.record && label == "04-forecast-edit") recordActive = true;
-            if (capture && !options.capture.empty() && label != "06-forecast-running" && !label.starts_with("n04k-live-")) {
+            if (capture && !options.capture.empty() && label != "06-forecast-running" &&
+                !label.starts_with("n04k-live-") && !label.starts_with("anim-")) {
                 // Settle decorative motion before capturing the named state.
                 for (int frame = 0; frame < 18; ++frame) {
-                    if (options.shellSmoke) shell.update();
+                    if (shellFlow) shell.update();
                     else session.update();
                     if (recordActive) {
                         paint(view, system.clock, start);
@@ -846,7 +958,8 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         if (options.caseToolsSmoke) view.caseToolsSmoke(frame);
         else
 #endif
-        if (options.atlasStudy) atlasCapture(session, view, frame);
+        if (options.profileNewGameSmoke) regionalShellSmoke(session, view, frame, store, true);
+        else if (options.atlasStudy) atlasCapture(session, view, frame);
         else if (lifeSmoke) lifeMapSmoke(session, view, frame, store, options.lifeShop);
         else if (vassalSmoke) vassalDecisionSmoke(session, view, frame, store, options.vassalFixture);
         else if (options.settlementSmoke) settlementSmoke(session, view, frame);
@@ -855,6 +968,9 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         else if (options.crestSmoke) crestSmoke(session, view, frame);
         else if (options.runSmoke) runSmoke(session, view, frame, store);
         else if (options.timeInspectionSmoke) timeInspectionSmoke(session, view, frame);
+#if WAFFLE_DEV_CASES
+        else if (options.shellSmoke && options.launch.regionalStages) regionalShellSmoke(session, view, frame, store, false);
+#endif
         else if (options.shellSmoke) shellRecoverySmoke(session, view, frame, store);
         else if (options.shellPreferences) shellPreferencesSmoke(session, view, frame);
         else if (territory) territorySmoke(session, view, frame, store, options.territoryFixture);
@@ -894,14 +1010,14 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
             }
 #endif
 #if !defined(__ANDROID__)
-            if (event.type == SDL_EVENT_WINDOW_MINIMIZED) lifecycle.suspend();
-            if (event.type == SDL_EVENT_WINDOW_RESTORED) lifecycle.foreground();
+            if (!testWindowHidden && event.type == SDL_EVENT_WINDOW_MINIMIZED) lifecycle.suspend();
+            if (!testWindowHidden && event.type == SDL_EVENT_WINDOW_RESTORED) lifecycle.foreground();
 #else
             if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || event.type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED ||
                 event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
                 surfaceChangedAt = SDL_GetTicks();
 #endif
-            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) lifecycle.focusLost();
+            if (!testWindowHidden && event.type == SDL_EVENT_WINDOW_FOCUS_LOST) lifecycle.focusLost();
             if (event.type == SDL_EVENT_RENDER_DEVICE_RESET || event.type == SDL_EVENT_RENDER_TARGETS_RESET) {
                 diagnostics.warning(event.type == SDL_EVENT_RENDER_DEVICE_RESET ? "Render device reset" : "Render targets reset");
                 lifecycle.resetDisplay();
@@ -1014,11 +1130,12 @@ int main(int argc, char** argv)
     ) {
         std::fputs("Usage: waffle_native_game [--version] [--seed N | --load browser.json] "
                    "[--device pixel6pro|phone20x9] [--size WIDTH HEIGHT] [--fit-smoke] "
+                   "[--new-game-ruleset standard|regional-stages] [--profile-new-game-smoke] "
 #if WAFFLE_DEVELOPMENT
                    "[--reload-smoke] [--force-startup-crash] "
 #endif
 #if WAFFLE_DEV_CASES
-                   "[--case FILE [--case-check [--capture DIR]]] [--export-case FILE [--case-second N] "
+                   "[--regional-stages] [--case FILE [--case-check [--capture DIR]]] [--export-case FILE [--case-second N] "
                    "[--case-panel PANEL] [--case-region ID] [--case-node ID] [--case-tab TAB] [--case-label LABEL] "
                    "[--case-note NOTE]] [--make-starter-cases DIR] [--case-tools-smoke] "
 #endif

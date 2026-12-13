@@ -11,10 +11,11 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(EventKind::count
     "externalTrade", "challengeCompleted", "settlementLost", "crisisResolved",
     "scheduledActivation", "practiceResolved", "phaseResolved", "candidateDevelopmentBanked",
     "populationConverted", "activated", "discharged", "chargeGained", "cascadeDeferred",
-    "dischargeBlocked", "cascadeSafetyCap",
+    "dischargeBlocked", "cascadeSafetyCap", "stageAdvanced",
 };
-constexpr std::array<std::string_view, 10> activationNames{
+constexpr std::array<std::string_view, activation_count> activationNames{
     "season", "birth", "food", "housing", "faith", "migration", "death", "charge", "passive", "crisis",
+    "work", "feast", "growth", "rite", "influence", "reckoning",
 };
 constexpr std::array<std::string_view, 4> seasonNames{"spring", "summer", "autumn", "winter"};
 constexpr std::array<std::string_view, 3> poolNames{"common", "scholar", "warrior"};

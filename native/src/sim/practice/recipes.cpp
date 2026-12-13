@@ -221,10 +221,19 @@ bool plan_population(const RuntimeState& state, SiteId siteId, const Site& site,
     const auto& d = site.detailedState;
     const auto faction = slot.allegiance.value_or(FactionId{});
     const auto& t = state.compiledContent->tables;
+    const auto timing = def.activation.type >= Activation::work
+        ? state.compiledContent->originalLunarTiming[def.id.value] : def.activation.type;
     if (def.populationCondition == PopulationCondition::housed && population(state, siteId) > housing(state, site)) return false;
-    if (def.populationCondition == PopulationCondition::relief &&
-        (!d.mealRelief || d.mealRelief->tSec != state.hot.tSec || d.mealRelief->faction != faction ||
-            d.mealRelief->amount <= 0 || !d.mealRelief->fullyFed)) return false;
+    if (def.populationCondition == PopulationCondition::stageSupplied &&
+        !regional::needs_met(state.regionalStages->regions[site.regionId.value])) return false;
+    if (def.populationCondition == PopulationCondition::relief || def.populationCondition == PopulationCondition::fed) {
+        const auto& turn = state.hot.civilization.currentMoonTurn;
+        if (state.regionalStages && !turn) return false;
+        const auto mealSec = state.regionalStages ? turn->startedSec + 1 : state.hot.tSec;
+        if (!d.mealRelief || d.mealRelief->tSec != mealSec || !d.mealRelief->fullyFed) return false;
+        if (def.populationCondition == PopulationCondition::relief &&
+            (d.mealRelief->faction != faction || d.mealRelief->amount <= 0)) return false;
+    }
     auto& scratch = population_scratch();
     if (def.populationConsume || def.populationRequire)
         settlement::collect_population(state, d.populationByClass, scratch.bins);
@@ -281,12 +290,14 @@ bool plan_population(const RuntimeState& state, SiteId siteId, const Site& site,
             break;
         }
         if (!target) return false;
-        select(state, scratch, filter, faction, amount(state, siteId, site, def, worker, mods, effects[effectIndex], def.activation.type));
+        const bool tripled = state.regionalStages && state.regionalStages->tripledOutput == regional::Output::conversion;
+        const auto output = amount(state, siteId, site, def, worker, mods, effects[effectIndex], timing);
+        select(state, scratch, filter, faction, output * (tripled ? 3 : 1));
         // Each supporting Structure can add only the people still eligible.
         Buffer<StockInput, 32> consume, require;
         for (const auto* support : supports) {
             if (support->reach || (support->query && support->query->pool != def.pool) ||
-                (support->activation && support->activation != def.activation.type) ||
+                (support->activation && support->activation != timing) ||
                 (support->train && support->train != effect->train)) continue;
             if (support->consumeTrait && !std::ranges::any_of(t.view(def.consume), [&](const auto& cost) {
                 return has(t.view(cost.traits), *support->consumeTrait);
@@ -307,7 +318,7 @@ bool plan_population(const RuntimeState& state, SiteId siteId, const Site& site,
                 if (support->filter->kind) combined.kind = support->filter->kind;
                 if (support->filter->specialty) combined.specialty = support->filter->specialty;
             }
-            auto left = support->amount.value_or(0);
+            auto left = support->amount.value_or(0) * (tripled ? 3 : 1);
             const auto desired = left;
             for (const auto& bin : scratch.bins) {
                 if (left <= 0) break;
@@ -345,7 +356,7 @@ double transform(RuntimeState& state, SiteId target, std::span<const PopulationB
         if (specialty) bin.key.specialty = state.populationVocabulary.specialties[1 + static_cast<std::size_t>(*specialty)];
         scratch.bins.push_back(bin);
     }
-    settlement::write_population_bins(state, target, scratch.bins, scratch.ledger);
+    settlement::write_population_bins(state, target, scratch.bins, scratch.ledger, true, settlement::PopulationCause::conversion);
     return count;
 }
 
@@ -356,7 +367,7 @@ void apply_population(RuntimeState& state, SiteId siteId, Site& site, const Prac
     if (!scratch.victims.empty()) {
         settlement::collect_population(state, site.detailedState.populationByClass, scratch.bins);
         settlement::remove_population(scratch.bins, scratch.victims, scratch.removed);
-        settlement::write_population_bins(state, siteId, scratch.bins, scratch.ledger);
+        settlement::write_population_bins(state, siteId, scratch.bins, scratch.ledger, true, settlement::PopulationCause::otherDeath);
         const auto deaths = number_of_people(scratch.removed);
         if (deaths > 0) {
             auto& history = site.detailedState.history;
@@ -455,6 +466,13 @@ void generate(RuntimeState& state, const Site& site, Index<PracticeSlot> slotInd
 {
     const auto& slot = state.tables.at(slotIndex);
     const auto& def = definition(state, slot.practiceId);
+    if (state.regionalStages) {
+        const auto channel = state.regionalStages->tripledOutput;
+        if (channel >= regional::Output::edible && channel <= regional::Output::currency) {
+            const auto trait = state.find_id<TraitId>(regional::output_names[static_cast<unsigned>(channel)]);
+            if (has(state.compiledContent->tables.view(def.stockTraits), trait)) amount *= 3;
+        }
+    }
     auto& stock = state.practiceStock[slotIndex.value];
     const auto before = std::max(0.0, stock.value_or(0));
     stock = std::max(before, std::min(stock_capacity(state, site, slotIndex, scholar),
@@ -526,7 +544,8 @@ void apply_effect(RuntimeState& state, SiteId siteId, Site& site, Index<Practice
         break;
     }
     case EffectOp::addHousingForPhase:
-        add_phase_modifier(state, civ.phaseModifiers.housingByRegion, state.practiceRecipeStorage.housing, site.regionId, amount);
+        if (!state.regionalStages)
+            add_phase_modifier(state, civ.phaseModifiers.housingByRegion, state.practiceRecipeStorage.housing, site.regionId, amount);
         break;
     case EffectOp::reduceLocalFoodRequirement:
         add_phase_modifier(state, civ.phaseModifiers.foodByRegion, state.practiceRecipeStorage.food, site.regionId, amount);
@@ -788,7 +807,9 @@ bool attempt(RuntimeState& state, Candidate candidate, Activation activation, bo
         return false;
     };
     const auto& v = state.practiceVocabulary;
-    if (activation == Activation::death && def.activation.conditions &&
+    const auto effectTiming = activation >= Activation::work
+        ? state.compiledContent->originalLunarTiming[def.id.value] : activation;
+    if (effectTiming == Activation::death && def.activation.conditions &&
         !conditions(state, site, def, worker, def.activation.conditions->death, localOnly)) return fail(v.unmetCondition);
     if (!conditions(state, site, def, worker, def.condition, localOnly))
         return fail(def.scholarRequired.value_or(false) && !worker.scholar ? v.requiresScholar : v.unmetCondition);
@@ -802,7 +823,7 @@ bool attempt(RuntimeState& state, Candidate candidate, Activation activation, bo
         const auto root = scheduled_event(state, site, def, activation);
         RootScope scope(state.hot.civilization.practiceEvents, root);
         const auto output = amount(state, candidate.site, site, def, worker, mods,
-                                   t.view(def.effects).front(), activation);
+                                   t.view(def.effects).front(), effectTiming);
         generate(state, site, index, output + 0.0, worker.scholar);
         finish_resolution(state, site, slot.slot, def, false, {});
         return true;
@@ -845,7 +866,7 @@ bool attempt(RuntimeState& state, Candidate candidate, Activation activation, bo
     if (!external.ok) return fail(v.noExternalTarget);
     const auto root = parent ? *parent : scheduled_event(state, site, def, activation);
     RootScope scope(state.hot.civilization.practiceEvents, root);
-    resolve(state, candidate, site, index, def, worker, stock, population, mods, activation, parent.has_value(), external);
+    resolve(state, candidate, site, index, def, worker, stock, population, mods, effectTiming, parent.has_value(), external);
     return true;
 }
 
@@ -862,7 +883,12 @@ void activate(RuntimeState& state, content::Activation activation, std::optional
     const auto& tables = state.compiledContent->tables;
     const auto& index = state.practiceListeners;
     if (state.hot.rulesetId && stage != content::Stage::postRouting && stage != content::Stage::afterMeals) {
-        const auto upkeepTiming = currentSeason ? activation_count + static_cast<std::size_t>(*currentSeason) : timing;
+        // The existing Structure upkeep timing follows the new phase that owns its work.
+        constexpr std::array upkeepPhases{Activation::housing, Activation::food, Activation::birth,
+            Activation::faith, Activation::migration, Activation::death};
+        const auto upkeepTiming = currentSeason ? original_activation_count + static_cast<std::size_t>(*currentSeason)
+            : activation >= Activation::work ? static_cast<std::size_t>(upkeepPhases[timing - original_activation_count])
+            : timing;
         for (const auto& candidate : index.upkeep[upkeepTiming]) {
             const auto& site = settlement::site_at(state, candidate.site);
             auto& cell = state.tables.at(candidate.cell);

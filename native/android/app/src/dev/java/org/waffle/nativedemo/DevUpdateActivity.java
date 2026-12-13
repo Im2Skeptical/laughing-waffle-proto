@@ -5,6 +5,7 @@ import android.app.ActivityManager;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
@@ -15,6 +16,7 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.format.DateUtils;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -24,8 +26,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.File;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
 /**
@@ -115,7 +119,7 @@ public class DevUpdateActivity extends Activity {
 
     private void showOffer(JSONObject slot, List<JSONObject> slots) {
         List<String> stale = updates.staleLanes(slot);
-        reset("Update from the desktop", describe(slot) + "\nChanged: " + String.join(", ", stale)
+        reset("Update from the desktop", DevUpdates.buildTitle(slot) + "\nChanged: " + String.join(", ", stale)
             + (stale.contains("code") ? "\nCode changes reinstall Laughing Waffle Dev. It restarts when that finishes." : ""));
         addAction("Update", true, () -> confirmAndApply(slot.optString("slot")));
         addAction("Not now", false, () -> {
@@ -127,40 +131,71 @@ public class DevUpdateActivity extends Activity {
 
     private void showPicker(List<JSONObject> slots) {
         String current = updates.currentSlot();
-        reset("Desktop builds", slots.isEmpty()
-            ? "The desktop has no published builds. Run phone.ps1 -Lane publish there."
-            : "Dev app: " + (current.isEmpty() ? "unknown" : current) + ". Laughing Waffle: "
-                + playerVersion() + ".");
+        reset("Playing in Dev: " + updates.currentBuildTitle(slots), "Laughing Waffle: " + playerVersion());
         list.setVisibility(View.VISIBLE);
-        for (JSONObject slot : slots) {
-            List<String> stale = updates.staleLanes(slot);
-            boolean here = slot.optString("slot").equals(current);
-            TextView label = new TextView(this);
-            label.setTextSize(15);
-            label.setPadding(0, dp(10), 0, dp(2));
-            label.setText((here ? "\u2022 " : "") + describe(slot));
-            listItems.addView(label);
-            LinearLayout row = new LinearLayout(this);
-            Button dev = new Button(this);
-            dev.setAllCaps(false);
-            dev.setText(stale.isEmpty() ? "Dev: loaded" : "Load in Dev (" + String.join(", ", stale) + ")");
-            dev.setEnabled(!stale.isEmpty());
-            dev.setOnClickListener(v -> confirmAndApply(slot.optString("slot")));
-            row.addView(dev);
-            String state = updates.playerState(slot, playerSha);
-            Button player = new Button(this);
-            player.setAllCaps(false);
-            player.setText(state == null ? "No Laughing Waffle APK"
-                : state.equals("installed") ? "Laughing Waffle: installed"
-                : state.equals("older") ? "Laughing Waffle: older than installed"
-                : state.equals("install") ? "Install Laughing Waffle" : "Update Laughing Waffle");
-            player.setEnabled("install".equals(state) || "update".equals(state));
-            player.setOnClickListener(v -> installPlayer(slot.optString("slot")));
-            row.addView(player);
-            listItems.addView(row);
+        if (slots.isEmpty()) {
+            listItems.addView(reading("The desktop has no published builds. Run phone.ps1 -Lane publish there.", 14, true));
+        } else {
+            List<JSONObject> ordered = new ArrayList<>(slots);
+            ordered.sort(Comparator.comparing((JSONObject slot) -> !slot.optString("slot").equals(current))
+                .thenComparing(Comparator.comparingLong(DevUpdateActivity::publishedMillis).reversed()));
+            long cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(14);
+            List<JSONObject> older = new ArrayList<>();
+            for (JSONObject slot : ordered) {
+                boolean here = slot.optString("slot").equals(current);
+                if (here || publishedMillis(slot) >= cutoff) addBuild(slot, here);
+                else older.add(slot);
+            }
+            if (!older.isEmpty()) {
+                Button showOlder = actionButton("Show " + older.size() + " older builds", false, () -> {
+                    listItems.removeViewAt(listItems.getChildCount() - 1);
+                    for (JSONObject slot : older) addBuild(slot, false);
+                });
+                listItems.addView(showOlder);
+            }
         }
         if (updates.playerInfo() != null) addAction("Open Laughing Waffle", false, this::openPlayer);
         addAction("Close", false, this::finish);
+    }
+
+    private void addBuild(JSONObject slot, boolean here) {
+        String name = slot.optString("slot");
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(12), dp(8), dp(12), dp(3));
+        if (here) row.setBackgroundColor(0x3459a984);
+        LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-1, -2);
+        spacing.bottomMargin = dp(4);
+        listItems.addView(row, spacing);
+
+        TextView label = reading(DevUpdates.buildTitle(slot), 18, false);
+        label.setTypeface(Typeface.DEFAULT_BOLD);
+        label.setAccessibilityHeading(true);
+        row.addView(label);
+        String note = slot.optString("note");
+        if (!note.trim().isEmpty()) row.addView(reading(note, 14, false));
+        row.addView(reading(describe(slot), 12, true));
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(getResources().getConfiguration().screenWidthDp < 455
+            ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        row.addView(buttons);
+        List<String> stale = here ? updates.staleLanes(slot) : List.of();
+        Button dev = actionButton(!here ? "Play in Dev" : stale.isEmpty()
+            ? "Playing" : "Update (" + String.join(", ", stale) + ")", true, () -> confirmAndApply(name));
+        dev.setEnabled(!here || !stale.isEmpty());
+        buttons.addView(dev);
+
+        String player = updates.playerState(slot, playerSha);
+        if ("older".equals(player)) {
+            TextView older = reading("Laughing Waffle: older than installed", 12, true);
+            older.setPadding(dp(10), dp(4), 0, dp(4));
+            older.setEnabled(false);
+            buttons.addView(older);
+        } else if ("install".equals(player) || "update".equals(player)) {
+            buttons.addView(actionButton("install".equals(player) ? "Install as Laughing Waffle"
+                : "Update Laughing Waffle", false, () -> installPlayer(name)));
+        }
     }
 
     private String playerVersion() {
@@ -293,24 +328,44 @@ public class DevUpdateActivity extends Activity {
         }, "waffle-dev-update").start();
     }
 
-    private String describe(JSONObject slot) {
-        String when = "";
+    private static long publishedMillis(JSONObject slot) {
         try {
-            long millis = Instant.parse(slot.optString("publishedAt")).toEpochMilli();
-            when = " · " + DateUtils.getRelativeTimeSpanString(millis, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS);
+            return Instant.parse(slot.optString("publishedAt")).toEpochMilli();
         } catch (RuntimeException ignored) {
-            // Older or hand-written slots may not carry a time.
+            return 0;
         }
-        String name = slot.optString("slot");
-        String branch = slot.optString("branch", name);
-        // Slots default to the branch; name a custom slot (-Slot) explicitly.
-        String label = branch.replaceAll("[^A-Za-z0-9._-]", "-").equals(name) ? branch : name + " (" + branch + ")";
-        return String.format(Locale.ROOT, "%s · %s · v%s%s", label,
-            slot.optString("revision"), slot.optString("appVersion"), when);
+    }
+
+    private static String describe(JSONObject slot) {
+        List<String> parts = new ArrayList<>();
+        parts.add(slot.optString("branch", slot.optString("slot")));
+        String revision = slot.optString("revision");
+        String commit = revision.replaceFirst("\\+dirty$", "");
+        if (!commit.isEmpty()) parts.add(commit.substring(0, Math.min(8, commit.length())));
+        if (slot.optBoolean("dirty") || revision.endsWith("+dirty")) parts.add("uncommitted");
+        String version = slot.optString("appVersion");
+        if (!version.isEmpty()) parts.add("v" + version);
+        long when = publishedMillis(slot);
+        if (when != 0) parts.add(DateUtils.getRelativeTimeSpanString(when, System.currentTimeMillis(),
+            DateUtils.MINUTE_IN_MILLIS).toString());
+        return String.join(" · ", parts);
+    }
+
+    private TextView reading(String text, int size, boolean muted) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(size);
+        if (muted) {
+            TypedValue value = new TypedValue();
+            if (getTheme().resolveAttribute(android.R.attr.textColorSecondary, value, true)) {
+                view.setTextColor(value.resourceId == 0 ? ColorStateList.valueOf(value.data) : getColorStateList(value.resourceId));
+            }
+        }
+        return view;
     }
 
     private void buildViews() {
-        int pad = dp(20);
+        int pad = dp(16);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, dp(12));
@@ -323,6 +378,7 @@ public class DevUpdateActivity extends Activity {
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(1000);
         list = new ScrollView(this);
+        list.setFillViewport(true);
         listItems = new LinearLayout(this);
         listItems.setOrientation(LinearLayout.VERTICAL);
         list.addView(listItems);
@@ -334,9 +390,10 @@ public class DevUpdateActivity extends Activity {
         root.addView(list, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         root.addView(actions, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT));
-        // 560 dp, narrower in portrait so the buttons stay on screen.
-        int width = Math.min(dp(560), getResources().getDisplayMetrics().widthPixels - dp(24));
-        setContentView(root, new android.view.ViewGroup.LayoutParams(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        setContentView(root);
+        // Leave room for the dialog's margins and the display cutout.
+        int width = Math.min(dp(620), getResources().getDisplayMetrics().widthPixels - dp(48));
+        getWindow().setLayout(width, LinearLayout.LayoutParams.WRAP_CONTENT);
     }
 
     private void reset(String heading, String text) {
@@ -361,11 +418,15 @@ public class DevUpdateActivity extends Activity {
     }
 
     private void addAction(String label, boolean primary, Runnable action) {
+        actions.addView(actionButton(label, primary, action));
+    }
+
+    private Button actionButton(String label, boolean primary, Runnable action) {
         Button button = new Button(this, null, primary ? android.R.attr.buttonStyle : android.R.attr.borderlessButtonStyle);
         button.setAllCaps(false);
         button.setText(label);
         button.setOnClickListener(v -> action.run());
-        actions.addView(button);
+        return button;
     }
 
     private int dp(int value) {

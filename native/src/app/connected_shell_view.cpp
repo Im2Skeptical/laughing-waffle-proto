@@ -1,5 +1,6 @@
 #include "connected_view.hpp"
 #include "build_identity.hpp"
+#include "build_profile.hpp"
 #include "game_build_info.hpp"
 #include "sdl_rml_renderer.hpp"
 #include "connected_markup.hpp"
@@ -15,15 +16,6 @@ using namespace markup;
 void show(Rml::Element& element, bool visible)
 {
     element.SetProperty("display", visible ? "block" : "none");
-}
-
-// Android channel and, for Waffle Dev, the deployed slot and lane hashes.
-std::string buildDetail()
-{
-    const auto& build = buildLabel();
-    std::string text = build.channel.empty() ? std::string() : " · " + build.channel;
-    if (!build.detail.empty()) text += "<br />" + escape(build.detail);
-    return text;
 }
 
 void disabled(Rml::Element& element, bool value)
@@ -99,6 +91,12 @@ void View::refreshShell()
         refreshMapCursor();
         shownScreen_ = screen;
         syncShellVisibility();
+        if (auto* prototype = document_->GetElementById("title-prototype")) {
+            const bool visible = screen == Screen::title && profileNewGameRuleset() != NewGameRuleset::standard;
+            show(*prototype, visible);
+            if (visible) prototype->SetInnerRML("Prototype · " +
+                escape(buildProfile::title.empty() ? "Regional Stages" : buildProfile::title));
+        }
         panel.SetClass("slot-book", slotBook(screen));
         const auto* focus = context_.GetFocusElement();
         const bool keyboard = focus && focus != document_ && focus->IsPseudoClassSet("focus-visible");
@@ -129,14 +127,19 @@ void View::refreshShell()
                 "<input id=\"seed\" type=\"text\" maxlength=\"10\" placeholder=\"Random\" "
                 "data-help=\"Leave blank to start with a random world seed.\" value=\"" +
                 escape(shell_.seedInput()) + "\" /></div>";
+#if defined(__ANDROID__) && WAFFLE_DEV_CASES
+            html += button("dev-builds", {}, "Builds");
+#endif
             if (shell_.diagnosticsAvailable()) {
                 html += button("copy-diagnostics", {}, "Copy diagnostics");
 #if defined(_WIN32)
                 html += button("open-diagnostics", {}, "Open diagnostics folder");
 #endif
             }
-            html += std::string("</div><p class=\"title-build quiet\" title=\"") + buildCommit + "\">v" +
-                gameVersion + " · " + shortBuildCommit + buildDetail() + "</p></div>";
+            const auto& build = buildLabel();
+            html += std::string("</div><p class=\"title-build gold\" title=\"") + buildCommit + "\">" +
+                escape(build.title) + " · v" + gameVersion + "</p><p class=\"title-build-detail quiet\">" +
+                escape(build.detail) + "</p></div>";
         } else if (screen == Screen::pause) {
             html = "<div class=\"shell-home\">" + button("resume", {}, "Continue", "primary menu-choice") +
                 button("start", {}, "New game", "menu-choice") + button("load", {}, "Load game", "menu-choice");
@@ -159,7 +162,8 @@ void View::refreshShell()
         } else if (slotBook(screen)) {
             const bool saving = screen == Screen::save;
             const bool loading = screen == Screen::load;
-            const auto heading = saving ? "Save game" : loading ? "Load game" : screen == Screen::import ? "Import to a slot" : "New game";
+            const auto heading = saving ? "Save game" : loading ? "Load game" : screen == Screen::import ?
+                "Import to a slot" : shell_.newGameRegionalStages() ? "New game · Regional Stages" : "New game";
             html = "<div class=\"slot-head\"><h2>" + std::string(heading) + "</h2>" +
                 (loading ? button("import", {}, "Import save file", "slot-action") : "") +
                 "</div><div id=\"slot-scroll\" tabindex=\"0\" role=\"group\" aria-label=\"Save slots\">"
@@ -205,7 +209,8 @@ void View::refreshShell()
         }
         else {
             const char* focusTarget = slotBook(screen) ? "#slot-scroll" : "button";
-            if (caseToolsChanged) focusTarget = developerPane ? "[data-op=dev-back]" : "[data-op=dev-tools]";
+            if (caseToolsChanged && !slotBook(screen))
+                focusTarget = developerPane ? "[data-op=dev-back]" : "[data-op=dev-tools]";
             else if (screen == Screen::pause || screen == Screen::title) {
                 if (previousScreen == Screen::newGame) focusTarget = "[data-op=start]";
                 if (previousScreen == Screen::load) focusTarget = "[data-op=load]";

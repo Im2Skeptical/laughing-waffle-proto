@@ -28,6 +28,18 @@ inline constexpr std::array<PhaseReference, 6> moonPhases{{
         {"Arrival deaths", "Hardship deaths", "Natural deaths", "Food rotted"}},
 }};
 
+inline constexpr std::array<PhaseReference, 6> regionalMoonPhases{{
+    {"work", "Work", "Practices produce Stock and Structures build.", {}},
+    {"feast", "Feast", "Meals and garrison upkeep are supplied, then holdings draw their stage needs.",
+        {"Meal demand", "Food eaten"}},
+    {"growth", "Growth", "Food and stage capacity limit births. Residents age and supplied holdings can advance.",
+        {"Births", "Became adults", "Became Elders", "Natural deaths"}},
+    {"rite", "Rite", "Faith and happiness change. Chaos and Resistance resolve, and Mandates pay Prestige.",
+        {"Faith shifts", "Chaos this Moon", "Mandate Prestige"}},
+    {"influence", "Influence", "Allegiance and Force determine who holds each region.", {}},
+    {"reckoning", "Reckoning", "Creep advances and Monsters may spawn or attack.", {}},
+}};
+
 struct PhaseTotals {
     enum class Source { unresolved, previous, current };
     Source source{};

@@ -579,7 +579,8 @@ void Export::structures(browser::DetailedSettlementStructureSlots& result, const
     for (const auto& origin : state.tables.view(board.origins)) write(result.at(origin.origin).emplace(), origin);
 }
 
-RuntimeState import_live_state(const browser::GameState& state, std::shared_ptr<CapturedContent> content)
+RuntimeState import_live_state(const browser::GameState& state, std::shared_ptr<CapturedContent> content,
+                               bool regionalStages = false)
 {
     content->config = state.gameConfig;
     for (const auto& [id, def] : state.gameConfig.gamepieces.structures)
@@ -592,6 +593,7 @@ RuntimeState import_live_state(const browser::GameState& state, std::shared_ptr<
                        [](const auto& row) -> const auto& { return row.id; });
 
     RuntimeState result;
+    if (regionalStages) result.regionalStages.emplace(regional::State{std::vector<regional::Region>(state.world.regions.size())});
     // A forecast and its anchors can recycle Practice journal pages from
     // the same pool. A larger first slab covers bursts across the board.
     result.practiceRecipeStorage.historyArena = std::make_shared<HistoryArena>(
@@ -604,7 +606,7 @@ RuntimeState import_live_state(const browser::GameState& state, std::shared_ptr<
     vassal::reindex(result);
     settlement::prepare_prelude(result);
     settlement::prepare_birth(result);
-    settlement::prepare_migration(result);
+    if (!regionalStages) settlement::prepare_migration(result);
     stages::prepare_death(result);
     stages::prepare_faith(result);
     stages::prepare_food(result);
@@ -617,7 +619,7 @@ RuntimeState admit_live_state(const browser::GameState& state, const core::json:
                               std::shared_ptr<const CompiledContent> compiled)
 {
     content->configHash = compiled->key.configHash;
-    auto result = import_live_state(state, std::move(content));
+    auto result = import_live_state(state, std::move(content), compiled->key.regionalStages);
     result.topology = load_world_topology(result, topology);
     result.compiledContent = std::move(compiled);
     practice::detail::admit(result);
@@ -644,8 +646,8 @@ RuntimeState import_runtime(const browser::GameState& state)
     return result;
 }
 
-RuntimeState admit_runtime(const browser::GameState& state, const core::json::Value* topology,
-                           const core::json::Value* capturedConfig)
+static RuntimeState admit_config(const browser::GameState& state, const core::json::Value* topology,
+                                 const core::json::Value* capturedConfig, bool regionalStages)
 {
     core::json::Value generated;
     if (!topology) {
@@ -655,12 +657,37 @@ RuntimeState admit_runtime(const browser::GameState& state, const core::json::Va
         topology = &generated;
     }
     auto content = std::make_shared<CapturedContent>();
-    auto compiled = compile_content(state.gameConfig, content->ids, capturedConfig);
+    auto compiled = compile_content(state.gameConfig, content->ids, capturedConfig, regionalStages);
     if (!compiled->diagnostics.empty()) {
         const auto& diagnostic = compiled->diagnostics.front();
         throw std::invalid_argument(diagnostic.path + " and " + diagnostic.otherPath + ": " + diagnostic.message);
     }
     return admit_live_state(state, *topology, std::move(content), std::move(compiled));
+}
+
+RuntimeState admit_runtime(const browser::GameState& state, const core::json::Value* topology,
+                           const core::json::Value* capturedConfig)
+{
+    return admit_config(state, topology, capturedConfig, false);
+}
+
+RuntimeState admit_native_state(const core::json::Value& wire, const core::json::Value* topology)
+{
+    const auto* extension = wire.find("nativePrototype");
+    if (!extension) return admit_runtime(browser::import_game_state(wire), topology, wire.find("gameConfig"));
+    auto plain = wire.as_object();
+    std::erase_if(plain, [](const auto& property) { return property.key == "nativePrototype"; });
+    auto result = admit_config(browser::import_game_state(core::json::Value(std::move(plain))),
+                              topology, wire.find("gameConfig"), true);
+    regional::import_extension(result, *extension);
+    return result;
+}
+
+core::json::Value export_native_state(const RuntimeState& state)
+{
+    auto wire = browser::export_game_state(export_runtime(state));
+    if (state.regionalStages) wire.set("nativePrototype", regional::export_extension(state));
+    return wire;
 }
 
 RuntimeState detail::admit_with_compiled_config(const browser::GameState& state, const core::json::Value& topology,
@@ -682,6 +709,27 @@ std::uint64_t state_digest(const RuntimeState& state)
     std::uint64_t hash = UINT64_C(0x6a09e667f3bcc909);
     Digest digest{{state}, hash};
     digest.add(state.hot);
+    if (state.regionalStages) {
+        digest.add(regional::ruleset_id);
+        digest.add(regional::schema);
+        digest.add(state.regionalStages->regions.size());
+        for (const auto& region : state.regionalStages->regions) {
+            digest.add(region.stage);
+            digest.add(region.needStreak);
+            for (const auto& need : region.lastNeeds) {
+                digest.add(need.required);
+                digest.add(need.supplied);
+            }
+        }
+        for (const auto id : state.regionalStages->realmBoard) digest.add(id);
+        for (const auto income : state.regionalStages->lastMandateIncome) digest.add(income);
+        for (const auto carry : state.regionalStages->mandateCarry) digest.add(carry);
+        digest.add(state.regionalStages->mandateDivisor);
+        digest.add(state.regionalStages->tripledOutput);
+        digest.add(state.regionalStages->researchAtLastRite);
+        digest.add(state.regionalStages->repelledStrength);
+        if (state.regionalStages->collapse != regional::Collapse::defect) digest.add(state.regionalStages->collapse);
+    }
     return hash ^ (hash >> 32);
 }
 

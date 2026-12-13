@@ -45,7 +45,7 @@ Second second(const Value& value)
 
 RuntimeState admit(const Value& wire)
 {
-    return sim::admit_runtime(sim::browser::import_game_state(wire), nullptr, &field(wire, "gameConfig"));
+    return sim::admit_native_state(wire);
 }
 
 SavedRun rebuild(RuntimeState base, sim::ActionJournal journal, Second frontier)
@@ -198,7 +198,7 @@ SaveMetadata SaveSlots::write(Slot slot, const RuntimeState& base, const sim::Ac
 SaveMetadata writePortableSave(std::string_view location, const RuntimeState& base,
     const sim::ActionJournal& journal, const RuntimeState& live)
 {
-    auto wire = sim::browser::export_game_state(sim::export_runtime(base));
+    auto wire = sim::export_native_state(base);
     const auto stateVersion = field(wire, "gameStateSchemaVersion").as_number();
     auto payload = core::json::stringify(Value(Value::Object{
         {"base", std::move(wire)}, {"actions", journal.to_json()}, {"liveSecond", Value(live.hot.tSec)},

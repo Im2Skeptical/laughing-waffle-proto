@@ -113,7 +113,10 @@ bool apply_timed_class_action(RuntimeState& state, Vassal& actor, const browser:
 bool commission_due(const RuntimeState& state, const Vassal& actor);
 void ensure_commission_offers(RuntimeState& state, Vassal& actor);
 void step_commission(RuntimeState& state, Vassal& actor);
-void credit_prestige(RuntimeState& state, Vassal& actor, double amount);
+double credit_prestige(RuntimeState& state, Vassal& actor, double amount);
+double credit_realm_prestige(RuntimeState& state, double amount);
+std::string_view heirloom_label(const RuntimeState& state, const HeirloomDef& def);
+std::string_view mandate_protection_label(const RuntimeState& state);
 void record_commission_event(RuntimeState& state, Vassal& actor, std::string_view kind,
                              std::string_view subject = {}, double amount = 0);
 
@@ -172,6 +175,11 @@ inline double year_phases(const RuntimeState& state, double years)
     const auto seasons = state.hot.seasons.size() == 0 ? 4 : state.hot.seasons.size();
     const auto phases = static_cast<double>(seasons) * settings.seasonDurationSec / settings.phaseDurationSec;
     return std::max(years > 0 ? 1.0 : 0.0, core::js::round(years * phases));
+}
+
+inline double court_phase_cost(const RuntimeState& state)
+{
+    return year_phases(state, state.compiledContent->values.lifeMapGenerator.design.costBands.time.fair);
 }
 
 std::vector<SiteId> player_sites(const RuntimeState& state);

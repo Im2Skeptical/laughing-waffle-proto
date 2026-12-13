@@ -65,6 +65,8 @@ SpawnOutcome expand(RuntimeState& state, Region& source, RegionId id)
         EventData event{};
         event.fields.faction = browser::OptionalNullable<FactionId>{target.controller};
         if (defense_holds(defense, source.monster->defense)) {
+            if (state.regionalStages && target.controller == state.practiceVocabulary.player)
+                state.regionalStages->repelledStrength += source.monster->defense;
             practice::emit(state, EventKind::defenseSucceeded, id, event);
             site->detailedState.lastDefense = DetailedSettlementLastDefense{state.hot.tSec, state.territory.held, source.id};
             return SpawnOutcome::intercepted;

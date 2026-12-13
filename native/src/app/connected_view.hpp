@@ -11,7 +11,7 @@
 #include <bitset>
 #include <map>
 
-namespace Rml { class ElementText; }
+namespace Rml { class ElementText; class StyleSheetContainer; }
 class SdlRmlRenderer;
 
 namespace waffle::connected {
@@ -25,10 +25,37 @@ class DevelopmentUi;
 struct CaseIntent;
 #endif
 
+// addPaintedPanel's carved rim: corners and tiled edges (connected_choice_view.cpp).
+std::string paintedPanel(bool wide = false);
+
+// One browser choice card (vassal-node-decision/cards.js) in design units.
+struct ChoiceCardSpec {
+    std::string op, inspectOp, id, title, art, summary, faceLabel, help, footerLabel, tier;
+    double width{282}, height{400};
+    bool selected{}, disabled{}, unaffordable{};
+    const LifePreview* cost{};
+    double footerHeight{112};
+};
+
+inline constexpr Uint64 passageDurationMs = 2200;
+struct CalendarPassage {
+    Second start{}, end{}, moon{}, year{};
+    std::optional<Second> outcomeYear;
+};
+struct CalendarPose {
+    double second{}, progress{}, recoil{}, sunTurns{}, moonTurns{};
+    std::array<Second, 3> digits{};
+    std::array<float, 3> lift{};
+    std::size_t moonPhase{};
+    bool locked{};
+};
+CalendarPose sampleCalendarPassage(const CalendarPassage&, Uint64 elapsedMs);
+
 class View final : public Rml::EventListener {
 public:
     View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Selection& selection, Shell& shell,
-         Artwork art, SdlRmlRenderer& bridge, const layout::PhonePreset* phonePreset = nullptr);
+         Artwork art, SdlRmlRenderer& bridge, const layout::PhonePreset* phonePreset = nullptr,
+         bool testWindowHidden = false);
     ~View() override;
     void prepareFrame();
     void drawFrame();
@@ -127,16 +154,33 @@ private:
     void refreshResearch();
     void refreshLibraryCards();
     void renderLibraryFilters();
-    void placeCardInspector(Rml::Element& origin);
     void changeLibraryFilter(Rml::Element& control);
-    void openCard(CardReading card, std::string detail = {});
+    void openCard(CardReading card, std::string detail = {}, std::optional<PieceFace> face = {}, std::string footer = {});
     void openSettlementCard(Rml::Element* opener = nullptr);
     void showSettlementReading(std::string title, std::string body, Rml::Element* opener);
     void closeSettlementReading();
     void placeSettlementReading(Rml::Element& reader, Rml::Element* opener) const;
     std::string cardIcon(std::string_view icon) const;
     std::string cardFace(const CardReading&) const;
-    std::string cardInspector(const CardReading&) const;
+    struct FaceOptions {
+        unsigned pulses{};
+        std::optional<Second> pulseSecond;
+        std::optional<std::pair<double, double>> fittings;
+        std::string state;
+    };
+    std::string pieceFace(const PieceFace&, const FaceOptions&) const;
+    std::string pieceFace(const PieceFace& face) const { return pieceFace(face, FaceOptions{}); }
+    std::string faceIcon(std::string_view icon, double x, double y, double size, std::string_view extra = {}) const;
+    void fitPieceFaces();
+    std::string faceSprite(std::string_view icon) const;
+    // practice-reading-pixi.js addPracticeReading: one rules surface for the
+    // quick read and the inspection. Terms, when given, become reference links.
+    std::string cardReadingMarkup(const CardRules&, std::string_view label, const std::vector<std::string>& tags,
+        const PieceFace* face, const CardTerms* terms) const;
+    std::string cardSymbolsMarkup(const std::vector<CardSymbol>&, const PieceFace&, const CardTerms&) const;
+    std::string linkTerms(std::string_view text, const CardTerms&, std::string_view exclude = {}) const;
+    std::string cardQuickRead(std::string_view key) const;
+    void renderCardReference(Rml::Element* anchor);
     std::string cardProgress(double current, double limit) const;
     std::string multiplierFittings(double output, double capacity) const;
     std::string multiplierLedger(std::span<const Reading>) const;
@@ -156,6 +200,10 @@ private:
     std::string decisionCard(std::size_t index, const LifeChoice&, bool selected, bool disabled) const;
     std::string decisionPreview(const LifePreview&) const;
     std::string lifeCostMarkup(const LifePreview&, bool blocked) const;
+    std::string costFooter(const ChoiceCardSpec&, double y) const;
+    std::string actionCard(const ChoiceCardSpec&) const;
+    std::string outcomeCard(const ChoiceCardSpec&, const std::vector<std::string>& effects) const;
+    std::string levelTablet(std::size_t index, const LifeChoice&, bool chosen, bool other, bool disabled) const;
     void refreshDock(const Snapshot* snapshot);
     void refreshLifeFlow();
     void syncLifeAtlas(bool atlas);
@@ -178,23 +226,42 @@ private:
         LifeCommand command;
         std::string consequence, reason;
     };
+    struct ShopPress {
+        ShopControl source;
+        const char* rail{};
+        std::uint64_t revision{};
+        std::string art, tier;
+        std::size_t width{1};
+        bool structure{}, returnable{};
+    };
+    struct ShopDrop {
+        ShopControl control;
+        Rml::Element* element{};
+    };
     std::string shopOffers(bool disabled) const;
+    std::string shopSpecialties(const Snapshot&, bool disabled) const;
     std::string shopDetail(bool disabled) const;
     void refreshShopLayout(bool visible, bool disabled = false);
     std::string shopBoard(std::string_view op, bool disabled) const;
     std::string shopArt(std::string_view id, std::string_view fit = "fill") const;
+    std::string shopFace(std::string_view id, std::string_view tier) const;
     std::string shopPieceControl(std::string_view op, std::string id, std::string caption,
-        const ShopPiece* piece, bool locked, bool disabled, bool continuation = false) const;
+        const ShopPiece* piece, bool locked, bool disabled) const;
     const ShopTarget* shopTarget(const ShopControl&) const;
     std::optional<ShopControl> shopControlAtPointer() const;
+    std::vector<ShopTarget> shopDestinations(const ShopControl&, bool insert,
+        const ShopControl* dragTarget = nullptr) const;
     void selectShopSource(ShopControl);
     void resetShopSelection();
     void stageShop(const LifeCommand&);
     void submitShop(const LifeCommand&);
     bool activateShop(std::string_view op, const std::string& id);
     bool beginShopDrag();
-    void updateShopDrag();
-    void finishShopDrag(std::optional<ShopControl>);
+    void updateShopDrag(bool releasing = false);
+    void finishShopDrag(bool release);
+    ShopDrop shopDropAt(Rml::Element*) const;
+    void refreshShopDrop(const ShopDrop&);
+    std::string shopCandidateMarkup(const ShopReading&, const ShopDrop&) const;
     void refreshMarkers(const Snapshot* snapshot);
     void positionMarkers();
     void updateLayout();
@@ -203,12 +270,14 @@ private:
     void refreshGraph(bool loading);
     void refreshRun();
     void refreshComingDark(const Snapshot* snapshot);
+    void refreshRealmBoard(const Snapshot* snapshot);
+    void showRealmBoard(bool open);
     void showComingDark(bool open);
+    void toggleComingDarkSummary();
     void refreshCommittedFeedback();
     void refreshAudio();
     void resetRun();
     void showRunOutcome(const RunOutcome& outcome, bool projected, bool emphasis);
-    void drawOutcomeClock();
     void hideRunOutcome(bool browse = false);
     bool activateRun(std::string_view operation, std::string_view id);
     void drawGraph();
@@ -219,10 +288,33 @@ private:
     void refreshSeries();
     void refreshCalendar(bool moving);
     void drawCalendar();
+    struct PassagePlayback {
+        CalendarPassage span;
+        std::optional<Uint64> started;
+        CalendarPose pose;
+        std::array<std::optional<Second>, 3> shownDigits;
+        std::array<Rml::FontFaceHandle, 3> digitFonts{};
+        std::array<int, 3> digitWidths{};
+        bool initialized{};
+    };
+    void updatePassage(std::optional<PassagePlayback>&, bool projected);
+    void layoutPassageDigits(PassagePlayback&, bool projected);
+    void drawPassage(const PassagePlayback&, bool projected);
+    Uint64 animationNow() const { return smokeAnimationTime_.value_or(SDL_GetTicks()); }
+    void prepareOutcomeGuidance();
+    void drawOutcomeGuidance();
+    void beginDecisionClose();
+    void stopDecisionClose();
+    void updateDecisionClose();
     void stepCalendar(bool moon, int direction);
     bool beginCalendar(SDL_FPoint point);
     void dragCalendar(SDL_FPoint point);
     void releaseCalendar();
+    bool beginLever(SDL_FPoint point);
+    void dragLever(SDL_FPoint point);
+    void releaseLever();
+    void stepLever(int direction);
+    void refreshLever(bool active);
     bool overGraphInspector(SDL_FPoint point) const;
     void showMoonReference(bool open);
     void showSeriesHelp(std::optional<GraphLine>);
@@ -247,8 +339,12 @@ private:
     void selectRegion(std::string region);
     void frameSelectedRegion(const Snapshot& snapshot);
     void setSettlementScreen(bool open);
+    void openStageAdvance(Rml::Element& control);
+    bool stageAdvanceOpen_{}, realmOpen_{};
+    bool restoreStageAdvance_{};
+    std::string stageAdvanceMarkup_, overviewAdvanceMarkup_, realmMarkup_, prestigeHelp_;
     void navigateMap(SDL_Keycode key);
-    enum class Confirmation { overwrite, title, life, shop, advanceRun, newRun, garrison };
+    enum class Confirmation { overwrite, title, life, newRun, garrison };
     void confirm(Confirmation action, std::string_view title, std::string_view copy,
         std::string_view detail, std::string_view label);
     void closeConfirmation();
@@ -266,6 +362,8 @@ private:
     void touch(const SDL_TouchFingerEvent& event);
 
     static std::string documentMarkup(const std::string& path, const std::string& atlasCss);
+    void setBaseStyleSheet(const Rml::StyleSheetContainer& sheet);
+    void updateTextEffects();
     void loadPresentationText(const std::string& path);
     std::string helpCopy(std::string_view topic, std::string fallback) const;
 #if WAFFLE_DEVELOPMENT
@@ -276,6 +374,9 @@ private:
     std::map<std::string, std::string, std::less<>> helpCopy_;
     Rml::Context& context_;
     Rml::ElementDocument* document_{};
+    Rml::SharedPtr<Rml::StyleSheetContainer> baseStyleSheet_;
+    std::map<std::string, Rml::SharedPtr<Rml::StyleSheetContainer>> textEffectSheets_;
+    const Rml::StyleSheetContainer* activeTextEffectSheet_{};
     mutable std::map<std::string, Rml::ObserverPtr<Rml::Element>, std::less<>> elements_;
     Rml::DataModelHandle bindings_;
     SDL_Renderer* renderer_;
@@ -288,15 +389,14 @@ private:
     std::array<std::string, 10> runLabels_;
     struct RunHudKey {
         std::uint64_t revision, generation;
-        std::optional<Second> through, advance;
+        std::optional<Second> through;
         std::optional<RunOutcome> outcome;
-        int rate;
+        double rate;
         bool preview, previous, follow, working, active, terminal;
         friend bool operator==(const RunHudKey&, const RunHudKey&) = default;
     };
     std::optional<RunHudKey> runHudKey_;
     std::optional<RunOutcome> seenOutcome_, shownOutcome_;
-    std::optional<Second> confirmedAdvance_;
     Uint64 runFrameAt_{};
     bool outcomeProjected_{}, runStripVisible_{};
     bool timelineBackdrop_{};
@@ -319,6 +419,11 @@ private:
     ResearchLibrary library_;
     ResearchFilters researchFilters_;
     std::optional<CardReading> inspectedCard_;
+    CardTerms cardTerms_;
+    std::vector<std::string> cardTermPath_;
+    Rml::Vector2f cardReferenceAt_{};
+    // Output and Capacity Multipliers of the next inspected board Practice.
+    std::pair<double, double> inspectedMultipliers_{1, 1};
     Rml::ObserverPtr<Rml::Element> libraryOpener_, cardOpener_;
     std::string notice_, lastError_, pendingAction_, hoveredRegion_;
     std::string settlementHeader_, settlementTime_;
@@ -337,7 +442,7 @@ private:
     struct LedgerRow {
         Rml::Element* node{};
         Rml::Element* meter{};
-        std::array<Rml::ElementText*, 5> text{};
+        std::array<Rml::ElementText*, 3> text{};
         std::array<int, 3> widths{-1, -1, -1};
         bool warning{}, highlighted{};
     };
@@ -360,6 +465,7 @@ private:
     std::uint64_t runRevision_{};
     std::optional<Screen> shownScreen_;
     std::optional<Rml::TextureHandle> shellGate_;
+    std::optional<Rml::TextureHandle> lifeGate_;
     Rml::ObserverPtr<Rml::Element> pauseFocus_, helpOpener_;
     std::string helpTitle_, helpBody_, helpTerm_, menuLabel_, menuSavedAt_;
     bool menuBusy_{};
@@ -414,12 +520,6 @@ private:
     struct GraphBadge {
         Rml::Element* element{};
         std::string content, compact, detail;
-        struct Population {
-            double count;
-            Holder holder;
-            bool operator==(const Population&) const = default;
-        };
-        std::optional<Population> population;
         int x{-1}, y{-1};
         float width{}, height{}, detailHeight{}, shownWidth{};
         SDL_FRect box{};
@@ -435,6 +535,7 @@ private:
     std::optional<std::string> tenureId_;
     std::string graphTenureLabel_, calendarSeason_;
     std::optional<Second> calendarShown_;
+    bool regionalCalendar_{};
     std::optional<bool> calendarEnabled_;
     std::array<Rml::Element*, 2> calendarWheels_;
     std::array<Rml::ElementText*, 2> calendarLabels_;
@@ -442,6 +543,22 @@ private:
     std::array<SDL_FRect, 2 + moonPhases.size()> calendarSprites_;
     SDL_FRect calendarBezel_{};
     std::array<double, 2> calendarAngles_{};
+    std::optional<Uint64> smokeAnimationTime_;
+    std::optional<PassagePlayback> recapPassage_, outcomePassage_;
+    std::uint64_t recapPassageGeneration_{};
+    struct OutcomeGuidance {
+        std::optional<SDL_FPoint> endpoint;
+        int count{-1};
+        std::string countText;
+        double rim{}, monster{};
+    } outcomeGuidance_;
+    struct DecisionClose {
+        Uint64 started{};
+        SDL_FRect panel;
+        SDL_FPoint target;
+    };
+    std::optional<DecisionClose> decisionClose_;
+    bool lifeDecisionSubmitted_{};
     std::size_t activePhase_{}, selectedPhase_{};
     std::uint64_t moonReportedRevision_{};
     TimelineAudio audio_;
@@ -460,6 +577,8 @@ private:
     bool loadingVisible_{}, loadingFailed_{};
     bool opening_{}, busy_{}, previewing_{}, markersDirty_{true};
     bool markerSizesDirty_{};
+    mutable bool pieceFacesDirty_{true};
+    std::vector<std::pair<Rml::ObserverPtr<Rml::Element>, Rml::Vector2f>> pieceFits_;
     std::vector<std::pair<SDL_FPoint, SDL_FPoint>> markerLeaders_;
     std::vector<std::pair<SDL_FRect, std::size_t>> markerTargets_;
     std::vector<Rml::Vector2f> markerPositions_;
@@ -481,6 +600,8 @@ private:
     std::string lifeNode_, lifeFeedback_, shopNode_, shopError_;
     std::string candidateId_, inspectedHeirloom_, lifePinActor_;
     std::optional<Uint64> candidateTap_;
+    std::optional<Uint64> lifeNodeTap_;
+    std::optional<std::size_t> relicEquipSlot_;
     std::vector<std::string> lifePins_;
     std::vector<std::size_t> lifePlan_;
     bool founderDossier_{}, candidateAtlas_{}, prestigeLedger_{};
@@ -493,9 +614,12 @@ private:
     std::string shopSupportMarkup_;
     Rml::ObserverPtr<Rml::Element> shopSupportElement_;
     bool shopSupportDirty_{true};
-    std::optional<ShopControl> shopPressed_;
+    std::uint64_t shopDraftRevision_{};
+    std::optional<ShopPress> shopPressed_;
+    std::optional<ShopControl> shopDropControl_;
+    std::optional<ShopTarget> shopDropPreview_;
     Rml::ObserverPtr<Rml::Element> shopHoveredTarget_;
-    bool shopDragStarted_{}, shopConstruction_{}, shopInsert_{}, shopFocusBoard_{};
+    bool shopDragStarted_{}, shopPracticeSettling_{}, shopConstruction_{}, shopInsert_{}, shopFocusBoard_{};
     bool shopOpen_{};
     std::size_t shopPage_{};
     std::string shopHeadingMarkup_, shopComposerMarkup_, shopCheckoutMarkup_;
@@ -525,9 +649,12 @@ private:
     bool measureMapDraw_{};
     SDL_FPoint pointer_{}, last_{}, pressed_{};
     enum class Drag { none, map, graph, wheel, overview, panel, shell, help, lifePanel, lifeRoute,
-        lifeTableau, lifeOffers, shop, cards, chaos, settlementReading, pinch };
+        lifeTableau, lifeOffers, shop, cards, chaos, settlementReading, pinch, lever };
+    std::optional<double> leverDrag_;
+    std::string leverLabel_, leverTone_, leverTop_;
     float density_ = 1;
     const layout::PhonePreset* phonePreset_{};
+    bool testWindowHidden_{};
     Drag drag_ = Drag::none;
     bool moved_{};
     struct Finger { SDL_FingerID id; SDL_FPoint point; };

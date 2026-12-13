@@ -3,6 +3,11 @@ param(
     [switch]$Quick,
     [switch]$Package,
     [switch]$Dev,
+    [switch]$ShowWindows,
+    [switch]$FreshReference,
+    [switch]$Exhaustive,
+    [ValidateRange(1, [int]::MaxValue)]
+    [int]$Jobs,
     [ValidateSet('optimized', 'optimized-clang')]
     [string[]]$Preset,
     [string]$ReferenceDirectory = $env:WAFFLE_NATIVE_REFERENCE_DIR
@@ -11,6 +16,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $native = Split-Path -Parent $PSScriptRoot
 $repository = Split-Path -Parent $native
+if (!$PSBoundParameters.ContainsKey('Jobs')) {
+    $Jobs = if ($ShowWindows) { 1 } else { 4 }
+}
 if (!$Preset) {
     $Preset = if ($Quick) { @('optimized') } else { @('optimized', 'optimized-clang') }
 }
@@ -47,6 +55,7 @@ $null = New-RunDirectory 'captures'
 $fixtures = New-RunDirectory 'fixtures'
 $reference = Join-Path $artifactRoot 'reference'
 $environment = [Environment]::GetEnvironmentVariables('Process')
+. "$PSScriptRoot/reference-cache.ps1"
 
 function Add-Result($Result) {
     $results.Add($Result)
@@ -62,6 +71,122 @@ function Format-Argument([string]$Value) {
     return $Value
 }
 
+function Start-Check {
+    param(
+        [string]$Stage,
+        [string]$Check,
+        [string]$Command,
+        [string[]]$Arguments,
+        [string]$Directory = $repository,
+        [int]$TimeoutSeconds = 180,
+        [int]$ExpectedExit = 0,
+        [string]$ExpectedMessage,
+        [string]$Success,
+        [string]$Blocked,
+        [switch]$Isolated
+    )
+    $result = [ordered]@{
+        stage = $Stage; check = $Check; status = 'skip'; seconds = 0;
+        command = @($Command) + $Arguments; directory = $Directory;
+        expectedExit = $ExpectedExit; exitCode = $null; message = $Blocked
+    }
+    $run = @{
+        result = $result; stem = "$Stage-$Check"; timeout = $TimeoutSeconds;
+        expectedMessage = $ExpectedMessage; success = $Success
+    }
+    if ($Blocked) { return $run }
+    $run.clock = [Diagnostics.Stopwatch]::StartNew()
+    $result.status = 'fail'
+    $result.stdout = "logs/$($run.stem).stdout.log"
+    $result.stderr = "logs/$($run.stem).stderr.log"
+    $run.stdout = Join-Path $artifactRoot $result.stdout
+    $run.stderr = Join-Path $artifactRoot $result.stderr
+    try {
+        $run.output = [IO.File]::Open($run.stdout, 'CreateNew', 'Write', 'Read')
+        $run.errors = [IO.File]::Open($run.stderr, 'CreateNew', 'Write', 'Read')
+        $launch = [Diagnostics.ProcessStartInfo]::new($Command)
+        $launch.Arguments = ($Arguments | ForEach-Object { Format-Argument $_ }) -join ' '
+        $launch.WorkingDirectory = $Directory
+        $launch.UseShellExecute = $false
+        $launch.CreateNoWindow = $true
+        $launch.RedirectStandardOutput = $true
+        $launch.RedirectStandardError = $true
+        if ($Isolated) {
+            $temp = New-RunDirectory "tmp/$($run.stem)"
+            $launch.EnvironmentVariables['TEMP'] = $temp
+            $launch.EnvironmentVariables['TMP'] = $temp
+        }
+        $run.process = [Diagnostics.Process]::Start($launch)
+        $run.streams = @($run.process.StandardOutput.BaseStream.CopyToAsync($run.output),
+            $run.process.StandardError.BaseStream.CopyToAsync($run.errors))
+    } catch {
+        $result.message = $_.Exception.Message
+    }
+    return $run
+}
+
+function Test-CheckReady($Run) {
+    return (!$Run.process -or $Run.result.message -or $Run.process.HasExited -or
+        $Run.clock.Elapsed.TotalSeconds -ge $Run.timeout)
+}
+
+function Close-Check($Run) {
+    if ($Run.process) {
+        if (!$Run.process.HasExited) {
+            # Terminate only this invocation and its descendants, including CTest games.
+            & "$env:SystemRoot/System32/taskkill.exe" /PID $Run.process.Id /T /F *> $null
+            if (!$Run.process.HasExited) {
+                $Run.process.Kill()
+                $Run.process.WaitForExit()
+            }
+        }
+        $Run.process.Dispose()
+        $Run.process = $null
+    }
+    if ($Run.output) { $Run.output.Dispose() }
+    if ($Run.errors) { $Run.errors.Dispose() }
+}
+
+function Complete-Check($Run) {
+    $result = $Run.result
+    try {
+        if ($result.status -ne 'skip' -and !$result.message) {
+            if (!$Run.process.HasExited) {
+                throw "Timed out after $($Run.timeout) seconds. See logs/$($Run.stem).*.log."
+            }
+            if (![Threading.Tasks.Task]::WaitAll($Run.streams, 5000)) { throw 'Child output streams did not close.' }
+            $Run.output.Dispose()
+            $Run.errors.Dispose()
+            $result.exitCode = $Run.process.ExitCode
+            $outLines = @(Get-Content -LiteralPath $Run.stdout -Tail 35 | Where-Object { $_.Trim() })
+            $errLines = @(Get-Content -LiteralPath $Run.stderr -Tail 20 | Where-Object { $_.Trim() })
+            if ($result.exitCode -ne $result.expectedExit) {
+                $key = $outLines | Where-Object { $_ -match '^\s*\d+\s+-\s+.+\((Failed|Timeout|Not Run)\)' } | Select-Object -First 1
+                if (!$key) { $key = $errLines | Where-Object { $_ -match '^(\w*Error:|CMake Error|Usage:)' } | Select-Object -First 1 }
+                if (!$key) { $key = @($outLines + $errLines) | Select-Object -Last 1 }
+                $result.message = "Exit $($result.exitCode), expected $($result.expectedExit). $key"
+            } elseif ($Run.expectedMessage -and !(($outLines + $errLines) -match $Run.expectedMessage)) {
+                $result.message = "Exit $($result.expectedExit) without the expected message. See logs/$($Run.stem).*.log."
+            } else {
+                $result.status = 'pass'
+                $key = $outLines | Where-Object { $_ -match '% tests passed|windows passed|journals,.*checkpoints|smoke passed|Shell recovery passed|^Laughing Waffle ' } | Select-Object -Last 1
+                if (!$key -and $result.expectedExit -eq 0) {
+                    $key = $errLines | Where-Object { $_ -match 'smoke passed' } | Select-Object -Last 1
+                }
+                $result.message = if ($Run.success) { $Run.success } elseif ($key) { $key } else { "Exit $($result.expectedExit)." }
+            }
+        }
+    } catch {
+        $result.message = $_.Exception.Message
+    } finally {
+        Close-Check $Run
+        if ($Run.clock) { $result.seconds = [Math]::Round($Run.clock.Elapsed.TotalSeconds, 3) }
+    }
+    $message = ($result.message -replace '\s+', ' ').Trim()
+    $result.message = if ($message.Length -gt 175) { $message.Substring(0, 172) + '...' } else { $message }
+    return $result
+}
+
 function Invoke-Check {
     param(
         [string]$Stage,
@@ -75,82 +200,11 @@ function Invoke-Check {
         [string]$Success,
         [string]$Blocked
     )
-    $result = [ordered]@{
-        stage = $Stage; check = $Check; status = 'skip'; seconds = 0;
-        command = @($Command) + $Arguments; directory = $Directory;
-        expectedExit = $ExpectedExit; exitCode = $null; message = $Blocked
-    }
-    if (!$Blocked) {
-        $clock = [Diagnostics.Stopwatch]::StartNew()
-        $result.status = 'fail'
-        $stem = "$Stage-$Check"
-        $result.stdout = "logs/$stem.stdout.log"
-        $result.stderr = "logs/$stem.stderr.log"
-        $stdout = Join-Path $logs "$stem.stdout.log"
-        $stderr = Join-Path $logs "$stem.stderr.log"
-        $process = $null
-        $output = $null
-        $errors = $null
-        try {
-            $output = [IO.File]::Open($stdout, 'CreateNew', 'Write', 'Read')
-            $errors = [IO.File]::Open($stderr, 'CreateNew', 'Write', 'Read')
-            $launch = [Diagnostics.ProcessStartInfo]::new($Command)
-            $launch.Arguments = ($Arguments | ForEach-Object { Format-Argument $_ }) -join ' '
-            $launch.WorkingDirectory = $Directory
-            $launch.UseShellExecute = $false
-            $launch.CreateNoWindow = $true
-            $launch.RedirectStandardOutput = $true
-            $launch.RedirectStandardError = $true
-            $process = [Diagnostics.Process]::Start($launch)
-            $streams = @($process.StandardOutput.BaseStream.CopyToAsync($output),
-                $process.StandardError.BaseStream.CopyToAsync($errors))
-            while (!$process.WaitForExit(500)) {
-                if ($clock.Elapsed.TotalSeconds -ge $TimeoutSeconds) {
-                    throw "Timed out after $TimeoutSeconds seconds. See logs/$stem.*.log."
-                }
-            }
-            if (![Threading.Tasks.Task]::WaitAll($streams, 5000)) { throw 'Child output streams did not close.' }
-            $output.Dispose()
-            $errors.Dispose()
-            $result.exitCode = $process.ExitCode
-            $outLines = @(Get-Content -LiteralPath $stdout -Tail 35 | Where-Object { $_.Trim() })
-            $errLines = @(Get-Content -LiteralPath $stderr -Tail 20 | Where-Object { $_.Trim() })
-            if ($result.exitCode -ne $ExpectedExit) {
-                $key = $outLines | Where-Object { $_ -match '^\s*\d+\s+-\s+.+\((Failed|Timeout|Not Run)\)' } | Select-Object -First 1
-                if (!$key) { $key = $errLines | Where-Object { $_ -match '^(\w*Error:|CMake Error|Usage:)' } | Select-Object -First 1 }
-                if (!$key) { $key = @($outLines + $errLines) | Select-Object -Last 1 }
-                $result.message = "Exit $($result.exitCode), expected $ExpectedExit. $key"
-            } elseif ($ExpectedMessage -and !(($outLines + $errLines) -match $ExpectedMessage)) {
-                $result.message = "Exit $ExpectedExit without the expected message. See logs/$stem.*.log."
-            } else {
-                $result.status = 'pass'
-                $key = $outLines | Where-Object { $_ -match '% tests passed|windows passed|journals,.*checkpoints|smoke passed|Shell recovery passed|^Laughing Waffle ' } | Select-Object -Last 1
-                if (!$key -and $ExpectedExit -eq 0) {
-                    $key = $errLines | Where-Object { $_ -match 'smoke passed' } | Select-Object -Last 1
-                }
-                $result.message = if ($Success) { $Success } elseif ($key) { $key } else { "Exit $ExpectedExit." }
-            }
-        } catch {
-            $result.message = $_.Exception.Message
-        } finally {
-            if ($process) {
-                if (!$process.HasExited) {
-                    # Terminate only this invocation and its descendants, including CTest games.
-                    & "$env:SystemRoot/System32/taskkill.exe" /PID $process.Id /T /F *> $null
-                    if (!$process.HasExited) {
-                        $process.Kill()
-                        $process.WaitForExit()
-                    }
-                }
-                $process.Dispose()
-            }
-            if ($output) { $output.Dispose() }
-            if ($errors) { $errors.Dispose() }
-            $result.seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 3)
-        }
-    }
-    $message = ($result.message -replace '\s+', ' ').Trim()
-    $result.message = if ($message.Length -gt 175) { $message.Substring(0, 172) + '...' } else { $message }
+    $run = Start-Check @PSBoundParameters
+    try {
+        while (!(Test-CheckReady $run)) { $null = $run.process.WaitForExit(200) }
+        $result = Complete-Check $run
+    } finally { Close-Check $run }
     Add-Result $result
     return $result.status -eq 'pass'
 }
@@ -168,14 +222,61 @@ function Invoke-Build([string]$Name) {
         -Directory $native -TimeoutSeconds 1800 -Success 'Built preset.' -Blocked $blocked
 }
 
+function Invoke-CheckPool($Queue) {
+    $active = @{}
+    $finished = @{}
+    $next = 0
+    $report = 0
+    try {
+        while ($report -lt $Queue.Count) {
+            while ($next -lt $Queue.Count -and $active.Count -lt $Jobs) {
+                $job = $Queue[$next]
+                $check = $job.first
+                $active[$next] = @{ run = (Start-Check @check); followUp = $job.followUp; firstResult = $null }
+                $next++
+            }
+            $progress = $false
+            foreach ($index in @($active.Keys)) {
+                $job = $active[$index]
+                if (!(Test-CheckReady $job.run)) { continue }
+                $progress = $true
+                $result = Complete-Check $job.run
+                if ($job.followUp) {
+                    $check = $job.followUp
+                    if ($result.status -ne 'pass' -and !$check.Blocked) {
+                        $check.Blocked = 'Shell smoke did not seed preferences.'
+                    }
+                    $job.firstResult = $result
+                    $job.followUp = $null
+                    $job.run = Start-Check @check
+                } else {
+                    $finished[$index] = @($job.firstResult, $result)
+                    $active.Remove($index)
+                }
+            }
+            while ($finished.ContainsKey($report)) {
+                foreach ($result in $finished[$report]) { if ($result) { Add-Result $result } }
+                $finished.Remove($report)
+                $report++
+            }
+            if (!$progress) { Start-Sleep -Milliseconds 100 }
+        }
+    } finally {
+        foreach ($job in $active.Values) { Close-Check $job.run }
+    }
+}
+
 function Invoke-AppMatrix($Name, $Game, $Sizes, $Cases, $Blocked) {
+    $queue = [Collections.Generic.List[object]]::new()
     foreach ($size in $Sizes) {
+        $shellJob = $null
+        $shellCapture = $null
         foreach ($case in $Cases) {
             $check = "$($case.name)-$($size[0])x$($size[1])"
             $unavailable = if ($Blocked) { $Blocked } elseif ($case.fixture -and !$fixtureReady[$case.fixture]) {
                 "Fixture $($case.fixture) failed."
             }
-            $arguments = @('--seed', '42', '--size') + $size + $case.arguments
+            $arguments = @('--new-game-ruleset', 'standard', '--seed', '42', '--size') + $size + $case.arguments
             if (!$unavailable -and $case.capture) {
                 # Preferences must load the state written by the immediately preceding shell smoke.
                 $shot = if ($case.name -eq 'shell-preferences') { $shellCapture } else {
@@ -184,34 +285,44 @@ function Invoke-AppMatrix($Name, $Game, $Sizes, $Cases, $Blocked) {
                 if ($case.name -eq 'shell') { $shellCapture = $shot }
                 $arguments += @('--capture', $shot)
             }
-            if ($case.name -eq 'shell-preferences' -and !$unavailable -and !$shellPassed) {
-                $unavailable = 'Shell smoke did not seed preferences.'
+            $checkSpec = @{ Stage = $Name; Check = $check; Command = $Game; Arguments = $arguments;
+                Blocked = $unavailable; Success = $case.success; Isolated = $true }
+            if ($case.name -eq 'shell-preferences') {
+                $shellJob.followUp = $checkSpec
+            } else {
+                $job = @{ first = $checkSpec }
+                $queue.Add($job)
+                if ($case.name -eq 'shell') { $shellJob = $job }
             }
-            $passed = Invoke-Check $Name $check $Game $arguments -Blocked $unavailable -Success $case.success
-            if ($case.name -eq 'shell') { $shellPassed = $passed }
         }
     }
+    Invoke-CheckPool $queue
 }
 
 function Invoke-FitMatrix($Name, $Game, $Cases, $Blocked) {
+    $queue = [Collections.Generic.List[object]]::new()
     $variants = [ordered]@{
         '640x360' = @('--size', '640', '360')
+        '892x412' = @('--size', '892', '412')
         'pixel6pro' = @('--device', 'pixel6pro')
         'phone20x9' = @('--device', 'phone20x9')
     }
     foreach ($variant in $variants.Keys) {
         foreach ($case in $Cases) {
+            if ($variant -eq '892x412' -and !$case.fitAt892) { continue }
             $unavailable = if ($Blocked) { $Blocked } elseif ($case.fixture -and !$fixtureReady[$case.fixture]) {
                 "Fixture $($case.fixture) failed."
             }
             $check = "fit-$variant-$($case.name)"
-            $arguments = @('--fit-smoke') + $variants[$variant] + $case.arguments
-            if (!$unavailable -and $case.capture) {
+            $arguments = @('--fit-smoke', '--new-game-ruleset', 'standard') + $variants[$variant] + $case.arguments
+            if (!$unavailable -and ($case.capture -or $variant -eq $case.captureAt)) {
                 $arguments += @('--capture', (New-RunDirectory "captures/$Name-$check"))
             }
-            $null = Invoke-Check $Name $check $Game $arguments -Blocked $unavailable
+            $queue.Add(@{ first = @{ Stage = $Name; Check = $check; Command = $Game; Arguments = $arguments;
+                Blocked = $unavailable; Isolated = $true } })
         }
     }
+    Invoke-CheckPool $queue
 }
 
 function Invoke-WindowsPackage($Name, $Sizes, $Blocked) {
@@ -250,11 +361,16 @@ function Invoke-WindowsPackage($Name, $Sizes, $Blocked) {
 }
 
 $mode = if ($Quick) { 'quick' } else { 'full' }
+$windows = if ($ShowWindows) { 'shown' } else { 'hidden' }
+$referenceCache = if ($ReferenceDirectory) { 'supplied' } elseif ($FreshReference) { 'fresh' } else { 'miss' }
+$referenceLease = $null
 Write-Host "Native verification ($mode) - artifacts/verify-native/$runName"
 $completed = $false
 try {
     $env:TEMP = $scratch
     $env:TMP = $scratch
+    $env:WAFFLE_TEST_WINDOW = if (!$ShowWindows) { 'hidden' }
+    $env:WAFFLE_TEST_SHOW_WINDOWS = if ($ShowWindows) { '1' }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $setup = [ordered]@{ stage = 'setup'; check = 'toolchain'; status = 'pass';
         seconds = 0; message = 'CMake, CTest and Node are available.'; stdout = 'logs/setup-toolchain.log' }
@@ -298,9 +414,42 @@ try {
         $corpusReady = $corpus.status -eq 'pass'
         $env:WAFFLE_NATIVE_REFERENCE_DIR = $reference
     } else {
-        $env:WAFFLE_NATIVE_REFERENCE_DIR = $reference
-        $corpusReady = Invoke-Check 'fixtures' 'reference' 'node.exe' @('native/reference/trace.mjs') `
-            -TimeoutSeconds 1800 -Success 'Captured browser traces and step windows.'
+        $cacheKey = $null
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        try {
+            $cacheKey = Get-ReferenceCacheKey $repository
+            if ($cacheKey) {
+                $cacheRoot = Join-Path $env:LOCALAPPDATA 'WaffleDev/reference-cache'
+                $cacheDirectory = Get-Item -LiteralPath ([IO.Directory]::CreateDirectory($cacheRoot).FullName)
+                if ($cacheDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                    throw "Reference cache must be a local directory: $cacheRoot"
+                }
+                $cacheRoot = $cacheDirectory.FullName
+                if (!$FreshReference) { $referenceLease = Open-ReferenceCacheEntry $cacheRoot $cacheKey }
+            }
+        } catch {
+            Write-Warning "Reference cache unavailable. $($_.Exception.Message)"
+            $cacheKey = $null
+        }
+        if ($referenceLease) {
+            $referenceCache = 'hit'
+            $env:WAFFLE_NATIVE_REFERENCE_DIR = Join-Path $cacheRoot $cacheKey
+            Add-Result ([ordered]@{ stage = 'fixtures'; check = 'reference'; status = 'pass';
+                seconds = [Math]::Round($clock.Elapsed.TotalSeconds, 3); source = $env:WAFFLE_NATIVE_REFERENCE_DIR;
+                message = "Reused browser reference $($cacheKey.Substring(0, 12))." })
+            $corpusReady = $true
+        } else {
+            $env:WAFFLE_NATIVE_REFERENCE_DIR = $reference
+            $corpusReady = Invoke-Check 'fixtures' 'reference' 'node.exe' @('native/reference/trace.mjs') `
+                -TimeoutSeconds 1800 -Success 'Captured browser traces and step windows.'
+            if ($corpusReady -and $cacheKey) {
+                try {
+                    if ((Get-ReferenceCacheKey $repository) -ceq $cacheKey) {
+                        Publish-ReferenceCacheEntry $cacheRoot $cacheKey $reference ([bool]$FreshReference)
+                    }
+                } catch { Write-Warning "Could not publish the reference cache. $($_.Exception.Message)" }
+            }
+        }
     }
     $corpusBlocked = if (!$corpusReady) { 'Browser reference capture failed.' }
     $fixtureReady = @{}
@@ -320,7 +469,7 @@ try {
             @{ name = 'vassal'; arguments = @('--vassal-smoke', (Join-Path $fixtures 'vassal')); capture = $true; fixture = 'vassal' }
             @{ name = 'territory'; arguments = @('--territory-smoke', (Join-Path $fixtures 'territory.json')); capture = $true; fixture = 'territory' }
             @{ name = 'time-inspection'; arguments = @('--time-inspection-smoke', '--load', (Join-Path $fixtures 'time-inspection.json')); capture = $true; fixture = 'time' }
-            @{ name = 'settlement-depth'; arguments = @('--settlement-smoke', '--load', (Join-Path $fixtures 'settlement-depth.json')); capture = $true; fixture = 'depth' }
+            @{ name = 'settlement-depth'; arguments = @('--settlement-smoke', '--load', (Join-Path $fixtures 'settlement-depth.json')); capture = $true; fixture = 'depth'; fitAt892 = $true }
             @{ name = 'standard-capture'; arguments = @(); capture = $true; success = 'Captured the standard flow.' }
         )
         foreach ($tier in 'silver', 'gold', 'diamond') {
@@ -341,7 +490,8 @@ try {
         @{ name = 'research'; arguments = @('--research-smoke') }
     )
     if (!$Quick) {
-        $fitCases += @($cases | Where-Object { $_.name -in 'life', 'vassal', 'time-inspection', 'last-tenure', 'territorial-loss' })
+        $fitCases[0].captureAt = 'phone20x9'
+        $fitCases += @($cases | Where-Object { $_.name -in 'life', 'vassal', 'time-inspection', 'settlement-depth', 'last-tenure', 'territorial-loss' })
     }
 
     $built = @{}
@@ -353,8 +503,10 @@ try {
         if ($Quick) { $ctest += @('-E', '(_compact|_640)$') }
         $null = Invoke-Check $name 'ctest' 'ctest.exe' $ctest -Directory $native -TimeoutSeconds 900 -Blocked $blocked
         $game = Join-Path $native "build/$name/waffle_native_game.exe"
-        Invoke-AppMatrix $name $game $sizes $cases $blocked
-        Invoke-FitMatrix $name $game $fitCases $blocked
+        if ($Quick -or $Exhaustive -or $name -eq 'optimized') {
+            Invoke-AppMatrix $name $game $sizes $cases $blocked
+            Invoke-FitMatrix $name $game $fitCases $blocked
+        }
         $releaseUsage = '^Usage: waffle_native_game(?!.*--(?:reload-smoke|force-startup-crash|case\b|export-case|make-starter-cases))'
         $rejectMessage = 'Optimized build rejected the Development flag (exit 2).'
         $release = Invoke-Check $name 'reject-reload-smoke' $game @('--reload-smoke') -ExpectedExit 2 `
@@ -421,6 +573,7 @@ try {
     Add-Result ([ordered]@{ stage = 'runner'; check = 'unexpected-error'; status = 'fail';
         seconds = 0; message = $_.Exception.Message })
 } finally {
+    if ($referenceLease) { $referenceLease.Dispose() }
     foreach ($key in [Environment]::GetEnvironmentVariables('Process').Keys) {
         if (!$environment.Contains($key)) { [Environment]::SetEnvironmentVariable($key, $null, 'Process') }
     }
@@ -437,6 +590,7 @@ try {
     }
     $seconds = [Math]::Round($timer.Elapsed.TotalSeconds, 3)
     $summary = [ordered]@{ mode = $mode; presets = $Preset; dev = [bool]$Dev; package = [bool]$Package;
+        windows = $windows; jobs = $Jobs; referenceCache = $referenceCache; exhaustive = [bool]$Exhaustive;
         startedUtc = $started.ToString('o'); seconds = $seconds; completed = $completed;
         totals = $totals; stageSeconds = $stages; checks = $results.ToArray() }
     $json = $summary | ConvertTo-Json -Depth 8

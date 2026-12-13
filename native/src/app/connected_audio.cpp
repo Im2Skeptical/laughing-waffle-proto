@@ -77,10 +77,10 @@ void TimelineAudio::added()
     if (enabled_ && !stream_) open();
 }
 
-void TimelineAudio::fill(int frames, int rate)
+void TimelineAudio::fill(int frames, double rate)
 {
     std::array<float, bufferFrames> samples;
-    const auto step = static_cast<double>(rate) / sampleRate;
+    const auto step = rate / sampleRate;
     const auto cutoff = .46 / std::abs(step);
     for (int i = 0; i < frames; ++i, nextSecond_ += step) {
         const auto gain = .7 * (1. - static_cast<double>(fadeIn_) / fadeFrames);
@@ -90,7 +90,7 @@ void TimelineAudio::fill(int frames, int rate)
     if (!SDL_PutAudioStreamData(stream_, samples.data(), frames * sizeof(float))) close();
 }
 
-void TimelineAudio::update(double viewed, int rate)
+void TimelineAudio::update(double viewed, double rate)
 {
     if (!rate) {
         stop();
@@ -104,7 +104,10 @@ void TimelineAudio::update(double viewed, int rate)
     }
     const auto queued = bytes / static_cast<int>(sizeof(float));
     const auto playingSecond = nextSecond_ - static_cast<double>(queued) * rate_ / sampleRate;
-    if (rate_ != rate || std::abs(std::remainder(playingSecond - viewed, loopSeconds)) > .09) {
+    // A lever drag changes the rate every frame. Re-seek only when the rate
+    // moves noticeably, so small adjustments do not restart the fade.
+    const bool retuned = (rate_ > 0) != (rate > 0) || std::abs(rate_ - rate) > .05 * std::max(1., std::abs(rate));
+    if (retuned || std::abs(std::remainder(playingSecond - viewed, loopSeconds)) > .09) {
         if (!SDL_ClearAudioStream(stream_)) {
             close();
             return;

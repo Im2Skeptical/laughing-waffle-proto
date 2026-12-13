@@ -22,10 +22,43 @@ std::string title(std::string_view id)
     return result;
 }
 
+PhaseTotals readRegionalMoonPhase(const sim::RuntimeState& state, std::size_t phase)
+{
+    const auto& civ = state.hot.civilization;
+    const auto current = civ.currentMoonTurn && civ.currentMoonTurn->phaseIndex >= double(phase);
+    const auto& turn = current ? civ.currentMoonTurn : civ.lastMoonTurn;
+    if (!turn) return {};
+    PhaseTotals result{current ? PhaseTotals::Source::current : PhaseTotals::Source::previous};
+    auto& [one, two, three, four] = result.values;
+    for (const auto& [region, row] : state.tables.view(turn->regions)) {
+        if (phase == 1 && row.food) {
+            const auto& meal = state.tables.at(*row.food);
+            one += meal.demand;
+            two += meal.consumed;
+        } else if (phase == 2) {
+            if (row.birth) {
+                const auto& people = state.tables.at(*row.birth).byClass.villager;
+                one += people.births;
+                two += people.matured;
+                three += people.newElders;
+            }
+            if (row.death) four += state.tables.at(*row.death).byClass.villager.naturalDeaths;
+        } else if (phase == 3 && row.faith) {
+            one += state.tables.at(*row.faith).byClass.villager.faithShifted;
+        }
+    }
+    if (phase == 3) {
+        if (civ.chaos.lastMoonIncome) two = civ.chaos.lastMoonIncome->totalIncome.value_or(0);
+        for (const auto income : state.regionalStages->lastMandateIncome) three += static_cast<double>(income);
+    }
+    return result;
+}
+
 }
 
 PhaseTotals readMoonPhase(const sim::RuntimeState& state, std::size_t phase)
 {
+    if (state.regionalStages) return readRegionalMoonPhase(state, phase);
     const auto& civ = state.hot.civilization;
     const auto collect = [&](const MoonTurn& turn, PhaseTotals::Source source) {
         PhaseTotals report;

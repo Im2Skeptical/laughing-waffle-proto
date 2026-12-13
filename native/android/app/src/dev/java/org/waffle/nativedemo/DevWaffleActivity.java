@@ -25,6 +25,13 @@ public final class DevWaffleActivity extends WaffleActivity {
 
     private static native void caseReady(byte[] bytes, String error, boolean fromLink);
 
+    // Called by the game's title screen on SDL's thread.
+    public void openBuilds() {
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) startActivity(new Intent(this, DevUpdateActivity.class));
+        });
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);

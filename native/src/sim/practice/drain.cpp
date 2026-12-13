@@ -194,9 +194,9 @@ void merge_listeners(std::span<const std::uint32_t> remote, Range<std::uint32_t>
 
 void rebuild_listeners(RuntimeState& state)
 {
-    static_assert(static_cast<std::size_t>(Activation::crisis) + 1 == activation_count);
-    static_assert(static_cast<std::size_t>(UpkeepActivation::spring) == activation_count);
-    static_assert(static_cast<std::size_t>(UpkeepActivation::winter) + 1 == activation_count + season_count);
+    static_assert(static_cast<std::size_t>(Activation::crisis) + 1 == original_activation_count);
+    static_assert(static_cast<std::size_t>(UpkeepActivation::spring) == original_activation_count);
+    static_assert(static_cast<std::size_t>(UpkeepActivation::winter) + 1 == original_activation_count + season_count);
     auto& index = state.practiceListeners;
     for (auto& site : state.indexes.sites) site.staffing.reset();
     index.candidates.clear();
@@ -222,7 +222,7 @@ void rebuild_listeners(RuntimeState& state)
                 const auto when = def.upkeep->activation;
                 index.upkeep[static_cast<std::size_t>(when)].push_back({id, {row}});
                 if (when == UpkeepActivation::season)
-                    for (auto i = activation_count; i < index.upkeep.size(); ++i)
+                    for (auto i = original_activation_count; i < index.upkeep.size(); ++i)
                         index.upkeep[i].push_back({id, {row}});
             }
         }

@@ -68,19 +68,38 @@ shared toolchain, run the Windows verifier in PowerShell.
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1
 ```
 
-The default runs `optimized` and `optimized-clang`, CTest, 40 app checks per
-preset at 1120 × 640 and 640 × 360, step and replay parity, and the
-cross-compiler forecast comparison. It regenerates the browser reference
-corpus and UI fixtures. Use `-Quick` for one preset at 1120 × 640 with core
-app checks, desktop CTest, and step and replay parity. `-Preset optimized-clang`
+The default builds `optimized` and `optimized-clang` and runs CTest, release
+CLI checks, step and replay parity, and the cross-compiler forecast
+comparison. It runs the full app and device-fit matrices on `optimized`.
+Add `-Exhaustive` to run both matrices on every selected preset. Use `-Quick`
+for one preset with core app checks at 1120 × 640, the quick device-fit
+matrix, desktop CTest, and step and replay parity. `-Preset optimized-clang`
 selects Clang alone. From a PowerShell session, use
 `& native/tools/verify-native.ps1 -Preset optimized,optimized-clang` to pass
 both explicitly.
 
+App and fit checks run four at a time by default. Set `-Jobs <n>` to
+change the pool size. The shell smoke and its preference restart run in
+sequence with the same capture directory. Automated GPU windows stay hidden
+in the verifier and in plain CTest. Add `-ShowWindows` to the verifier to
+inspect them on the desktop. This defaults to one matrix job, and the windows
+open without activating. The rendered smokes still require a Windows desktop
+session with SDL video support. Sample visible game windows with
+`native/tools/watch-test-windows.ps1 -ParentId <pid> -LogPath <file>`. The
+watcher exits with its window count when that process exits or on Ctrl+C.
+Use `native/tools/compare-test-captures.ps1` to count pixel differences between
+matching shown and hidden PNG captures.
+
+The verifier caches the browser reference corpus under
+`%LOCALAPPDATA%\WaffleDev\reference-cache`, keyed by both source trees and
+the Node version. A clean matching checkout can reuse it across worktrees.
+Dirty reference inputs bypass the cache. `-FreshReference` regenerates the
+corpus and refreshes its cache entry when no other run is using it. UI
+fixtures are regenerated every full run.
 To reuse a corpus generated from matching browser and reference sources, pass
 `-ReferenceDirectory <directory>` or set `WAFFLE_NATIVE_REFERENCE_DIR` for the
-invocation. Use the directory containing `traces` and `windows`. The verifier
-reads that corpus and writes replay results into the new run directory.
+invocation. Supply the directory containing `traces` and `windows`. This
+bypasses the cache. Replay results go into the new run directory.
 
 Add `-Dev` to build Development and run the reload check in CTest and at the
 selected window sizes. It uses `dev-clang` when Clang alone was selected and
@@ -92,15 +111,15 @@ Each invocation writes logs, captures, generated fixtures and `summary.json`
 under its own `artifacts/verify-native/<timestamp>/`. The optimized builds
 reuse their worktree-local CMake directories. A check failure is reported
 with its exit status or diagnostic, and subsequent independent checks still
-run. The summary records check commands, elapsed times and skips. Exit `0`
+run. The summary records check commands, elapsed times, skips, window mode,
+job count, cache outcome and whether the matrices were exhaustive. Exit `0`
 means all requested checks passed, `1` means verification failed, and `2`
 means Quick was given more than one preset. A Development flag rejected by
 an optimized executable with usage and exit `2` passes its negative check.
 
 A future Windows CI job would run both optimized presets, the app matrix and
 all parity checks, archive the run directory on failure, and add `-Dev` for
-reload coverage and `-Package` for the portable ZIP check. The rendered
-smokes need a Windows desktop session with SDL video support. Native CI is
+reload coverage and `-Package` for the portable ZIP check. Native CI is
 pending Cam's decision.
 
 ### Full game package
@@ -460,15 +479,24 @@ Two apps install side by side. Both pack every asset and follow the root
 `android-stage.ps1` writes ignored `native/build/android-assets/base/` (UI, font,
 opening config) and `art/` (shared artwork, read-only), and Gradle packs both
 into each APK. In the dev flavor (`WAFFLE_ASSET_OVERLAY`), each relative asset
-read checks the overlay first and falls back to the APK. Saves stay per app, so
-the two apps do not share them.
+read checks the overlay first and falls back to the APK. Saves stay per app.
+
+A branch can add `native/build-profile.json` with a `title` (up to 40
+characters), an optional `note` (up to 160), and a `newGame` of `standard` or
+`regional-stages`. With a Regional Stages profile, both apps and the Windows
+build show the prototype title and open the Regional Stages slot book when
+you choose **New game**. In Dev, **Developer tools → New game · Standard rules**
+opens the standard slot book with the seed you enter there. With a standard
+profile or no profile file, **New game** starts the standard rules and
+Developer tools offers **New game · Regional Stages**. Windows automation can
+pin the title button's ruleset with `--new-game-ruleset standard`.
 
 `tools/phone.ps1` deploys the dev app over adb and picks the fastest lane. It
 reads the phone's `overlay/deploy.json` and redeploys only the stale lanes:
 
 | Lane | Inputs | Action |
 |---|---|---|
-| `code` | `native/src`, `native/cmake`, `CMakeLists.txt`, `android/` Gradle/Java/resources, `package.json` | Regenerate the starter cases, incremental `assembleDevDebug` on the Gradle daemon, then `adb install -r` |
+| `code` | `native/src`, `native/cmake`, `CMakeLists.txt`, `build-profile.json`, `android/` Gradle/Java/resources, `package.json` | Regenerate the starter cases, incremental `assembleDevDebug` on the Gradle daemon, then `adb install -r` |
 | `ui` | staged `base/` | Push only the changed files |
 | `art` | staged `art/` | Push only the changed files (everything on first deploy or beyond 24 changes) |
 
@@ -494,7 +522,8 @@ the pushed `deploy.json` to `artifacts/phone/<timestamp>/`. The run exits 1
 when the app is not running after `-LogSeconds` (default 10) or its log shows a
 fatal error. Player APKs are archived as
 `artifacts/phone/apks/v<version>-<code>-<art>-player.apk`. The dev title
-screen shows the version, the channel and the deployed branch and lane hashes.
+screen shows the build title and version, with the channel, branch, commit and
+deployed lane hashes below.
 Uninstalling either app deletes its saves, so the script never uninstalls.
 Stop Huawei HiSuite before using adb; it holds the interface.
 
@@ -517,14 +546,26 @@ the LAN at home), and install the player app from them:
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Lane publish
 # One time: serve %LOCALAPPDATA%\WaffleDev on port 5190 from a logon task.
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Install
-# Task state, health and published slots. -Remove unregisters the task.
+# Task state, health, and the published and retired slots. -Remove unregisters the task.
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Status
+# Hide a slot from Builds or bring it back while its objects are still available.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Retire <slot>
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Restore <slot>
 ```
 
-Each branch publishes to its own slot (`-Slot` overrides the name; `-SkipPlayer`
-publishes the dev app only). Files are stored once by SHA-256 under `objects/`,
-so slots share unchanged art. A publish removes objects that no slot has listed
-for an hour, and publishes from different checkouts take turns (`publish.lock`).
+Each branch publishes to its own slot. `-Slot` sets a different slot name and
+`-SkipPlayer` publishes the Dev app only. Labels come from the build profile
+or the readable branch name, with `Main game` for `main`. Use `-Title` and
+`-Note` to override the published labels. Builds show when the source tree
+had uncommitted changes.
+
+Files are stored once by SHA-256 under `objects/`, so slots share unchanged
+art. A publish cleans up objects over an hour old that no active slot lists.
+Retiring moves the manifest to `retired-slots/`. Restore checks that every
+object is still present. If cleanup has removed an object, republish from the
+branch. Publishers and slot maintenance take turns through `publish.lock`.
+Use matching `-Store <path>` and `-Port <port>` on both scripts for a separate
+test store and foreground server.
 The server gzips downloads when that helps. Every request needs the random key
 in `key.txt`. `phone.ps1` bakes the key, the desktop's Tailscale and LAN
 addresses and the code hash into its dev APKs as `assets/dev/update.json`
@@ -564,13 +605,14 @@ with the desktop and offers an update:
   which asks for the fingerprint). adb installs skip both, so prefer `phone.ps1`
   for code when the phone is reachable.
 
-"Not now" hides that exact build until something newer is published.
-Long-press the dev app icon and choose **Builds** to switch the dev app to
-another branch's slot, or to install or update **Laughing Waffle** from any
-slot. The player app has no updater or network permission of its own. Android
-cannot downgrade it in place, so an older slot's player APK shows as "older
-than installed". In-app and adb deploys share `overlay/deploy.json`, so they can
-be mixed. The title screen shows what is loaded.
+"Not now" hides that exact build until something newer is published. Open
+**Builds** from the Dev title screen or by long-pressing the Dev app icon.
+The current build appears first, followed by recent publishes. **Show N older
+builds** reveals slots published more than 14 days ago. Use **Play in Dev** to
+switch slots or **Update** to refresh the current one. The same screen can
+install or update **Laughing Waffle** from a slot's player APK. Android shows
+older APKs as "older than installed" and blocks downgrades. In-app and adb
+deploys share `overlay/deploy.json`.
 
 N08b's LAN install page (`phone-build.ps1`, above) serves whole APKs to a phone
 browser on the same network and is still the way to share a build with someone

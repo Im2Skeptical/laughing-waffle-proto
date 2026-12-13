@@ -3,6 +3,7 @@
 
 #include "sim/practice/stock.hpp"
 #include "sim/settlement/prelude.hpp"
+#include "sim/settlement/population.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -45,9 +46,10 @@ void install_board(RuntimeState& state, Site& site, NeutralMarket& market, Facti
         else state.practiceStock[row.value] = 0;
     }
     auto& local = site.detailedState;
-    local.unlockedPracticeSlots = std::max(local.unlockedPracticeSlots, static_cast<std::uint32_t>(cards.size()));
+    if (!state.regionalStages)
+        local.unlockedPracticeSlots = std::max(local.unlockedPracticeSlots, static_cast<std::uint32_t>(cards.size()));
     auto& structures = local.structureSlots;
-    if (state.territory.tenement && structures.footprint.size() >= 2) {
+    if (!state.regionalStages && state.territory.tenement && structures.footprint.size() >= 2) {
         const auto prior = state.tables.view(structures.origins);
         const bool replace = !prior.empty() && prior.front().origin == 0;
         const auto origins = state.tables.table<StructureCell>().append(prior.size() + !replace, path);
@@ -352,6 +354,14 @@ void occupy_campaign_site(RuntimeState& state, Site& site)
     region_at(state, site.regionId).detailedSettlementEnabled = true;
     if (auto& turn = state.hot.civilization.currentMoonTurn)
         settlement::ensure_moon_region_result(state, *turn, site.regionId);
+    if (state.regionalStages) {
+        std::vector<settlement::PopulationBin> survivors;
+        settlement::LedgerScratch scratch;
+        settlement::collect_population(state, site.detailedState.populationByClass, survivors);
+        for (auto& bin : survivors)
+            if (bin.key.allegiance != state.practiceVocabulary.player) bin.key.allegiance = state.practiceVocabulary.neutral;
+        settlement::write_population_bins(state, site.id, survivors, scratch, true, settlement::PopulationCause::conquest);
+    }
     change_controller(state, site, state.practiceVocabulary.player, true);
     synchronize_sites(state);
     ++state.hot.civilization.history.conquests;
@@ -454,7 +464,7 @@ void resolve_control(RuntimeState& state)
     for (const auto id : pending.unrest) begin_unrest(state, settlement::site_at(state, id));
     for (const auto transfer : pending.transfers)
         change_controller(state, settlement::site_at(state, transfer.site), transfer.faction);
-    if (!first_player_site(state)) end_run(state, browser::RunEndReason::territorialLoss);
+    if (!state.regionalStages && !first_player_site(state)) end_run(state, browser::RunEndReason::territorialLoss);
 }
 
 void finish_unrest_expiry(RuntimeState& state, Site& site)

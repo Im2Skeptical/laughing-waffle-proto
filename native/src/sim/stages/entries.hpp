@@ -22,6 +22,12 @@ bool death_practices(RuntimeState&, StageContext&);
 bool control_and_spatial_pressure(RuntimeState&, StageContext&);
 bool phase_events_and_drain(RuntimeState&, StageContext&);
 bool vassal_check(RuntimeState&, StageContext&);
+bool regional_work(RuntimeState&, StageContext&);
+bool regional_needs(RuntimeState&, StageContext&);
+bool regional_growth(RuntimeState&, StageContext&);
+bool regional_advancement(RuntimeState&, StageContext&);
+bool regional_influence(RuntimeState&, StageContext&);
+bool regional_reckoning(RuntimeState&, StageContext&);
 bool final_flush(RuntimeState&, StageContext&);
 
 void finish_clock_tail(RuntimeState& state, const StageContext& context);

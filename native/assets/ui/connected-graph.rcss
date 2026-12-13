@@ -1,24 +1,43 @@
-#graph-series { display: flex; width: 48%; flex-shrink: 0; gap: 2dp; }
+#graph-series { position: relative; left: -35dp; display: flex; width: 48%; flex-shrink: 0; gap: 2dp; }
 #graph-control-row #graph-series button { flex: 1; min-width: 0; min-height: 34dp; margin-top: -5dp;
-  padding: 2dp 1dp 0; font-size: 11dp; line-height: 23dp; }
-#graph-control-row #graph-series button.on { background-color: #594627; border-color: #d4b373; }
-#graph-control-row #graph-series button:focus-visible { border-color: #ffefbe; }
+  position: relative; overflow: visible; padding: 0; }
+/* Position the visual plates over the cabinet's 129 × 24 unit recesses. The
+   old target sizes still provide a generous band below the small plates. */
+#graph-series .graph-tab-face {
+  position: absolute; top: 13.5dp; height: 12dp; width: 64.5dp; z-index: 1;
+  display: block; box-sizing: border-box; border: 1dp transparent; border-radius: 6dp;
+  color: #f4dfac; font-size: 10dp; line-height: 10dp; text-align: center;
+}
+#graph-chaos .graph-tab-face { left: 37.5dp; }
+#graph-stock .graph-tab-face { left: 4.5dp; }
+#graph-people .graph-tab-face { left: -28dp; width: 65.5dp; }
+#graph-series button.on .graph-tab-face { background-color: #594627; border-color: #b39150; }
+#graph-series button:hover .graph-tab-face, #graph-series button:focus-visible .graph-tab-face {
+  border-color: #ffefbe; background-color: #594627;
+}
+#graph-series button:active .graph-tab-face, #graph-series button.key-down .graph-tab-face { background-color: #765b31; }
+#graph-series button:disabled .graph-tab-face { color: #bfaf92; }
 #graph-labels { position: absolute; top: 24%; bottom: 9%; left: 2%; width: 10%; }
-#timegraph .legend-key { display: flex; flex-direction: column; align-items: center; justify-content: center;
-  width: 100%; height: 100%; min-height: 0; box-sizing: border-box; padding: 2dp;
-  color: #f4dfac; background-color: #24261e; border: 1dp #8c7249; white-space: normal;
-  text-align: center; overflow: hidden; cursor: pointer; }
-#timegraph .legend-key:hover, #timegraph .legend-key.on { background-color: #453823; border-color: #d6b677; }
-#timegraph .legend-key:focus-visible { border-color: #ffefbe; }
-#timegraph .legend-key:active, #timegraph .legend-key.key-down { background-color: #654d28; }
+#timegraph .legend-key { display: block; position: relative; width: 100%; height: 100%;
+  min-height: 0; box-sizing: border-box; padding: 0; border: 0; color: #f4dfac;
+  background-color: transparent; text-align: center; cursor: pointer; }
+#timegraph .graph-key-face { position: absolute; top: -3dp; left: 1dp; width: 23dp; height: 16dp;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  box-sizing: border-box; border: 1dp #8c7249; border-radius: 3dp; background-color: #29261b; }
+#timegraph .legend-key:hover .graph-key-face, #timegraph .legend-key.on .graph-key-face {
+  background-color: #453823; border-color: #d6b677;
+}
+#timegraph .legend-key:focus-visible .graph-key-face { border-color: #ffefbe; }
+#timegraph .legend-key:active .graph-key-face, #timegraph .legend-key.key-down .graph-key-face { background-color: #654d28; }
 #timegraph .legend-key:disabled { color: #bfaf92; cursor: default; }
 #timegraph .legend-key .card-icon, #timegraph .legend-key .allegiance-symbol {
-  display: block; margin: 0 auto 2dp; width: 72%; height: 42%; min-height: 12dp; }
+  display: block; margin: 0; width: 14dp; height: 12dp; }
 #timegraph .legend-key .allegiance-symbol span { top: 72%; }
 #timegraph .legend-key .crown-symbol span:nth-child(2) { top: 20%; }
 #timegraph .legend-key .free-symbol span { width: 70%; height: 55%; left: 15%; top: 16%; }
-.graph-key-name { display: block; font-size: 10dp; line-height: 10dp; width: 100%; }
-.graph-key-ink { display: block; width: 70%; height: 2dp; margin-top: 2dp; }
+.graph-key-name { position: absolute; top: -20dp; left: 1dp; width: 51dp; display: block;
+  font-size: 9dp; line-height: 10dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.graph-key-ink { display: block; width: 70%; height: 1dp; }
 
 #graph-regional-overlay { display: none; position: absolute; top: 0; left: 0; width: 100%;
   height: 100%; overflow: hidden; pointer-events: none; }

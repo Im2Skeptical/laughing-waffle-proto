@@ -67,6 +67,20 @@ const [enterRelic, selectRelic, confirmRelic] = relic.journal;
 exhibit("relic-comparison", relic.state, [enterRelic, selectRelic, {
   ...confirmRelic, payload: { ...confirmRelic.payload, acquire: { destination: "equip", replaceEquippedIndex: 1 } },
 }]);
+const fullBag = stateFor("action-relic").state;
+const heirlooms = current(fullBag).heirlooms;
+heirlooms.equipped = ["abacus", "foxMask", "minorSeal"].map((definitionId, index) => ({
+  definitionId, instanceId: "heirloom-" + (index + 1), inheritanceState: "sanctified", protectionSpent: false,
+}));
+heirlooms.carry = ["signetRing", "travellersBoots", "tutorsNotebook"].map((definitionId, index) => ({
+  definitionId, instanceId: "heirloom-" + (index + 4), inheritanceState: "sanctified", protectionSpent: false,
+}));
+fullBag.civilization.vassalLineage.nextHeirloomInstanceId = 7;
+exhibit("relic-full-bag", fullBag, [enterRelic, selectRelic, {
+  ...confirmRelic, payload: { ...confirmRelic.payload, acquire: {
+    destination: "equip", replaceEquippedIndex: 1, discard: { location: "carry", index: 2 },
+  } },
+}]);
 
 const scholar = stateFor("action-scholar-shop");
 exhibit("scholar", scholar.state, [scholar.journal[0], scholar.journal[2], scholar.journal[1], scholar.journal.at(-1)]);

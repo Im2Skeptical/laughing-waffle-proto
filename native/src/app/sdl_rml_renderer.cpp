@@ -59,6 +59,17 @@ void SdlRmlRenderer::DrawTextureCover(Rml::TextureHandle texture, const SDL_FRec
 	if (!SDL_RenderTexture(renderer_, image, &source, &area)) error_ = SDL_GetError();
 }
 
+void SdlRmlRenderer::DrawTextureWash(Rml::TextureHandle texture, const SDL_FRect& area, float opacity) {
+	if (!texture || area.w <= 0 || area.h <= 0) return;
+	auto* image = reinterpret_cast<const Texture*>(texture)->handle;
+	// Texture RGB is premultiplied, so attenuate it with alpha.
+	if (!SDL_SetTextureColorModFloat(image, opacity, opacity, opacity) ||
+		!SDL_SetTextureAlphaModFloat(image, opacity) || !SDL_RenderTexture(renderer_, image, nullptr, &area))
+		error_ = SDL_GetError();
+	SDL_SetTextureColorModFloat(image, 1, 1, 1);
+	SDL_SetTextureAlphaModFloat(image, 1);
+}
+
 Rml::CompiledGeometryHandle SdlRmlRenderer::CompileGeometry(Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int> indices) {
 	auto mesh = std::make_unique<Mesh>();
 	mesh->vertices.reserve(vertices.size());
@@ -127,6 +138,8 @@ Rml::TextureHandle SdlRmlRenderer::LoadTexture(Rml::Vector2i& dimensions, const 
 	std::string path = art_root_;
 	path.append(source, !source.empty() && source.front() == '/' ? 1 : 0, std::string::npos);
 	path = waffle::assetPath(path);
+	const auto relative = source.substr(!source.empty() && source.front() == '/' ? 1 : 0);
+	if (!ui_root_.empty() && relative.compare(0, 3, "ui/") == 0) path = waffle::assetPath(ui_root_ + relative.substr(3));
 	std::size_t size = 0;
 	const std::unique_ptr<void, decltype(&SDL_free)> encoded(SDL_LoadFile(path.c_str(), &size), SDL_free);
 	if (!encoded || size > static_cast<std::size_t>(std::numeric_limits<int>::max())) {

@@ -12,6 +12,8 @@ class SdlRmlRenderer final : public Rml::RenderInterface {
 public:
 	SdlRmlRenderer(SDL_Renderer* renderer, std::string art_root);
 	void SetRenderer(SDL_Renderer* renderer) { renderer_ = renderer; error_.clear(); }
+	// Native-owned sheets (`/ui/...`) live with the UI documents, not the shared art.
+	void SetUiRoot(std::string root) { ui_root_ = std::move(root); }
 	void ClearError() { error_.clear(); }
 	void SetPreparedAtlas(Rml::Vector2i size, std::vector<Rml::byte> pixels);
 	void SetPreparedTitle(Rml::Vector2i size, std::vector<Rml::byte> pixels);
@@ -19,6 +21,7 @@ public:
 	void DrawCalendarRegion(const SDL_FRect& sprite, const SDL_FRect& area, double angle = 0);
 	void DrawTimegraphScroll(const SDL_FRect& area);
 	void DrawTextureCover(Rml::TextureHandle texture, const SDL_FRect& area);
+	void DrawTextureWash(Rml::TextureHandle texture, const SDL_FRect& area, float opacity);
 
 	Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int> indices) override;
 	void RenderGeometry(Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation, Rml::TextureHandle texture) override;
@@ -48,6 +51,7 @@ private:
 
 	SDL_Renderer* renderer_;
 	std::string art_root_;
+	std::string ui_root_;
 	std::string error_;
 	Rml::Vector2i atlas_size_{};
 	SDL_Texture* calendar_texture_{};

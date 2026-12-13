@@ -10,7 +10,7 @@ namespace waffle::connected {
 class Session;
 class View;
 
-enum class CasePanel { atlas, settlement, lifeMap, lifeDecision };
+enum class CasePanel { atlas, settlement, lifeMap, lifeDecision, regionalAdvance, settlementAdvance, realm, moon };
 
 struct CaseIntent {
     CasePanel panel{CasePanel::atlas};
@@ -49,6 +49,7 @@ void writeCase(const std::filesystem::path& path, const CaseFile& file);
 void validateCaseIntent(const CaseIntent& intent, const Snapshot& view, const LifeReading& life);
 CaseFile loadStarterCase(std::string_view id);
 void makeStarterCases(const std::filesystem::path& directory);
+void checkCaseOrigin(const Session& session, const View& view, const CaseFile& file);
 void checkCaseReplay(Session& session, View& view, const CaseFile& file);
 
 }

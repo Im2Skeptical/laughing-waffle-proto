@@ -1,14 +1,19 @@
 #include "sim/browser/detail/json_path.hpp"
 #include "sim/browser/generated/game_state.hpp"
+#include "sim/stages/housing.hpp"
 #include "sim/state/runtime_state.hpp"
 #include "sim/step/advance_second.hpp"
 #include "sim/step/stages.hpp"
+#include "sim/settlement/site_access.hpp"
+#include "sim/vassal/detail.hpp"
+#include "sim/vassal/presentation.hpp"
 #include "sim/world/new_game.hpp"
 #include "tools/json_file.hpp"
 #include "tools/parity_masks.hpp"
 #include "tools/parity_run.hpp"
 #include "tools/replay_checks.hpp"
 #include "tools/reference_topology.hpp"
+#include "tools/regional_bot.hpp"
 #include "tools/timegraph_tool.hpp"
 
 #include <algorithm>
@@ -404,16 +409,171 @@ std::filesystem::path scenario_config_file(std::string_view scenario)
     throw std::invalid_argument("new-game: no captured opening config for scenario " + std::string(scenario));
 }
 
-int new_game(int argc, char** argv)
+double loyalty(const sim::RuntimeState& state, const runtime::Site& site)
+{
+    const auto factions = sim::settlement::faction_totals(state, site.id);
+    const auto loyal = std::ranges::find(factions, state.practiceVocabulary.player, &sim::FactionPopulationTotal::key);
+    return loyal == factions.end() ? 0 : loyal->value;
+}
+
+struct YearObservation {
+    struct Losses { double starvation{}, defection{}; };
+    sim::RuntimeState& state;
+    std::vector<Losses> regionalLosses;
+    double nodeIncome{}, territoryIncome{}, mandateIncome{}, contentedRealmMaximumWeight{};
+
+    static void observe(void* data, sim::Stage stage, bool before)
+    {
+        auto& observation = *static_cast<YearObservation*>(data);
+        const auto& state = observation.state;
+        const auto actor = state.indexes.currentVassal;
+        if (before) {
+            if (stage != sim::Stage::vassal_check || !actor) return;
+            const auto& vassal = state.tables.at(actor).value;
+            const auto& pending = vassal.lifeMap.pendingResolution;
+            if (!pending || pending->resolveSec > state.hot.tSec || pending->kind != browser::PendingLifeMapKind::nodeResolution)
+                return;
+            const auto& nodes = sim::vassal::detail::read(state, vassal.lifeMap.nodeStates);
+            const auto node = std::ranges::find(nodes, state.name(pending->nodeId), &browser::LifeMapNodeStates::value_type::first);
+            if (node == nodes.end()) return;
+            const auto gains = sim::vassal::resolution_gains(state, vassal, node->second.family);
+            observation.nodeIncome += gains.prestige - gains.territoryPrestige;
+            observation.territoryIncome += gains.territoryPrestige;
+            return;
+        }
+        if (!state.regionalStages) return;
+        if (stage == sim::Stage::faith) {
+            for (const auto income : state.regionalStages->lastMandateIncome) observation.mandateIncome += double(income);
+            auto contented = sim::regional::mandate_definition(state, sim::regional::MandateId::contentedRealm).prestigeIncome;
+            contented.divisor = 1;
+            observation.contentedRealmMaximumWeight = std::max(observation.contentedRealmMaximumWeight,
+                sim::regional::measure_income(observation.state, contented));
+            for (const auto& [region, row] : state.tables.view(state.hot.civilization.currentMoonTurn->regions)) {
+                if (!row.faith || state.tables.view(state.hot.world.regions)[region.value].controller != state.practiceVocabulary.player)
+                    continue;
+                observation.regionalLosses[region.value].defection += state.tables.at(*row.faith).byClass.villager.displaced;
+            }
+        } else if (stage == sim::Stage::food) {
+            const auto regions = state.tables.view(state.hot.world.regions);
+            for (const auto id : sim::settlement::detailed_sites(state)) {
+                const auto& site = sim::settlement::site_at(state, id);
+                if (regions[site.regionId.value].controller != state.practiceVocabulary.player) continue;
+                const auto& history = site.detailedState.history;
+                if (history && history->lastDeathSec == state.hot.tSec)
+                    observation.regionalLosses[site.regionId.value].starvation += history->lastDeathCount.value_or(0);
+            }
+        }
+    }
+};
+
+void run_new_game_years(sim::RuntimeState& state, std::uint32_t seed, unsigned years, const std::filesystem::path& out)
+{
+    namespace regional = sim::regional;
+    const bool prototype = state.regionalStages.has_value();
+    const auto world = state.tables.view(state.hot.world.regions);
+    YearObservation observation{state, std::vector<YearObservation::Losses>(world.size())};
+    Value::Array samples, holdingsLost;
+    const auto region_rows = [&] {
+        const auto extension = prototype ? regional::export_extension(state) : Value{};
+        const auto* records = prototype ? extension.find("regions") : nullptr;
+        Value::Object regions;
+        for (const auto& region : world) {
+            if (region.controller != state.practiceVocabulary.player) continue;
+            const auto regionId = state.name(region.id);
+            auto row = prototype ? *records->find(regionId) : Value(Value::Object{});
+            const auto* site = sim::settlement::detailed_site(state, region.id);
+            double population = 0, cap = 0;
+            if (site) {
+                const auto& people = sim::settlement::population_totals(state, site->id).byResidency;
+                population = double(people[0].total() + people[1].total());
+                cap = sim::stages::housing_capacity(state, *site);
+                row.set("loyalPopulation", Value(loyalty(state, *site)));
+            }
+            if (prototype) cap = regional::settings_for(state.regionalStages->regions[region.id.value].stage).cap;
+            row.set("population", Value(population));
+            row.set("cap", Value(cap));
+            regions.push_back({std::string(regionId), std::move(row)});
+        }
+        return Value(std::move(regions));
+    };
+    const auto opening = Value(Value::Object{{"second", Value(state.hot.tSec)},
+        {"prestigeHeld", Value(state.hot.civilization.prestige.value_or(0))}, {"regions", region_rows()}});
+    const auto yearSec = state.hot.seasonDurationSec * state.hot.seasons.size();
+    auto startSecond = state.hot.tSec;
+    unsigned year = 0;
+    const auto record = [&] {
+        samples.emplace_back(Value::Object{{"year", Value(double(year++))}, {"startSecond", Value(startSecond)},
+            {"second", Value(state.hot.tSec)}, {"prestigeHeld", Value(state.hot.civilization.prestige.value_or(0))},
+            {"prestigeEarned", Value(Value::Object{{"nodeIncome", Value(observation.nodeIncome)},
+                {"territoryTerm", Value(observation.territoryIncome)}, {"mandates", Value(observation.mandateIncome)}})},
+            {"regions", region_rows()}});
+        if (prototype) samples.back().set("contentedRealmMaximumMoonWeight", Value(observation.contentedRealmMaximumWeight));
+        startSecond = state.hot.tSec;
+        observation.nodeIncome = observation.territoryIncome = observation.mandateIncome = 0;
+        observation.contentedRealmMaximumWeight = 0;
+    };
+    auto best = regional::Stage::hamlet;
+    std::vector<runtime::SiteId> held(world.size());
+    const auto observe = [&] {
+        for (const auto& region : world) {
+            auto& previous = held[region.id.value];
+            if (region.controller == state.practiceVocabulary.player) {
+                if (const auto* site = sim::settlement::detailed_site(state, region.id)) previous = site->id;
+                if (prototype) best = std::max(best, state.regionalStages->regions[region.id.value].stage);
+            } else if (previous) {
+                const auto& site = sim::settlement::site_at(state, previous);
+                const auto& people = sim::settlement::population_totals(state, previous).byResidency;
+                const auto [starvation, defection] = observation.regionalLosses[region.id.value];
+                const auto meal = site.detailedState.lastMeal;
+                holdingsLost.emplace_back(Value::Object{{"region", Value(std::string(state.name(region.id)))},
+                    {"second", Value(state.hot.tSec)}, {"monsterAttack", Value(region.lostAtSec == state.hot.tSec)},
+                    {"population", Value(double(people[0].total() + people[1].total()))},
+                    {"loyalPopulation", Value(loyalty(state, site))}, {"starvationDeaths", Value(starvation)},
+                    {"defections", Value(defection)}, {"lastMealRatio", meal ? Value(state.tables.at(*meal).ratio) : Value{}}});
+                previous = {};
+                observation.regionalLosses[region.id.value] = {};
+            }
+        }
+    };
+    observe();
+    while (state.hot.tSec < years * yearSec && sim::advance_one_second(state, &YearObservation::observe, &observation)) {
+        observe();
+        if (state.hot.tSec >= (year + 1) * yearSec) record();
+    }
+    if (startSecond != state.hot.tSec) record();
+    const bool terminal = state.hot.runStatus && state.hot.runStatus->complete;
+    constexpr std::array reasons{"monsterOverrun", "territorialLoss", "tenuresExhausted"};
+    const auto reason = terminal ? reasons[static_cast<std::size_t>(state.hot.runStatus->reason)] :
+        state.hot.tSec >= years * yearSec ? "yearLimit" : "paused";
+    Value result(Value::Object{
+        {"rulesetId", Value(std::string(prototype ? regional::ruleset_id : "full-map-redesign-v1"))},
+        {"seed", Value(double(seed))},
+        {"requestedYears", Value(double(years))}, {"endSecond", Value(state.hot.tSec)}, {"endReason", Value(std::string(reason))},
+        {"terminal", Value(terminal)}, {"opening", opening}, {"years", Value(std::move(samples))},
+        {"holdingsLost", Value(std::move(holdingsLost))}});
+    if (prototype) result.set("highestPlayerStage", Value(std::string(regional::settings_for(best).name)));
+    write_file(out, json::stringify(result) + '\n');
+    std::cout << "Seed " << seed << ": " << reason << " at second " << state.hot.tSec << ".\n";
+}
+
+int new_game(int argc, char** argv, bool bot = false)
 {
     std::optional<std::uint32_t> seed;
     std::string_view scenario;
     std::filesystem::path out;
-    bool time = false;
+    bool time = false, regionalStages = false, explicitRules = false, checkReplay = false;
+    std::optional<unsigned> years, divisor;
+    std::optional<waffle::tools::BotPolicy> policy;
+    std::optional<sim::regional::Output> tripled;
+    std::optional<sim::regional::Collapse> collapse;
     for (int i = 2; i < argc; ++i) {
         const std::string_view flag = argv[i];
-        if (flag == "--time" && !time) {
+        if (flag == "--time" && !time && !bot) {
             time = true;
+            continue;
+        }
+        if (flag == "--check-replay" && bot && !checkReplay) {
+            checkReplay = true;
             continue;
         }
         if (i + 1 == argc || std::string_view(argv[i + 1]).empty())
@@ -421,6 +581,32 @@ int new_game(int argc, char** argv)
         const std::string_view value = argv[++i];
         if (flag == "--scenario" && scenario.empty()) scenario = value;
         else if (flag == "--out" && out.empty()) out = value;
+        else if (flag == "--ruleset" && !explicitRules && (value == sim::regional::ruleset_id || value == "full-map-redesign-v1")) {
+            explicitRules = true;
+            regionalStages = value == sim::regional::ruleset_id;
+        } else if (bot && flag == "--policy" && !policy) {
+            const auto& names = waffle::tools::bot_policy_names;
+            const auto found = std::ranges::find(names, value);
+            if (found == names.end()) throw std::invalid_argument("bot: expected greedy, free or script");
+            policy = static_cast<waffle::tools::BotPolicy>(found - names.begin());
+        } else if (bot && flag == "--triple" && !tripled) {
+            const auto& names = sim::regional::output_names;
+            const auto found = std::ranges::find(names, value);
+            if (found == names.end()) throw std::invalid_argument("bot: unknown output channel");
+            tripled = static_cast<sim::regional::Output>(found - names.begin());
+        } else if (bot && flag == "--collapse" && !collapse) {
+            const auto& names = sim::regional::collapse_names;
+            const auto found = std::ranges::find(names, value);
+            if (found == names.end()) throw std::invalid_argument("bot: expected --collapse defect|emigrate|return");
+            collapse = static_cast<sim::regional::Collapse>(found - names.begin());
+        } else if ((flag == "--years" && !years) || (bot && flag == "--divisor" && !divisor)) {
+            unsigned number{};
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, number);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || number == 0)
+                throw std::invalid_argument(std::string(flag) + " must be a positive integer");
+            (flag == "--years" ? years : divisor) = number;
+        }
         else if (flag == "--seed" && !seed) {
             std::uint32_t parsedSeed{};
             const auto end = value.data() + value.size();
@@ -432,30 +618,52 @@ int new_game(int argc, char** argv)
             throw std::invalid_argument("new-game: unknown or repeated option " + std::string(flag));
         }
     }
+    if (bot && (!seed || out.empty() || !years || !policy))
+        throw std::invalid_argument("Usage: waffle_parity bot --seed <n> --policy greedy|free|script --years <n> --out <path> "
+            "[--ruleset <id>] [--collapse defect|emigrate|return] [--triple <channel>] [--divisor <n>] [--check-replay]");
     if (!seed || out.empty())
-        throw std::invalid_argument("Usage: waffle_parity new-game --seed <n> [--scenario <id>] --out <state.json> [--time]");
+        throw std::invalid_argument("Usage: waffle_parity new-game --seed <n> [--scenario <id>] --out <path> [--time | --years <n>] [--ruleset <id>]");
+    if ((divisor || tripled || collapse) && !regionalStages) throw std::invalid_argument("bot: audit settings require full-map-stages-v1");
+    if (divisor && *divisor > 1000000) throw std::invalid_argument("bot: --divisor must be at most 1000000");
 
+    if (years && time) throw std::invalid_argument("new-game: --years cannot be timed");
     const auto fixture = json::parse(read_file(scenario_config_file(scenario)));
     const auto* capture = fixture.find("gameConfig");
     if (!capture) throw std::invalid_argument("new-game: missing captured gameConfig");
     const auto config = browser::import_game_config(*capture);
     using Clock = std::chrono::steady_clock;
     const auto begin = Clock::now();
-    auto state = sim::build_new_game(*seed, config, capture);
+    auto state = sim::build_new_game(*seed, config, capture, regionalStages);
+    if (bot) {
+        if (regionalStages) {
+            state.regionalStages->mandateDivisor = divisor;
+            state.regionalStages->tripledOutput = tripled.value_or(sim::regional::Output::normal);
+            state.regionalStages->collapse = collapse.value_or(sim::regional::Collapse::defect);
+        }
+        auto report = waffle::tools::play_regional_bot(std::move(state), *seed, *policy, *years, checkReplay);
+        if (divisor) report.set("divisorOverride", Value(double(*divisor)));
+        if (tripled) report.set("tripledOutput", Value(std::string(sim::regional::output_names[static_cast<unsigned>(*tripled)])));
+        write_file(out, json::stringify(report) + '\n');
+        return 0;
+    }
+    if (years) {
+        run_new_game_years(state, *seed, *years, out);
+        return 0;
+    }
     if (time) {
         std::array<double, 7> samples{};
         samples.front() = std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
         const auto digest = sim::state_digest(state);
         for (std::size_t run = 1; run < samples.size(); ++run) {
             const auto start = Clock::now();
-            auto repeated = sim::build_new_game(*seed, config, capture);
+            auto repeated = sim::build_new_game(*seed, config, capture, regionalStages);
             samples[run] = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
             if (sim::state_digest(repeated) != digest) throw std::logic_error("new-game: repeated build changed state");
         }
         std::ranges::sort(samples);
         std::cout << "Seed " << *seed << ": " << samples[samples.size() / 2] << " ms median over 7 builds.\n";
     }
-    write_file(out, json::stringify(browser::export_game_state(sim::export_runtime(state))) + '\n');
+    write_file(out, json::stringify(sim::export_native_state(state)) + '\n');
     return 0;
 }
 
@@ -723,6 +931,12 @@ int main(int argc, char** argv)
         if ((command == "roundtrip" || command == "runtime-roundtrip") &&
             (argc == 3 || (argc == 5 && std::string_view(argv[3]) == "--out"))) {
             const auto input = json::parse(read_file(argv[2]));
+            if (command == "runtime-roundtrip" && input.find("nativePrototype")) {
+                const auto output = json::stringify(sim::export_native_state(sim::admit_native_state(input)));
+                if (argc == 5) write_file(argv[4], output);
+                else std::cout << output;
+                return 0;
+            }
             auto state = browser::import_game_state(input);
             if (command == "runtime-roundtrip") state = sim::export_runtime(sim::import_runtime(state));
             const auto output = json::stringify(browser::export_game_state(state));
@@ -742,13 +956,14 @@ int main(int argc, char** argv)
             return diff_files(json::parse(read_file(argv[2])), json::parse(read_file(argv[3])));
         if (command == "step") return step(parse_step_options(argc, argv));
         if (command == "new-game") return new_game(argc, argv);
+        if (command == "bot") return new_game(argc, argv, true);
         if (command == "stage") return stage(parse_stage_options(argc, argv));
         if (command == "run") return waffle::tools::parity_run(argc, argv);
         if (command == "timegraph") return waffle::tools::timegraph_tool(argc, argv);
 
         throw std::invalid_argument("Usage: waffle_parity (roundtrip | runtime-roundtrip) <state.json> [--out <path>] | "
                                     "runtime-stats <state.json> | "
-                                    "hash <state.json> | diff <a.json> <b.json> | new-game [options] | "
+                                    "hash <state.json> | diff <a.json> <b.json> | new-game [options] | bot [options] | "
                                     "step [options] | stage [options] | run [options] | timegraph [options]");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

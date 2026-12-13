@@ -1,4 +1,5 @@
 #include "settlement_model.hpp"
+#include "time_inspection.hpp"
 
 #include "sim/practice/stock.hpp"
 #include "sim/practice/recipes.hpp"
@@ -188,9 +189,10 @@ SettlementOverview overview(const RuntimeState& state, const Region& region, con
     }
     result.economy.push_back({"food", "Food", units(region.food), mealDetail, shortage, mealFill});
     const double overflow = std::max(0.0, region.population - region.housing);
-    result.economy.push_back({"housing", "Housing", demand(region.population, region.housing),
-        overflow > 0 ? units(overflow) + " over capacity" : units(region.housing - region.population) + " places free",
-        overflow > 0, region.housing > 0 ? region.population / region.housing : (overflow > 0 ? 1. : 0.)});
+    if (!region.stage)
+        result.economy.push_back({"housing", "Housing", demand(region.population, region.housing),
+            overflow > 0 ? units(overflow) + " over capacity" : units(region.housing - region.population) + " places free",
+            overflow > 0, region.housing > 0 ? region.population / region.housing : (overflow > 0 ? 1. : 0.)});
     result.economy.push_back({"currency", "Currency", units(region.currency), ""});
 
     struct StockGroup { std::string traits, sources; double local{}, linked{}; };
@@ -333,6 +335,29 @@ std::optional<MoonReading> moon(const RuntimeState& state, const Site& site)
     if (it == rows.end()) return result;
     const auto& row = it->value;
     const auto missing = result.current ? "Awaiting result" : "No local result";
+    if (state.regionalStages) {
+        for (const auto& phase : regionalMoonPhases)
+            result.phases.push_back({phase.id, phase.name, {}, phase.rule});
+        if (row.food) {
+            const auto& meal = state.tables.at(*row.food);
+            result.phases[1].value = demand(meal.consumed, meal.demand) + " Edible";
+            result.phases[1].warning = meal.consumed < meal.demand;
+        }
+        if (row.birth) {
+            const auto& births = state.tables.at(*row.birth).byClass.villager;
+            result.phases[2].value = units(births.births) + " born";
+            result.phases[2].detail = units(births.matured) + " matured · " +
+                units(births.newElders) + " became Elders";
+            if (row.death) result.phases[2].detail += " · " +
+                units(state.tables.at(*row.death).byClass.villager.naturalDeaths) + " natural deaths";
+        }
+        if (row.faith) {
+            const auto& faith = state.tables.at(*row.faith).byClass.villager;
+            result.phases[3].value = faith.faithShifted ? "Faith shifted" : "Faith held";
+            result.phases[3].detail = mood(state, faith.happiness) + " · " + title(state.name(faith.faith));
+        }
+        return result;
+    }
     for (auto label : {"Birth", "Food", "Housing", "Faith", "Migration", "Death"})
         result.phases.push_back({label, label, missing, ""});
     if (row.birth) {
@@ -421,6 +446,7 @@ Demographics demographics(const RuntimeState& state, const Region& region, const
     double elderPrestige = 0, faithResistance = 0;
     std::map<double, double> elderAges;
     for (const auto residency : {Residency::villager, Residency::stranger}) {
+        if (region.stage && residency == Residency::stranger) continue;
         const auto index = static_cast<std::size_t>(residency);
         const auto& people = population_class(population, residency);
         result.residency[index] = totals[index].total();
@@ -429,9 +455,10 @@ Demographics demographics(const RuntimeState& state, const Region& region, const
         if (totals[index].total() > 0) {
             const auto maturity = std::clamp(settings.childToAdultRate, 0., 1.);
             const auto aging = std::clamp(settings.adultToElderRate, 0., 1.);
-            result.rates.push_back({{}, birthLabels[index], title(state.name(people.faith.tier)) + " Faith",
+            result.rates.push_back({{}, region.stage ? "Residents" : birthLabels[index],
+                title(state.name(people.faith.tier)) + " Faith",
                 percent(rate) + " birth · " + percent(maturity) + " maturity · " + percent(aging) + " Elder transition"});
-            result.rates.push_back({{}, "Expected per Birth phase",
+            result.rates.push_back({{}, region.stage ? "Expected per Growth phase" : "Expected per Birth phase",
                 units(totals[index].adults * rate) + " born · " + units(totals[index].children * maturity) + " mature", ""});
             if (tier < 4)
                 faithResistance += totals[index].total() / faithDivisors[tier] * settings.populationChaosResistanceMultiplier;
@@ -476,8 +503,9 @@ Demographics demographics(const RuntimeState& state, const Region& region, const
         scholars += slot.scholar;
     }
     auto workerDetail = "One token per " + units(std::max(1., settings.populationPerToken)) +
-        " eligible non-Scholar adults or Elders in each residency";
-    if (joint) workerDetail += " and allegiance";
+        " eligible non-Scholar adults or Elders";
+    if (!region.stage) workerDetail += " in each residency";
+    if (joint) workerDetail += region.stage ? " per allegiance" : " and allegiance";
     workerDetail += ". Each adult or Elder Scholar can fill one Scholar socket.";
     if (joint) workerDetail += " Influence requires matching allegiance. Resources accept any allegiance.";
     result.labour.push_back({{}, "Assigned labour", units(workers) + " tokens · " + units(scholars) + " Scholars", workerDetail});
@@ -638,6 +666,27 @@ std::array<PracticeFace, 5> practiceFaces(const RuntimeState& state, const Site&
             }
             const auto cycle = std::ranges::find(card->figures, "activation", &CardFigure::icon);
             face.activation = cycle == card->figures.end() ? card->trigger : cycle->value;
+        }
+        if (auto piece = readPieceFace(state, region.cards[i].id, region.cards[i].quality)) {
+            const auto index = slots[i];
+            piece->stock = state.practiceStock[index.value].value_or(0);
+            if (piece->stockCapacity > 0)
+                piece->stockCapacity = stock::stock_capacity(state, site, index, workers[i].scholar);
+            piece->workers = workers[i].tokens;
+            if (piece->producesStock || piece->category == "influence" || def.charge)
+                piece->workerMultiplier = std::round((1 + workers[i].effective * piece->workerBonus) * 100) / 100;
+            if (def.charge) {
+                piece->charge = face.charge;
+                piece->chargeThreshold = face.threshold;
+                piece->fill = std::min(1.0, face.charge / std::max(1.0, face.threshold));
+            }
+            if (piece->category == "influence")
+                piece->allegiance = face.allegiance == "crown" ? "crown" : "player";
+            if (piece->producesStock) {
+                const auto support = readPracticeSupport(state, site, i, workers[i].scholar);
+                face.multipliers = std::pair{support.output, support.capacity};
+            }
+            face.piece = std::move(piece);
         }
     }
 
@@ -819,7 +868,12 @@ StructureReading readSettlementStructures(const RuntimeState& state, const Site&
             b.details.push_back({"upkeep-" + std::to_string(b.details.size()), "Upkeep", cost(state, input),
                 timing + (def.upkeep->disables ? " · missed upkeep suspends modifiers" : "")});
         }
-        result.buildings.push_back(std::move(b));
+        if (auto piece = readPieceFace(state, b.id, {}, cell.qualityBonus.value_or(0))) {
+            piece->completedCycles = b.completedCycles;
+            piece->inactive = cell.construction.has_value() || cell.upkeepActive == false;
+            b.face = std::move(*piece);
+        }
+                result.buildings.push_back(std::move(b));
     }
     return result;
 }
@@ -860,6 +914,48 @@ SettlementReading readSettlement(const RuntimeState& state, const Region& region
     const auto* detailed = sim::settlement::detailed_site(state, key);
     if (!detailed) return result;
     const auto& site = *detailed;
+    if (region.stage && (tab == SettlementTab::overview || tab == SettlementTab::board)) {
+        namespace regional = sim::regional;
+        const auto& stage = state.regionalStages->regions[key.value];
+        const auto rank = static_cast<unsigned>(stage.stage) + 1;
+        auto& advance = result.advance.emplace();
+        if (rank < regional::settings.size()) {
+            const auto& next = regional::settings[rank];
+            constexpr std::array tiers{"Bronze", "Silver", "Gold", "Diamond"};
+            advance.next = next.name;
+            advance.benefits = units(next.cap) + " cap · " + units(next.slots) + " slots · " + tiers[rank];
+            advance.threshold = next.threshold;
+            advance.streak = stage.needStreak;
+            advance.moons = regional::advance_moons;
+            const bool held = region.holder == Holder::player;
+            const auto& reachable = stock::stock_sources(state, site, !held, {}, true);
+            for (const auto need : next.needs) {
+                const auto i = static_cast<unsigned>(need);
+                const auto& supply = stage.lastNeeds[i];
+                const bool meal = need == regional::Need::edible;
+                const auto amount = meal ? 1u : next.needAmount;
+                const auto trait = state.find_id<TraitId>(regional::need_names[i]);
+                auto suppliers = supply.sources;
+                if (suppliers.empty()) {
+                    for (const auto& source : reachable)
+                        if ((meal || !source.priced) && stock::has(source.traits, trait) &&
+                            std::ranges::find(suppliers, source.region) == suppliers.end())
+                            suppliers.push_back(source.region);
+                }
+                const bool supplied = supply.required && supply.supplied >= amount;
+                const bool available = supplied || !suppliers.empty();
+                Reading reading{{}, std::string(regional::need_names[i]),
+                    supplied ? "Supplied" : available ? "Short" : "Unavailable", {}, !supplied};
+                if (!meal && available) reading.value += " " + demand(supply.supplied, amount);
+                for (const auto supplier : suppliers) {
+                    if (!reading.sources.empty()) reading.sources += ", ";
+                    reading.sources += state.topology->region_name(supplier);
+                }
+                if (reading.sources.empty()) reading.sources = supplied ? "Source not recorded" : "No supplier";
+                advance.needs.push_back(std::move(reading));
+            }
+        }
+    }
     if (site.neutral) {
         if (tab == SettlementTab::census) result.demographics = demographics(state, region, site);
         else result.storefront = storefront(state, state.tables.at(*site.neutral));

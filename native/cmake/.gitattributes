@@ -1,0 +1,2 @@
+# git apply needs the patch byte-exact on autocrlf checkouts.
+*.patch text eol=lf

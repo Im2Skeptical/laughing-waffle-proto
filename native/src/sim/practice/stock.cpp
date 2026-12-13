@@ -48,13 +48,13 @@ bool modifier_enabled(const RuntimeState& state, const Site& site, const Modifie
     return true;
 }
 
-void add_sources(Sources& sources, const RuntimeState& state, const Site& site, bool priced)
+void add_sources(Sources& sources, const RuntimeState& state, const Site& site, bool priced, bool includeEmpty)
 {
     if (site.neutral) {
         const auto range = state.tables.at(*site.neutral).stocks;
         for (std::uint32_t i = range.begin; i < range.end; ++i) {
             const auto& stock = state.tables.rows<NeutralStock>()[i];
-            if (stock.stock <= 0) continue;
+            if (!includeEmpty && stock.stock <= 0) continue;
             sources.push_back({site.regionId, i - range.begin, {}, {i}, state.tables.view(stock.traits),
                                std::max(0.0, stock.stock), priced});
         }
@@ -64,7 +64,7 @@ void add_sources(Sources& sources, const RuntimeState& state, const Site& site, 
     for (const auto slot : board.slots) {
         if (!slot) continue;
         const auto stock = state.practiceStock[slot.value].value_or(0);
-        if (stock <= 0) continue;
+        if (stock <= 0 && (!includeEmpty || !state.practiceStock[slot.value])) continue;
         const auto& row = state.tables.at(slot);
         const auto& def = definition(state, row.practiceId);
         sources.push_back({site.regionId, row.slot, slot, {}, state.compiledContent->tables.view(def.stockTraits),
@@ -359,11 +359,12 @@ double sum_modifier(const RuntimeState& state, const PracticeDefinition& def,
     return matching_modifiers(state, def, list, kind, scholar, [](auto, auto) {});
 }
 
-Sources& stock_sources(const RuntimeState& state, const Site& site, bool localOnly, FactionId beneficiary)
+Sources& stock_sources(const RuntimeState& state, const Site& site, bool localOnly,
+                       FactionId beneficiary, bool includeEmpty)
 {
     thread_local Sources result;
     result.count = 0;
-    add_sources(result, state, site, false);
+    add_sources(result, state, site, false, includeEmpty);
     if (localOnly || (site.detailedState.control && site.detailedState.control->unrest)) return result;
     const auto held = holder(state, site.regionId);
     if (!beneficiary) beneficiary = held;
@@ -376,10 +377,10 @@ Sources& stock_sources(const RuntimeState& state, const Site& site, bool localOn
         if (!has(connected, region)) continue;
         const auto* host = settlement::detailed_site(state, region);
         if (!host) continue;
-        if (holder(state, region) == beneficiary) add_sources(result, state, *host, false);
+        if (holder(state, region) == beneficiary) add_sources(result, state, *host, false, includeEmpty);
         else if (host->neutral) markets.push_back(host);
     }
-    for (const auto* market : markets) add_sources(result, state, *market, true);
+    for (const auto* market : markets) add_sources(result, state, *market, true, includeEmpty);
     return result;
 }
 

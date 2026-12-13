@@ -1,5 +1,6 @@
 #pragma once
 
+#include "build_identity.hpp"
 #include "connected_session.hpp"
 
 struct SDL_Window;
@@ -16,13 +17,16 @@ constexpr bool slotBook(Screen screen)
 class Shell {
 public:
     Shell(Session& session, Selection& selection, SaveSlots slots, bool guideNewGames = true,
-        Diagnostics* diagnostics = nullptr);
+        Diagnostics* diagnostics = nullptr, NewGameRuleset ruleset = profileNewGameRuleset());
 
     void open(const Launch& launch);
     void update();
     void show(Screen screen);
     void start(std::string_view seed);
     void chooseNewGame(std::string_view seed = {});
+    void chooseNewGame(std::string_view seed, NewGameRuleset ruleset);
+    NewGameRuleset newGameRuleset() const { return newGameRuleset_; }
+    bool newGameRegionalStages() const { return newLaunch_ && newLaunch_->regionalStages; }
     void chooseLoad();
     void selectSlot(Slot slot);
     void confirmOverwrite();
@@ -131,6 +135,7 @@ private:
     std::optional<SavedRun> imported_;
     Launch launch_;
     bool exporting_{}, openingFailed_{}, openingPending_{}, cancellingOpening_{}, guidedOpening_{}, guideNewGames_{};
+    NewGameRuleset newGameRuleset_;
     bool loadingNativeSave_{}, messageError_{};
 };
 

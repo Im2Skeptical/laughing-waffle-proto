@@ -4,6 +4,7 @@
 #include "core/json.hpp"
 #include "settlement_model.hpp"
 
+#include <array>
 #include <memory>
 
 namespace waffle::sim { struct RuntimeState; }
@@ -37,6 +38,13 @@ struct LifeCost {
 
 struct LifePreview {
     std::string settlement, duration, note;
+    // Years, moons and phases, as the browser's time coins count them.
+    std::array<double, 3> time{};
+    double prestigeCost{}, prestigeGain{};
+    // The browser's card copy: a short reward line, or a stat's effect after the choice.
+    std::string summary, power;
+    // optionEffect's parts: the outcome lines of a simple personal choice.
+    std::vector<std::string> outcomes;
     std::vector<LifeEffect> effects;
     std::vector<LifeCost> costs;
     std::vector<std::string> risks, consequences;
@@ -49,11 +57,16 @@ struct LifeChoice {
     bool selected{};
     std::string target, routeOrigin;
     std::optional<LifePreview> preview;
+    struct RelicBagSwap {
+        std::size_t equippedSlot;
+        HeirloomReading toCarry;
+    };
+    std::optional<RelicBagSwap> relicBagSwap;
 };
 
 struct VassalStatus {
-    std::string portrait, commission, commissionDetail, commissionHelp, retinue;
-    double age{}, level{}, exp{}, prestige{}, prestigeIncome{};
+    std::string portrait, identity, commission, commissionDetail, commissionHelp, retinue;
+    double age{}, level{}, exp{}, prestige{}, prestigeIncome{}, pendingLevels{};
     std::vector<std::pair<std::string, double>> stats;
     std::vector<std::pair<std::string, double>> prestigeSources;
     std::array<HeirloomReading, 3> equipped, carry;
@@ -93,6 +106,8 @@ struct ShopSpan {
 struct ShopCost {
     double prestige{}, currency{}, pressure{};
     std::string time;
+    // Years, moons and phases for the time coins.
+    std::array<double, 3> parts{};
 };
 
 struct ShopItem {
@@ -112,12 +127,15 @@ struct ShopPiece {
 };
 
 struct ShopReading {
-    std::string region, funds, total;
+    std::string region, funds, total, stage;
     std::vector<ShopItem> offers, staged;
     std::vector<std::string> cells;
     std::vector<ShopPiece> practices, discarded, structures, demolished;
     std::size_t capacity{};
     bool changed{};
+    std::optional<RealmBoard> realm;
+    std::optional<std::size_t> stagedMandate;
+    std::string replacementPrice;
     ShopCost checkoutPrice;
 };
 
@@ -137,6 +155,7 @@ struct LifeReading {
     bool choosingFounder{};
     bool shopSpecialty{};
     bool atlasDecision{};
+    bool nextChoicesOnly{};
     std::optional<VassalStatus> status;
 };
 
@@ -161,6 +180,7 @@ public:
     std::string stage(const LifeCommand&);
     bool undo();
     LifeReading reading() const;
+    ShopReading board() const;
     std::vector<SupportChange> supportChanges(const LifeCommand* placement = nullptr) const;
 
 private:
