@@ -50,8 +50,8 @@
 #realm-prestige { display: none; }
 .regional-stages #realm-prestige { display: block; color: #f5d599; background-color: #343022; }
 .regional-stages.settlement-screen:not(.life-open) #run-strip #run-calendar { flex: .72; }
-.regional-stages.settlement-screen:not(.life-open) #run-strip #run-outcome { flex: 1.26; }
-.regional-stages.settlement-screen:not(.life-open) #run-strip #realm-prestige { flex: .85; }
+.regional-stages.settlement-screen:not(.life-open) #run-strip #run-outcome { flex: 1.36; }
+.regional-stages.settlement-screen:not(.life-open) #run-strip #realm-prestige { flex: .8; }
 .regional-stages #realm-prestige:hover, .regional-stages #realm-prestige:focus-visible { border-color: #ffe195; }
 .stage-glyph { color: #f0ca81; font-weight: bold; font-size: 10dp; }
 #realm-shade { display: none; position: absolute; left: 0; right: 0; top: 0; bottom: 0;

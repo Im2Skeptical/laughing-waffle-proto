@@ -11,7 +11,7 @@
 #life-route-tools button { min-height: 22dp; padding: 1dp 6dp; }
 .next-choices #life-route-tools { display: none; }
 .next-choices #life-route { background-color: #20281f; }
-.next-choices-page { position: absolute; left: 3%; right: 3%; top: 5%; bottom: 4%; }
+.next-choices-page { position: absolute; left: 3%; right: 3%; top: 21%; bottom: 4%; }
 .next-choices-page h2 { margin: 0 0 7dp; color: #f2d7a5; }
 .next-choice-cards { display: flex; gap: 7dp; flex-wrap: wrap; }
 .next-choice-card { min-width: 0; width: 18.5%; min-height: 80dp; box-sizing: border-box;
