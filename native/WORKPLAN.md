@@ -2,6 +2,26 @@
 
 ## Handoff
 
+- **13 Dec 2026, Regional Stages with the UX pass** (`proto/stops-simple-moon`).
+  Cam's playtest build lacked the Native UX Port Gaps work, which was
+  still uncommitted in the `t3/audit-native-ux-parity` worktree. A
+  snapshot commit of that tree (`52e6a72e`, branch
+  `snapshot/ux-port-gaps-2026-12-06`) was made without touching the
+  worktree and merged here. That worktree's own branch is unchanged; if it
+  later commits the same files, merging it here should be routine.
+  - Added `native/cmake/.gitattributes`: the RmlUi tracking patch failed
+    `git apply` on autocrlf checkouts once it was checked out as CRLF.
+  - The new UI font clipped the foreseen-outcome title beside Prestige,
+    and the new Vassal crest covered the one-page Life Map heading. Both
+    were fixed in CSS.
+  - All nine Regional Stages cases, regenerated for the merged build, pass
+    the fit check at Pixel 6 Pro and 20:9. Card art renders with the GPU
+    renderer; under `SDL_VIDEODRIVER=dummy` card faces now draw black,
+    probably because the software renderer can't create the larger card
+    atlas. Captures are in artifacts/regional-stages/ux-merge/.
+  - CTest 73/73. Full native verify 174 passed, 0 failed:
+    artifacts/verify-native/20261213T002928300Z-ff14ca13/summary.json.
+
 - **7 Dec 2026, Regional Stages step 4** (`proto/stops-simple-moon`).
   The [playable slice report](proto/regional-stages/history/2026-12-07-step-4.md)
   covers the Development New Game option, stage and supply readings, Realm
