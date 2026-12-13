@@ -386,7 +386,7 @@ private:
     Shell& shell_;
     std::map<std::string, std::string, std::less<>> sprites_;
     std::string currentClock_, currentStatus_, currentAxisStart_, currentAxisEnd_, currentProgress_ = "0%";
-    std::array<std::string, 10> runLabels_;
+    std::array<std::string, 11> runLabels_;
     struct RunHudKey {
         std::uint64_t revision, generation;
         std::optional<Second> through;

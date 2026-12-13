@@ -29,7 +29,8 @@ std::string effectRows(const std::vector<LifeEffect>& effects)
     std::string html;
     for (const auto& effect : effects)
         html += "<div class=\"vassal-effect\"><span>" + escape(effect.label) + "</span><strong>" +
-            escape(effect.before) + " to " + escape(effect.after) + "</strong></div>";
+            escape(effect.before) + (effect.before == effect.after ? "" :
+                "  ›  <span class=\"effect-after\">" + escape(effect.after) + "</span>") + "</strong></div>";
     return html;
 }
 
@@ -228,7 +229,7 @@ std::string candidateCards(const LifeReading& life, std::string_view selected, b
                 number(candidate.age) + " · " + number(candidate.prestige) + " Prestige</p></div></div>" +
                 "<p class=\"life-candidate-stat\">";
             for (const auto& [trait, value] : candidate.stats)
-                html += escape(trait.substr(0, 3)) + " " + number(value) + "  ";
+                html += "<span>" + escape(trait.substr(0, 3)) + " <strong>" + number(value) + "</strong></span>";
             html += "</p>";
             if (!candidate.signature.empty())
                 html += "<p class=\"candidate-signature\">" + escape(candidate.signature) + "</p><p>" +

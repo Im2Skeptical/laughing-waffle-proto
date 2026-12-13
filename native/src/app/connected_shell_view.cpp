@@ -97,6 +97,7 @@ void View::refreshShell()
             if (visible) prototype->SetInnerRML("Prototype · " +
                 escape(buildProfile::title.empty() ? "Regional Stages" : buildProfile::title));
         }
+        element("shell").SetClass("at-gate", screen == Screen::title && !developerPane);
         panel.SetClass("slot-book", slotBook(screen));
         const auto* focus = context_.GetFocusElement();
         const bool keyboard = focus && focus != document_ && focus->IsPseudoClassSet("focus-visible");
@@ -119,7 +120,7 @@ void View::refreshShell()
             html += button("start", {}, "New game", shell_.latest() ? "menu-choice" : "primary menu-choice") +
                 button("load", {}, "Load game", "menu-choice");
 #if WAFFLE_DEV_CASES
-            html += button("dev-tools", {}, "Developer tools", "menu-choice");
+            html += button("dev-tools", {}, "Developer tools", "menu-choice tools-choice");
 #endif
             html +=
                 "<div class=\"shell-secondary\" role=\"group\" aria-label=\"Setup and diagnostics\">"
@@ -144,7 +145,7 @@ void View::refreshShell()
             html = "<div class=\"shell-home\">" + button("resume", {}, "Continue", "primary menu-choice") +
                 button("start", {}, "New game", "menu-choice") + button("load", {}, "Load game", "menu-choice");
 #if WAFFLE_DEV_CASES
-            html += button("dev-tools", {}, "Developer tools", "menu-choice");
+            html += button("dev-tools", {}, "Developer tools", "menu-choice tools-choice");
 #endif
             html +=
                 "<p id=\"pause-reason\" class=\"gold\"></p><p id=\"last-save\" class=\"quiet\"></p>"

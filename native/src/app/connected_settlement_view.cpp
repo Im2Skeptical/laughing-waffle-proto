@@ -220,7 +220,7 @@ std::string censusPanel(const Region& region, const Demographics& reading, const
                 ". Allegiance records whom residents support.", "Allegiance");
         for (std::size_t i = 0; i < row.specialty.size(); ++i) {
             const auto& role = row.specialty[i];
-            grid += censusMeasure(row.name + " · " + roleNames[i], "<strong>" + qty(role.total()) + "</strong>" +
+            grid += censusMeasure(row.name + " · " + roleNames[i], std::string(role.total() ? "<strong>" : "<strong class=\"zero-count\">") + qty(role.total()) + "</strong>" +
                 ageBar(role, roleTotals[i].total()), cohortCounts(role) +
                 ". The bar shows this allegiance’s share of the class, split by age.", "Allegiance");
         }
@@ -403,15 +403,22 @@ void View::syncOverview(const Region& region, const SettlementOverview& reading,
                     "<button class=\"ledger-line stock-disclosure\" data-op=\"settlement-stock\" data-id=\"" +
                         escape(value.key) + "\" data-help=\"Inspect Stock sources\">" :
                     "<button class=\"ledger-line overview-disclosure\" data-op=\"settlement-measure\">";
+                // The whole Stock entry, including the source split, opens its ledger.
+                std::string extra;
+                if (ledger == 3) {
+                    const auto icon = value.key == "market-stock" ? faceSprite("trade") :
+                        faceSprite("trait:" + value.label.substr(0, value.label.find(" / ")));
+                    extra = "<p class=\"quiet ledger-detail reading-hidden\">0</p>"
+                        "<span class=\"stock-emblem\" style=\"decorator:image(" + icon + " contain);\"></span>";
+                }
                 node->SetInnerRML(line + "<span>0</span><span class=\"ledger-value\">0</span>" +
-                    (ledger == 3 ? "</button>" + meterMarkup + "<p class=\"quiet ledger-detail reading-hidden\">0</p>" :
-                        meterMarkup + "</button>"));
+                    meterMarkup + extra + "</button>");
                 row.node = parent.InsertBefore(std::move(node), cursor);
                 auto* label = row.node->GetChild(0);
                 row.text[0] = static_cast<Rml::ElementText*>(label->GetChild(0)->GetChild(0));
                 row.text[1] = static_cast<Rml::ElementText*>(label->GetChild(1)->GetChild(0));
-                row.meter = !hasMeter ? nullptr : ledger == 3 ? row.node->GetChild(1) : label->GetChild(2);
-                if (ledger == 3) row.text[2] = static_cast<Rml::ElementText*>(row.node->GetChild(hasMeter ? 2 : 1)->GetChild(0));
+                row.meter = hasMeter ? label->GetChild(2) : nullptr;
+                if (ledger == 3) row.text[2] = static_cast<Rml::ElementText*>(label->GetChild(hasMeter ? 3 : 2)->GetChild(0));
                 else label->SetAttribute("data-id", ledger == 1 ? value.label + " · Faith & mood" : value.label);
             } else if (row.node != cursor) {
                 parent.InsertBefore(parent.RemoveChild(row.node), cursor);
@@ -518,11 +525,24 @@ std::string View::practiceBoard(const Snapshot& snapshot, const Region& site) co
         const auto& face = settlementReading_.faces[i];
         const bool placed = !card.id.empty();
         html += "<button class=\"card piece-slot";
-        if (!placed) html += " empty disabled";
+        if (!placed) html += card.locked ? " empty disabled locked" : " empty disabled";
         const auto help = placed ? card.name + " · " + card.rule +
             (face.activation.empty() ? "" : " · " + face.activation) +
             (face.allegiance.empty() ? "" : face.allegiance == "crown" ? " · Crown allegiance" : " · Free realm allegiance") :
             card.locked ? "This slot is locked." : "No Practice is installed in this slot.";
+        if (placed && face.piece) {
+            const auto& piece = *face.piece;
+            std::string counters;
+            const auto add = [&](std::string_view label, double current, double capacity) {
+                if (capacity <= 0) return;
+                if (!counters.empty()) counters += "   ·   ";
+                counters += std::string(label) + " " + qty(current) + " / " + qty(capacity);
+            };
+            add("Stock", piece.stock, piece.stockCapacity);
+            add("Charge", piece.charge, piece.chargeThreshold);
+            add("Workers", piece.workers, piece.workerCapacity);
+            if (!counters.empty()) html += "\" data-counters=\"" + escape(counters);
+        }
         html += "\" data-op=\"settlement-practice\" data-id=\"" + std::to_string(i) + "\" aria-label=\"" +
             escape(placed ? card.name : card.locked ? "Locked slot" : "Empty slot") + "\" data-help=\"" + escape(help) +
             (placed ? "\" data-card=\"" + escape(card.id + "|" + card.quality) : std::string{}) +
@@ -533,7 +553,10 @@ std::string View::practiceBoard(const Snapshot& snapshot, const Region& site) co
             if (options.pulses) options.pulseSecond = snapshot.second;
             options.fittings = face.multipliers;
             html += pieceFace(*face.piece, options);
-        } else html += "<div class=\"card-name\">" + escape(placed ? card.name : card.locked ? "Locked" : "Empty") + "</div>";
+        } else {
+            if (card.locked) html += "<div class=\"slot-lock\"><span></span></div>";
+            html += "<div class=\"card-name\">" + escape(placed ? card.name : card.locked ? "Locked" : "Empty") + "</div>";
+        }
         html += "</button>";
     }
     return html + "</div>";

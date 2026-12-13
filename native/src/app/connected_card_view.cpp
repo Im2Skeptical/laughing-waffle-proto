@@ -224,7 +224,8 @@ std::string View::cardReadingMarkup(const CardRules& rules, std::string_view lab
                 "<p class=\"rr-small rr-inactive\">Inactive: requirements not met. Bonuses do not apply.</p>";
         html += "</div>";
     }
-    return html + "<div class=\"rr-flavour\">" + escape(rules.flavour) + "</div></div></div>";
+    if (!rules.flavour.empty()) html += "<div class=\"rr-flavour\">" + escape(rules.flavour) + "</div>";
+    return html + "</div></div>";
 }
 
 std::string View::cardSymbolsMarkup(const std::vector<CardSymbol>& rows, const PieceFace& face, const CardTerms& terms) const
@@ -254,9 +255,11 @@ std::string View::cardSymbolsMarkup(const std::vector<CardSymbol>& rows, const P
             mark += "</span>";
         }
         const bool known = std::ranges::any_of(terms, [&](const auto& term) { return term.first == row.name; });
-        html += "<div class=\"sym-row\"><span class=\"sym-mark\">" + mark + "</span><span class=\"sym-dash\">—</span>" +
-            (known ? "<span class=\"term-link\" data-op=\"cards-term\" data-id=\"" + escape(row.name) + "\">" + escape(row.name) + "</span>" :
-                "<span>" + escape(row.name) + "</span>") + "</div>";
+        const auto label = "<span class=\"sym-mark\">" + mark + "</span><span>" + escape(row.name) + "</span>";
+        if (known)
+            html += "<button class=\"sym-row term-link\" data-op=\"cards-term\" data-id=\"" + escape(row.name) +
+                "\">" + label + "<span class=\"sym-open\">›</span></button>";
+        else html += "<div class=\"sym-row\">" + label + "</div>";
     }
     return html + "</div>";
 }
@@ -407,12 +410,13 @@ void View::refreshResearch()
     for (const auto& tier : research_.tiers) {
         const auto chance = tier.chance * 100;
         html += "<div class=\"research-tier " + std::string(tier.id) + (tier.unlocked ? "" : " tier-locked") +
+            (tier.id == research_.tiers[research_.tier].id ? " tier-current" : "") +
             "\"><p class=\"tier-access\">" + (tier.unlocked ? "Unlocked" : "Locked") +
             "</p><strong>" + title(tier.id) + "</strong><p class=\"tier-requirement\">" +
             (tier.threshold ? number(tier.threshold) + " Research" : "Starting tier") +
             "</p><p class=\"tier-chance\">" + (tier.unlocked ?
                 number(chance, std::abs(chance - std::round(chance)) > 0.0001 ? 1 : 0) : "0") +
-            "%</p><p class=\"tier-chance-label\">Practice quality chance</p></div>";
+            "%</p><p class=\"tier-chance-label\">Offer chance</p></div>";
     }
     element("research-progress").SetInnerRML(html + "</div>");
     if (accessChanged) refreshLibraryCards();
@@ -441,7 +445,7 @@ void View::refreshLibraryCards()
         }
     }
     element("research-results").SetInnerRML(std::to_string(count) + " of " + std::to_string(library_.cards.size()) +
-        " cards <span class=\"quiet\">· Natural Practice offer chances</span>");
+        " cards <span class=\"quiet\">· Practice offer chances before Ingenuity</span>");
     auto& body = element("research-scroll");
     const auto scroll = body.GetScrollTop();
     body.SetInnerRML(count ? html : "<p class=\"empty-reading\">No cards match these filters.</p>");

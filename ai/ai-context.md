@@ -1,6 +1,6 @@
 # Engine contracts
 
-Game build version: `1.1.103`.
+Game build version: `1.1.104`.
 
 Use [native](../native/AGENTS.md) for the game. The browser is the frozen
 reference. [Simulation](sim.md) distinguishes standard rules from Regional

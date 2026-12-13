@@ -5,18 +5,18 @@
   position: absolute; top: 0; right: 0; bottom: 0; left: 0;
   box-sizing: border-box; pointer-events: none;
 }
-#shell-shade { border: 5dp #746342; background-color: #070c0e45; }
+#shell-shade { border: 2dp #80623e; background-color: #070c0e45; }
 #shell-content {
-  position: absolute; top: 10%; bottom: 5%; left: 5.5%; width: 39%; max-width: 400dp;
-  display: flex; flex-direction: column;
+  position: absolute; top: 6%; bottom: 5%; left: 4%; width: 86%;
+  display: flex; flex-direction: row; align-items: flex-start; gap: 22dp;
 }
-#shell-intro { flex: none; }
+#shell-intro { flex: none; width: 36%; }
 #shell-intro h1 {
   margin: 10dp 0; padding: 13dp 0; border-top: 1dp #7b6744; border-bottom: 1dp #7b6744;
-  font-size: 46dp; line-height: 1.04; text-transform: uppercase; color: #e2d0a4;
+  font-size: 34dp; line-height: 1.04; text-transform: uppercase; color: #e2d0a4;
 }
 #shell-intro .title-eyebrow {
-  font-size: 11dp; letter-spacing: 2dp; text-transform: uppercase; color: #c2a16a;
+  font-size: 11dp; letter-spacing: 1.4dp; text-transform: uppercase; color: #c2a16a;
 }
 #shell-intro .title-motto { color: #d1cbba; margin-bottom: 13dp; }
 #title-prototype { display: none; font-size: 14dp; margin: 0 0 4dp; }
@@ -156,9 +156,35 @@
 }
 #outcome-dialog.emphasis { animation: .25s quadratic-out outcome-emphasis; }
 .reduce-motion #outcome-dialog.emphasis { animation: none; }
-#shell-shade { background-color: #070c0ea6; }
-#shell-content { top: 6%; bottom: 5%; left: 4%; width: 86%; max-width: none; flex-direction: row; align-items: flex-start; gap: 16dp; }
-#shell-intro { width: 36%; }
-#shell-intro h1 { font-size: 31dp; padding: 9dp 0; }
-#shell-intro .title-eyebrow { font-size: 10dp; letter-spacing: 1dp; }
+#shell-shade { background-color: #060c10aa; }
+#shell.at-gate #shell-shade { background-color: #030b1026; }
+#shell.at-gate #shell-content { left: 5%; top: 6%; bottom: 2%; width: 35%; flex-direction: column; gap: 0; }
+#shell.at-gate #shell-intro { width: 100%; }
+#shell.at-gate #shell-intro h1 { font-size: 42dp; padding: 7dp 0; margin: 7dp 0; letter-spacing: 1dp; color: #ffe5ad; }
+#shell.at-gate .title-motto { font-size: 14dp; margin-bottom: 11dp; color: #ebdcc3; }
+#shell.at-gate #shell-panel { width: 100%; margin: 0; max-height: none; }
+#shell .menu-choice, #shell .slot-action { decorator: bevel; background-color: #132326ef; border-color: #806744;
+  height: 44dp; line-height: 42dp; border-radius: 4dp; color: #f8dfb4; }
+#shell .menu-choice.primary, #shell .slot-action.primary { decorator: signet; background-color: #19504b;
+  color: #fff2cf; border-color: #e0b772; }
+#shell .tools-choice { height: 32dp; line-height: 30dp; min-height: 0; font-size: 13dp; }
+#shell .menu-choice:hover, #shell .menu-choice:focus-visible, #shell .slot-action:hover,
+#shell .slot-action:focus-visible { background-color: #32645b; border-color: #fff0bf; }
+#shell .menu-choice:active, #shell .menu-choice.key-down, #shell .slot-action:active { background-color: #102729; }
+#shell .menu-choice:disabled, #shell .slot-action:disabled { color: #afa892; background-color: #212527; border-color: #504c3e; }
+#shell .shell-secondary { gap: 5dp; }
+#shell .shell-secondary .button { min-height: 27dp; padding: 3dp 5dp; font-size: 11dp; }
+#shell .title-build, #shell .title-build-detail, #shell .continue-note { font-family: var(--text-ui); }
+#shell .title-build { color: #cbb894; font-size: 12dp; }
+#shell .title-build-detail { color: #a79d8a; }
+#shell .continue-note { text-align: center; }
+#slot-scroll .slot { decorator: bevel; border-top-color: #bf965e; background-color: #101e22f5; }
+#slot-scroll .latest-slot { background-color: #1d3936; }
+#outcome-dialog #outcome-title, #outcome-dialog #outcome-cause, #outcome-guidance { text-align: center; }
+.projected #outcome-dialog { image-color: #172228; padding: 13dp 20dp; }
+#outcome-clock-readings > div { background-color: #0e181c; border-color: #594a39; color: #ccb891; }
+#outcome-clock-readings strong { color: #ffe2aa; }
+#outcome-actions button { decorator: signet; background-color: #204842; color: #ffebbd; border-color: #c49961; }
+#outcome-actions button:hover, #outcome-actions button:focus-visible { background-color: #32645b; }
+#outcome-actions button:active { background-color: #12252a; }
 #shell-panel, #opening { max-height: 91%; margin-top: 18dp; }

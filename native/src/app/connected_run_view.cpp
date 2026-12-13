@@ -308,6 +308,7 @@ void View::refreshRun()
     if (ready != runStripVisible_) {
         runStripVisible_ = ready;
         element("run-strip").SetProperty("display", ready ? "flex" : "none");
+        element("time-state").SetProperty("display", ready ? "flex" : "none");
     }
     if (!ready) {
         runHudKey_.reset();
@@ -348,7 +349,8 @@ void View::refreshRun()
     const char* mode = key.preview ? (key.previous ? "Old forecast" :
         viewed->second <= live->second ? "History" : "Forecast") : live->terminal ? "Run ended" : "Live";
     const std::string boundary = live->terminal ? "End " : "Live ";
-    std::array<std::pair<const char*, std::string>, 10> labels{{
+    std::array<std::pair<const char*, std::string>, 11> labels{{
+        {"time-state-name", mode},
         {"run-year", "Year " + markup::number(viewed->year)},
         {"run-season", viewed->season},
         {"run-tenure-count", "Tenures " + std::to_string(left) + "/10"},
@@ -384,6 +386,7 @@ void View::refreshRun()
         returnButton.SetAttribute("data-help", live->terminal ?
             "Return to the confirmed end (Home)." : "Return to Present (Home).");
         element("run-mode").SetClass("read-only", key.preview || live->terminal);
+        element("time-state").SetClass("read-only", key.preview || live->terminal);
     }
     if (transportChanged) refreshLever(active);
     auto& follow = element("run-follow");

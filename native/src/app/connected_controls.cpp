@@ -102,9 +102,12 @@ void View::refreshHelp()
     auto& node = element("help");
     if (node.IsClassSet("crest-help") != crestHelp) node.SetClass("crest-help", crestHelp);
     const bool cardHelp = text.starts_with("card:");
-    if (currentHelp_ != text) {
+    const auto counters = cardHelp && target ? target->GetAttribute<Rml::String>("data-counters", "") : "";
+    if (currentHelp_ != text || node.GetAttribute<Rml::String>("data-counters", "") != counters) {
+        node.SetAttribute("data-counters", counters);
         currentHelp_ = text;
         node.SetClass("card-quick", cardHelp);
+        node.SetClass("with-counters", !counters.empty());
         node.RemoveProperty("font-size");
         auto markup = cardHelp ? cardQuickRead(std::string_view(text).substr(5)) : Rml::StringUtilities::EncodeRml(text);
         if (cardHelp && markup.empty()) {
@@ -112,6 +115,7 @@ void View::refreshHelp()
             node.SetClass("card-quick", false);
             markup = target ? Rml::StringUtilities::EncodeRml(target->GetAttribute<Rml::String>("data-help", "")) : "";
         }
+        if (!counters.empty()) markup += "<p class=\"rr-counters\">" + Rml::StringUtilities::EncodeRml(counters) + "</p>";
         node.SetInnerRML(markup);
         show(node, !text.empty());
     }
@@ -123,7 +127,7 @@ void View::refreshHelp()
         const bool cardQuick = target && target->HasAttribute("data-card-quick");
         const auto at = crestAnchor ? Rml::Vector2f(crestAnchor->x, crestAnchor->y) :
             (focusHelp || cardQuick) && target ? target->GetAbsoluteOffset(Rml::BoxArea::Border) : Rml::Vector2f(pointer_.x, pointer_.y);
-        const auto width = cardHelp ? std::max(node.GetBox().GetSize(Rml::BoxArea::Border).x, 340.f * density_) :
+        const auto width = cardHelp ? (counters.empty() ? 340.f : 296.f) * density_ :
             (crestHelp ? 330.f : 254.f) * density_;
         const auto origin = at.x - safe.x;
         auto left = origin + 8.f;
@@ -134,19 +138,26 @@ void View::refreshHelp()
         auto x = std::clamp(left, 3.f, std::max(3.f, safe.w - width));
         const auto height = std::max(node.GetBox().GetSize(Rml::BoxArea::Border).y, 45.f * density_);
         auto y = at.y - safe.y + (cardQuick ? 0.f : focusHelp ? -40.f : 16.f);
-        if (settlementHint) {
-            const auto box = bounds(*target);
-            const auto right = box.x + box.w - safe.x + 5.f;
-            x = right + width <= safe.w ? right : std::max(3.f, box.x - safe.x - width);
-            y = std::min(box.y - safe.y, safe.h * .765f - height);
-        } else if (crestHelp) y = std::min(y, safe.h - 140.f * density_);
-        else if (cardHelp) {
-            // Like the browser's quick read, a tall reading shrinks to fit the screen.
+        if (cardHelp) {
+            // Keep long quick reads on screen, including installed cards.
             const auto room = safe.h - 6.f * density_;
             if (height > room) {
                 const auto size = node.GetComputedValues().font_size();
                 node.SetProperty(Rml::PropertyId::FontSize, Rml::Property(size * room / height * .98f, Rml::Unit::PX));
             }
+        }
+        if (settlementHint) {
+            const auto box = bounds(*target);
+            const auto right = box.x + box.w - safe.x + 5.f;
+            // Open toward the nearer edge if there is space. This keeps the
+            // other installed cards visible when reading an outer slot.
+            const auto leftSpace = box.x - safe.x;
+            const auto gap = 6.f * density_;
+            const bool useLeft = leftSpace >= width + gap && (leftSpace < safe.w / 2 || right + width > safe.w);
+            x = useLeft ? leftSpace - width - gap : std::min(right, safe.w - width);
+            y = std::min(box.y - safe.y, safe.h * .765f - height);
+        } else if (crestHelp) y = std::min(y, safe.h - 140.f * density_);
+        else if (cardHelp) {
             y = std::clamp(y, 3.f, std::max(3.f, safe.h - height - 3.f));
         }
         else if (contains(bounds("timegraph"), {at.x, at.y}))

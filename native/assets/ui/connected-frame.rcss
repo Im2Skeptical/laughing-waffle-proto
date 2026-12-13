@@ -7,15 +7,36 @@
 .layout-map-body { position: absolute; top: 7.2%; bottom: 23.5%; }
 
 #header { position: absolute; left: .7%; right: .7%; top: .7%; height: 5.7%;
-  background-color: #202625; border: 1dp #8b7450; border-radius: 3dp; }
+  background-color: #101c20; border: 1dp #66573f; border-bottom-color: #ae8b55; decorator: bevel; }
 #header-controls { position: absolute; left: 15.8%; right: 0; top: 0; bottom: 0; }
 #header button { box-sizing: border-box; height: 100%; padding: 0 3dp; min-height: 0; line-height: 26dp; }
 #atlas-totals, #run-strip, #header #research-hud { font-family: var(--text-ui); }
-#atlas-totals { position: absolute; left: 1%; top: 0; width: 14.5%; color: #f5d599;
-  white-space: nowrap; text-align: center; background-color: #222b28; }
-#atlas-totals .atlas-reading { display: inline-block; width: 47%; line-height: 13dp; }
+#atlas-totals { position: absolute; left: .3%; top: 0; width: 15%; color: #f5d599;
+  white-space: nowrap; text-align: center; background-color: transparent; border-color: transparent; }
+#atlas-totals .atlas-reading { display: inline-block; position: relative; box-sizing: border-box; padding-left: 16dp; width: 48%; line-height: 13dp; }
 #atlas-totals .atlas-reading span { display: block; }
 #atlas-totals .quiet { font-size: 10dp; }
+.hud-glyph { position: absolute; left: 0; top: 4dp; width: 18dp; height: 18dp; }
+.holding-glyph { decorator: image(face-housingCapacity contain); }
+.souls-glyph { decorator: image(face-population contain); }
+#time-state { position: absolute; display: none; left: 68.5%; width: 9%; height: 100%;
+  flex-direction: column; align-items: center; justify-content: center; font-family: var(--text-ui);
+  color: #a8debc; font-size: 12dp; line-height: 13dp; white-space: nowrap; }
+#time-state .quiet { display: none; font-size: 10dp; }
+#time-state.read-only { background-color: #173344; color: #acdeff; }
+#time-state.read-only .quiet { display: block; color: #c1d6dc; }
+#header #research-hud { background-color: #193638; border-color: #496966; color: #f5d99d; decorator: bevel; }
+#header #research-hud .research-label { color: #afe3d7; }
+#utility-rail button { decorator: bevel; background-color: #202e32; border-color: #615a49; color: #e6d6b8; }
+#utility-rail button.on { color: #b7f0d3; background-color: #215049; border-color: #a5b994; }
+#run-strip button { background-color: transparent; border-color: transparent; border-left-color: #645843; font-family: var(--text-ui); }
+#header #run-outcome.foreseen { background-color: #3b2421; color: #ffbf91; border-bottom-color: #d5936c; }
+#header #run-outcome.foreseen .quiet { color: #ecc6a8; }
+#header #run-outcome.ended { background-color: #572623; color: #ffd6b8; }
+#header button:hover, #header button:focus-visible, #header #research-hud:hover,
+#header #research-hud:focus-visible { border-color: #ffdc97; background-color: #34504b; }
+#header button:active, #header button.key-down, #header #research-hud:active { background-color: #101919; }
+#header button:disabled { color: #aca898; border-color: transparent; background-color: transparent; }
 #atlas-settlements, #atlas-souls, #header #research-hud .research-value, #run-year, #run-tenure-count {
   font-family: var(--text-numeric); font-weight: bold; }
 #run-cause { font-family: var(--text-display); font-weight: bold; }
@@ -24,7 +45,7 @@
 #header #research-hud .research-label { display: block; font-size: 10dp; line-height: 10dp; }
 #header #research-hud .research-value { display: block; line-height: 12dp; }
 #run-strip { display: none; position: absolute; left: 13%; width: 55%; top: 0; height: 100%;
-  align-items: center; text-align: center; background-color: #242824; border: 1dp #685a41; }
+  align-items: center; text-align: center; background-color: transparent; }
 .run-reading { box-sizing: border-box; white-space: nowrap; line-height: 13dp; }
 #run-strip .run-reading { flex: 1; min-width: 0; font-size: 12dp; line-height: 13dp; overflow: hidden; }
 #run-strip .quiet { font-size: 10dp; }
@@ -91,13 +112,13 @@
   width: 25dp; min-height: 25dp; height: 25dp; padding: 0; text-align: center; line-height: 24dp; }
 #coming-dark { position: absolute; z-index: 1; left: .65%; top: 1.9%; width: 17.3%; }
 #chaos-control { position: relative; display: block; box-sizing: border-box; width: 100%; min-height: 0;
-  padding: 3dp 5dp 3dp 46dp; margin: 0; background-color: #232b28f5; border-color: #947750;
+  padding: 3dp 5dp 3dp 46dp; margin: 0; background-color: #111c21f5; border-color: #947750; decorator: bevel;
   border-radius: 4dp; color: #c2c3b4; text-align: left; font-family: var(--text-display); font-weight: bold; }
 #chaos-portrait { position: absolute; left: 4dp; top: 4dp; width: 36dp; height: 46dp; opacity: .85;
   decorator: image(/images/dark-fantasy/chronicle-illustrations-v1/crisis.png cover); }
 #chaos-title, #chaos-summary, #chaos-spawn { display: block; font-size: 10dp; line-height: 13dp;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#chaos-title { font-size: 11dp; color: #e2c187; }
+#chaos-title { font-size: 12dp; color: #ffc899; }
 #chaos-summary, #chaos-spawn { font-family: var(--text-ui); font-weight: normal; }
 #chaos-badge { position: absolute; left: 0; right: 0; top: 0; color: #ffe8d2;
   font-size: 10dp; line-height: 14dp; text-align: center; white-space: nowrap; }
@@ -136,12 +157,12 @@
 #screen-dock #dock-settlement .pad-caption { font-size: 12dp; letter-spacing: -.65dp; }
 #screen-dock .pad-left { left: 0; }
 #screen-dock .pad-right { right: 0; }
-#screen-dock #life-toggle { decorator: stone-surface(dock-left #c3a469) border-box; image-color: #504930; }
+#screen-dock #life-toggle { decorator: stone-surface(dock-left #c3a469) border-box; image-color: #26534e; }
 #screen-dock #life-toggle.life-route { color: #c4d5b0; image-color: #3d5049;
   decorator: stone-surface(dock-left #8faaa0) border-box; }
 #screen-dock #dock-atlas { display: none; color: #b9c6c6; image-color: #30393c;
   decorator: stone-surface(dock-left #73898c) border-box; }
-#screen-dock #dock-settlement { image-color: #594a35; decorator: stone-surface(dock-right #b59a69) border-box; }
+#screen-dock #dock-settlement { image-color: #413729; decorator: stone-surface(dock-right #b59a69) border-box; }
 .life-open #screen-dock #dock-atlas, .settlement-screen #screen-dock #dock-atlas { display: flex; }
 .life-open #screen-dock #life-toggle { display: none; }
 .settlement-screen:not(.life-open) #screen-dock #life-toggle { left: 52%;
@@ -178,7 +199,7 @@
 #dock-action.dock-action-open { display: flex; }
 #dock-action.dock-left { left: 1.16%; }
 #dock-action.dock-right { right: 1.16%; }
-#dock-action { decorator: stone-surface(dock-whole #9ab681) border-box; image-color: #405a3c; }
+#dock-action { decorator: stone-surface(dock-whole #dab574) border-box; image-color: #18574e; }
 #dock-action:hover, #dock-action:focus-visible { color: #ffffe5;
   decorator: stone-surface(dock-whole #f4eab3) border-box; image-color: #527249; }
 #dock-action:active, #dock-action.key-down { image-color: #242928; }
@@ -233,7 +254,16 @@
 #graph-control-row button:hover, #graph-control-row button:focus-visible { color: #fff0b9; }
 #graph-control-row button:active, #graph-control-row button.key-down { color: #ffe195; }
 #graph-scope { flex: 1; min-width: 0; text-overflow: ellipsis; color: #f4ce84; }
-#graph-tenure-prev, #graph-tenure-next, #graph-max { min-width: 16dp; }
+#graph-tenure-prev, #graph-tenure-next { min-width: 28dp; }
+#graph-max { min-width: 40dp; }
+#graph-control-row button { font-family: var(--text-ui); font-size: 11dp; }
+#graph-control-row #graph-tenure-prev, #graph-control-row #graph-tenure-next { font-size: 17dp; }
+#graph-control-row > button { decorator: bevel; background-color: #23170de8; border: 1dp #967040;
+  height: 21dp; margin-top: 3dp; line-height: 19dp; border-radius: 4dp; }
+#graph-control-row > button.on { background-color: #214a41; border-color: #d6b063; }
+#graph-control-row > button:hover, #graph-control-row > button:focus-visible { border-color: #f9ce80; }
+#graph-control-row > button:active { background-color: #644929; }
+#graph-control-row > button:disabled { color: #b6a087; background-color: #241e19ed; border-color: #544335; }
 #graph-tenure { width: 13%; text-overflow: ellipsis; }
 /* Register to the parchment at (233, 60), with 8 units of the bottom
    reserved for the native axis and forecast status along its edge. */
@@ -260,11 +290,12 @@
 
 #transport { position: absolute; left: 84.7%; right: -.25%; top: -15%; bottom: 0; pointer-events: none; }
 #transport button { pointer-events: auto; }
-#map-tools { position: absolute; right: 5%; left: 26%; top: -13%; height: 23%;
+#map-tools { position: absolute; right: 5%; left: 26%; top: -18%; height: 19%;
   display: flex; justify-content: flex-end; gap: 2dp; pointer-events: none; }
 .life-open #map-tools { display: none; }
 .life-open #map.life-atlas ~ #layout-dock #map-tools { display: flex; }
-#map-tools button { box-sizing: border-box; min-height: 0; padding: 0 3dp; min-width: 18dp;
+.settlement-screen:not(.life-open) #map-tools { display: none; }
+#map-tools button { decorator: bevel; box-sizing: border-box; min-height: 0; padding: 0 3dp; min-width: 18dp;
   text-align: center; font-size: 11dp; white-space: nowrap; }
 /* Hold lever (browser time-lever-pixi): up plays, down rewinds, centre holds.
    Handle travel is 2%..82% of the track; notches sit at -1, 0 and +1 on the
@@ -278,10 +309,10 @@
 .run-lever-notch { position: absolute; left: 14%; right: 14%; height: 1dp; margin-top: -.5dp;
   background-color: #c4baa1; opacity: .78; }
 .run-lever-notch.centre { left: 9%; right: 9%; background-color: #e4dcc5; opacity: .9; }
-#run-lever-handle { position: absolute; left: 9%; right: 9%; top: 42%; height: 16%; box-sizing: border-box;
+#run-lever-handle { decorator: bevel; position: absolute; left: 9%; right: 9%; top: 42%; height: 16%; box-sizing: border-box;
   border: 1dp #d8b46a; border-radius: 2dp; background-color: #3a3a30; }
 #run-controls.dragging #run-lever-handle { background-color: #4a4636; }
-#run-lever-handle.hold { border-color: #e8dcc0; }
+#run-lever-handle.hold { border-color: #efcb83; background-color: #624626; }
 #run-lever-handle.reverse { border-color: #d66a55; }
 #run-lever-handle.fast { border-color: #6cc2c2; }
 #run-lever-handle .hourglass { position: absolute; left: 36%; right: 36%; top: 18%; bottom: 18%; }

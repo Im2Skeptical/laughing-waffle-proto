@@ -21,12 +21,12 @@ using Point = Rml::Vector2f;
 using Contour = Rml::Vector<Point>;
 using Colour = Rml::Colourb;
 
-enum Profile { slab, fine, studded, dockLeft, dockRight, dockWhole };
+enum Profile { slab, fine, studded, relief, seal, dockLeft, dockRight, dockWhole };
 
 Contour contour(Profile profile, Point size, float dp)
 {
     const auto [w, h] = size;
-    if (profile <= studded) {
+    if (profile <= seal) {
         const float c = std::min({4 * dp, w / 8, h / 8});
         return {{c, 0}, {w-c, 0}, {w, c}, {w, h-c}, {w-c, h}, {c, h}, {0, h-c}, {0, c}};
     }
@@ -84,6 +84,28 @@ void rect(Rml::Mesh& mesh, float x, float y, float w, float h, Colour colour, fl
     polygon(mesh, {{x, y}, {x+w, y}, {x+w, y+h}, {x, y+h}}, colour, opacity, offset);
 }
 
+// Use vertex colour for directional light. The SDL backend needs no shader
+// or offscreen surface, and the mesh is cached with the element's geometry.
+void light(Rml::Mesh& mesh, const Contour& face, Point size, Point offset, float opacity)
+{
+    const auto first = mesh.vertices.size();
+    polygon(mesh, face, {}, opacity, offset);
+    for (auto i = first; i < mesh.vertices.size(); ++i) {
+        auto& v = mesh.vertices[i];
+        const auto y = (v.position.y - offset.y) / size.y;
+        v.colour = (y < .5f ? Colour(188, 216, 208, 30) : Colour(0, 5, 12, 104))
+            .ToPremultiplied(opacity * std::abs(1 - 2 * y));
+    }
+}
+
+void lozenge(Rml::Mesh& mesh, Point centre, float radius, Colour rim, float opacity)
+{
+    const Contour points{{0,-radius},{radius,0},{0,radius},{-radius,0}};
+    polygon(mesh, points, rim, opacity, centre);
+    polygon(mesh, {points[0], points[1], points[3]}, Colour(255,236,176,154), opacity, centre);
+    polygon(mesh, {points[1], points[2], points[3]}, Colour(66,33,12,136), opacity, centre);
+}
+
 struct Paint {
     Rml::Geometry cuts, surface, trim;
 };
@@ -107,12 +129,25 @@ public:
         const Colour shadow(9, 12, 13, 216), bone(224, 212, 180, 46);
         Rml::Mesh cuts, surface, trim;
         if (dock) polygon(cuts, face, shadow, opacity, offset + Point{0, h - size.y});
-        polygon(surface, face, style.image_color(), opacity, offset, 32 * dp);
+        const bool overlay = profile_ == relief || profile_ == seal;
+        if (!overlay) polygon(surface, face, style.image_color(), opacity, offset, 32 * dp);
+        if (dock || overlay || profile_ == studded || profile_ == fine)
+            light(trim, face, size, offset, opacity);
 
         if (dock) {
             auto inner = inset(face, size, 2.5f * dp);
             ring(trim, face, inset(face, size, 1.5f * dp), rim_, opacity, offset);
             ring(trim, inner, inset(face, size, 3.5f * dp), Colour(rim_.red, rim_.green, rim_.blue, 82), opacity, offset);
+        } else if (overlay) {
+            if (w > 12 * dp && h > 8 * dp) {
+                rect(trim, 4*dp, 0, w-8*dp, dp, Colour(255,235,178,65), opacity, offset);
+                rect(trim, 4*dp, h-2*dp, w-8*dp, 2*dp, Colour(4,8,10,130), opacity, offset);
+            }
+            if (profile_ == seal && w > 90 * dp && h > 24 * dp) {
+                ring(trim, inset(face, size, 3*dp), inset(face, size, 3.7f*dp), rim_, opacity * .48f, offset);
+                for (float x : {14*dp, w-14*dp})
+                    lozenge(trim, offset + Point{x, h/2}, 4*dp, rim_, opacity);
+            }
         } else if (profile_ != slab) {
             ring(trim, face, inset(face, size, dp), rim_, opacity, offset);
             if (w > 16 * dp && h > 13 * dp) {
@@ -140,7 +175,7 @@ public:
         auto& paint = *reinterpret_cast<Paint*>(data);
         const auto translation = element->GetAbsoluteOffset(Rml::BoxArea::Border);
         if (profile_ >= dockLeft) paint.cuts.Render(translation);
-        paint.surface.Render(translation, GetTexture());
+        if (profile_ != relief && profile_ != seal) paint.surface.Render(translation, GetTexture());
         if (profile_ != slab) paint.trim.Render(translation);
     }
 
@@ -153,7 +188,7 @@ class StoneInstancer final : public Rml::DecoratorInstancer {
 public:
     StoneInstancer()
     {
-        profile_ = RegisterProperty("profile", "slab").AddParser("keyword", "slab, fine, studded, dock-left, dock-right, dock-whole").GetId();
+        profile_ = RegisterProperty("profile", "slab").AddParser("keyword", "slab, fine, studded, relief, seal, dock-left, dock-right, dock-whole").GetId();
         rim_ = RegisterProperty("rim", "#8b7049").AddParser("color").GetId();
         RegisterShorthand("decorator", "profile, rim?", Rml::ShorthandType::FallThrough);
     }

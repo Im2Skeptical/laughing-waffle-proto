@@ -2,6 +2,23 @@
 
 ## Handoff
 
+**14 Dec 2026 · `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
+The branch revises the native menu, HUD, settlement, Library, card readings,
+shop and Life Map. It preserves the illustrated assets, screen arrangement,
+rules, RNG, saves and replay. Compare the 16 paired captures in the local
+`artifacts/ux/index.html`. The follow-up is a physical phone check of small
+modifiers, graph targets and longer decision previews.
+
+- `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
+  passed all 100 checks on Windows. The first run caught undersized graph tabs.
+  The corrected run is in `artifacts/verify-native/20261213T213010971Z-b3436a10/summary.json`.
+  Both compilers matched three forecast seeds through second 32000.
+- With the [Dev build](README.md#native-cases), export
+  `--seed 42 --export-case artifacts/native-cases/Strategy-UX.waffle-case.json --case-second 0 --case-panel settlement --case-tab overview`.
+  Reopen with `--case artifacts/native-cases/Strategy-UX.waffle-case.json --case-check --device phone20x9 --capture artifacts/ux/reopen`.
+  Settlement R12 opened at second 0 and replayed to 1. Inspect Fallow Fields
+  and open the Grain symbol. Windows captures and APK packaging only.
+
 Native is the active game. The next milestone is **physical phone testing**.
 Earlier hardware evidence includes the Pixel 6 Pro headless benchmark and
 [updater tests](WORKLOG.md#n02d---in-app-dev-updater-over-tailscale-device-verified).

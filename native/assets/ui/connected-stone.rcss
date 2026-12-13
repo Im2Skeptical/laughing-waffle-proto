@@ -1,4 +1,7 @@
 /* Shared RELIC chrome. Decorators paint inside the supplied boxes. */
+/* Untextured relief keeps the control's own hover and press colours. */
+@decorator bevel : stone-surface { profile: relief; }
+@decorator signet : stone-surface { profile: seal; rim: #e7bf79; }
 @decorator stone-fill : stone-surface { profile: slab; }
 @decorator stone-edge : stone-surface { profile: fine; }
 @decorator stone-studs : stone-surface { profile: studded; }

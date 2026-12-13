@@ -1,17 +1,15 @@
-#graph-series { position: relative; left: -35dp; display: flex; width: 48%; flex-shrink: 0; gap: 2dp; }
+/* Three 110dp touch targets, two gaps and rounding space at phone scale. */
+#graph-series { display: flex; width: 336dp; flex-shrink: 0; gap: 2dp; }
 #graph-control-row #graph-series button { flex: 1; min-width: 0; min-height: 34dp; margin-top: -5dp;
   position: relative; overflow: visible; padding: 0; }
-/* Position the visual plates over the cabinet's 129 × 24 unit recesses. The
-   old target sizes still provide a generous band below the small plates. */
+/* Centre each plate on its own full-height touch target. */
 #graph-series .graph-tab-face {
-  position: absolute; top: 13.5dp; height: 12dp; width: 64.5dp; z-index: 1;
+  position: absolute; top: 10dp; height: 19dp; left: 0; right: 0; z-index: 1;
   display: block; box-sizing: border-box; border: 1dp transparent; border-radius: 6dp;
-  color: #f4dfac; font-size: 10dp; line-height: 10dp; text-align: center;
+  background-color: #25180ff0; border-color: #866139; decorator: bevel;
+  color: #f4dfac; font-size: 11dp; line-height: 17dp; text-align: center;
 }
-#graph-chaos .graph-tab-face { left: 37.5dp; }
-#graph-stock .graph-tab-face { left: 4.5dp; }
-#graph-people .graph-tab-face { left: -28dp; width: 65.5dp; }
-#graph-series button.on .graph-tab-face { background-color: #594627; border-color: #b39150; }
+#graph-series button.on .graph-tab-face { background-color: #1e5349; color: #fff2c9; border-color: #efc67f; }
 #graph-series button:hover .graph-tab-face, #graph-series button:focus-visible .graph-tab-face {
   border-color: #ffefbe; background-color: #594627;
 }

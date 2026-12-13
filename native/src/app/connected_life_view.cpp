@@ -17,10 +17,38 @@ using namespace markup;
 using core::json::Value;
 using Colour = std::array<Uint8, 4>;
 
-void line(SDL_Renderer* renderer, SDL_FPoint a, SDL_FPoint b, Colour ink)
+// Ease between lanes without joining unrelated branches at a shared elbow.
+// Every connector has a separate arrow and a thickness in layout units.
+void routeEdge(SDL_Renderer* renderer, SDL_FPoint a, SDL_FPoint b, Colour ink, float dp, bool highlighted)
 {
-    SDL_SetRenderDrawColor(renderer, ink[0], ink[1], ink[2], ink[3]);
-    SDL_RenderLine(renderer, a.x, a.y, b.x, b.y);
+    constexpr int steps = 20;
+    std::array<SDL_Vertex, 6 * steps + 3> vertices;
+    int count = 0;
+    const SDL_FColor tint{ink[0]/255.f, ink[1]/255.f, ink[2]/255.f, 1.f};
+    const auto add = [&](SDL_FPoint p) { vertices[count++] = {p, tint, {}}; };
+    const auto width = std::max(.65f, (highlighted ? 1.45f : .75f) * dp);
+    SDL_FPoint prevLeft{}, prevRight{};
+    for (int i = 0; i <= steps; ++i) {
+        const float t = static_cast<float>(i) / steps;
+        const SDL_FPoint p{std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t*t*(3 - 2*t))};
+        const float dx = b.x - a.x, dy = (b.y - a.y) * 6*t*(1-t);
+        const auto inv = 1.f / std::max(1.f, std::hypot(dx, dy));
+        const SDL_FPoint tangent{dx*inv, dy*inv}, normal{-dy*inv, dx*inv};
+        const SDL_FPoint left{p.x - width*normal.x, p.y - width*normal.y};
+        const SDL_FPoint right{p.x + width*normal.x, p.y + width*normal.y};
+        if (i) {
+            add(prevLeft); add(prevRight); add(left);
+            add(left); add(prevRight); add(right);
+        }
+        if (i == 12) {
+            add({p.x + 4*dp*tangent.x, p.y + 4*dp*tangent.y});
+            for (const float sign : {-1.f, 1.f})
+                add({p.x + dp*(sign*3.5f*normal.x - 3*tangent.x), p.y + dp*(sign*3.5f*normal.y - 3*tangent.y)});
+        }
+        prevLeft = left;
+        prevRight = right;
+    }
+    SDL_RenderGeometry(renderer, nullptr, vertices.data(), count, nullptr, 0);
 }
 
 }
@@ -131,8 +159,8 @@ void View::refreshDock(const Snapshot* snapshot)
 namespace {
 
 constexpr std::array nodeClasses{"locked", "available", "current", "completed"};
-constexpr std::array nodeInks{Colour{84, 83, 66, 255}, Colour{174, 188, 117, 255},
-    Colour{239, 192, 108, 255}, Colour{115, 157, 173, 255}};
+constexpr std::array nodeInks{Colour{117, 116, 94, 255}, Colour{146, 232, 189, 255},
+    Colour{255, 205, 110, 255}, Colour{139, 186, 207, 255}};
 
 double nodeX(const LifeNode& node) { return 4 + 92 * node.x; }
 double nodeY(const LifeReading& life, const LifeNode& node)
@@ -166,6 +194,15 @@ void drawNodeIcon(SDL_Renderer* renderer, const LifeNode& node, SDL_FPoint p, fl
         for (const auto at : points)
             vertices[i++] = {p.x + (at.x + offset.x) * scale, p.y + (at.y + offset.y) * scale};
         SDL_RenderLines(renderer, vertices.data(), static_cast<int>(i));
+        // SDL line primitives are one physical pixel even on high-DPI phones.
+        const int weight = std::clamp(static_cast<int>(std::round(scale * 4)), 1, 3);
+        for (int j = 1; j < weight; ++j) {
+            for (std::size_t k = 0; k < i; ++k) {
+                vertices[k].x += j == 1 ? 1.f : -1.f;
+                vertices[k].y += j == 1 ? 0.f : 1.f;
+            }
+            SDL_RenderLines(renderer, vertices.data(), static_cast<int>(i));
+        }
     };
     auto family = std::string_view(node.icon);
     if (family == "legacyPlus") family = "legacy";
@@ -380,7 +417,7 @@ void View::refreshLife(const Snapshot& snapshot)
                     (entry.risky ? ", Risk" : "") + (pinned ? ", Pinned" : "")) +
                 "\" style=\"left:" + number(nodeX(entry), 2) + "%;top:" + number(nodeY(life_, entry), 2) + "%;\"></button>";
         }
-        graph += "<p class=\"life-legend\"><span style=\"color:#c7d592;\">Available</span> · "
+        graph += "<p class=\"life-legend\"><span style=\"color:#92e8bd;\">Available</span> · "
             "<span class=\"gold\">Current</span> · <span style=\"color:#9fbfcf;\">Completed</span> · Locked" +
             std::string(lifePins_.empty() ? "" : " · <span class=\"life-pin-legend\">Planned route</span>") + "</p>";
     }
@@ -720,6 +757,8 @@ void View::refreshLife(const Snapshot& snapshot)
             lifeModal_ == "development" && life_.status ? std::string_view(life_.status->identity) : "";
         overlay.SetClass("class-warrior", identity == "warrior");
         overlay.SetClass("class-scholar", identity == "scholar");
+        overlay.SetClass("beside-crest", !hud.empty() &&
+            (lifeModal_ == "decision" || lifeModal_ == "specialty" || lifeModal_ == "world" || lifeModal_ == "inventory"));
         element("life-tableau-title").SetAttribute("data-family", family);
         updateMarkup(element("life-tableau-title"), lifeTitle_, std::move(titleMarkup));
         if (!showRecap || enteringRecap) updateMarkup(element("life-tableau-body"), lifeModalMarkup_, std::move(html));
@@ -771,7 +810,7 @@ void View::positionLifeReader()
     const auto y = 50 + lifeRoutePan_.y + (nodeY(life_, *node) - 50) * lifeRouteZoom_;
     auto& reader = element("life-inspector");
     const auto anchor = number(std::clamp(x + (x < 48 ? 4.0 : -32.0), 0., 69.), 2) + "%";
-    const auto vertical = number(std::clamp(11 + y * .89 - 14, 14., 60.), 2) + "%";
+    const auto vertical = number(std::clamp(11 + y * .89 - 14, 24., 60.), 2) + "%";
     if (reader.GetAttribute<Rml::String>("data-anchor", "") == anchor + vertical) return;
     reader.SetAttribute("data-anchor", anchor + vertical);
     reader.SetProperty("left", anchor);
@@ -801,48 +840,38 @@ void View::drawLifePaths()
         static_cast<int>(area.w - 2), static_cast<int>(area.h - 2)};
     if (clip.w <= 0 || clip.h <= 0) return;
     SDL_SetRenderClipRect(renderer_, &clip);
-    SDL_SetRenderDrawColor(renderer_, 28, 33, 25, 255);
+    SDL_SetRenderDrawColor(renderer_, 12, 23, 29, 255);
     SDL_RenderFillRect(renderer_, &area);
     if (!lifeGate_) {
         Rml::Vector2i size;
         lifeGate_ = bridge_.LoadTexture(size, "/images/dark-fantasy/chronicle-gate-v1/chronicle-gate.png");
     }
-    bridge_.DrawTextureWash(*lifeGate_, area, .15f);
-    for (int row = 1; row < 6; ++row) {
-        const auto y = area.y + area.h * (.05f + .15f * row);
-        line(renderer_, {area.x + 1, y}, {area.x + area.w - 1, y}, {40, 47, 35, 255});
-    }
+    bridge_.DrawTextureWash(*lifeGate_, area, .22f);
     const auto point = [&](const LifeNode& node) {
         return SDL_FPoint{plane.x + static_cast<float>(plane.w * nodeX(node) / 100),
             plane.y + static_cast<float>(plane.h * nodeY(life_, node) / 100)};
-    };
-    const auto edge = [&](std::size_t from, std::size_t to, Colour ink) {
-        const auto a = point(life_.nodes[from]), b = point(life_.nodes[to]);
-        const auto middle = (a.x + b.x) / 2;
-        line(renderer_, a, {middle, a.y}, ink);
-        line(renderer_, {middle, a.y}, {middle, b.y}, ink);
-        line(renderer_, {middle, b.y}, b, ink);
-        const float arrowX = std::lerp(middle, b.x, .46f);
-        line(renderer_, {arrowX - 4, b.y - 3}, {arrowX, b.y}, ink);
-        line(renderer_, {arrowX, b.y}, {arrowX - 4, b.y + 3}, ink);
     };
     for (const auto& [from, to] : life_.paths) {
         const auto& source = life_.nodes[from];
         const auto& target = life_.nodes[to];
         const auto status = target.status == NodeStatus::completed && source.status != NodeStatus::completed
             ? NodeStatus::locked : target.status;
-        edge(from, to, nodeInks[static_cast<std::size_t>(status)]);
+        routeEdge(renderer_, point(source), point(target), nodeInks[static_cast<std::size_t>(status)], density_,
+            status != NodeStatus::locked);
     }
     for (std::size_t i = 1; i < lifePlan_.size(); ++i)
-        edge(lifePlan_[i - 1], lifePlan_[i], {163, 226, 251, 255});
+        routeEdge(renderer_, point(life_.nodes[lifePlan_[i - 1]]), point(life_.nodes[lifePlan_[i]]),
+            {120, 217, 255, 255}, density_, true);
     const auto radius = 14.5f * density_;
     for (const auto& node : life_.nodes) {
         const auto p = point(node);
         const auto bounds = SDL_FRect{p.x - radius, p.y - radius, radius * 2, radius * 2};
-        SDL_SetRenderDrawColor(renderer_, 34, 39, 31, 255);
+        if (node.id == lifeNode_) SDL_SetRenderDrawColor(renderer_, 80, 61, 29, 255);
+        else if (node.status == NodeStatus::available) SDL_SetRenderDrawColor(renderer_, 24, 66, 59, 255);
+        else SDL_SetRenderDrawColor(renderer_, 19, 33, 38, 255);
         SDL_RenderFillRect(renderer_, &bounds);
-        const auto ink = node.status == NodeStatus::locked ? Colour{159, 150, 119, 255} : nodeInks[static_cast<std::size_t>(node.status)];
-        drawNodeIcon(renderer_, node, p, radius / 51, ink);
+        const auto ink = node.status == NodeStatus::locked ? Colour{209, 194, 158, 255} : nodeInks[static_cast<std::size_t>(node.status)];
+        drawNodeIcon(renderer_, node, p, radius / 46, ink);
     }
     SDL_SetRenderClipRect(renderer_, nullptr);
 }

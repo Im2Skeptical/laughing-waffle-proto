@@ -12,8 +12,8 @@
 <div id="header" class="layout-hud">
   <button id="atlas-totals" class="tab" data-op="help-pin" data-id="Holdings"
     data-help="Settlements counts your holdings. Souls counts everyone residing in those holdings at the viewed second.">
-    <span class="atlas-reading"><span id="atlas-settlements"></span><span class="quiet">Settlements</span></span>
-    <span class="atlas-reading"><span id="atlas-souls"></span><span class="quiet">Souls</span></span>
+    <span class="atlas-reading"><span class="hud-glyph holding-glyph"></span><span id="atlas-settlements"></span><span class="quiet">Settlements</span></span>
+    <span class="atlas-reading"><span class="hud-glyph souls-glyph"></span><span id="atlas-souls"></span><span class="quiet">Souls</span></span>
   </button>
   <div id="header-controls">
     <button id="research-hud" class="button" data-op="cards-library" aria-haspopup="dialog"
@@ -29,6 +29,7 @@
   <button class="run-reading" id="realm-prestige" data-op="realm-toggle" aria-haspopup="dialog"
     aria-expanded="false" aria-controls="realm-board"></button>
 </div>
+    <div id="time-state" role="status"><span id="time-state-name"></span><span class="quiet">Read-only</span></div>
     <div id="utility-rail">
       <button id="game-menu" class="button" data-op="pause" aria-haspopup="dialog"
         data-help="Pause here, manage saves and change device preferences.">Save &amp; menu</button>

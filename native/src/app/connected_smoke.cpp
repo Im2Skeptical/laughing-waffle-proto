@@ -1148,6 +1148,7 @@ void InteractionProbe::settlement(Session& session)
     present("03-practice-board");
     require(!view.inspectedCard_ && view.currentHelp_ == "card:" + openingRegion.cards[0].id + "|" + openingRegion.cards[0].quality &&
         view.element("help").IsClassSet("card-quick") && view.element("help").QuerySelector(".rr .rr-effects") &&
+        (!control(card).HasAttribute("data-counters") || view.element("help").QuerySelector(".rr-counters")) &&
         view.element("help").GetInnerRML().find(openingRegion.cards[0].name) != std::string::npos,
         "Mouse hover did not open the quick Practice reading");
     touchHelp();
@@ -3639,6 +3640,8 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
     settingsClick("#run-follow");
     readyAt(end);
     require(session.followingForecast() && !view.shownOutcome_ &&
+        control("#time-state-name").GetInnerRML() == "Forecast" &&
+        control("#time-state").IsClassSet("read-only") &&
         control("#run-viewed").GetInnerRML().find("Forecast") != std::string::npos &&
         control("#run-live-time").GetInnerRML().find("Read-only") != std::string::npos,
         "Forecast follow did not enter a read-only preview");

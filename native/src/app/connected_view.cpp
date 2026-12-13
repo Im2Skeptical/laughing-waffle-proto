@@ -200,6 +200,7 @@ void View::updateTextEffects()
     effect(".time-coin span", "outline", {.75f}, "#101916");
     // Pixi shadows at the default 30-degree angle, distance 3u and 2u.
     effect(".tablet-after", "shadow", {1.299f, .75f}, "#000000b3");
+    effect("#shell-intro h1, .menu-choice, #outcome-title, .rr-title, .life-reader-title h2, .founder-name", "shadow", {0, 1.5f}, "#04090bd9");
     effect(".level-banner-title", "shadow", {.866f, .5f}, "#000000cc");
 
     auto& sheet = textEffectSheets_[css];

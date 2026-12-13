@@ -140,14 +140,14 @@ std::optional<Rect> stockTray(Face& f, const PieceFace& face, double w, bool pul
     }
     const auto cx = w - counterWidth / 2 - 2, cy = y + height / 2;
     const auto crate = std::min(counterWidth, height);
-    f.icon("stock", cx - crate / 2, y + (height - crate) / 2, crate, "opacity:.9;");
+    f.icon("stock", cx - crate / 2, y + (height - crate) / 2, crate, "opacity:.28;");
     // Current over capacity keeps the browser's large/small hierarchy.
     const auto current = js(face.stock), capacity = "/" + js(face.stockCapacity);
     const auto wc = textWidth(current, 36), wcap = textWidth(capacity, 20);
     const auto scale = std::min(1.0, (counterWidth - 3) / (wc + 2 + wcap));
     const auto left = cx - (wc + 2 + wcap) * scale / 2;
-    f.numeral(current, left + wc * scale / 2, cy, 36 * scale);
-    f.numeral(capacity, left + (wc + 2 + wcap / 2) * scale, cy + 6 * scale, 20 * scale);
+    f.numeral(current, left + wc * scale / 2, cy, 36 * scale, 1e9, face.stock >= face.stockCapacity ? " stock-full" : " stock-value");
+    f.numeral(capacity, left + (wc + 2 + wcap / 2) * scale, cy + 6 * scale, 20 * scale, 1e9, " stock-limit");
     return Rect{x, y, width, height};
 }
 
@@ -473,7 +473,7 @@ std::string View::pieceFace(const PieceFace& face, const FaceOptions& options) c
     if (face.allegiance == "crown" || (face.category == "influence" && !face.allegiance.empty()))
         f.numeral(face.allegiance == "crown" ? "CROWN" : "FREE", w / 2, 18, 13, 1e9, " f-allegiance");
     // A small inset jewel names quality without widening the rim.
-    html += "<div class=\"f-jewel\" style=\"" + box(5, 7, 6, 6) + "\"></div></div>";
+    html += "<div class=\"f-jewel\" style=\"" + box(7, 9, 8, 8) + "\"></div></div>";
     if (options.fittings) {
         // The carved twin sockets under a board Practice (multiplier-fitting.js).
         constexpr std::string_view base = "/images/dark-fantasy/chronicle-hud-frames-v1/mult-";
