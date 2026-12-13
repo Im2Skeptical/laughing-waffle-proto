@@ -2,6 +2,24 @@
 
 ## Handoff
 
+- **13 Dec 2026, Regional Stages merged to `main`** (v1.1.102). The
+  `proto/stops-simple-moon` branch lands with the Native UX Port Gaps
+  snapshot, build profiles, the Dev Builds picker and the faster verifier.
+  `native/build-profile.json` was removed, so the title's **New game** stays
+  on standard rules. Development builds reach the prototype through
+  Developer tools > **New game · Regional Stages**. The UX snapshot came from
+  the uncommitted `t3/audit-native-ux-parity` worktree; that thread should
+  rebase on `main` before committing the same files.
+  - Pre-merge review: the Android signing-key backup now always lives in
+    `%LOCALAPPDATA%\WaffleDev\signing`, independent of `phone.ps1 -Store`.
+    Open tooling follow-ups: republishing a retired slot leaves both
+    manifests, so neither `-Retire` nor `-Restore` works until one is
+    removed by hand; retiring a slot doesn't refresh its object timestamps,
+    so a publish right after can collect objects a phone is still
+    downloading.
+  - WORKPLAN links to artifacts that only existed in the UX worktree are
+    now plain paths.
+
 - **13 Dec 2026, Native verification speed** (`proto/stops-simple-moon`).
   Windows verification completed on `c6b6a79a`. The serial baseline took
   2,262.856 s with 174 passes. The new full run took 1,235.202 s on a
@@ -9747,7 +9765,7 @@ resume. The cases were reopened locally under the no-publish constraint.
 
 ### N07j-7 Consequential motion (6 Dec 2026)
 
-The [animation investigation](../artifacts/investigate-anim/findings.md) guided
+The animation investigation (`artifacts/investigate-anim/findings.md`) guided
 the native port. The 2.2-second Sun/Moon clock runs when a Life recap appears
 and on each Foreseen extinction open. The retained digits update inside fixed
 text boxes, with the before values and result rows visible from the first frame. The projected
@@ -9766,14 +9784,14 @@ Vassal smoke passed all 17 exhibits and 45 fit checkpoints at the Pixel 6 Pro
 preset. The projected shell smoke passed 23 fit checkpoints. Full Windows
 verification exited 0 with 166 passed, 0 failed and 0 skipped. It reused the
 frozen browser reference corpus and checked the MSVC and Clang presets.
-[Verification summary](../artifacts/verify-native/20261206T072653804Z-9101098d/summary.json)
+Verification summary (`artifacts/verify-native/20261206T072653804Z-9101098d/summary.json`)
 
 Capture commands use `--seed 42`, `--vassal-smoke build/dev/vassal-exhibits-1120`
 or `--shell-smoke`, and `--size 1120 640` or `--device pixel6pro`. The
 `anim-*` frames in `artifacts/ux-fixes/anim/` use controlled presentation time.
-The [Founding case](../artifacts/ux-fixes/anim/cases/founding-close.waffle-case.json)
+The Founding case (`artifacts/ux-fixes/anim/cases/founding-close.waffle-case.json`)
 reopens locally at second 0 on the Founding decision with its choice staged.
-The [fresh Pixel-size capture](../artifacts/ux-fixes/anim/cases/fresh-reopen/case.png)
+The fresh Pixel-size capture (`artifacts/ux-fixes/anim/cases/fresh-reopen/case.png`)
 shows the Confirm button. The case was verified through replay at second 6.
 The case has no LAN install link for this build.
 
@@ -9968,7 +9986,7 @@ The [LAN install page](http://192.168.1.103:5200/) serves the verified case
 and the v1.1.101 arm64 Player and Development builds. The fresh reopen
 and screenshot used Windows D3D11 with the Pixel 6 Pro preset.
 
-[Before and after contact sheet](../artifacts/ux-fixes/hierarchy/contact-sheet.jpg)
+Before and after contact sheet (`artifacts/ux-fixes/hierarchy/contact-sheet.jpg`)
 covers Overview, Census, Library, dock and cabinet at 892×412 and Pixel 6 Pro.
 The deep fixture passed all 14 checkpoints at each of the four viewports.
 
@@ -9981,7 +9999,7 @@ The deep fixture passed all 14 checkpoints at each of the four viewports.
 
 Each viewport ran Atlas (16), Settlement (13), deep Settlement (14),
 Research (8), Life (32), Vassal (45), and time inspection (15) fit checkpoints.
-The [verification record](../artifacts/ux-fixes/hierarchy/verification.json)
+The verification record (`artifacts/ux-fixes/hierarchy/verification.json`)
 lists the executable fingerprint, exact commands and per-scenario logs.
 
 The supplemental Pixel 6 Pro Territory smoke passed garrison assignment,
@@ -10048,15 +10066,15 @@ case was reopened in a fresh Windows Development process with D3D11 and
 
 | Case | Expected display | Fresh reopen |
 | --- | --- | --- |
-| [Dynasty Complete](../artifacts/native-cases/dynasty-complete.waffle-case.json) | Second 1, Dynasty Complete over Atlas | [PNG](../artifacts/ux-fixes/proportions/case-reopen/dynasty-complete/case.png) |
-| [Delve recap](../artifacts/native-cases/turning-point-recap.waffle-case.json) | Saved Life decision at second 1, Delve resolved recap at second 2 | [PNG](../artifacts/ux-fixes/proportions/case-reopen/turning-point-recap/case.png) |
-| [Public Works](../artifacts/native-cases/public-works-shop.waffle-case.json) | Second 0, Public Works construction shop at Life node life-d02-r01 | [PNG](../artifacts/ux-fixes/proportions/case-reopen/public-works-shop/case.png) |
+| Dynasty Complete (`artifacts/native-cases/dynasty-complete.waffle-case.json`) | Second 1, Dynasty Complete over Atlas | PNG (`artifacts/ux-fixes/proportions/case-reopen/dynasty-complete/case.png`) |
+| Delve recap (`artifacts/native-cases/turning-point-recap.waffle-case.json`) | Saved Life decision at second 1, Delve resolved recap at second 2 | PNG (`artifacts/ux-fixes/proportions/case-reopen/turning-point-recap/case.png`) |
+| Public Works (`artifacts/native-cases/public-works-shop.waffle-case.json`) | Second 0, Public Works construction shop at Life node life-d02-r01 | PNG (`artifacts/ux-fixes/proportions/case-reopen/public-works-shop/case.png`) |
 
 Build from `native/` with `. .\tools\env.ps1 *> $null` and
 `cmake.exe --build --preset dev --parallel 6`. From the repo root, run
 `python artifacts/ux-fixes/proportions/run-smokes.py final` for the scenario
 matrix and use the recorded compact capture and Territory commands for
-the supplemental captures. The [verification record](../artifacts/ux-fixes/proportions/verification.json)
+the supplemental captures. The verification record (`artifacts/ux-fixes/proportions/verification.json`)
 lists the actual commands and build fingerprints. The four focused CTests
 `headless_rmlui`, `headless_utf8_assets`, `headless_presentation_math` and
 `connected_dev_reload` passed.
@@ -10073,7 +10091,7 @@ All eight D3D11 scenarios passed per size. The first parallel 892 × 412
 standard Atlas run hit the known forecast-predecessor assertion. The
 standalone rerun passed and captured all 26 standard frames.
 
-The [before and after contact sheet](../artifacts/ux-fixes/proportions/contact-sheet.jpg)
+The before and after contact sheet (`artifacts/ux-fixes/proportions/contact-sheet.jpg`)
 covers 892 × 412 and Pixel 6 Pro. The baseline projected extinction capture
 comes from the shell fixture and the updated capture comes from the
 last-tenure fixture. Both show the separation between panel and graph.
