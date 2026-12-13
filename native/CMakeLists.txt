@@ -232,6 +232,8 @@ else()
 		add_test(NAME connected_chaos_compact COMMAND waffle_native_game --chaos-smoke --seed 42 --size 640 360)
 		add_test(NAME connected_research_desktop COMMAND waffle_native_game --research-smoke --seed 42 --size 1120 640)
 		add_test(NAME connected_research_compact COMMAND waffle_native_game --research-smoke --seed 42 --size 640 360)
+		set_property(TEST connected_research_desktop connected_research_compact
+			APPEND PROPERTY ENVIRONMENT "WAFFLE_TEST_WINDOW=hidden")
 		add_test(NAME connected_crests_desktop COMMAND waffle_native_game --crest-smoke --seed 42)
 		add_test(NAME connected_crests_compact COMMAND waffle_native_game --crest-smoke --seed 42 --size 640 360)
 		set_tests_properties(connected_interaction_smoke connected_interaction_compact connected_shell_desktop connected_shell_compact

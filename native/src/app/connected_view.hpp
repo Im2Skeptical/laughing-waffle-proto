@@ -54,7 +54,8 @@ CalendarPose sampleCalendarPassage(const CalendarPassage&, Uint64 elapsedMs);
 class View final : public Rml::EventListener {
 public:
     View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Selection& selection, Shell& shell,
-         Artwork art, SdlRmlRenderer& bridge, const layout::PhonePreset* phonePreset = nullptr);
+         Artwork art, SdlRmlRenderer& bridge, const layout::PhonePreset* phonePreset = nullptr,
+         bool testWindowHidden = false);
     ~View() override;
     void prepareFrame();
     void drawFrame();
@@ -653,6 +654,7 @@ private:
     std::string leverLabel_, leverTone_, leverTop_;
     float density_ = 1;
     const layout::PhonePreset* phonePreset_{};
+    bool testWindowHidden_{};
     Drag drag_ = Drag::none;
     bool moved_{};
     struct Finger { SDL_FingerID id; SDL_FPoint point; };

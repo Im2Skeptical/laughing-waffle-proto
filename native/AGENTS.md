@@ -63,8 +63,10 @@ available.
 `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
 
 Require exit `0` and record the run's `summary.json` path. Use `-Quick` to
-iterate locally. The [verification recipe](README.md#pre-integration-verification)
-covers preset selection, reload and ZIP checks, and the stages for future CI.
+iterate locally. GPU test windows are hidden by default in the verifier and
+CTest. The [verification recipe](README.md#pre-integration-verification)
+covers `-ShowWindows`, the reference cache, preset selection, reload and ZIP
+checks, and the stages for future CI.
 
 ### Commands that have run
 

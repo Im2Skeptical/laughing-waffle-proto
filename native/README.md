@@ -68,19 +68,38 @@ shared toolchain, run the Windows verifier in PowerShell.
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1
 ```
 
-The default runs `optimized` and `optimized-clang`, CTest, 40 app checks per
-preset at 1120 × 640 and 640 × 360, step and replay parity, and the
-cross-compiler forecast comparison. It regenerates the browser reference
-corpus and UI fixtures. Use `-Quick` for one preset at 1120 × 640 with core
-app checks, desktop CTest, and step and replay parity. `-Preset optimized-clang`
+The default builds `optimized` and `optimized-clang` and runs CTest, release
+CLI checks, step and replay parity, and the cross-compiler forecast
+comparison. It runs the full app and device-fit matrices on `optimized`.
+Add `-Exhaustive` to run both matrices on every selected preset. Use `-Quick`
+for one preset with core app checks at 1120 × 640, the quick device-fit
+matrix, desktop CTest, and step and replay parity. `-Preset optimized-clang`
 selects Clang alone. From a PowerShell session, use
 `& native/tools/verify-native.ps1 -Preset optimized,optimized-clang` to pass
 both explicitly.
 
+App and fit checks run four at a time by default. Set `-Jobs <n>` to
+change the pool size. The shell smoke and its preference restart run in
+sequence with the same capture directory. Automated GPU windows stay hidden
+in the verifier and in plain CTest. Add `-ShowWindows` to the verifier to
+inspect them on the desktop. This defaults to one matrix job, and the windows
+open without activating. The rendered smokes still require a Windows desktop
+session with SDL video support. Sample visible game windows with
+`native/tools/watch-test-windows.ps1 -ParentId <pid> -LogPath <file>`. The
+watcher exits with its window count when that process exits or on Ctrl+C.
+Use `native/tools/compare-test-captures.ps1` to count pixel differences between
+matching shown and hidden PNG captures.
+
+The verifier caches the browser reference corpus under
+`%LOCALAPPDATA%\WaffleDev\reference-cache`, keyed by both source trees and
+the Node version. A clean matching checkout can reuse it across worktrees.
+Dirty reference inputs bypass the cache. `-FreshReference` regenerates the
+corpus and refreshes its cache entry when no other run is using it. UI
+fixtures are regenerated every full run.
 To reuse a corpus generated from matching browser and reference sources, pass
 `-ReferenceDirectory <directory>` or set `WAFFLE_NATIVE_REFERENCE_DIR` for the
-invocation. Use the directory containing `traces` and `windows`. The verifier
-reads that corpus and writes replay results into the new run directory.
+invocation. Supply the directory containing `traces` and `windows`. This
+bypasses the cache. Replay results go into the new run directory.
 
 Add `-Dev` to build Development and run the reload check in CTest and at the
 selected window sizes. It uses `dev-clang` when Clang alone was selected and
@@ -92,15 +111,15 @@ Each invocation writes logs, captures, generated fixtures and `summary.json`
 under its own `artifacts/verify-native/<timestamp>/`. The optimized builds
 reuse their worktree-local CMake directories. A check failure is reported
 with its exit status or diagnostic, and subsequent independent checks still
-run. The summary records check commands, elapsed times and skips. Exit `0`
+run. The summary records check commands, elapsed times, skips, window mode,
+job count, cache outcome and whether the matrices were exhaustive. Exit `0`
 means all requested checks passed, `1` means verification failed, and `2`
 means Quick was given more than one preset. A Development flag rejected by
 an optimized executable with usage and exit `2` passes its negative check.
 
 A future Windows CI job would run both optimized presets, the app matrix and
 all parity checks, archive the run directory on failure, and add `-Dev` for
-reload coverage and `-Package` for the portable ZIP check. The rendered
-smokes need a Windows desktop session with SDL video support. Native CI is
+reload coverage and `-Package` for the portable ZIP check. Native CI is
 pending Cam's decision.
 
 ### Full game package

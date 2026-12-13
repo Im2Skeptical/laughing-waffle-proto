@@ -557,6 +557,8 @@ bool View::input(SDL_Event event)
         }
         return true;
     }
+    if (testWindowHidden_ && (event.type == SDL_EVENT_WINDOW_HIDDEN || event.type == SDL_EVENT_WINDOW_FOCUS_LOST))
+        return true;
     if (event.type == SDL_EVENT_WINDOW_HIDDEN) silenceTimeline();
     if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) return false;
     if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) return key(event);

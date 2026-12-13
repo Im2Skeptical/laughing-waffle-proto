@@ -2,6 +2,28 @@
 
 ## Handoff
 
+- **13 Dec 2026, Native verification speed** (`proto/stops-simple-moon`).
+  Windows verification completed on `c6b6a79a`. The serial baseline took
+  2,262.856 s with 174 passes. The new full run took 1,235.202 s on a
+  cache miss and 534.842 s on a hit. Both passed 100 checks with four
+  matrix jobs. Clang retained CTest, release CLI checks and parity.
+  - `ctest --preset dev` passed 74 of 74 in 1,753.23 s. Its watcher and
+    the full cache-hit watcher both reported zero visible game windows.
+  - `native/tools/verify-native.ps1 -Quick` passed 31 checks in 144.51 s.
+    `-ShowWindows -Jobs 1 -Quick` passed the same checks in 201.50 s,
+    with 21 visible windows observed. Both reused the reference cache.
+  - Hidden SDL windows rendered on Direct3D 11, including the
+    time-inspection audio smoke. The Regional Stages card-art frame
+    matched all 4,492,800 pixels against the shown control in both the
+    serial and four-job Development checks. The other capture sets
+    retained timing-dependent animation and save-text differences
+    also seen in shown repeats.
+  - The corpus hash and both seed-42 state and content digests matched.
+    The browser source diff was empty. Reuse cuts browser reference
+    capture time for native verification across worktrees.
+  - Reproduction commands, PNG counts, watcher logs and run summaries
+    are recorded in `artifacts/verify-speed/report.md`.
+
 - **13 Dec 2026, Native build profiles and Dev Builds picker**
   (`proto/stops-simple-moon`). CMake validates the optional
   `native/build-profile.json`. The title's **New game** opens its configured

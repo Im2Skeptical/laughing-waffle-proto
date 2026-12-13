@@ -285,8 +285,11 @@ void exportCaseFromLaunch(const Options& options)
 
 bool automated(const Options& options)
 {
-    return !options.capture.empty() || scripted(options) || options.frames || !options.startupProfile.empty() ||
-        !options.latencyFixture.empty();
+    return options.smoke || !options.capture.empty() || scripted(options) || options.frames ||
+#if WAFFLE_DEV_CASES
+        options.caseCheck ||
+#endif
+        !options.startupProfile.empty() || !options.latencyFixture.empty();
 }
 
 struct Graphics {
@@ -710,11 +713,21 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     if (options.timeInspectionSmoke) SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    bool testWindowHidden = false;
 #if defined(__ANDROID__)
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#else
+    if (isAutomated) {
+        SDL_SetHintWithPriority(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0", SDL_HINT_OVERRIDE);
+        const auto* testWindow = SDL_getenv("WAFFLE_TEST_WINDOW");
+        // CTest supplies the hidden default even when the verifier requests shown windows.
+        testWindowHidden = testWindow && std::string_view(testWindow) == "hidden" &&
+            !SDL_getenv("WAFFLE_TEST_SHOW_WINDOWS");
+    }
 #endif
     check(SDL_Init(SDL_INIT_VIDEO), SDL_GetError());
-    const auto flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY
+    const auto flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+        (testWindowHidden ? SDL_WINDOW_HIDDEN : 0)
 #if defined(__ANDROID__)
         | SDL_WINDOW_FULLSCREEN
 #endif
@@ -730,7 +743,12 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
     auto preparingArt = std::async(std::launch::async, prepareArtwork);
     diagnostics.phase("Reading save slots and device preferences");
     TemporarySaves temporary;
-    if ((isScripted || profiling || latency) && options.capture.empty()) {
+    const bool disposableSaves = isScripted || profiling || latency
+#if WAFFLE_DEV_CASES
+        || options.caseCheck
+#endif
+        ;
+    if (disposableSaves && options.capture.empty()) {
         const auto parent = latency ? std::filesystem::absolute(std::filesystem::u8path(options.latencyReport)).parent_path() :
             std::filesystem::temp_directory_path();
         const auto path = parent /
@@ -739,7 +757,7 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         temporary.directory = path;
     }
     const auto store = !options.capture.empty() ?
-        SaveSlots(std::filesystem::u8path(options.capture) / "saves") : isScripted || profiling || latency ?
+        SaveSlots(std::filesystem::u8path(options.capture) / "saves") : disposableSaves ?
         SaveSlots(temporary.directory / "saves") : SaveSlots::forUser();
     const auto ruleset = options.newGameRuleset.value_or(!isAutomated || options.profileNewGameSmoke
         ? waffle::profileNewGameRuleset() : waffle::NewGameRuleset::standard);
@@ -778,7 +796,8 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
     diagnostics.phase("Preparing startup artwork");
     auto art = preparingArt.get();
     installArtworkTextures(*graphics.bridge, art);
-    View view(*context, graphics.renderer, session, selection, shell, std::move(art), *graphics.bridge, options.phonePreset);
+    View view(*context, graphics.renderer, session, selection, shell, std::move(art), *graphics.bridge,
+        options.phonePreset, testWindowHidden);
     if (options.frames) view.setBenchmarkDisplay(options.noMapEffects ? stillMap : MapGraphics{}, options.benchmarkReduced);
     const auto present = [&] {
         paint(view, system.clock, start);
@@ -991,14 +1010,14 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
             }
 #endif
 #if !defined(__ANDROID__)
-            if (event.type == SDL_EVENT_WINDOW_MINIMIZED) lifecycle.suspend();
-            if (event.type == SDL_EVENT_WINDOW_RESTORED) lifecycle.foreground();
+            if (!testWindowHidden && event.type == SDL_EVENT_WINDOW_MINIMIZED) lifecycle.suspend();
+            if (!testWindowHidden && event.type == SDL_EVENT_WINDOW_RESTORED) lifecycle.foreground();
 #else
             if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || event.type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED ||
                 event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
                 surfaceChangedAt = SDL_GetTicks();
 #endif
-            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) lifecycle.focusLost();
+            if (!testWindowHidden && event.type == SDL_EVENT_WINDOW_FOCUS_LOST) lifecycle.focusLost();
             if (event.type == SDL_EVENT_RENDER_DEVICE_RESET || event.type == SDL_EVENT_RENDER_TARGETS_RESET) {
                 diagnostics.warning(event.type == SDL_EVENT_RENDER_DEVICE_RESET ? "Render device reset" : "Render targets reset");
                 lifecycle.resetDisplay();

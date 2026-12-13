@@ -211,9 +211,10 @@ void View::updateTextEffects()
 }
 
 View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Selection& selection, Shell& shell,
-           Artwork art, SdlRmlRenderer& bridge, const layout::PhonePreset* phonePreset)
+           Artwork art, SdlRmlRenderer& bridge, const layout::PhonePreset* phonePreset, bool testWindowHidden)
     : context_(context), renderer_(renderer), bridge_(bridge), session_(session), selection_(selection), shell_(shell),
-      sprites_(std::move(art.sprites)), crests_(std::move(art.crests)), phonePreset_(phonePreset)
+      sprites_(std::move(art.sprites)), crests_(std::move(art.crests)), phonePreset_(phonePreset),
+      testWindowHidden_(testWindowHidden)
 {
     loadFonts();
     auto model = context_.CreateDataModel("connected");
@@ -806,7 +807,7 @@ void View::refreshAudio()
         !session_.opening() && !session_.suspended() && !dialog_ && !shownOutcome_ && !moonReport_ &&
         helpPage_ == HelpPage::closed && !openingTour_ &&
         !(session_.previewing() && !session_.previewReady()) &&
-        !(SDL_GetWindowFlags(window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED));
+        (testWindowHidden_ || !(SDL_GetWindowFlags(window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)));
     if (audible) audio_.update(session_.playbackTime(), session_.playbackRate());
     else audio_.stop();
     auto& button = element("graph-audio");
