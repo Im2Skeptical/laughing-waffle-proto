@@ -17,6 +17,17 @@ using namespace markup;
 using core::json::Value;
 using Colour = std::array<Uint8, 4>;
 
+std::string_view nextChoiceArt(std::string_view icon)
+{
+    if (icon == "crossroads") return "travel";
+    if (icon == "patronage" || icon == "court") return "patronage";
+    if (icon == "development" || icon == "training" || icon == "discovery" || icon == "philosopherFounding")
+        return "development";
+    if (icon == "crisis" || icon == "campaign" || icon == "challenge" || icon == "monsterHunt") return "crisis";
+    if (icon == "legacy" || icon == "legacyPlus" || icon == "relic" || icon == "specialRelic") return "legacy";
+    return "settlement";
+}
+
 // Ease between lanes without joining unrelated branches at a shared elbow.
 // Every connector has a separate arrow and a thickness in layout units.
 void routeEdge(SDL_Renderer* renderer, SDL_FPoint a, SDL_FPoint b, Colour ink, float dp, bool highlighted)
@@ -391,15 +402,22 @@ void View::refreshLife(const Snapshot& snapshot)
     screen.SetClass("next-choices", life_.nextChoicesOnly);
     std::string graph;
     if (showGraph && life_.nextChoicesOnly) {
-        graph = "<div class=\"next-choices-page\"><h2>Next choices</h2><div class=\"next-choice-cards\">";
+        const auto count = std::ranges::count(life_.nodes, NodeStatus::available, &LifeNode::status);
+        graph = "<div class=\"next-choices-page\"><h2>Next choices</h2>";
+        if (count) graph += count > 5 ? "<div class=\"next-choice-cards compact\">" : "<div class=\"next-choice-cards\">";
         for (const auto& entry : life_.nodes) {
             if (entry.status != NodeStatus::available) continue;
-            const auto caption = "<strong>" + escape(entry.label) + "</strong><span>" +
-                escape(entry.description) + "</span>" + (entry.risky ? "<small>Risk</small>" : "");
             graph += "<button class=\"button next-choice-card\" data-op=\"life-enter\" data-id=\"" +
-                escape(entry.id) + "\"" + (disabled ? " disabled=\"disabled\"" : "") + ">" + caption + "</button>";
+                escape(entry.id) + "\" aria-label=\"" + escape(entry.label) + "\"" +
+                (disabled ? " disabled=\"disabled\"" : "") + ">";
+            if (count <= 5)
+                graph += "<div class=\"next-choice-art\" style=\"decorator: image(/images/dark-fantasy/chronicle-illustrations-v1/" +
+                    std::string(nextChoiceArt(entry.icon)) + ".png cover);\"></div>";
+            graph += "<strong>" + escape(entry.label) + "</strong><span>" + escape(entry.description) + "</span>";
+            if (entry.risky) graph += "<small>Risk of death</small>";
+            graph += "</button>";
         }
-        graph += "</div>";
+        if (count) graph += "</div>";
         if (!life_.decision.empty() && !life_.progress && !showDecision && !showShop && !inspecting && !showRecap)
             graph += button("life-open-decision", {}, life_.shop ? "Return to shop" : "Open " + life_.decision,
                 "decision", {}, disabled);

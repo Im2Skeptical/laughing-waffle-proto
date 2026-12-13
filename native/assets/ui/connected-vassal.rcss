@@ -10,17 +10,30 @@
 #life-route-tools { position: absolute; top: 4dp; right: 4dp; display: flex; gap: 3dp; z-index: 4; }
 #life-route-tools button { min-height: 26dp; min-width: 18dp; padding: 1dp 6dp; text-align: center; decorator: bevel; }
 .next-choices #life-route-tools { display: none; }
-.next-choices #life-route { background-color: #20281f; }
-.next-choices-page { position: absolute; left: 3%; right: 3%; top: 21%; bottom: 4%; }
-.next-choices-page h2 { margin: 0 0 7dp; color: #f2d7a5; }
-.next-choice-cards { display: flex; gap: 7dp; flex-wrap: wrap; }
-.next-choice-card { min-width: 0; width: 18.5%; min-height: 80dp; box-sizing: border-box;
-  white-space: normal; padding: 6dp; text-align: left; color: #ecdab3;
-  border-color: #987c4b; background-color: #30392a; }
-.next-choice-card strong, .next-choice-card span, .next-choice-card small { display: block; }
-.next-choice-card strong { color: #f2d7a5; margin-bottom: 3dp; }
-.next-choice-card span { font-size: 12dp; line-height: 13dp; }
-.next-choice-card small { color: #e1a28b; }
+.next-choices #life-route { background-color: #0c171d;
+  decorator: image(/images/dark-fantasy/chronicle-gate-v1/chronicle-gate.png cover); }
+.next-choices #life-route-plane { background-color: #061013bf; }
+.next-choices-page { position: absolute; left: 3%; right: 3%; top: 18%; bottom: 2%; text-align: center; }
+.next-choices-page h2 { margin: 0 0 8dp; color: #ffe5ae; font-size: 20dp; line-height: 24dp; }
+.next-choice-cards { display: flex; justify-content: center; gap: 14dp; margin-bottom: 5dp; }
+.next-choice-card { position: relative; min-width: 0; flex: 1; max-width: 302dp; min-height: 187dp;
+  box-sizing: border-box; white-space: normal; padding: 4dp; text-align: left; color: #e6e4d8;
+  border: 1dp #bb955f; border-radius: 4dp; background-color: #12242a; decorator: bevel; }
+.next-choice-card .next-choice-art { height: 94dp; border-bottom: 1dp #b49561; pointer-events: none; }
+.next-choice-card strong, .next-choice-card span, .next-choice-card small { display: block; pointer-events: none; }
+.next-choice-card strong { margin: 5dp 7dp 3dp; color: #ffdf99; font-family: var(--text-display); font-weight: bold;
+  font-size: 17dp; line-height: 20dp; }
+.next-choice-card span { margin: 0 7dp 4dp; font-family: var(--text-ui); font-size: 14dp; line-height: 16dp; }
+.next-choice-card small { position: absolute; right: 8dp; top: 8dp; padding: 3dp 7dp;
+  color: #ffdcbb; background-color: #541e16ed; border: 1dp #c98656; font-size: 13dp; }
+.next-choice-card:hover, .next-choice-card:focus-visible { border-color: #ffda8c; background-color: #24504a; }
+.next-choice-card:active, .next-choice-card.key-down { border-color: #9adebd; background-color: #10332e; }
+.next-choice-card:disabled { opacity: .76; }
+.next-choice-cards.compact { flex-wrap: wrap; gap: 6dp; }
+.next-choice-cards.compact .next-choice-card { flex: 0 0 19%; min-height: 82dp; }
+.next-choice-cards.compact strong { font-size: 14dp; line-height: 16dp; margin-top: 1dp; }
+.next-choice-cards.compact span { font-size: 12dp; line-height: 13dp; }
+.next-choice-cards.compact small { position: static; padding: 0 6dp; }
 /* Crest pivot: stage x 712; font-size comes from View::syncWindow. The crest
    follows the decision mount so the decision scrim and frame sit below it. */
 #layout-overlay #life-hud { display: none; position: absolute; left: 356dp; top: 7.2%; width: 0; height: 0;

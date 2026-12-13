@@ -88,6 +88,7 @@ struct InteractionProbe {
     void fit(std::string_view checkpoint);
     void regionalShell(Session& session, const SaveSlots& store, bool fromTitle);
 #if WAFFLE_DEV_CASES
+    void nextChoices(Session& session);
     void courtPlacement(Session& session);
 #endif
     void shellRecovery(Session& session, const SaveSlots& store);
@@ -453,9 +454,36 @@ void InteractionProbe::courtPlacement(Session& session)
     std::puts("Court touch passed: staged installation and replacement, then undid both");
 }
 
-void courtPlacementSmoke(Session& session, View& view, const SmokeFrame& frame)
+void InteractionProbe::nextChoices(Session& session)
 {
-    InteractionProbe{view, frame}.courtPlacement(session);
+    if (!view.life_.nextChoicesOnly || !view.life_.decision.empty() || !view.lifeModal_.empty()) return;
+    auto& plane = view.element("life-route-plane");
+    Rml::ElementList cards;
+    plane.QuerySelectorAll(cards, ".next-choice-card");
+    const auto count = std::ranges::count(view.life_.nodes, NodeStatus::available, &LifeNode::status);
+    require(std::ssize(cards) == count && !plane.QuerySelector(".life-node"),
+        "The Regional Life Map must show only the available nodes");
+    const auto digest = session.liveDigest();
+    std::vector<std::string> enabled;
+    for (auto* card : cards)
+        if (!card->HasAttribute("disabled")) enabled.push_back(card->GetAttribute<Rml::String>("data-id", ""));
+    for (const auto& id : enabled) {
+        const auto selector = ".next-choice-card[data-id='" + id + "']";
+        click(selector.c_str(), true);
+        require(view.dialog_ && view.lifeConfirm_ && !view.lifeConfirm_->payload.empty() &&
+            view.lifeConfirm_->payload.front().value.as_string() == id,
+            "Touching a next choice did not open its entry confirmation");
+        click("#dialog-back", true);
+        require(!view.dialog_ && session.liveDigest() == digest, "Backing out changed the Regional Life Map");
+    }
+    std::printf("Regional Life Map passed: %zu cards, %zu entry confirmations\n", cards.size(), enabled.size());
+}
+
+void regionalLifeCaseSmoke(Session& session, View& view, const SmokeFrame& frame)
+{
+    InteractionProbe probe{view, frame};
+    probe.nextChoices(session);
+    probe.courtPlacement(session);
 }
 #endif
 

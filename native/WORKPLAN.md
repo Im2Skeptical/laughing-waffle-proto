@@ -2,6 +2,29 @@
 
 ## Handoff
 
+**14 Dec 2026 · Regional Stages on `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
+The prototype tip `7f2beba5` and its squash merge `4ae98e31` have identical
+trees. This branch restores the prototype's New game profile. Existing
+saves keep their rules. Use **New game** for Regional Stages and
+**Developer tools → New game · Standard rules** for the original game.
+
+- The Regional Life Map shows illustrated cards for the available nodes.
+  Generation still determines the count. Entry opens the existing confirmation.
+  Keep this branch profile out of main unless the default ruleset changes.
+- In the Windows Development build, run `--profile-new-game-smoke --fit-smoke --device pixel6pro`
+  to check the title, both slot books, prototype launch and reload. Reopen
+  `--case artifacts/native-cases/regional/life-next-choices.waffle-case.json --case-check --fit-smoke --device phone20x9 --capture artifacts/ux/regional/reopen`
+  with an existing capture folder. Seed 10, second 361 shows Crossroads,
+  Patronage and Food Shop. Each card opened the correct confirmation and
+  Back preserved the digest at 640×360 and both phone presets.
+- All nine Regional Stages example states matched their original content,
+  RNG and state digests on re-export. Next check card readability and touch
+  on a physical phone. Whether to guarantee three offers per depth remains
+  an open design decision.
+- `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1`
+  passed all 100 checks on Windows. See
+  `artifacts/verify-native/20261213T231509086Z-83a4b8ba/summary.json`.
+
 **14 Dec 2026 · `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
 The branch revises the native menu, HUD, settlement, Library, card readings,
 shop and Life Map. It preserves the illustrated assets, screen arrangement,
