@@ -50,6 +50,11 @@ param(
 	[switch]$NoLaunch,
 	# Publish slot name; defaults to the branch. Letters, digits, '.', '_' and '-'.
 	[string]$Slot,
+	# Publish labels override build-profile.json and the readable branch name.
+	[string]$Title,
+	[string]$Note,
+	[string]$Store = (Join-Path $env:LOCALAPPDATA 'WaffleDev'),
+	[ValidateRange(1, 65535)][int]$Port = 5190,
 	# Publish the dev app only (skips the player build).
 	[switch]$SkipPlayer,
 	# adb executable; defaults to the project SDK's platform-tools.
@@ -61,6 +66,9 @@ $native = Split-Path -Parent $PSScriptRoot
 $repo = Split-Path -Parent $native
 $tools = Join-Path $native '.tools'
 $android = Join-Path $native 'android'
+$profilePath = Join-Path $native 'build-profile.json'
+$titleOverride = $PSBoundParameters.ContainsKey('Title')
+$noteOverride = $PSBoundParameters.ContainsKey('Note')
 $sdk = Join-Path $tools 'android-sdk'
 $adb = if ($Adb) { $Adb } else { Join-Path $sdk 'platform-tools\adb.exe' }
 if ($Lane -eq 'full') { $Lane = 'player' }
@@ -81,8 +89,9 @@ function Write-Step([string]$Message) {
 
 # ---- Desktop update store (shared with dev-update-server.mjs) --------------
 
-$store = Join-Path $env:LOCALAPPDATA 'WaffleDev'
-$updatePort = 5190
+. (Join-Path $PSScriptRoot 'dev-update-store.ps1')
+$store = [IO.Path]::GetFullPath($Store)
+$updatePort = $Port
 
 function Get-UpdateKey {
 	$path = Join-Path $store 'key.txt'
@@ -120,12 +129,13 @@ function Get-SlotName {
 	$name = if ($Slot) { $Slot } else { Get-GitText @('rev-parse', '--abbrev-ref', 'HEAD') }
 	$name = ($name -replace '[^A-Za-z0-9._-]', '-').Trim('-')
 	if (-not $name) { $name = 'default' }
+	if ($name.Length -gt 120) { throw 'Slot name must be at most 120 characters. Use -Slot to set a shorter name.' }
 	return $name
 }
 
 # Baked into the dev APK as assets/dev/update.json. The code hash lets the app
 # tell whether a published build needs a new APK.
-function Write-DevConfig([string]$CodeHash) {
+function Write-DevConfig([string]$CodeHash, [string]$BuildTitle) {
 	$directory = Join-Path $native 'build\android-assets\devconfig\dev'
 	New-Item -ItemType Directory -Force -Path $directory | Out-Null
 	$config = [ordered]@{
@@ -135,6 +145,8 @@ function Write-DevConfig([string]$CodeHash) {
 		key      = Get-UpdateKey
 		codeHash = $CodeHash
 		slot     = Get-SlotName
+		branch   = Get-GitText @('rev-parse', '--abbrev-ref', 'HEAD')
+		title    = $BuildTitle
 	}
 	$path = Join-Path $directory 'update.json'
 	$text = $config | ConvertTo-Json -Depth 4
@@ -152,7 +164,7 @@ function Initialize-Toolchain {
 		(Test-Path -LiteralPath (Join-Path $sdk 'platforms\android-35\android.jar'))
 	if (-not $ready) {
 		Write-Step 'toolchain incomplete; running bootstrap-android.ps1 -SetupOnly'
-		& (Join-Path $PSScriptRoot 'bootstrap-android.ps1') -SetupOnly -OutputDirectory (Join-Path $outDir 'bootstrap')
+		& (Join-Path $PSScriptRoot 'bootstrap-android.ps1') -SetupOnly -Store $store -OutputDirectory (Join-Path $outDir 'bootstrap')
 	}
 	if (-not (Test-Path -LiteralPath $adb)) {
 		Write-Step 'installing platform-tools (adb)'
@@ -216,6 +228,7 @@ function Get-CodeManifest {
 		Get-Item -LiteralPath (Join-Path $native 'CMakeLists.txt'), (Join-Path $repo 'package.json'),
 			(Join-Path $android 'build.gradle'), (Join-Path $android 'settings.gradle'),
 			(Join-Path $android 'gradle.properties'), (Join-Path $android 'app\build.gradle')
+		if (Test-Path -LiteralPath $profilePath) { Get-Item -LiteralPath $profilePath }
 	) | Where-Object { $_.FullName -notmatch $skip }
 	$manifest = Get-Manifest $repo $files
 	return @{ hash = $manifest.hash }
@@ -476,23 +489,20 @@ Write-Step ('local code {0} - ui {1} - art {2}' -f $local.code.hash.Substring(0,
 
 if ($Lane -eq 'publish') {
 	$slotName = Get-SlotName
-	Write-DevConfig $local.code.hash
+	$branch = Get-GitText @('rev-parse', '--abbrev-ref', 'HEAD')
+	$profile = if (Test-Path -LiteralPath $profilePath) {
+		Get-Content -LiteralPath $profilePath -Raw -Encoding UTF8 | ConvertFrom-Json
+	}
+	$buildTitle = if ($titleOverride) { $Title } elseif ($profile.title) { $profile.title } else { Get-WaffleBuildTitle $branch }
+	$buildNote = if ($noteOverride) { $Note } else { [string]$profile.note }
+	Write-DevConfig $local.code.hash $buildTitle
 	if ($SkipPlayer) { Build-DevApk } else { Build-DevApk @(':app:assemblePlayerDebug') }
 	$objects = Join-Path $store 'objects'
 	$slots = Join-Path $store 'slots'
 	New-Item -ItemType Directory -Force -Path $objects, $slots | Out-Null
 	# One publisher at a time across checkouts: a publish that reuses an object
 	# must not race another publish's cleanup deleting it.
-	$lockPath = Join-Path $store 'publish.lock'
-	$lock = $null
-	for ($try = 0; -not $lock; $try++) {
-		try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
-		catch [IO.IOException] {
-			if ($try -eq 0) { Write-Step 'waiting for another publish to finish' }
-			if ($try -ge 600) { throw "Another publish has held $lockPath for 10 minutes." }
-			Start-Sleep -Seconds 1
-		}
-	}
+	$lock = Enter-WaffleStoreLock $store
 	try {
 	$sizes = [ordered]@{}
 	$added = 0
@@ -545,8 +555,11 @@ if ($Lane -eq 'publish') {
 		format      = 'waffle-dev-slot'
 		version     = 1
 		slot        = $slotName
-		branch      = Get-GitText @('rev-parse', '--abbrev-ref', 'HEAD')
+		branch      = $branch
+		title       = $buildTitle
+		note        = $buildNote
 		revision    = (Get-GitText @('rev-parse', '--short', 'HEAD')) + $(if ($dirty) { '+dirty' } else { '' })
+		dirty       = [bool]$dirty
 		appVersion  = (Get-Content -LiteralPath (Join-Path $repo 'package.json') -Raw | ConvertFrom-Json).version
 		publishedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 		apk         = $apkInfo
@@ -593,7 +606,9 @@ if ($Lane -eq 'publish') {
 		$null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "http://127.0.0.1:$updatePort/health"
 		Write-Step 'update server is running; the dev app offers this build when it next comes to the front'
 	} catch {
-		Write-Host "The update server is not running. Start it with:`n  powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Install" -ForegroundColor Yellow
+		$serverArgs = if ($PSBoundParameters.ContainsKey('Store') -or $Port -ne 5190) { "-Store `"$store`" -Port $Port" }
+			else { '-Install' }
+		Write-Host "The update server is not running. Start it with:`n  powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 $serverArgs" -ForegroundColor Yellow
 	}
 	exit 0
 }

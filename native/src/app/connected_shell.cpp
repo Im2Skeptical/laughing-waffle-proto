@@ -37,10 +37,11 @@ void reportSaveError(Diagnostics* diagnostics, const char* operation, const std:
 }
 }
 
-Shell::Shell(Session& session, Selection& selection, SaveSlots slots, bool guideNewGames, Diagnostics* diagnostics)
+Shell::Shell(Session& session, Selection& selection, SaveSlots slots, bool guideNewGames, Diagnostics* diagnostics,
+    NewGameRuleset ruleset)
     : session_(session), selection_(selection), slots_(std::move(slots)),
       diagnostics_(diagnostics), preferences_(DevicePreferences::read(slots_.preferencesPath(), diagnostics)),
-      guideNewGames_(guideNewGames)
+      guideNewGames_(guideNewGames), newGameRuleset_(ruleset)
 {
     refreshSlots();
 }
@@ -201,12 +202,17 @@ void Shell::start(std::string_view seed)
     }
 }
 
-void Shell::chooseNewGame(std::string_view seed, bool regionalStages)
+void Shell::chooseNewGame(std::string_view seed)
+{
+    chooseNewGame(seed, newGameRuleset_);
+}
+
+void Shell::chooseNewGame(std::string_view seed, NewGameRuleset ruleset)
 {
     if (session_.busy()) return;
     newLaunch_ = newLaunch(seed);
     if (!newLaunch_) return;
-    newLaunch_->regionalStages = regionalStages;
+    newLaunch_->regionalStages = ruleset == NewGameRuleset::regionalStages;
     newBack_ = screen_;
     show(Screen::newGame);
 }

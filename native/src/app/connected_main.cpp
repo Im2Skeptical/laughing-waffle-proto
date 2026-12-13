@@ -40,7 +40,8 @@ struct Options {
     Launch launch;
     bool smoke{}, interactionSmoke{}, settlementSmoke{}, crestSmoke{}, runSmoke{}, direct{}, record{}, noMapEffects{};
     bool researchSmoke{}, timeInspectionSmoke{}, shellSmoke{}, shellPreferences{}, chaosSmoke{}, atlasStudy{}, benchmarkReduced{};
-    bool fitSmoke{};
+    bool fitSmoke{}, profileNewGameSmoke{};
+    std::optional<waffle::NewGameRuleset> newGameRuleset;
     std::filesystem::path lifeShop, vassalFixture, territoryFixture;
     unsigned frames{};
     int width = 1120, height = 640;
@@ -72,6 +73,11 @@ bool parse(int argc, char** argv, Options& options)
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
         if (arg == "--smoke") options.smoke = true;
+        else if (arg == "--profile-new-game-smoke") options.profileNewGameSmoke = true;
+        else if (arg == "--new-game-ruleset" && i + 1 < argc) {
+            options.newGameRuleset = waffle::parseNewGameRuleset(argv[++i]);
+            if (!options.newGameRuleset) return false;
+        }
 #if WAFFLE_DEVELOPMENT
         else if (arg == "--reload-smoke") options.reloadSmoke = true;
         else if (arg == "--force-startup-crash") options.forceStartupCrash = true;
@@ -144,7 +150,7 @@ bool parse(int argc, char** argv, Options& options)
         } else return false;
     }
     return (!options.fitSmoke || !options.frames) &&
-        !(options.frames && (options.smoke || options.interactionSmoke || options.shellSmoke || options.shellPreferences ||
+        !(options.frames && (options.smoke || options.interactionSmoke || options.shellSmoke || options.shellPreferences || options.profileNewGameSmoke ||
         options.settlementSmoke || options.researchSmoke || options.crestSmoke || options.runSmoke ||
         options.timeInspectionSmoke || options.chaosSmoke || !options.lifeShop.empty() || !options.territoryFixture.empty() || !options.capture.empty())) &&
 #if WAFFLE_DEVELOPMENT
@@ -161,7 +167,7 @@ bool parse(int argc, char** argv, Options& options)
         (!options.benchmarkReduced || options.frames) &&
         (!options.atlasStudy || !options.capture.empty()) &&
         (options.startupProfile.empty() || (!options.frames && !options.smoke && !options.interactionSmoke &&
-            !options.shellSmoke && !options.shellPreferences && !options.settlementSmoke && !options.researchSmoke &&
+            !options.shellSmoke && !options.shellPreferences && !options.profileNewGameSmoke && !options.settlementSmoke && !options.researchSmoke &&
             !options.crestSmoke && !options.runSmoke && !options.timeInspectionSmoke && !options.chaosSmoke &&
             options.capture.empty() && options.saveSmokeDirectory.empty() && options.launch.save.empty() &&
             options.lifeShop.empty() && options.vassalFixture.empty() && options.territoryFixture.empty()));
@@ -170,7 +176,7 @@ bool parse(int argc, char** argv, Options& options)
 bool scripted(const Options& options, bool includeFit = true)
 {
     return (includeFit && options.fitSmoke) || options.interactionSmoke || options.settlementSmoke || options.researchSmoke || options.crestSmoke ||
-        options.runSmoke || options.timeInspectionSmoke || options.shellSmoke || options.shellPreferences ||
+        options.runSmoke || options.timeInspectionSmoke || options.shellSmoke || options.shellPreferences || options.profileNewGameSmoke ||
 #if WAFFLE_DEV_CASES
         options.caseToolsSmoke ||
 #endif
@@ -735,8 +741,11 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
     const auto store = !options.capture.empty() ?
         SaveSlots(std::filesystem::u8path(options.capture) / "saves") : isScripted || profiling || latency ?
         SaveSlots(temporary.directory / "saves") : SaveSlots::forUser();
-    Shell shell(session, selection, store, !isAutomated || options.shellSmoke, &diagnostics);
-    if (!profiling
+    const auto ruleset = options.newGameRuleset.value_or(!isAutomated || options.profileNewGameSmoke
+        ? waffle::profileNewGameRuleset() : waffle::NewGameRuleset::standard);
+    const bool shellFlow = options.shellSmoke || options.profileNewGameSmoke;
+    Shell shell(session, selection, store, !isAutomated || shellFlow, &diagnostics, ruleset);
+    if (!profiling && !options.profileNewGameSmoke
 #if WAFFLE_DEV_CASES
         && !options.caseToolsSmoke && !(options.launch.regionalStages && options.shellSmoke)
 #endif
@@ -897,14 +906,14 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
             saveFrame(filename.str());
         };
         const auto frame = [&](const char* capture) {
-            if (options.shellSmoke) shell.update();
+            if (shellFlow) shell.update();
             const std::string_view label = capture ? capture : "";
             if (options.record && label == "04-forecast-edit") recordActive = true;
             if (capture && !options.capture.empty() && label != "06-forecast-running" &&
                 !label.starts_with("n04k-live-") && !label.starts_with("anim-")) {
                 // Settle decorative motion before capturing the named state.
                 for (int frame = 0; frame < 18; ++frame) {
-                    if (options.shellSmoke) shell.update();
+                    if (shellFlow) shell.update();
                     else session.update();
                     if (recordActive) {
                         paint(view, system.clock, start);
@@ -930,7 +939,8 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         if (options.caseToolsSmoke) view.caseToolsSmoke(frame);
         else
 #endif
-        if (options.atlasStudy) atlasCapture(session, view, frame);
+        if (options.profileNewGameSmoke) regionalShellSmoke(session, view, frame, store, true);
+        else if (options.atlasStudy) atlasCapture(session, view, frame);
         else if (lifeSmoke) lifeMapSmoke(session, view, frame, store, options.lifeShop);
         else if (vassalSmoke) vassalDecisionSmoke(session, view, frame, store, options.vassalFixture);
         else if (options.settlementSmoke) settlementSmoke(session, view, frame);
@@ -940,7 +950,7 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         else if (options.runSmoke) runSmoke(session, view, frame, store);
         else if (options.timeInspectionSmoke) timeInspectionSmoke(session, view, frame);
 #if WAFFLE_DEV_CASES
-        else if (options.shellSmoke && options.launch.regionalStages) regionalShellSmoke(session, view, frame, store);
+        else if (options.shellSmoke && options.launch.regionalStages) regionalShellSmoke(session, view, frame, store, false);
 #endif
         else if (options.shellSmoke) shellRecoverySmoke(session, view, frame, store);
         else if (options.shellPreferences) shellPreferencesSmoke(session, view, frame);
@@ -1101,6 +1111,7 @@ int main(int argc, char** argv)
     ) {
         std::fputs("Usage: waffle_native_game [--version] [--seed N | --load browser.json] "
                    "[--device pixel6pro|phone20x9] [--size WIDTH HEIGHT] [--fit-smoke] "
+                   "[--new-game-ruleset standard|regional-stages] [--profile-new-game-smoke] "
 #if WAFFLE_DEVELOPMENT
                    "[--reload-smoke] [--force-startup-crash] "
 #endif

@@ -2,6 +2,41 @@
 
 ## Handoff
 
+- **13 Dec 2026, Native build profiles and Dev Builds picker**
+  (`proto/stops-simple-moon`). CMake validates the optional
+  `native/build-profile.json`. The title's **New game** opens its configured
+  ruleset through the same seed and slot flow. On this branch it opens
+  Regional Stages, with **New game · Standard rules** in Developer tools.
+  The generic tooling and title flow can ship with the standard default.
+  **Remove `build-profile.json` or set `newGame` to `standard` before merging
+  a prototype branch to `main`.**
+  - The Dev title and launcher both open **Builds**. The current slot stays
+    first, and slots over 14 days old can be revealed below the newer ones.
+    Published slots carry titles, notes and dirty status. `-Retire` hides a
+    slot and `-Restore` checks its objects before bringing it back.
+  - Both Android debug APKs built through `phone.ps1 -Lane publish -Store
+    <temp-store> -Port 55190`. The temporary Node server verified metadata,
+    explicit title and note overrides, retire and restore, garbage collection,
+    and refusal to restore a slot with missing objects. The Builds activity
+    has no phone runtime or 891×411 dp capture evidence.
+  - Windows `--profile-new-game-smoke --device pixel6pro --fit-smoke --capture
+    <directory>` checked four screens, the alternate standard slot book and a
+    Regional Stages seed-42 save and reload. Capture in
+    `artifacts/native-build-profile/pixel6pro-final/`. Seed-42 state and content
+    hashes matched the pre-change build for both rulesets. Configure fixtures
+    cover missing, valid and invalid profiles.
+  - `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/verify-native.ps1 -Quick`
+    passed 31 stages, including 62 optimized CTests, the layout matrix, step
+    parity and replay parity. Summary in
+    `artifacts/verify-native/20261213T023018056Z-6d737b36/summary.json`.
+    After `. native/tools/env.ps1`, `cmake --preset dev`,
+    `cmake --build --preset dev --parallel 6` and
+    `ctest --preset dev --parallel 4 --output-on-failure` passed in
+    `native/` with 74 of 74 tests, including the title-button profile smoke.
+  - The save summary header has no ruleset field. A slot badge would require
+    extracting the prototype extension from the save payload during listing
+    or adding a header field.
+
 - **13 Dec 2026, Regional Stages with the UX pass** (`proto/stops-simple-moon`).
   Cam's playtest build lacked the Native UX Port Gaps work, which was
   still uncommitted in the `t3/audit-native-ux-parity` worktree. A

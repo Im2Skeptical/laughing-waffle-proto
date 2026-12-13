@@ -9,6 +9,7 @@
 // Store layout (default %LOCALAPPDATA%\WaffleDev):
 //   key.txt           shared key; dev APKs send it as X-Waffle-Key
 //   slots/<slot>.json one published build per branch
+//   retired-slots/   unpublished manifests, ignored when serving builds
 //   objects/<sha256>  content-addressed files, APK pieces and recipes, shared by every slot
 //   objects/<sha256>.gz  gzip copies made on first request
 //
@@ -74,6 +75,7 @@ async function listSlots() {
       const slot = await readSlot(file.slice(0, -5));
       slots.push({
         slot: slot.slot, branch: slot.branch, revision: slot.revision, appVersion: slot.appVersion,
+        title: slot.title, note: slot.note, dirty: slot.dirty ?? String(slot.revision).endsWith("+dirty"),
         publishedAt: slot.publishedAt,
         lanes: Object.fromEntries(Object.entries(slot.lanes).map(([lane, value]) => [lane, { hash: value.hash }])),
         ...(slot.player ? { player: { sha: slot.player.sha, versionCode: slot.player.versionCode } } : {}),

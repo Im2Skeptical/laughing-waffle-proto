@@ -19,6 +19,7 @@
   font-size: 11dp; letter-spacing: 2dp; text-transform: uppercase; color: #c2a16a;
 }
 #shell-intro .title-motto { color: #d1cbba; margin-bottom: 13dp; }
+#title-prototype { display: none; font-size: 14dp; margin: 0 0 4dp; }
 #shell-panel, #opening { flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; }
 #shell-panel.slot-book { display: flex; flex-direction: column; overflow: hidden; }
 #shell .button {
@@ -39,7 +40,8 @@
   font-family: Titling; font-weight: bold; font-size: 16dp; letter-spacing: 1dp;
 }
 #shell .continue-note { margin: -3dp 0 7dp; }
-#shell .title-build { font-size: 11dp; margin-top: 5dp; }
+#shell .title-build { font-size: 13dp; margin-top: 5dp; }
+#shell .title-build-detail { font-size: 10dp; }
 #shell .shell-secondary {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6dp;
   border-top: 1dp #736447; margin-top: 10dp; padding-top: 8dp; color: #ddd0b5;

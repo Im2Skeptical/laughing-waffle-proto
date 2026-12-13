@@ -460,15 +460,24 @@ Two apps install side by side. Both pack every asset and follow the root
 `android-stage.ps1` writes ignored `native/build/android-assets/base/` (UI, font,
 opening config) and `art/` (shared artwork, read-only), and Gradle packs both
 into each APK. In the dev flavor (`WAFFLE_ASSET_OVERLAY`), each relative asset
-read checks the overlay first and falls back to the APK. Saves stay per app, so
-the two apps do not share them.
+read checks the overlay first and falls back to the APK. Saves stay per app.
+
+A branch can add `native/build-profile.json` with a `title` (up to 40
+characters), an optional `note` (up to 160), and a `newGame` of `standard` or
+`regional-stages`. With a Regional Stages profile, both apps and the Windows
+build show the prototype title and open the Regional Stages slot book when
+you choose **New game**. In Dev, **Developer tools → New game · Standard rules**
+opens the standard slot book with the seed you enter there. With a standard
+profile or no profile file, **New game** starts the standard rules and
+Developer tools offers **New game · Regional Stages**. Windows automation can
+pin the title button's ruleset with `--new-game-ruleset standard`.
 
 `tools/phone.ps1` deploys the dev app over adb and picks the fastest lane. It
 reads the phone's `overlay/deploy.json` and redeploys only the stale lanes:
 
 | Lane | Inputs | Action |
 |---|---|---|
-| `code` | `native/src`, `native/cmake`, `CMakeLists.txt`, `android/` Gradle/Java/resources, `package.json` | Regenerate the starter cases, incremental `assembleDevDebug` on the Gradle daemon, then `adb install -r` |
+| `code` | `native/src`, `native/cmake`, `CMakeLists.txt`, `build-profile.json`, `android/` Gradle/Java/resources, `package.json` | Regenerate the starter cases, incremental `assembleDevDebug` on the Gradle daemon, then `adb install -r` |
 | `ui` | staged `base/` | Push only the changed files |
 | `art` | staged `art/` | Push only the changed files (everything on first deploy or beyond 24 changes) |
 
@@ -494,7 +503,8 @@ the pushed `deploy.json` to `artifacts/phone/<timestamp>/`. The run exits 1
 when the app is not running after `-LogSeconds` (default 10) or its log shows a
 fatal error. Player APKs are archived as
 `artifacts/phone/apks/v<version>-<code>-<art>-player.apk`. The dev title
-screen shows the version, the channel and the deployed branch and lane hashes.
+screen shows the build title and version, with the channel, branch, commit and
+deployed lane hashes below.
 Uninstalling either app deletes its saves, so the script never uninstalls.
 Stop Huawei HiSuite before using adb; it holds the interface.
 
@@ -517,14 +527,26 @@ the LAN at home), and install the player app from them:
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone.ps1 -Lane publish
 # One time: serve %LOCALAPPDATA%\WaffleDev on port 5190 from a logon task.
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Install
-# Task state, health and published slots. -Remove unregisters the task.
+# Task state, health, and the published and retired slots. -Remove unregisters the task.
 powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Status
+# Hide a slot from Builds or bring it back while its objects are still available.
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Retire <slot>
+powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/dev-update-server.ps1 -Restore <slot>
 ```
 
-Each branch publishes to its own slot (`-Slot` overrides the name; `-SkipPlayer`
-publishes the dev app only). Files are stored once by SHA-256 under `objects/`,
-so slots share unchanged art. A publish removes objects that no slot has listed
-for an hour, and publishes from different checkouts take turns (`publish.lock`).
+Each branch publishes to its own slot. `-Slot` sets a different slot name and
+`-SkipPlayer` publishes the Dev app only. Labels come from the build profile
+or the readable branch name, with `Main game` for `main`. Use `-Title` and
+`-Note` to override the published labels. Builds show when the source tree
+had uncommitted changes.
+
+Files are stored once by SHA-256 under `objects/`, so slots share unchanged
+art. A publish cleans up objects over an hour old that no active slot lists.
+Retiring moves the manifest to `retired-slots/`. Restore checks that every
+object is still present. If cleanup has removed an object, republish from the
+branch. Publishers and slot maintenance take turns through `publish.lock`.
+Use matching `-Store <path>` and `-Port <port>` on both scripts for a separate
+test store and foreground server.
 The server gzips downloads when that helps. Every request needs the random key
 in `key.txt`. `phone.ps1` bakes the key, the desktop's Tailscale and LAN
 addresses and the code hash into its dev APKs as `assets/dev/update.json`
@@ -564,13 +586,14 @@ with the desktop and offers an update:
   which asks for the fingerprint). adb installs skip both, so prefer `phone.ps1`
   for code when the phone is reachable.
 
-"Not now" hides that exact build until something newer is published.
-Long-press the dev app icon and choose **Builds** to switch the dev app to
-another branch's slot, or to install or update **Laughing Waffle** from any
-slot. The player app has no updater or network permission of its own. Android
-cannot downgrade it in place, so an older slot's player APK shows as "older
-than installed". In-app and adb deploys share `overlay/deploy.json`, so they can
-be mixed. The title screen shows what is loaded.
+"Not now" hides that exact build until something newer is published. Open
+**Builds** from the Dev title screen or by long-pressing the Dev app icon.
+The current build appears first, followed by recent publishes. **Show N older
+builds** reveals slots published more than 14 days ago. Use **Play in Dev** to
+switch slots or **Update** to refresh the current one. The same screen can
+install or update **Laughing Waffle** from a slot's player APK. Android shows
+older APKs as "older than installed" and blocks downgrades. In-app and adb
+deploys share `overlay/deploy.json`.
 
 N08b's LAN install page (`phone-build.ps1`, above) serves whole APKs to a phone
 browser on the same network and is still the way to share a build with someone

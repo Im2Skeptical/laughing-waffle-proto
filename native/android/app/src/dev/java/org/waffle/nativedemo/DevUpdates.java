@@ -114,6 +114,28 @@ final class DevUpdates {
 
     String currentSlot() { return record().optString("slot", config.optString("slot")); }
 
+    String currentBuildTitle(List<JSONObject> slots) {
+        String current = currentSlot();
+        for (JSONObject slot : slots) {
+            if (slot.optString("slot").equals(current)) return buildTitle(slot);
+        }
+        JSONObject loaded = record();
+        if (!loaded.optString("slot").isEmpty()) return buildTitle(loaded);
+        return buildTitle(config);
+    }
+
+    static String buildTitle(JSONObject slot) {
+        String title = slot.optString("title");
+        if (!title.trim().isEmpty()) return title;
+        String branch = slot.optString("branch", slot.optString("slot"));
+        if (branch.equals("main")) return "Main game";
+        String name = branch.replaceFirst("^(?:(?:t3|proto)[/-])+", "")
+            .replaceAll("[-_/]+", " ").trim().toLowerCase(Locale.ROOT);
+        if (name.isEmpty()) return "Laughing Waffle";
+        int first = Character.charCount(name.codePointAt(0));
+        return name.substring(0, first).toUpperCase(Locale.ROOT) + name.substring(first);
+    }
+
     // ---- Deploy record ---------------------------------------------------
 
     JSONObject record() {
@@ -350,6 +372,7 @@ final class DevUpdates {
         }
         record.put("format", "waffle-phone-deploy").put("version", 1).put("lanes", lanes)
             .put("slot", manifest.optString("slot")).put("branch", manifest.optString("branch"))
+            .put("title", manifest.optString("title"))
             .put("revision", manifest.optString("revision")).put("appVersion", manifest.optString("appVersion"))
             .put("deployedAt", now).put("source", "in-app");
         saveRecord(record);

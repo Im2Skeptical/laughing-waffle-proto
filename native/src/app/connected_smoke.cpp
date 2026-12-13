@@ -86,8 +86,8 @@ struct InteractionProbe {
     void run(Session& session, const SaveSlots& store);
     void timeInspection(Session& session);
     void fit(std::string_view checkpoint);
+    void regionalShell(Session& session, const SaveSlots& store, bool fromTitle);
 #if WAFFLE_DEV_CASES
-    void regionalShell(Session& session, const SaveSlots& store);
     void courtPlacement(Session& session);
 #endif
     void shellRecovery(Session& session, const SaveSlots& store);
@@ -361,14 +361,31 @@ void checkScreenFit(View& view, std::string_view checkpoint)
     InteractionProbe{view, frame}.fit(checkpoint);
 }
 
-#if WAFFLE_DEV_CASES
-void InteractionProbe::regionalShell(Session& session, const SaveSlots& store)
+void InteractionProbe::regionalShell(Session& session, const SaveSlots& store, bool fromTitle)
 {
     auto& shell = view.shell_;
-    click("[data-op=dev-tools]", true);
-    present("regional-launcher");
-    click("[data-op=dev-regional-stages]", true);
+    if (fromTitle) {
+        require(control("#title-prototype").IsVisible(true), "The title omitted the prototype label");
+        present("regional-title");
+#if WAFFLE_DEV_CASES
+        click("[data-op=dev-tools]", true);
+        require(control("[data-op=dev-other-ruleset]").GetInnerRML() == "New game · Standard rules",
+            "Developer tools did not expose standard rules");
+        click("[data-op=dev-other-ruleset]", true);
+        require(shell.screen() == Screen::newGame && !shell.newGameRegionalStages(),
+            "Developer tools did not open the standard slot book");
+        click("[data-op=back-slots]", true);
+#endif
+        static_cast<Rml::ElementFormControl&>(control("#seed")).SetValue("42");
+        click("[data-op=start]", true);
+    } else {
+        click("[data-op=dev-tools]", true);
+        present("regional-launcher");
+        click("[data-op=dev-other-ruleset]", true);
+    }
     require(shell.screen() == Screen::newGame && shell.newGameRegionalStages(), "Prototype did not open the slot book");
+    require(control("#shell-panel .slot-head h2").GetInnerRML() == "New game · Regional Stages",
+        "Regional Stages slot book has the wrong heading");
     present("regional-new-game");
     click("[data-op=slot][data-id='1']", true);
     waitFor(session, [&] {
@@ -376,7 +393,8 @@ void InteractionProbe::regionalShell(Session& session, const SaveSlots& store)
         return !session.opening() && session.liveSnapshot() && !view.loadingVisible_ && view.terrainReady() &&
             store.inspect(Slot::first).metadata.has_value();
     }, present);
-    require(session.liveSnapshot()->realm.has_value(), "Regional New Game opened the default ruleset");
+    require(session.liveSnapshot()->realm.has_value() && session.mapGeography()->seed == 42,
+        "Regional New Game did not launch Regional Stages with the entered seed");
     view.finishOpeningTour();
     present(nullptr);
     if (session.previewing()) click("#live", true);
@@ -396,6 +414,12 @@ void InteractionProbe::regionalShell(Session& session, const SaveSlots& store)
     std::puts("Regional Stages New Game and native save reload passed");
 }
 
+void regionalShellSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store, bool fromTitle)
+{
+    InteractionProbe{view, frame}.regionalShell(session, store, fromTitle);
+}
+
+#if WAFFLE_DEV_CASES
 void InteractionProbe::courtPlacement(Session& session)
 {
     if (!view.life_.shop || !view.life_.shop->realm) return;
@@ -427,11 +451,6 @@ void InteractionProbe::courtPlacement(Session& session)
     place(false);
     place(true);
     std::puts("Court touch passed: staged installation and replacement, then undid both");
-}
-
-void regionalShellSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store)
-{
-    InteractionProbe{view, frame}.regionalShell(session, store);
 }
 
 void courtPlacementSmoke(Session& session, View& view, const SmokeFrame& frame)
@@ -2137,6 +2156,8 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     present("n07f-01-title-no-save");
     require(!view.document_->QuerySelector("[data-op=continue]"), "Continue appears without a readable save");
     click("[data-op=start]", true);
+    require(shell.screen() == Screen::newGame && !shell.newGameRegionalStages(),
+        "Standard New Game did not open the standard slot book");
     present("n07f-02-new");
     const auto safe = view.bounds("safe-content");
     const auto checkEmptyBook = [&] {

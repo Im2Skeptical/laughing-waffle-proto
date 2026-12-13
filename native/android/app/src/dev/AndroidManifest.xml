@@ -48,6 +48,7 @@
             android:process=":updater"
             android:exported="true"
             android:launchMode="singleTop"
+            android:screenOrientation="sensorLandscape"
             android:excludeFromRecents="true"
             android:taskAffinity="org.waffle.nativedemo.updater"
             android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar" />

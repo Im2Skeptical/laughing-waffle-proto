@@ -175,7 +175,7 @@ function Invoke-AppMatrix($Name, $Game, $Sizes, $Cases, $Blocked) {
             $unavailable = if ($Blocked) { $Blocked } elseif ($case.fixture -and !$fixtureReady[$case.fixture]) {
                 "Fixture $($case.fixture) failed."
             }
-            $arguments = @('--seed', '42', '--size') + $size + $case.arguments
+            $arguments = @('--new-game-ruleset', 'standard', '--seed', '42', '--size') + $size + $case.arguments
             if (!$unavailable -and $case.capture) {
                 # Preferences must load the state written by the immediately preceding shell smoke.
                 $shot = if ($case.name -eq 'shell-preferences') { $shellCapture } else {
@@ -207,7 +207,7 @@ function Invoke-FitMatrix($Name, $Game, $Cases, $Blocked) {
                 "Fixture $($case.fixture) failed."
             }
             $check = "fit-$variant-$($case.name)"
-            $arguments = @('--fit-smoke') + $variants[$variant] + $case.arguments
+            $arguments = @('--fit-smoke', '--new-game-ruleset', 'standard') + $variants[$variant] + $case.arguments
             if (!$unavailable -and $case.capture) {
                 $arguments += @('--capture', (New-RunDirectory "captures/$Name-$check"))
             }

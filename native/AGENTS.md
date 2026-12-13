@@ -120,11 +120,13 @@ stale code/ui/art lanes. `-Lane player` installs the player app ("Laughing
 Waffle"), and `-Lane status` changes nothing. See
 [phone iteration](README.md#phone-iteration). It exits 1 when the app is not
 running or logged a fatal error after launch. A fake-adb run is not device
-evidence. `-Lane publish` needs no phone: it publishes the branch's dev and
-player builds to the desktop store. The dev app offers the dev build the next
-time it comes to the front, and its Builds screen installs the player build
-([desktop updates](README.md#desktop-updates-no-cable)). After native changes
-Cam should test, publish so the phone can pick them up.
+evidence. `-Lane publish` builds both apps for the desktop store. The optional
+`build-profile.json` labels the build and selects the title screen's **New
+game** ruleset in both apps. Dev's **Builds** screen opens from its title screen
+or the launcher shortcut and can switch slots or install the player build.
+Use `-Retire` to hide a slot and `-Restore` to bring it back while its objects
+still exist. See [desktop updates](README.md#desktop-updates-no-cable). After
+native changes Cam should test, publish so the phone can pick them up.
 
 Before a PR, review the diff for unrelated edits, verify the task, apply the
 required repository version bump and provide a local handoff. This directory

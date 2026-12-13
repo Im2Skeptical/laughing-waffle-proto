@@ -1,4 +1,7 @@
 #include "connected_view.hpp"
+#if defined(__ANDROID__) && WAFFLE_DEV_CASES
+#include "connected_android_cases.hpp"
+#endif
 #include "connected_layout.hpp"
 #if WAFFLE_DEVELOPMENT
 #include "connected_dev.hpp"
@@ -1049,6 +1052,11 @@ void View::activate(Rml::Element& control)
     }
     else if (op == "start" && shell_.screen() == Screen::title) startFromSeed();
     else if (op == "start" && shell_.screen() == Screen::pause) shell_.chooseNewGame();
+#if defined(__ANDROID__) && WAFFLE_DEV_CASES
+    else if (op == "dev-builds" && shell_.screen() == Screen::title) {
+        if (!openAndroidBuilds()) notify("Could not open Builds.");
+    }
+#endif
     else if (op == "continue" && shell_.screen() == Screen::title) shell_.continueGame();
     else if (op == "load" && (shell_.screen() == Screen::title || shell_.screen() == Screen::pause)) shell_.chooseLoad();
     else if (op == "save" && !session_.busy() && session_.liveSnapshot()) shell_.show(Screen::save);
