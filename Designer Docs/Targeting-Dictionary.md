@@ -1,29 +1,30 @@
-# Targeting Dictionary
+# Targeting dictionary
 
-Current hosted-Stock recipes, Structure queries and Charge events use different
-target descriptors. Definitions live in
-`src/defs/gamepieces/detailed-settlement-defs.js`; resolution lives in
-`src/model/detailed-settlements/stock.js`, `practices.js`, `scopes.js`, and
-`external-world.js` within `src/model/detailed-settlements/`.
+Hosted Stock, Structure queries and Charge events use different targets.
+Start with the [native Stock planner](../native/src/sim/practice/stock.cpp)
+and [recipe checks](../native/src/sim/practice/recipes.cpp). The
+[browser model](../src/model/detailed-settlements/README.md) is the
+authoring reference for standard rules.
 
 ## Stock providers
 
-The host is identified by `regionId` in the authored `state.world.sites` order.
-Stock lives on each of its five `detailedState.practiceSlots`; Structures have
-no Stock wallet. Food and Currency are totals derived by Stock Trait.
+Stock lives on installed Practices. Food and Currency are totals by Stock
+Trait. A Structure can modify a host without holding its own Stock.
 
-Provider discovery is local first, left-to-right, then other player-controlled
-detailed settlements that share both a polygon edge and a direct live road.
-Neighbour ties use authored region order and each provider's slot order.
-Neutral settlements use their local hosts; connected Trade/Raid is a separate
-external-world rule, not permission to borrow their meal supply.
+For a standard full-map recipe, identify the beneficiary before looking
+for providers. Local-only requests and regions in Unrest stop at step 1.
 
-Consume/Require clauses match any listed Trait. Require retains provider Stock;
-Consume debits it only after the whole plan succeeds. Substitution and wildcard
-modifiers are evaluated by the same planner. Missing inputs reserve nothing.
-Scheduled local recipes and their reactions run before shared retries. Food
-resolves every local meal before neighbour meals can use the remaining Stock.
-See [simulation behavior](../ai/sim.md) for batch ordering.
+1. Search local hosts in slot order.
+2. For eligible shared supply, check adjacent regions with direct roads.
+   Use hosts controlled by the beneficiary. Respect the authored order.
+3. Check eligible substitutions. For unmet Consume costs, priced storefronts
+   can supply remaining units within the local Currency budget. A Require
+   check cannot buy from a storefront.
+
+A Consume clause debits Stock only when the whole plan succeeds. A Require
+clause checks availability. Missing inputs reserve nothing. Check
+[phase dispatch](../native/src/sim/step/advance_second.cpp) for the calling
+rule. Meals and Regional Stages needs have their own ordering.
 
 ## Structure queries and placement
 

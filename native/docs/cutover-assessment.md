@@ -1,5 +1,9 @@
 # Native cutover assessment
 
+This is the assessment at the listed revisions. Native is now the active
+game. For current phone testing and update tooling use the
+[work plan](../WORKPLAN.md) and [Android guide](../ANDROID.md).
+
 ## Summary
 
 Native covers the ordinary game from a fresh opening through Vassal succession,
@@ -14,7 +18,7 @@ serves phone players still needs a full-art physical-device run. Release
 signing, updates, reproducible builds and support also need owners. Cam can
 choose a rollout independently of the coverage milestone. Coverage includes
 N04z and N04aa. The baseline performance and package measurements use `44043640`
-(v1.1.91). [N06 scope](../WORKPLAN.md#n06---expand-coverage-and-assess-cutover-pending-n05)
+(v1.1.91). [N06 scope](../WORKLOG.md#n06---expand-coverage-and-assess-cutover-pending-n05)
 
 ## Player coverage
 
@@ -47,8 +51,8 @@ browser-only diagnostics and test links, and archived boards and save formats.
 [Native relief](../src/app/connected_terrain.cpp),
 [native packet rendering](../src/app/connected_crests.cpp),
 [browser packet gate](../../src/views/ui-root/edge-transfer-scrub-gate.js),
-[N04aa atlas evidence](../WORKPLAN.md#n04aa---atlas-composition-fidelity),
-[N04z Stock packet recovery](../WORKPLAN.md#n04z---transfer-packets-at-an-overwritten-stock-boundary)
+[N04aa atlas evidence](../WORKLOG.md#n04aa---atlas-composition-fidelity),
+[N04z Stock packet recovery](../WORKLOG.md#n04z---transfer-packets-at-an-overwritten-stock-boundary)
 
 ## Performance evidence
 
@@ -178,7 +182,7 @@ used an earlier build and exercised simulation and restore. Current
 full-art frame tails, input-to-visible latency, memory, startup, touch,
 thermal behaviour and graphics recovery remain open. Desktop emulation can
 check Android install and interaction paths. A physical phone is needed for
-the app's GPU, memory and thermal evidence. [Physical-device handoff](../WORKPLAN.md#handoff)
+the app's GPU, memory and thermal evidence. [Physical-device handoff](../WORKLOG.md#handoff)
 
 ## Correctness evidence
 
@@ -194,8 +198,8 @@ their fixtures. This assessment also reran all 67 optimized MSVC CTests.
 App smokes exercise scripted UI flows. Input ergonomics,
 layout and art comprehension, ordinary OS file-dialog interaction, audio
 behaviour, application lifecycle and real GPU recovery need separate checks.
-[v1.1.91 verification](../WORKPLAN.md#handoff),
-[compiler matrix and rejection counts](../WORKPLAN.md#n05b---development-iteration-loop),
+[v1.1.91 verification](../WORKLOG.md#handoff),
+[compiler matrix and rejection counts](../WORKLOG.md#n05b---development-iteration-loop),
 [oracle metadata](../reference/BASELINE),
 [parity contract](../ARCHITECTURE.md#parity-levels)
 
@@ -211,10 +215,10 @@ behaviour, application lifecycle and real GPU recovery need separate checks.
 | Save continuity | Fresh native saves use the native format. N04v can import supported browser runner v33 JSON or raw GameState v53 for supported generated worlds after replay validation and slot choice. Native backups can be exported and re-imported. | Exercise actual exports and file pickers on both platforms. Document the one-way browser import and rollback limits. Players rolling back to the browser need their browser save or export. |
 | Crash reporting | The game identifies its build and provides local diagnostics and save-failure recovery. | Define a report and log collection path, preserve symbols per build and test whether a crash can be reproduced or symbolicated from a player report. |
 
-[N05a package evidence](../WORKPLAN.md#n05a---windows-full-game-package),
-[Android debug build and device limits](../WORKPLAN.md#n04g---integrated-native-app-windows-verified-raven-blocked-at-usb),
-[N04v backup, import and recovery](../WORKPLAN.md#n04v---shell-saves-help-and-onboarding),
-[N05 scope](../WORKPLAN.md#n05---iteration-and-installed-profiles-pending-n04)
+[N05a package evidence](../WORKLOG.md#n05a---windows-full-game-package),
+[Android debug build and device limits](../WORKLOG.md#n04g---integrated-native-app-windows-verified-raven-blocked-at-usb),
+[N04v backup, import and recovery](../WORKLOG.md#n04v---shell-saves-help-and-onboarding),
+[N05 scope](../WORKLOG.md#n05---iteration-and-installed-profiles-pending-n04)
 
 ## Rollout choices
 
@@ -233,7 +237,7 @@ spans several workflows or platforms.
 | ---: | --- | --- | --- |
 | 1 | Run the installed full-art build on the Pixel 6 Pro. N05c already validated the APK on an emulator, and the arm64 debug APK is ready. | M | Record offline launch, touch, safe-area, resume, graphics recovery, file picker and a sustained forecast session. Capture startup, atlas memory, frame tails, scrub-to-visible latency and current native hash agreement with Windows. |
 | 2 | Decide on native CI. N05d proved clean-checkout packaging and profile parity, and N05g's `native/tools/verify-native.ps1` is the matrix a job would run. | S | Cam chooses runner use and triggers. A job runs `verify-native.ps1 -Quick` or the full matrix and keeps `summary.json`. |
-| 3 | Verify the Windows system picker in the installed game. | S | [N05f](../WORKPLAN.md#n05f---save-portability-upgrade-and-rollback) verified cross-version saves, browser import, backup recovery, Android system pickers, and APK reinstall. Repeat export and import through the Windows dialogs on an extracted build. |
+| 3 | Verify the Windows system picker in the installed game. | S | [N05f](../WORKLOG.md#n05f---save-portability-upgrade-and-rollback) verified cross-version saves, browser import, backup recovery, Android system pickers, and APK reinstall. Repeat export and import through the Windows dialogs on an extracted build. |
 | 4 | Define distribution, signing and crash support for the chosen rollout. | M per channel | Verify a signed test package and an upgrade. Trace a controlled crash to the version, symbols and a useful report. |
 | 5 | Run the shared browser/native input-to-visible fixture on the Pixel 6 Pro. | M | Repeat the Windows fixture on the physical phone. Record display pacing, latency and memory scope for Chrome and the native APK. |
 | 6 | Use playtest evidence to decide on further presentation fidelity (browser route geometry, individual scenery placement). | L | Identify what players miss. Check additional rendering against the frame and memory budgets. |
@@ -354,7 +358,7 @@ if (!result.ok || result.terminal || result.endSec !== 32000) process.exitCode =
 To reproduce the supervisor's full parity counts on either optimized
 compiler, generate the browser reference captures and run the two comparators.
 The pinned revision and schema are in [oracle metadata](../reference/BASELINE).
-The [N05b matrix](../WORKPLAN.md#n05b---development-iteration-loop) records
+The [N05b matrix](../WORKLOG.md#n05b---development-iteration-loop) records
 the app smoke commands.
 
 ```powershell

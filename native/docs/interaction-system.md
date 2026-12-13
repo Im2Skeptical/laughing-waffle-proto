@@ -1,5 +1,9 @@
 # N04f interaction and presentation
 
+This describes the N04f interaction pass. For current placement, direct
+confirmation and time controls, follow [layout decisions](layout-parity.md)
+and the [screen guide](../../ai/ui.md).
+
 The regional map is an engraved atlas of a fallen empire. The settlement
 board uses the existing illustrated Practices as its focal points. The
 population strip and settlement values show what a decision does to the run

@@ -1,5 +1,8 @@
 # Settlement state and second prelude
 
+The phase descriptions below cover standard rules. [Regional Stages](regional_stages.cpp)
+uses its own needs and advancement checks and omits standard Migration.
+
 [Step dispatch](../step/advance_second.cpp) runs Unrest income, Green and
 empty-Stranger normalization before season work. It takes the Spring death
 baseline after seasonal Practices. At lunar boundaries it starts the report
@@ -27,7 +30,7 @@ before the Migration report changes phase. The prelude and Migration draw no RNG
   region buffers. Rollover copies site result headers into per-site slots.
   Any nested payload referenced by a published report must stay immutable
   for as long as a live report can reach it. Food, Housing, Faith, Migration
-  and Death determine payload retention as their writers land.
+  and Death determine payload retention.
 
 Reserve ledger and cohort scratch before scanning sites. Working ranges and
 scratch are copy-owned. Site ledger and Elder storage keep the previous
@@ -37,13 +40,12 @@ moon rollover in this cut use only storage allocated at import.
 
 ## Unrest expiry
 
-`step_unrest` accrues income in site order through the final covered second.
-`finish_unrest_expiry` cancels pending Migration bookings and returns their
-cohorts to their source before N03e-8 clears control, restores the storefront
-and emits the expiry event. Death has already committed arrivals, so the
-cancellation leaves their history intact. Until the control writer lands,
-past-due episodes stay attached and stop accruing income. At Faith, N03e-6
-owns consuming the accumulated income.
+[`step_unrest`](prelude.cpp) accrues income in site order through the
+final covered second. At expiry, standard rules cancel pending Migration
+bookings and return those residents to their source. Completed movements
+stay in history. [Territory](../territory/control.cpp) resets control,
+restores the storefront and emits the expiry event. [Faith](../stages/faith.cpp)
+consumes accumulated Unrest income.
 
 ## Migration
 
@@ -60,10 +62,9 @@ high-water marks. Transfer IDs are formatted only at the browser adapter.
 
 ## Verification
 
-The common step masks expose both moon header lifecycles, region membership
-and last-result identity. Phase payloads, movement ledgers and report
-currency have separate later owners. Faith income consumption and Death
-history still share state paths with this cut.
+Use [step parity](../README.md#step-parity) for complete standard seconds
+and [stage parity](../README.md#stage-parity) to isolate a mismatch. Compare
+the moon reports, population ledger, region membership and last-result identity.
 
 `settlement_migration` checks an authored housing tie, cancellation with
 pending refunds, and legacy external emigration. The reference stage suite
@@ -77,7 +78,8 @@ automatic Green tier change. The other window checks longer lunar phases,
 rollover and forced Green. `settlement_ledger_vectors` generates its vectors
 by importing the browser ledger and cohort functions directly in Node.
 
-On the 20-site seed-1 opening window, optimized `waffle_parity step --time`
+In the original prelude benchmark on the 20-site seed-1 opening window,
+optimized `waffle_parity step --time`
 measured 0.111 µs per sim-second before the cut and 0.407 µs after it.
 These are medians of seven runs, each timing 9,984 advances across copies
 of the 39-second window, on the i9-10900K Windows host. The additional

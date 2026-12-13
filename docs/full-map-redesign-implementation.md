@@ -1,5 +1,9 @@
 # Full-map implementation record
 
+The opening and holding rules below describe the original experiment.
+See the [current opening](../ai/sim.md#new-game), [Crown garrisons](crown-minority-opening.md)
+and [Unrest](unrest.md) for later changes.
+
 Contract: [audited redesign](full-map-redesign-audit.md), including the parent
 disposition. This records the initial isolated implementation. Cam subsequently
 requested first-class integration with main; the [main integration record](full-map-main-integration.md)

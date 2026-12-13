@@ -1,24 +1,16 @@
-# Runtime sprite sheets
+# Packed sprite sheets
 
-Every runtime image is a TexturePacker JSON atlas in this folder. Settlement
-source art is `images/dark-fantasy/settlement-pieces-v4` WebP, and the other
-named sources are `*-v1` PNGs; runtime code must load a frame from an atlas,
-never a source PNG directly.
+[Source art](../dark-fantasy/README.md) and generated TexturePacker sheets
+serve different purposes. Edit named sources. Repacking a sheet from an
+already reduced palette loses detail.
 
-`npm run build:sprites` is the authoritative rebuild. It packs resource
-symbols, settlement pieces, frames, chronicle illustrations, legacy vassal
-portraits, named Vassal class art, pixel-illustrated picker frames, the menu gate,
-and the timegraph assembly. Pass one or more atlas names for a focused rebuild,
-e.g. `npm run build:sprites -- class-picker-frames vassal-class`. Only
-manifest-listed sources are packed; generated master sheets are excluded. The two one-frame sheets
-exist so the DOM menu backdrop and Pixi consume the same packed gate source.
-Every shipped atlas is indexed PNG-8 with low pngquant dithering; editable
-sources retain their native format so future art passes do not begin from a
-lossy palette reduction.
+[The manifest](../asset-manifest.json) tracks browser assets. The
+[packer](../../scripts/build-sprite-sheets.mjs) defines groups and settings.
+`npm run build:sprites` rebuilds the sheets. A focused command such as
+`npm run build:sprites -- class-picker-frames vassal-class` selects groups.
+Run `npm run check:assets` to verify registered inputs and packed frames.
 
-Run `npm run check:assets` after asset work. It verifies both source inventory
-and every packed frame recorded in `images/asset-manifest.json`.
-
-Do not add combined hand-authored runtime sheets. Add a named source image to
-the relevant `*-v1` folder, register it in the manifest, and update the packer
-job and runtime mapping together.
+The browser is frozen. Native also loads standalone images and the
+[regional map atlases](../dark-fantasy/map-generation-prototype/README.md).
+Check the [native art list](../../native/assets/browser-art.txt) before
+assuming that a sheet is used on a particular screen.

@@ -1,55 +1,35 @@
 # Repository maintenance
 
-`main` is the development branch; [local previews and confirmed Pages publication](development-workflow.md)
-follow the development workflow. Keep completed work in
-Git history, and remove finished topic branches and worktrees after checking
-for unfinished files and commits. A comparison script should not depend on a
-permanent agent checkout.
+[Development workflow](development-workflow.md) covers branches, versioning,
+preview and publication. Preserve worktrees and branches unless Cam requests
+cleanup. Historical comparisons use isolated clones.
 
 ## Documentation ownership
 
-- `docs/game-design.md`: agreed gameplay pillars, themes and non-goals;
-  authority for gameplay design decisions.
-- `docs/aesthetic-ux-design.md`: working aesthetic and UX guidance, refined
-  through Cam's design feedback.
-- `ai/ai-context.md`: current invariants and schema numbers.
-- `ai/sim.md` and `ai/ui.md`: current simulation and interface behavior.
-- `CONTEXT.md`: current domain terms.
-- `ai/repository-map.md` and folder READMEs: source and verification routes.
-- `docs/civilization-milestone.md` and `docs/civcontent-2.6-implementation.md`:
-  coverage, provisional choices and remaining content clauses.
-- `Designer Docs/`: current effect, targeting and trigger dictionaries.
-- `docs/research/`: dated measurements and implementation evidence; reproduce
-  comparisons at their recorded revisions, not against an incompatible save schema.
-- `ai/history/`: historical design records, consulted for past decisions.
-- Versioned art READMEs and prompts: asset provenance and explicitly marked
-  archived passes. Prototypes remain separate from production until approved.
+Use the [index](README.md) to find the document that owns a decision.
+Update that page and link to it. Keep the version and checked schema
+markers in [AI context](../ai/ai-context.md). Leave tunables, registries
+and lists of scripts in their source files. Label measurements by revision,
+runtime, workload and device.
 
-Run `npm run check:docs` after document or source-route changes. It validates
-local Markdown destinations/headings, current source paths, npm commands,
-invariants-sheet schemas and the effect-operation whitelist. It skips historical
-design records and preserves source references in dated research/deletion reports.
-It does not verify external websites or prove prose agrees with every game rule;
-behavioral documentation still requires comparison with implementation and tests.
-`npm run verify` includes this guard and the normal architecture, source, asset,
-build and simulation checks.
+`npm run check:docs` checks local Markdown links and headings, selected
+inline paths, npm script names, schema markers and the effect whitelist.
+It excludes `ai/history/` and relaxes path checks for research and the
+removed view stack. It cannot check external URLs, prove prose matches
+behavior or validate every native path. Prefer relative Markdown links
+for native files. Compare claims with the relevant implementation and tests.
 
 ## Git cleanup and recovery
 
-1. Fetch/prune remotes; inspect branches, open pull requests, worktrees and stashes.
-2. Check each worktree's HEAD, index, modified files, untracked files and valuable
-   ignored inputs. Preserve `exports/` and local configuration; generated test
-   output and dependencies can be rebuilt.
-3. Before retiring unmerged work, create and verify a Git bundle containing all
-   original refs, detached HEADs and every stash commit. Archive binary diffs,
-   staged/unstaged distinctions and unfinished files separately. Record the
-   original branch names, paths, HEADs and archive checksums.
-4. Recheck each checkout before removal. Verify resolved paths against the
-   explicit repository/agent-worktree roots. Remove only the inventoried paths;
-   retain any checkout whose contents changed during the audit.
-5. Remove retired local/remote topic branches and archived stashes. Confirm the
-   remaining worktree and branch inventory, verify changes, commit and push `main`
-   according to `AGENTS.md`.
+For an explicitly requested cleanup, inventory refs, worktrees, stashes,
+uncommitted changes, untracked files and valuable ignored inputs such as
+`exports/`. Verify the absolute paths and check for shared tool junctions
+before removing a checkout. Preserve anything changed during the audit.
+
+Before retiring unmerged work, create and verify a bundle containing the
+original refs, detached heads and stash commits. Save binary patches with
+staging boundaries, unfinished files, names, paths and checksums separately.
+Remove only the approved inventory and verify the remaining checkouts.
 
 Recovery archives live outside the repository, under the repository's parent
 directory at `.repo-housekeeping/laughing-waffle-proto/<timestamp>/`. They are

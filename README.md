@@ -1,69 +1,38 @@
-# laughing-waffle-proto
+# Laughing Waffle
 
-Deterministic map-driven settlement strategy prototype.
+A settlement strategy game about building a civilisation across successive
+Vassals. Arrange Practices and Structures, inspect the forecast, then decide
+which future to commit to.
 
-An in-progress, wide Civilization content and systems buildout. A playable first
-pass is available; UX, tooling, content coverage, and balance are being refined
-iteratively. The Practice board is intentionally fixed at five slots.
+**The game runs natively on Windows and Android** using C++20, SDL3 and
+RmlUi. Phone landscape is the primary layout. The frozen browser build
+remains available for comparison, captures and content authoring.
 
-Player New Game uses a 20-region inhabited kingdom with two player holdings,
-population allegiance, regional control and a remnant capital. The ten-tenure
-limit and class disciplines remain part of ordinary play. See the
-[full-map integration](docs/full-map-main-integration.md). Debug fixtures and
-labs can replace that setup.
+## Play locally
 
-- Gameplay design authority: [Game design](docs/game-design.md)
-- Aesthetic and UX guidance: [Design companion](docs/aesthetic-ux-design.md)
-- Current coverage, provisional decisions, and follow-up work:
-  [Civilization milestone](docs/civilization-milestone.md)
+From the repository root on Windows, use PowerShell. The first build needs
+network access for tools and dependencies.
 
-- Engine invariants and schema numbers: [`ai/ai-context.md`](ai/ai-context.md)
-- Simulation: [`ai/sim.md`](ai/sim.md)
-- UI: [`ai/ui.md`](ai/ui.md)
-- File and test routing: [`ai/repository-map.md`](ai/repository-map.md)
-- Glossary: [`CONTEXT.md`](CONTEXT.md)
+| Goal | Command | What to open |
+| --- | --- | --- |
+| [Windows package](native/README.md#full-game-package) | `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/package-windows.ps1` | `native/build/optimized/package/Laughing-Waffle/waffle_native_game.exe` |
+| [Android install](native/README.md#test-on-your-phone) | `powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/phone-build.ps1` | On the same network, open the printed address on the phone. Keep PowerShell open. |
+| [Browser reference](docs/development-workflow.md#local-preview-default) | `npm ci` then `npm start` | Open the printed desktop or LAN URL. |
 
-## Run and verify
+**New game** on main uses standard rules. To try [Regional Stages](native/proto/regional-stages/DESIGN.md),
+use **Developer tools → New game · Regional Stages** in a Development build.
+For Android, add `-Dev` to the install command and install **Laughing Waffle Dev**.
 
-```text
-npm ci
-npm start
-npm run verify
-```
+## Find your way around
 
-`npm run verify` checks current documentation and architectural constraints, confirms every source module
-is routed from the app/worker/tests, builds the Pages artifact, and runs the
-model suite.
+- [How the game works](ai/sim.md) · [Screens and controls](ai/ui.md) · [Glossary](CONTEXT.md)
+- [Game design](docs/game-design.md) · [Visual and interaction design](docs/aesthetic-ux-design.md)
+- [Work plan](native/WORKPLAN.md) · [Build and test](native/README.md) · [Architecture](native/ARCHITECTURE.md)
+- [Source and test map](ai/repository-map.md) · [Documentation index](docs/README.md) · [Agent instructions](AGENTS.md)
 
-Browser probes use the built site:
+`npm run verify` checks the repository and browser build. Use the
+[Windows verifier](native/README.md#pre-integration-verification) for native code.
 
-```text
-npm run build
-npm run probe:civilization
-npm run probe:settlement-draft
-npm run probe:settlement
-npm run probe:map-lab
-npm run probe:navigation
-npm run probe:game-menu
-```
-
-`npm run build` writes generated output to `dist/`.
-
-Documentation ownership, Git cleanup and recovery conventions are in
-[repository maintenance](docs/repository-maintenance.md).
-
-## Deployment
-
-Local previews are the default: `npm start` starts or reuses a mobile-accessible
-server and prints its live URL. Game and AI documentation versions are checked
-together. See [development workflow](docs/development-workflow.md) for version
-bumps, build identity and confirmed publication.
-
-The [last approved Pages build](https://im2skeptical.github.io/laughing-waffle-proto/)
-updates only after explicit confirmation and manual deployment. The [pre-content-pass archive](https://im2skeptical.github.io/laughing-pancake-proto/)
-is a separate repository with isolated saves; iterative work belongs here.
-
-GitHub Pages publishes only `dist/`. Bundled JavaScript and CSS use
-content-hashed filenames recorded in `dist/build-manifest.json`. The manifest
-also records the separately bundled forecast worker so production forecasting
-does not fall back to the main UI thread.
+The [published browser game](https://im2skeptical.github.io/laughing-waffle-proto/)
+updates only by [confirmed deployment](docs/development-workflow.md#github-pages-confirmed-publication-only).
+The [earlier archive](https://im2skeptical.github.io/laughing-pancake-proto/) has separate saves.

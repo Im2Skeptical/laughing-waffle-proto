@@ -1,12 +1,11 @@
-# Effect Operation Dictionary
+# Effect operation dictionary
 
-Current Practice effects are JSON data in
-`src/defs/gamepieces/detailed-settlement-defs.js`. The operation whitelist is
-`detailedSettlementEffectOps`, derived from [the mechanics catalogue](../src/defs/mechanics.js); `src/model/detailed-settlements/practices.js`
-evaluates and resolves those effects through the authoritative recipe path.
-Stock planning and Structure modifiers live in
-`src/model/detailed-settlements/stock.js`. Callers use the
-`src/model/detailed-settlements.js` barrel.
+The table tracks the frozen [browser whitelist](../src/defs/gamepieces/detailed-settlement-defs.js).
+[Mechanic bindings](../src/defs/mechanics.js) give names and scopes.
+For a native card check [content admission](../native/src/sim/README.md#captured-content),
+[recipes](../native/src/sim/practice/recipes.cpp) and
+[execution](../native/src/sim/practice/drain.cpp). Regional Stages
+[Mandate income](../native/src/sim/settlement/mandates.cpp) is separate.
 
 ## Operations
 
@@ -62,6 +61,6 @@ Run `npm run check:docs` for dictionary coverage,
 serialization and content coverage. The removed wallet operations and
 `scaledValue` recipes are historical design, not supported runtime operations.
 
-Player-facing terminology and the implemented direct-Spawn effect contract are in
-[the Creep / Monster Spawn mapping](../docs/creep-and-monster-spawn.md). The existing
-operation identifier remains `addMonsterPressure`; a generic direct-Spawn op is not yet implemented.
+Use `addMonsterPressure` to add Creep and `triggerMonsterSpawn` to
+resolve a Spawn directly. Both are implemented. See the [mapping](../docs/creep-and-monster-spawn.md)
+and [native Spawn resolver](../native/src/sim/territory/spawn.cpp).

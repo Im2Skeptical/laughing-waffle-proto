@@ -27,9 +27,8 @@ outcome, including “Last: Repelled · +1 Strength”. Rewinding restores both 
 Strength and the appropriate historical result.
 
 The latest outcome is one bounded JSON record in
-`civilization.chaos.lastMonsterSpawn`. Current GameState **v51** rejects obsolete
-forecasts, including the previous holding threshold. Runner envelope v33 and
-captured GameConfig v31 are current. Start a fresh game.
+`civilization.chaos.lastMonsterSpawn`. For compatibility see the
+[checked schemas](../ai/ai-context.md#current-schemas).
 Supported Lab and viewing fixtures can start Monsters at Strength zero. Their
 recorded Strength remains nonnegative, including a first repel from zero to one,
 so ordinary save and forecast-anchor validation can restore those outcomes.

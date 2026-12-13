@@ -1,11 +1,9 @@
-# Agent test links: integrated prototype
+# Browser test links
 
-Snapshot test-link tooling, developed on `proto/agent-test-links-20261115` following the
-[viability investigation](research/agent-test-links-viability.md). All limits and
-coverage claims are provisional. Cam's phone successfully opened the original
-54,522-character transport link and verified checksum `e693b760`. This version
-extends the experiment to the actual game shell. Cam approved integration and
-Pages publication in the task thread on 2026-11-16.
+Use these links to reproduce a situation in the frozen browser game.
+For the installed Windows or Android game use [native cases](../native/README.md#native-cases).
+The [viability study](research/agent-test-links-viability.md) records
+the original transport tests.
 
 ## Reporting requirement
 
@@ -27,10 +25,6 @@ state that limitation and give a runnable reproduction with screenshots.
 For an oversized URL, share the capture JSON and file-import instructions;
 a browser-local `testFile` token is not a portable link. Use the actual changed
 situation rather than an unrelated fixture or a generic preview URL.
-
-The standing rule is in root `AGENTS.md`; agents inherit it when their checkout
-includes this tooling. Existing worktrees need the integrated changes before
-they can generate these links.
 
 ## Capture and report a situation
 

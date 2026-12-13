@@ -29,16 +29,20 @@ value formatting. Export emits record fields in schema declaration order.
 
 ## World topology admission
 
-`admit_runtime(browserState, &topologyJson, capturedConfig)` admits gameplay
-runs. The caller resolves `world.definitionId` in the export manifest and reads
-its topology JSON before calling the simulation library. Admission checks the
-definition and generator revision, the count, IDs and order of
-`world.regions`, symmetric authored adjacency and ordered biome components.
-It compiles captured content before interning live IDs and retains it in
-`RuntimeState::compiledContent`. Callers with the original `gameConfig` JSON
-pass it as `capturedConfig` so admission can reject differences in modifier
-query identity caused by record key order. Use the adapter-only
-`import_runtime` for round trips and isolated tests.
+[Admission](state/mirror_mapping.cpp) resolves the map and compiles
+captured content before interning live IDs.
+
+- `admit_runtime` accepts a browser state and optional topology. Reference
+  tools can supply the exported topology JSON. Without it, the loader
+  regenerates a supported regional world from the seed in `world.definitionId`.
+  A world it cannot regenerate needs its topology supplied.
+- `admit_native_state` also handles the `nativePrototype` extension.
+  Preserve the original `gameConfig` JSON for modifier query identity checks.
+- `import_runtime` is for adapter round trips and isolated tests. A state
+  imported without topology cannot see neighboring providers.
+
+Admission checks the revision, region identity and order, symmetric
+adjacency and ordered biome components.
 
 The [WorldTopology](world/topology.hpp) in `RuntimeState::topology` is immutable
 and shared across state copies, alongside compiled content. Region IDs use
@@ -423,26 +427,23 @@ are outside the L0 claim. The adapter performs no RNG draws or time advances.
 
 ## Second advance
 
-[`advance_one_second`](step/advance_second.hpp) in `waffle_sim` gates on pause
-and terminal state, advances the clock, and dispatches gameplay at most once.
-AP cap and income use the new second, before deriving the clock fields for
-the dispatch tick. The typed import establishes numeric AP fields. The separate
-AP cycle and named settlement lunar phases follow their respective browser
-schedules. A derived lunar deadline skips phase selection between boundaries.
+[`advance_one_second`](step/advance_second.cpp) returns without advancing
+when paused or terminal. Otherwise it advances the clock and dispatches
+at most one second. The clock derives season boundaries from integer ticks.
+In the standard opening the first season change is at second 8 and the
+first year wraps at 32. A partial-second restore preserves the tick index.
+Import reconstructs the next lunar deadline.
 
-The v53 browser and native clocks derive time and the season remainder from
-the tick index. The first season change dispatches at second 8, and the first
-year wraps at second 32. The boundary flag lives in the current dispatch.
-A restored mid-second anchor reaches the same boundary from its tick index.
-The lunar deadline is derived again on import.
+The dispatcher runs the prelude, seasonal work, any due lunar phase,
+Vassal checks and flushes. Standard phases and Regional Stages have distinct
+dispatch paths. Gameplay stages can draw RNG. For example,
+[Birth](stages/birth.cpp) rolls for cohorts. Check stream positions when a
+replay diverges.
 
-The dispatcher invokes [registered stages](step/stages.hpp) in browser probe
-order. Clock, prelude, Spring death baseline, and lunar report headers run
-in the current port. The [pipeline write table](../../spec/tick-pipeline.md#detailed-settlement-step)
-and [parity masks](../../reference/parity-masks.json) record the deferred
-writes. The ported kernel uses no heap allocation per advance and draws no
-RNG. The native sim depends only on the core and preserves the browser's
-save schema and replay path.
+The [pipeline inventory](../../spec/tick-pipeline.md#detailed-settlement-step)
+describes browser ordering. The [mask file](../../reference/parity-masks.json)
+controls exclusions for standard comparisons. Use the
+[prototype suite](../tests/regional_stages_test.cpp) for native-only rules.
 
 ## Step parity
 
@@ -520,8 +521,7 @@ captured `after` state.
 ## Porting a stage
 
 Edit the matching file under [`stages/`](stages), such as
-[`birth.cpp`](stages/birth.cpp). Each entry returns true when the stage is
-ported. The second dispatcher owns gates and order. Birth owns moon
+[`birth.cpp`](stages/birth.cpp). The second dispatcher owns gates and order. Birth owns moon
 rollover. Food, Housing, Faith, Migration and Death each set the moon phase
 at the start of their entry. Full-map Migration Practices run before the
 Migration entry and see the previous phase header. Capture Chaos before

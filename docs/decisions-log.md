@@ -1,8 +1,13 @@
 # Laughing Waffle: decisions log
 
+This log records decisions through November 2026. Counts, open questions
+and statements marked “built” refer to that browser revision. See
+[design](game-design.md), [current rules](../ai/sim.md) and the
+[native work plan](../native/WORKPLAN.md) for later changes.
+
 **Updated through 9756f46** (2026-11-02). Original audit: `4014a92`, 2026-10-18.
 
-Corrected on 2026-10-18 after the design-vs-implementation audit. The first draft was built from a local checkout (`45745e5`, 8 Oct) that was 200 commits behind `origin/main`, so several of its "contradictions" were already fixed in code and have been updated below. Cam's answers of 2026-10-18 are recorded as LOCKED in section 0 and in the area sections. This living log is not a full code audit.
+Corrected on 2026-10-18 after the design-vs-implementation audit. The first draft was built from a local checkout (`45745e5`, 8 Oct) that was 200 commits behind `origin/main`, so several of its "contradictions" were already fixed in code and have been updated below. Cam's answers of 2026-10-18 are recorded as LOCKED in section 0 and in the area sections. The audit covered selected code paths.
 
 **Sources**
 - Trello board "Laughing Waffle Ideas" (read 2026-10-18: Inbox 51, In progress 2, Ready 0, Done 44, before the audit follow-up cards). Short links are `https://trello.com/c/<id>`; below only the id is shown, e.g. `c/6qqmQxbx`.

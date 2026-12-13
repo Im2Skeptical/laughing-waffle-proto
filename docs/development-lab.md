@@ -1,11 +1,26 @@
-# Development Lab
+# Browser Development Lab
+
+| Goal | Workspace |
+| --- | --- |
+| Browse definitions | [Zoo](#catalogue) |
+| Propose a card change | [Reviewer](#card-reviewer) |
+| Inspect a saved moment | [Museum](#exhibits) |
+| Change a test state | [Gym](#sandbox) |
+| Configure a fresh run | [New run setup](#new-run-setup) |
+| Edit or preview Vassal paths | [Lifegraph](#lifegraph) |
+| Compare experiments | [Prototypes](#prototypes) |
+
+Drafts stay in browser storage until applied or exported. See the
+[native import boundary](../native/docs/developer-tools-scope.md) for
+compatible captures. The native game's own [case tools](../native/README.md#native-cases)
+serve a separate purpose.
 
 Open `#/dev` (defaults to Zoo), `#/dev/zoo`, `#/dev/reviewer`, `#/dev/museum`, `#/dev/gym`, `#/dev/lifegraph`, or `#/dev/prototypes`
 on the normal app URL. These hash routes survive direct loading and refresh on
 GitHub Pages, including the repository path. The live workshop (hold its seal or
 Ctrl+Shift+D) also has **New run setup in Gym** and **Open current state in Gym**.
-Only live Vassal candidate replacement and save diagnostics remain in that workshop.
-Fresh-run editing lives in **Gym → New run setup**.
+Use the workshop for live Vassal candidate replacement, graphics and
+save diagnostics. Fresh-run editing lives in **Gym → New run setup**.
 
 ## New run setup
 
@@ -13,9 +28,7 @@ Gym opens its **Settlement** workspace by default; open **New run** setup with
 `#/dev/gym?workspace=setup` or its workspace tab. It groups **Profile** (choose,
 copy, save, default, import/export) and **Launch** (layout, seed, start). Its
 **Regular game** profile is read-only and comes from the same current-build
-setup and initialization path as player New Game. It includes two player
-settlements on a seeded random road, rolled Structure capacities and four
-neutral settlements. **Copy to edit** creates an editable draft of that recipe.
+setup and initialization path as player New Game. It uses the [standard full-map opening](../ai/sim.md#new-game). **Copy to edit** creates an editable draft of that recipe.
 Map Lab, Game Settings and Life Map Lab are its three editor tabs. They use
 the Lab's shared styles: fields are grouped into collapsible sections with
 counts (Map Lab: Region, Connections, Population, Practices, Structures; Game
@@ -359,8 +372,8 @@ implemented Practice and Structure, generated candidate specimens, Life Map
 families/signatures, the four neutral templates, and the single spatial Monster
 type. Search covers IDs, names, rules, and definition data. Filters cover category,
 Common/Scholar/Warrior, minimum maturity, Card Tags, Stock Traits, and footprint.
-It also filters Scheduled/Charge mode and reports the required CivContent 2.6
-pool counts (166 Practices: 137 Scheduled / 29 Charge; 103 Structures). Compare exposes Charge grammar,
+It also filters Scheduled/Charge mode. Registry counts include cards outside
+ordinary shop pools. Compare exposes Charge grammar,
 executable effects and provisional deviations.
 
 Faces use the actual `getGamepieceFace` / `addSettlementPiece` pipeline and art.
@@ -510,7 +523,7 @@ Class-effect buttons invoke `classActionOptions`, `validateClassAction`, and
 resolve only the effect: they do not simulate the Life Map's journey, Prestige
 reward, or danger roll. **Play from here** uses normal gameplay for that complete
 flow. Shop and institutional previews operate on clones and do not consume the
-fixture's RNG. Neutral spawning shares `createNeutralSettlement` with New Game.
+fixture's RNG. Legacy neutral fixtures use `createNeutralSettlement`.
 No debugger mutation helpers or debugger layout are reused: the authoritative
 model APIs and normal serialization are the useful lower-level boundary here.
 
@@ -541,18 +554,13 @@ the source run's prior history because the bridge transfers a state, not a run.
 - Two legacy neutral templates still author six/seven Practices, but fixture runtime
   construction installs only the first five. Zoo shows both installed and omitted
   entries, without changing those gameplay definitions.
-- All 269 runtime Practices and Structures have dedicated packed illustrations.
-  The CivContent 2.6 art additions preserve the paintings of existing cards.
 - Structures, candidates, node families and Monster tuning are runtime data;
   there is no fabricated workbook-only content or alternate simulation.
 - Monster/class/world outcomes use compact tables and real model summaries where
   the complete map/Life Map UI would obscure the experiment.
 - The defense fixture needs enough Edible to survive Food before Death. The loss
   fixture lacks a response Practice. The distinction is exercised through ticks.
-- The existing workshop browser probe still referenced the removed Food wallet,
-  Administration fields, and older schemas. Its checks now exercise hosted Stock,
-  Granary capacity modifiers, Foraging output/capacity and current schema constants.
-  The menu probe now distinguishes the two player settlements from four neutrals.
+
 
 ## Verification
 
@@ -572,7 +580,7 @@ the source run's prior history because the bridge transfers a state, not a run.
   exhibits, edits, reset/storage, forecast, desktop/mobile, both bridges, refresh,
   original save protection. Details/screenshots: `artifacts/development-lab-*`.
 - `npm run probe:development-lab -- --zoo-only`: quick reads and full inspection
-  for all 269 runtime Practices/Structures, quality comparison, linked definitions,
+  for the fixture’s Practices and Structures, quality comparison, linked definitions,
   desktop/mobile bounds, and unchanged fixture state/RNG.
 - `npm run probe:prototypes`: standalone workbenches through the
   Prototypes directory, Pages subpath and refresh, desktop/mobile layouts,

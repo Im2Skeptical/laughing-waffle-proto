@@ -1,24 +1,20 @@
-# Trigger Dictionary
-
-Current detailed-settlement stepping is defined by
-`src/model/detailed-settlements/phases.js` and
-`src/defs/gamesettings/moon-phase-defs.js`. Practices are explicitly Scheduled
-or Charge. Definitions live in `src/defs/gamepieces/detailed-settlement-defs.js`;
-the resolver is `src/model/detailed-settlements/practices.js`.
+# Trigger dictionary
 
 ## Authoritative boundary order
 
-Every official second still advances through normal simulation ticks:
+[Native dispatch](../native/src/sim/step/advance_second.cpp) runs matching
+seasonal Practices before a coincident lunar boundary. Phase events drain
+before the Vassal check and final flush. Preserve this order in replay.
 
-1. A changed solar season runs matching Scheduled Practices, respecting
-   `activation.seasonKeys`.
-2. A lunar boundary resolves Birth, Food, Housing, Faith, Migration or Death,
-   each lasting the run's configured `phaseDurationSec`.
-3. The Vassal Life Map steps if the run has not completed. Events flush through
-   the same authoritative queue.
+| Ruleset | Moon phases in order |
+| --- | --- |
+| Standard | Birth, Food, Housing, Faith, Migration, Death |
+| Regional Stages | Work, Feast, Growth, Rite, Influence, Reckoning |
 
-The default solar year is independent of the six-phase moon. Legacy
-`newMoon`, `fullMoon` and `MOON_CYCLE_SEC` are not this clock.
+The [prototype](../native/src/sim/settlement/regional_stages.cpp) remaps
+activations by job. The following definitions describe the standard
+[authoring format](../src/defs/gamepieces/detailed-settlement-defs.js).
+Check the [native event queue](../native/src/sim/practice/drain.cpp) for execution.
 
 ## Scheduled activation
 
@@ -31,8 +27,8 @@ advance time or automatically fire every second.
 For each trigger/stage batch, all eligible local recipes run before neighbour
 sourcing. Pending root events and their local reaction children drain before
 shared retries. Each retry re-evaluates inputs, staffing and conditions;
-successes never repeat and incomplete plans reserve nothing. Neutral sites
-participate in their normal production/meals with their existing restrictions.
+successes never repeat and incomplete plans reserve nothing. Dormant storefronts
+stay outside active settlement simulation until control activates them.
 
 ## Charge events and Discharge
 

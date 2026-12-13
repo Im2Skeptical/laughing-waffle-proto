@@ -3,7 +3,7 @@
 `waffle_timegraph` depends on `waffle_sim`, `waffle_core` and standard
 threads. Simulation rules, randomness, saved fields and action ordering stay
 in sim. Timegraph adds no save fields. It owns forecast work and summaries;
-the future controller owns live actions, committed history and reveal.
+the [app session](../src/app/connected_session.cpp) coordinates live actions, committed history and reveal.
 
 ## Sessions and generations
 
@@ -12,7 +12,7 @@ journal, and an inclusive target second. The boundary can precede the actions
 at its second (as in native replay) or already include them (as in the browser
 worker). Initialize the replay clock and apply each scheduled action in journal
 order once. Publish the boundary and every successful subsequent second after
-its actions. On Monster Overrun or territorial loss, publish the terminal row
+its actions. When a run ends, publish the terminal row
 and stop at that second. A rejected action or replay error ends at the last
 complete published boundary and reports failure.
 
@@ -53,19 +53,16 @@ Only scheduling and measurement may depend on elapsed wall time.
 
 ## Summary and storage
 
-Use a fixed-layout header and dense per-region records in world order. The
-header holds second, year, terminal and Vassal markers, civilization-wide
-population, free workers, Food, Currency, Housing, Chaos, raw Chaos income,
-resistance, Monster count and Prestige. Civilization population, Stock and
-Housing fold player-held detailed regions in authored order. The per-region
-record holds population, Food, Currency, Housing, holder support, Unrest,
-Holding Force, Required Force, and villager/stranger population, free
-workers, Faith and Happiness. The N04i header also carries population-weighted
-Faith and Happiness, controlled-region count, a territory ownership signature
-and counts of deaths, migration movements and Monster raids at that second.
-The chronicle payload is derived at publication and is outside the save schema
-and original serial-oracle hash. At 20 regions the typed payload is 2,752 B per
-second on Windows x64. Full inspection comes from restore.
+[Summary types](../src/timegraph/summary.hpp) separate a header per second
+from region records in world order. The header carries global series,
+Vassal and terminal markers, and Chronicle readings. Regions carry local
+population and residency, economy, Stock, allegiance, Force and Unrest.
+Use restore for detail outside the summary.
+
+[Forecast pages](../src/timegraph/forecast.cpp) index identical region
+records within the page. Memory therefore depends on how often the values
+change. Measure allocated pages, headers, indexes and records with the
+actual workload. A fixed number of bytes per second cannot predict usage.
 
 Anchor the starting second, each 64-second boundary relative to the start,
 and the final second if off-stride and storage permits. Hold value snapshots
@@ -108,8 +105,9 @@ anchor, including action boundaries. Exercise concurrent scrub, replacement,
 cancel, retention, terminal reasons and storage exhaustion. Keep the sim
 allocation gate unchanged. Benchmark ordinary terminal runs alongside the
 labelled N03g longevity fixture on the two optimized Windows compilers.
-Record throughput, restore tails and storage separately in N04a. Physical
-device and input-to-visible measurements belong to the connected slice.
+Report throughput, restore tails and storage separately. Use the
+[connected latency fixture](input-latency-fixture.md) for input-to-visible
+measurements and distinguish physical hardware from desktop simulations.
 
 The browser's scoped summaries, generation invalidation and independent
 restore are the behavioral reference. Its opening and retention policy is

@@ -1,5 +1,8 @@
 # Protovassal picker and class rules
 
+This is the October browser picker record. Check [native Vassal layout](../native/docs/layout-parity.md#vassal-life-map-and-consequential-choices)
+for the current screen target.
+
 ## Class picker polish - October 15
 
 The live Pixi picker (`protovassal-dossier-pixi.js`) is a centred modal that reuses
