@@ -169,7 +169,7 @@ void View::captureCase(const std::filesystem::path& directory)
     }
 }
 
-void checkCaseReplay(Session& session, View& view, const CaseFile& file)
+void checkCaseOrigin(const Session& session, const View& view, const CaseFile& file)
 {
     const auto state = session.caseSnapshot();
     const auto second = session.displayed()->second;
@@ -186,7 +186,12 @@ void checkCaseReplay(Session& session, View& view, const CaseFile& file)
     require(core::json::sha256_value(state) == core::json::sha256_value(file.snapshot),
         "Reopened case snapshot digest differs");
     require(session.liveDigest() == session.replayDigest(second), "Case origin differs from replay");
+}
 
+void checkCaseReplay(Session& session, View& view, const CaseFile& file)
+{
+    checkCaseOrigin(session, view, file);
+    const auto second = session.displayed()->second;
     if (file.intent.panel == CasePanel::lifeDecision) {
         const auto life = session.lifeMap(true);
         std::optional<std::string> installedMandate;

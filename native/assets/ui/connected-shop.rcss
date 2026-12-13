@@ -1,3 +1,5 @@
+#shop-decision, .shop-ticket-actions button, .shop-tabs button, .shop-paging button { font-family: var(--text-ui); }
+.shop-total, .shop-offer-quote { font-family: var(--text-numeric); }
 #shop-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 3;
     background-color: #0e100c55; }
 #shop-decision { position: absolute; left: 1.8%; right: 1.8%; top: 12.4%; bottom: 22%;
@@ -15,7 +17,7 @@
 #shop-checkout { flex-shrink: 0; }
 #shop-checkout p { margin: 0; }
 .shop-total { flex: 1; min-width: 0; }
-.shop-fitting { position: absolute; top: 5.5dp; bottom: 4dp; left: 0; right: 4dp;
+.shop-fitting { position: absolute; top: 3.5dp; bottom: 4dp; left: 0; right: 4dp;
     display: flex; align-items: flex-start; gap: 9.7dp; }
 #shop-market { width: 39%; height: 100%; flex-shrink: 0; padding-right: 7.3dp;
     border-right: 1dp #62533b; box-sizing: border-box; overflow-y: auto; overflow-x: hidden; }
@@ -25,7 +27,7 @@
 .shop-ticket { width: 32%; min-width: 0; display: flex; flex-direction: column; }
 .shop-offer { display: block; width: 100%; box-sizing: border-box; text-align: center;
     padding: 0; white-space: normal; border-color: transparent; background-color: transparent; }
-.shop-offer-name { display: block; height: 28dp; padding: 2dp; box-sizing: border-box;
+.shop-offer-name { font-family: var(--text-display); display: block; height: 28dp; padding: 2dp; box-sizing: border-box;
     color: #f0d8a4; font-weight: bold; font-size: 13dp; line-height: 13dp; overflow: hidden; }
 .shop-offer-face { position: relative; height: 140dp; width: 92%; margin: 0 auto;
     box-sizing: border-box; border: 1dp #a48955; background-color: #30362a; }
@@ -37,6 +39,10 @@
 .shop-offer-quote .card-price { margin-right: 2dp; }
 .shop-offer.staged .shop-offer-quote { border-color: #adc595; }
 .shop-receipt-placement { display: block; color: #b9c7a3; font-size: 10dp; }
+/* The coin footer (View::costFooter), 136 browser units tall. */
+.shop-cost { position: relative; height: 68dp; margin-top: 3dp; }
+.shop-cost .cost-footer { position: absolute; display: block; box-sizing: border-box; margin: 0; padding: 0; min-height: 0;
+  border-width: 0; white-space: normal; text-align: left; }
 .shop-ticket-actions { display: flex; gap: 2dp; }
 .shop-ticket-actions button { flex: 1; padding: 1dp 2dp; margin: 1dp 0 0; min-height: 22dp; }
 .shop-ticket-actions .shop-undo { background-color: #3e5140; color: #f2e8be; }
@@ -47,11 +53,11 @@
 .shop-tabs .chosen { color: #fff2c8; border-color: #efcd83; background-color: #51432c; }
 .shop-placement-mode { margin-top: 4dp; }
 .shop-strip { display: flex; width: 100%; }
-.shop-practices { height: 126dp; gap: 3.9dp; }
+.shop-practices { height: 146dp; gap: 7dp; }
 .shop-slot { position: relative; min-width: 0; flex: 1; }
 .shop-cell { box-sizing: border-box; padding: 0; min-height: 0; min-width: 0; background-color: #1c2422;
     border: 1dp #85734f; white-space: normal; overflow: hidden; }
-.shop-slot .shop-cell { width: 100%; height: 100%; }
+.shop-slot .shop-cell { position: relative; width: 100%; height: 100%; }
 .shop-cell-label { position: absolute; left: 0; right: 0; bottom: 0; color: #f0deae;
     font-size: 12dp; line-height: 12dp; text-align: center; background-color: #171b16e5; padding: 3dp 1dp;
     pointer-events: none; }
@@ -72,7 +78,24 @@
     overflow-y: auto; overflow-x: hidden; border: 1dp #7b574b; background-color: #2d241e; }
 .shop-recovery button { width: 100%; padding: 2dp; margin-bottom: 2dp; white-space: normal;
     font-size: 11dp; line-height: 12dp; }
-.shop-recovery-face { position: relative; height: 127.3dp; margin-bottom: 2dp; border: 1dp #ab7460; }
+.shop-recovery-face { position: relative; height: 140dp; margin-bottom: 2dp; border: 1dp #ab7460; }
+.shop-recovery-empty { height: 140dp; margin: 2dp; box-sizing: border-box;
+    border: 1dp #77594e; border-radius: 4dp; background-color: #241e1a; pointer-events: none; }
+.shop-specialty-rail { width: 39%; height: 100%; display: flex; align-items: flex-start;
+    gap: 7dp; padding-right: 7.3dp; box-sizing: border-box; border-right: 1dp #62533b; }
+.shop-specialty-rail button { display: flex; flex: 1; min-width: 0; flex-direction: column;
+    align-items: center; justify-content: flex-start; white-space: normal; text-align: center;
+    height: 178dp; margin: 0; padding: 7dp 4dp; border: 1dp #8b7049;
+    background-color: #242928; }
+.shop-specialty-rail button:hover, .shop-specialty-rail button:focus-visible { border-color: #efcd83; }
+.shop-specialty-rail button:active { background-color: #51432c; }
+.shop-specialty-rail .shop-specialty-name { font-family: var(--text-display); font-size: 16dp; font-weight: bold; }
+.shop-specialty-rail .card-icon { width: 46dp; height: 46dp; margin: 12dp 0 5dp; }
+.shop-specialty-rail .shop-specialty-random { font-family: var(--text-narrative); font-size: 38dp; height: 46dp; margin: 12dp 0 5dp; }
+.shop-specialty-rail .quiet { font-size: 11dp; }
+.shop-specialty-preview .shop-slot .shop-cell { margin: 0; }
+.shop-specialty-recovery { width: 9.2%; height: 100%; padding: 3dp; box-sizing: border-box;
+    border: 1dp #7b574b; background-color: #2d241e; }
 .shop-recovery .shop-recover.chosen { border-color: #ebcb8a; }
 .shop-offer.chosen .shop-offer-face, .shop-cell.chosen { border-color: #efcd83; background-color: #51432c; }
 .shop-offer.blocked .shop-offer-quote, .shop-unlock.blocked { border-color: #9a7059; }
@@ -80,9 +103,6 @@
 #shop-decision button:active { background-color: #51432c; }
 #shop-decision .valid-target { border-color: #a6bd78; background-color: #3f583a66; }
 #shop-decision .invalid-target { border-color: #986852; background-color: #4b352e99; }
-#shop-decision .drop-hover { border-width: 2dp; color: #fff1d0; }
-#shop-decision .valid-target.drop-hover { border-color: #d9eca1; background-color: #44533499; }
-#shop-decision .invalid-target.drop-hover { border-color: #efb19b; }
 .shop-target-preview { color: #e4c88b; font-size: 12dp; }
 .court-shop #shop-market { width: 46%; }
 .court-shop .shop-offer-face { height: 97dp; padding: 4dp; }
@@ -95,3 +115,39 @@
   text-align: center; padding: 4dp; color: #ece0c4; border-color: #89754f; }
 .court-slot[disabled] { color: #c7bba6; }
 .court-slot strong, .court-slot small { display: block; }
+
+.shop-slot .shop-practice-card { overflow: visible; }
+.shop-practice-pose { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    pointer-events: none; transform: rotate(0deg) scale(1); transition: transform 0.2s cubic-out; }
+.shop-practice-held .shop-practice-pose { transform: rotate(-3deg) scale(1.025); }
+.shop-practice-held .shop-pose-right .shop-practice-pose { transform: rotate(3deg) scale(1.025); }
+/* A successful drop composes new faces. Continue the return pose on those faces. */
+@keyframes shop-untilt-left {
+    from { transform: rotate(-3deg) scale(1.025); }
+    to { transform: rotate(0deg) scale(1); }
+}
+@keyframes shop-untilt-right {
+    from { transform: rotate(3deg) scale(1.025); }
+    to { transform: rotate(0deg) scale(1); }
+}
+.shop-practice-settling .shop-practice-pose { animation: 0.2s cubic-out shop-untilt-left; }
+.shop-practice-settling .shop-pose-right .shop-practice-pose { animation: 0.2s cubic-out shop-untilt-right; }
+.reduce-motion .shop-practice-pose { transition: none; animation: none; }
+
+#shop-candidate-layer, #shop-drag-ghost { position: absolute; left: 0; top: 0; pointer-events: none; }
+#shop-candidate-layer { right: 0; bottom: 0; z-index: 1; }
+#shop-drag-ghost { z-index: 2; display: none; opacity: .55; }
+#shop-candidate-layer *, #shop-drag-ghost * { pointer-events: none; }
+#shop-drag-ghost > .shop-art, .shop-projected-card > .shop-art, .shop-practice-pose > .shop-art {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.shop-ghost-wash { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    border: 2dp #90cbbb; border-radius: 4dp; background-color: #3b897b47; }
+.shop-projected-card, .shop-projected-strip, .shop-projected-pile, .shop-drop-guide {
+    position: absolute; box-sizing: border-box; }
+.shop-projected-card, .shop-projected-strip { border: 1dp #85734f; background-color: #1c2422; }
+.shop-projected-card.staged { border-color: #7fb6a2; }
+.shop-projected-card .shop-slot-mark { text-align: center; padding-top: 50%; }
+.shop-projected-pile { padding: 5dp; overflow: hidden; border: 1dp #ab7460; background-color: #2d241e; }
+.shop-projected-label { color: #eac69d; text-align: center; font-size: 11dp; margin-bottom: 3dp; }
+.shop-drop-guide { border: 2dp #b7e3d7; border-radius: 3dp; background-color: #b7e3d71e; }
+.shop-drop-guide.rejected { border-color: #d97d68; background-color: transparent; }

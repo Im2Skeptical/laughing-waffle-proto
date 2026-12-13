@@ -29,8 +29,6 @@
   <button class="run-reading" id="realm-prestige" data-op="realm-toggle" aria-haspopup="dialog"
     aria-expanded="false" aria-controls="realm-board"></button>
 </div>
-    <button id="run-advance" class="button primary" data-op="run-advance"
-      data-help="Commit time from Live before appointing a Vassal.">Advance Live</button>
     <div id="utility-rail">
       <button id="game-menu" class="button" data-op="pause" aria-haspopup="dialog"
         data-help="Pause here, manage saves and change device preferences.">Save &amp; menu</button>
@@ -43,19 +41,24 @@
   </div>
 </div>
 <div id="map" class="layout-map-body" role="group" aria-label="Regional map" data-help="Select a region. Drag to pan, or use the arrow keys to select a settlement.">
+  <div id="life-map-inset" aria-hidden="true"><div></div></div>
   <div id="markers"></div>
   <div id="coming-dark">
     <button id="chaos-control" class="button" data-op="coming-dark" aria-expanded="false" aria-controls="chaos-panel"
       data-help="Open the Coming Dark. A full Creep meter triggers a Monster Spawn.">
-      <span id="chaos-title">The Coming Dark</span><span id="chaos-badge">Creep</span>
-      <div id="chaos-meter"><div id="chaos-fill"></div></div>
+      <span id="chaos-portrait"></span>
+      <span id="chaos-title">The Coming Dark</span>
+      <span id="chaos-summary"></span>
+      <div id="chaos-meter"><div id="chaos-fill"></div><span id="chaos-badge">Creep</span></div>
+      <span id="chaos-spawn"></span>
     </button>
+    <button id="chaos-collapse" class="button" data-op="coming-dark-summary" aria-expanded="true"
+      aria-controls="chaos-control" aria-label="Collapse the Coming Dark">‹</button>
     <div id="chaos-panel" class="panel" role="region" aria-label="The Coming Dark" tab-index="auto">
       <div id="chaos-details"></div>
     </div>
   </div>
   <div id="committed-feedback" role="status"></div>
-  <div id="legend" class="quiet"><span class="player-key">Your holdings</span> &nbsp; <span class="crown-key">Crown</span> &nbsp; Unheld &nbsp; <span class="creep-key">Creep</span></div>
 </div>
 <!-- mount:settlement -->
 <!-- mount:life -->
@@ -80,6 +83,7 @@
   <button id="dock-vassal" class="tab auxiliary" data-op="life-location" data-help="Show the viewed Vassal’s settlement."
     disabled="" aria-label="Locate Vassal"></button>
   <button id="live" class="tab auxiliary on" data-op="live" data-help="Return to Present (Home).">
+    <span id="outcome-present-rim" aria-hidden="true"></span>
     <span class="present-dial"><span class="present-hand"></span></span><span id="present-label">Present</span>
   </button>
   <button id="life-toggle" class="tab dock-pad pad-left" data-op="life-toggle" data-help="Open the Vassal Life Map." disabled="">
@@ -120,13 +124,15 @@
     <button class="button" data-op="zoom-in" data-help="Zoom in." aria-label="Zoom in">+</button>
     <button class="button" data-op="zoom-reset" data-help="Reset the atlas camera." aria-label="Reset atlas camera">Reset</button>
   </div>
-  <div id="run-controls" role="group" aria-label="Read-only time playback">
-    <button id="run-rewind-fast" class="toggle" data-op="run-speed" data-id="-256" aria-label="Rewind at 256 times speed" data-help="Fast rewind through the timeline.">−256×</button>
-    <button id="run-rewind" class="toggle" data-op="run-speed" data-id="-1" aria-label="Rewind at normal speed" data-help="Rewind one game second per second.">−1×</button>
-    <button id="run-hold" class="toggle" data-op="run-speed" data-id="0" data-help="Hold the viewed second.">Hold</button>
-    <button id="run-forward" class="toggle" data-op="run-speed" data-id="1" aria-label="Play at normal speed" data-help="Play one game second per second.">+1×</button>
-    <button id="run-forward-fast" class="toggle" data-op="run-speed" data-id="256" aria-label="Play at 256 times speed" data-help="Fast forward through the timeline.">+256×</button>
+  <div id="run-controls" role="slider" aria-label="Time lever" aria-valuemin="-4" aria-valuemax="4" aria-valuenow="0"
+    data-help="Push up to play, pull down to rewind. Release near the centre to hold. Arrow keys step the notches.">
+    <div id="run-lever-slot"></div>
+    <div class="run-lever-notch" style="top: 34.1%;"></div>
+    <div class="run-lever-notch centre" style="top: 50%;"></div>
+    <div class="run-lever-notch" style="top: 65.9%;"></div>
+    <div id="run-lever-handle"><div class="hourglass"><div class="cap top"></div><div class="glass left"></div><div class="glass right"></div><div class="cap bottom"></div></div></div>
   </div>
+  <div id="run-lever-label">HOLD</div>
   <div id="graph-calendar">
     <div class="calendar-face">
       <button id="graph-sun" class="calendar-wheel" data-op="graph-sun-step" aria-label="Scrub the Sun wheel"
@@ -158,13 +164,13 @@
 </div>
 <div id="layout-overlay">
 <button id="dock-action" class="button" disabled="disabled">
-  <span class="dock-cap dock-cap-left"></span><span class="dock-cap dock-cap-right"></span>
   <span id="dock-action-symbol" class="dock-symbol"><span class="symbol-head"></span><span class="symbol-body"></span><span class="symbol-link"></span></span>
   <span id="dock-action-label" class="pad-caption"></span>
 </button>
 <!-- mount:outcome -->
 <!-- mount:settlement-overlay -->
 <!-- mount:life-overlay -->
+<div id="life-hud" role="group" aria-label="Vassal status"></div>
 <!-- mount:cards -->
 <div id="realm-shade">
   <div id="realm-board" class="panel" role="dialog" aria-modal="true" aria-labelledby="realm-title">

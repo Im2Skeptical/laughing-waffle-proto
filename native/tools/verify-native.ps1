@@ -196,11 +196,13 @@ function Invoke-AppMatrix($Name, $Game, $Sizes, $Cases, $Blocked) {
 function Invoke-FitMatrix($Name, $Game, $Cases, $Blocked) {
     $variants = [ordered]@{
         '640x360' = @('--size', '640', '360')
+        '892x412' = @('--size', '892', '412')
         'pixel6pro' = @('--device', 'pixel6pro')
         'phone20x9' = @('--device', 'phone20x9')
     }
     foreach ($variant in $variants.Keys) {
         foreach ($case in $Cases) {
+            if ($variant -eq '892x412' -and !$case.fitAt892) { continue }
             $unavailable = if ($Blocked) { $Blocked } elseif ($case.fixture -and !$fixtureReady[$case.fixture]) {
                 "Fixture $($case.fixture) failed."
             }
@@ -320,7 +322,7 @@ try {
             @{ name = 'vassal'; arguments = @('--vassal-smoke', (Join-Path $fixtures 'vassal')); capture = $true; fixture = 'vassal' }
             @{ name = 'territory'; arguments = @('--territory-smoke', (Join-Path $fixtures 'territory.json')); capture = $true; fixture = 'territory' }
             @{ name = 'time-inspection'; arguments = @('--time-inspection-smoke', '--load', (Join-Path $fixtures 'time-inspection.json')); capture = $true; fixture = 'time' }
-            @{ name = 'settlement-depth'; arguments = @('--settlement-smoke', '--load', (Join-Path $fixtures 'settlement-depth.json')); capture = $true; fixture = 'depth' }
+            @{ name = 'settlement-depth'; arguments = @('--settlement-smoke', '--load', (Join-Path $fixtures 'settlement-depth.json')); capture = $true; fixture = 'depth'; fitAt892 = $true }
             @{ name = 'standard-capture'; arguments = @(); capture = $true; success = 'Captured the standard flow.' }
         )
         foreach ($tier in 'silver', 'gold', 'diamond') {
@@ -341,7 +343,7 @@ try {
         @{ name = 'research'; arguments = @('--research-smoke') }
     )
     if (!$Quick) {
-        $fitCases += @($cases | Where-Object { $_.name -in 'life', 'vassal', 'time-inspection', 'last-tenure', 'territorial-loss' })
+        $fitCases += @($cases | Where-Object { $_.name -in 'life', 'vassal', 'time-inspection', 'settlement-depth', 'last-tenure', 'territorial-loss' })
     }
 
     $built = @{}

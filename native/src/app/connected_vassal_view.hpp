@@ -2,11 +2,15 @@
 
 #include "ui/life_map.hpp"
 
+#include <functional>
+#include <string_view>
+
 namespace waffle::connected {
 
-std::string vassalHud(const LifeReading&);
-std::string candidateCards(const LifeReading&, std::string_view selected, bool dossier, bool disabled);
-std::string candidateDetails(const LifeReading&, const LifeCandidate&);
+std::string vassalHud(const LifeReading&, const std::function<std::string(std::string_view)>& icon);
+std::string candidateCards(const LifeReading&, std::string_view selected, bool disabled);
+std::string candidateDossier(const LifeReading&, const LifeCandidate&,
+    const std::function<std::string(std::string_view)>& icon);
 std::string prestigeLedger(const VassalStatus&);
 std::string heirloomInventory(const VassalStatus&, std::string_view section, bool nextPage);
 std::string nodeInspection(const LifeReading&, const LifeNode&);

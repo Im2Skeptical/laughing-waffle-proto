@@ -10,11 +10,6 @@ body { width: 100%; height: 100%; margin: 0; }
 .marker.selected { border-color: #ffda88; color: #fff2c8; }
 .marker.hovered { border-color: #fff0b9; color: #fff2c8; }
 .marker.occluded { visibility: hidden; }
-#legend { position: absolute; bottom: 7dp; left: 7dp; background-color: #20221cf0;
-  padding: 4dp 7dp; border: 1dp #716147; pointer-events: none; white-space: nowrap; }
-.player-key { color: #c3d391; }
-.crown-key { color: #e4b28b; }
-.creep-key { color: #e6a194; }
 #committed-feedback { display: none; position: absolute; left: 7dp; right: 7dp; bottom: 36dp;
   color: #f5dbab; pointer-events: none; }
 #committed-feedback.has-feedback { display: block; }

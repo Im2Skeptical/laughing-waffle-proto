@@ -667,6 +667,27 @@ std::array<PracticeFace, 5> practiceFaces(const RuntimeState& state, const Site&
             const auto cycle = std::ranges::find(card->figures, "activation", &CardFigure::icon);
             face.activation = cycle == card->figures.end() ? card->trigger : cycle->value;
         }
+        if (auto piece = readPieceFace(state, region.cards[i].id, region.cards[i].quality)) {
+            const auto index = slots[i];
+            piece->stock = state.practiceStock[index.value].value_or(0);
+            if (piece->stockCapacity > 0)
+                piece->stockCapacity = stock::stock_capacity(state, site, index, workers[i].scholar);
+            piece->workers = workers[i].tokens;
+            if (piece->producesStock || piece->category == "influence" || def.charge)
+                piece->workerMultiplier = std::round((1 + workers[i].effective * piece->workerBonus) * 100) / 100;
+            if (def.charge) {
+                piece->charge = face.charge;
+                piece->chargeThreshold = face.threshold;
+                piece->fill = std::min(1.0, face.charge / std::max(1.0, face.threshold));
+            }
+            if (piece->category == "influence")
+                piece->allegiance = face.allegiance == "crown" ? "crown" : "player";
+            if (piece->producesStock) {
+                const auto support = readPracticeSupport(state, site, i, workers[i].scholar);
+                face.multipliers = std::pair{support.output, support.capacity};
+            }
+            face.piece = std::move(piece);
+        }
     }
 
     if (!site.detailedState.practiceActivationTrace || state.hot.tSec == 0) return result;
@@ -847,7 +868,12 @@ StructureReading readSettlementStructures(const RuntimeState& state, const Site&
             b.details.push_back({"upkeep-" + std::to_string(b.details.size()), "Upkeep", cost(state, input),
                 timing + (def.upkeep->disables ? " · missed upkeep suspends modifiers" : "")});
         }
-        result.buildings.push_back(std::move(b));
+        if (auto piece = readPieceFace(state, b.id, {}, cell.qualityBonus.value_or(0))) {
+            piece->completedCycles = b.completedCycles;
+            piece->inactive = cell.construction.has_value() || cell.upkeepActive == false;
+            b.face = std::move(*piece);
+        }
+                result.buildings.push_back(std::move(b));
     }
     return result;
 }

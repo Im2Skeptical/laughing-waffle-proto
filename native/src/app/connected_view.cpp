@@ -8,10 +8,12 @@
 #endif
 
 #include <RmlUi/Core/Elements/ElementFormControl.h>
+#include <RmlUi/Core/StyleSheetContainer.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <set>
 #include <utility>
 
 namespace waffle::connected {
@@ -20,6 +22,97 @@ namespace {
 using Colour = std::array<Uint8, 4>;
 
 using namespace markup;
+
+bool fileExists(const std::string& path)
+{
+    SDL_PathInfo info{};
+    return SDL_GetPathInfo(path.c_str(), &info) && info.type == SDL_PATHTYPE_FILE && info.size > 0;
+}
+
+struct SystemFace {
+    std::string path;
+    Rml::Style::FontStyle style;
+    Rml::Style::FontWeight weight;
+};
+
+// The browser asks for Georgia. Windows draws Georgia, and Android aliases it
+// to the system serif (Noto Serif), so native reads the same installed files.
+std::vector<SystemFace> systemSerif()
+{
+    std::vector<SystemFace> faces;
+    using Style = Rml::Style::FontStyle;
+    using Weight = Rml::Style::FontWeight;
+#if defined(_WIN32)
+    const char* windows = SDL_getenv("WINDIR");
+    const auto dir = std::string(windows && *windows ? windows : "C:/Windows") + "/Fonts/";
+    faces = {{dir + "georgia.ttf", Style::Normal, Weight::Normal}, {dir + "georgiab.ttf", Style::Normal, Weight::Bold},
+        {dir + "georgiai.ttf", Style::Italic, Weight::Normal}, {dir + "georgiaz.ttf", Style::Italic, Weight::Bold}};
+#elif defined(__ANDROID__)
+    // Map Georgia to Android's configured serif at weights 400/700. The
+    // named Noto Serif files cover devices with no readable serif alias.
+    std::size_t size = 0;
+    const std::unique_ptr<void, decltype(&SDL_free)> data(SDL_LoadFile("/system/etc/fonts.xml", &size), SDL_free);
+    const std::string xml = data ? std::string(static_cast<const char*>(data.get()), size) : std::string{};
+    if (const auto start = xml.find("<family name=\"serif\""); start != std::string::npos) {
+        const auto end = xml.find("</family>", start);
+        for (auto at = xml.find("<font", start); at < end; at = xml.find("<font", at + 1)) {
+            const auto open = xml.find('>', at), close = xml.find('<', open);
+            if (open >= end || close > end) break;
+            auto file = xml.substr(open + 1, close - open - 1);
+            constexpr const char* blank = " \t\r\n";
+            file.erase(0, file.find_first_not_of(blank));
+            file.erase(file.find_last_not_of(blank) + 1);
+            const auto attributes = xml.substr(at, open - at);
+            const bool italic = attributes.find("style=\"italic\"") != std::string::npos;
+            const bool bold = attributes.find("weight=\"700\"") != std::string::npos;
+            if (file.empty() || (!bold && attributes.find("weight=\"400\"") == std::string::npos)) continue;
+            faces.push_back({"/system/fonts/" + file, italic ? Style::Italic : Style::Normal, bold ? Weight::Bold : Weight::Normal});
+        }
+    }
+    faces.insert(faces.end(), {{"/system/fonts/NotoSerif-Regular.ttf", Style::Normal, Weight::Normal},
+        {"/system/fonts/NotoSerif.ttf", Style::Normal, Weight::Normal},
+        {"/system/fonts/NotoSerif-Bold.ttf", Style::Normal, Weight::Bold},
+        {"/system/fonts/NotoSerif-Italic.ttf", Style::Italic, Weight::Normal},
+        {"/system/fonts/NotoSerif-BoldItalic.ttf", Style::Italic, Weight::Bold}});
+#endif
+    return faces;
+}
+
+void loadFonts()
+{
+    using Style = Rml::Style::FontStyle;
+    using Weight = Rml::Style::FontWeight;
+    const std::array lato{
+        SystemFace{"ui/LatoLatin-Regular.ttf", Style::Normal, Weight::Normal},
+        SystemFace{"ui/LatoLatin-Bold.ttf", Style::Normal, Weight::Bold},
+    };
+    for (const auto& face : lato)
+        if (!Rml::LoadFontFace(gameAssetPath(face.path), "Lato", face.style, face.weight, &face == &lato.front()))
+            throw std::runtime_error("Could not load native UI font " + face.path);
+    for (const auto* file : {"ui/WaffleTitlingSC-Regular.ttf", "ui/WaffleTitlingSC-Bold.ttf"})
+        if (!Rml::LoadFontFace(gameAssetPath(file), "Titling", Rml::Style::FontStyle::Normal))
+            throw std::runtime_error("Could not load the titling face");
+    std::set<std::string> paths;
+    std::set<std::pair<Style, Weight>> styles;
+    std::string serif;
+    for (const auto& face : systemSerif()) {
+        const auto style = std::pair(face.style, face.weight);
+        if (paths.contains(face.path) || styles.contains(style) || !fileExists(face.path)) continue;
+        if (!Rml::LoadFontFace(face.path, "Georgia", face.style, face.weight)) continue;
+        paths.insert(face.path);
+        styles.insert(style);
+        if (!serif.empty()) serif += ", ";
+        serif += face.path;
+    }
+    if (serif.empty()) {
+        // No system serif: Libron's plain faces stand in for Georgia.
+        for (const auto* file : {"ui/WaffleTitling-Regular.ttf", "ui/WaffleTitling-Bold.ttf"})
+            if (!Rml::LoadFontFace(gameAssetPath(file), "Georgia", Style::Normal))
+                throw std::runtime_error(std::string("Could not load narrative fallback ") + file);
+        serif = "bundled Waffle Titling Regular, Bold";
+    }
+    SDL_LogDebug(SDL_LOG_CATEGORY_APPLICATION, "Native narrative (Georgia): %s", serif.c_str());
+}
 
 bool contains(SDL_FRect rect, SDL_FPoint p)
 {
@@ -71,14 +164,58 @@ std::string View::documentMarkup(const std::string& path, const std::string& atl
     return rml;
 }
 
+void View::setBaseStyleSheet(const Rml::StyleSheetContainer& sheet)
+{
+    baseStyleSheet_ = Rml::MakeShared<Rml::StyleSheetContainer>();
+    baseStyleSheet_->MergeStyleSheetContainer(sheet);
+    activeTextEffectSheet_ = nullptr;
+    updateTextEffects();
+}
+
+void View::updateTextEffects()
+{
+    // RmlUi instances font effects at stylesheet parse time, with no context
+    // density. Feed it already-resolved pixels and reuse each rounded palette.
+    std::string css;
+    const auto effect = [&](std::string_view selectors, std::string_view name,
+                            std::initializer_list<float> lengths, std::string_view colour) {
+        css += selectors;
+        css += " { font-effect: ";
+        css += name;
+        css += '(';
+        for (const auto length : lengths) {
+            const auto px = std::lround(length * density_);
+            css += std::to_string(name == "outline" ? std::max(1L, px) : px) + "px ";
+        }
+        css += colour;
+        css += "); }\n";
+    };
+    // Canvas strokes are centered. RmlUi outlines extend outward from the ink.
+    effect(".crest-text", "outline", {1.f}, "#0b0c0b");
+    effect(".crest-tab-text", "outline", {.75f}, "#1a0b0b");
+    effect(".crest-bag-count", "outline", {.75f}, "#101314");
+    effect(".fn", "outline", {.75f}, "#221b14");
+    effect(".fn.f-allegiance", "outline", {1.f}, "#151a20");
+    effect(".choice-face-label", "outline", {1.f}, "#111714");
+    effect(".time-coin span", "outline", {.75f}, "#101916");
+    // Pixi shadows at the default 30-degree angle, distance 3u and 2u.
+    effect(".tablet-after", "shadow", {1.299f, .75f}, "#000000b3");
+    effect(".level-banner-title", "shadow", {.866f, .5f}, "#000000cc");
+
+    auto& sheet = textEffectSheets_[css];
+    if (!sheet) sheet = Rml::Factory::InstanceStyleSheetString(css);
+    if (!sheet) throw std::runtime_error("Could not load fitted font effects");
+    if (sheet.get() == activeTextEffectSheet_) return;
+    activeTextEffectSheet_ = sheet.get();
+    document_->SetStyleSheetContainer(baseStyleSheet_->CombineStyleSheetContainer(*sheet));
+}
+
 View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Selection& selection, Shell& shell,
            Artwork art, SdlRmlRenderer& bridge, const layout::PhonePreset* phonePreset)
     : context_(context), renderer_(renderer), bridge_(bridge), session_(session), selection_(selection), shell_(shell),
       sprites_(std::move(art.sprites)), crests_(std::move(art.crests)), phonePreset_(phonePreset)
 {
-    if (!Rml::LoadFontFace(gameAssetPath("ui/LatoLatin-Regular.ttf"), "Lato", Rml::Style::FontStyle::Normal,
-            Rml::Style::FontWeight::Auto, true))
-        throw std::runtime_error("Could not load native UI font");
+    loadFonts();
     auto model = context_.CreateDataModel("connected");
     if (!model || !model.Bind("clock", &currentClock_) || !model.Bind("status", &currentStatus_) ||
         !model.Bind("progress", &currentProgress_))
@@ -87,6 +224,7 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
     const auto rml = documentMarkup(gameAssetPath("ui/connected.rml"), art.css);
     document_ = context.LoadDocumentFromMemory(rml, "connected.rml");
     if (!document_) throw std::runtime_error("Could not load the connected view");
+    setBaseStyleSheet(*document_->GetStyleSheetContainer());
     loadPresentationText(gameAssetPath("ui/presentation.json"));
 #if WAFFLE_DEVELOPMENT
     development_ = std::make_unique<DevelopmentUi>(*this, rml, std::move(art.css));
@@ -121,6 +259,7 @@ View::View(Rml::Context& context, SDL_Renderer* renderer, Session& session, Sele
 View::~View()
 {
     if (shellGate_) bridge_.ReleaseTexture(*shellGate_);
+    if (lifeGate_) bridge_.ReleaseTexture(*lifeGate_);
     if (mapCursor_) SDL_SetCursor(SDL_GetDefaultCursor());
     document_->RemoveEventListener(Rml::EventId::Click, this);
     document_->RemoveEventListener(Rml::EventId::Change, this);
@@ -134,6 +273,8 @@ void View::releaseTerrain()
     crests_.release();
     if (shellGate_) bridge_.ReleaseTexture(*shellGate_);
     shellGate_.reset();
+    if (lifeGate_) bridge_.ReleaseTexture(*lifeGate_);
+    lifeGate_.reset();
 }
 
 Rml::Element& View::element(const char* id) const
@@ -234,6 +375,7 @@ void View::syncWindow()
     const auto scale = std::min((end.x - start.x) / layout::designWidth, (end.y - start.y) / layout::designHeight);
     density_ = scale * layout::designUnitsPerDp;
     context_.SetDensityIndependentPixelRatio(density_);
+    updateTextEffects();
     const auto displayScale = phonePreset_ ? phonePreset_->displayScale : SDL_GetWindowDisplayScale(window);
     SDL_Log("Viewport %dx%d px, scale %.3f px/dp (display %.3f), safe %.0f,%.0f-%.0f,%.0f",
         width, height, density_, displayScale, start.x, start.y, end.x, end.y);
@@ -249,11 +391,15 @@ void View::syncWindow()
     frame.SetProperty("top", number(std::floor((end.y - start.y - frameHeight) / 2.f)) + "px");
     frame.SetProperty("width", number(frameWidth) + "px");
     frame.SetProperty("height", number(frameHeight) + "px");
+    // Browser getCrestLayout: the Vassal crest grows (up to 1.3x) so its numerals stay at least 11 CSS px.
+    const auto cssPerUnit = scale / std::max(displayScale, .01f);
+    const auto crestScale = std::clamp(11.f / (24.f * cssPerUnit), 1.f, 1.3f);
+    element("life-hud").SetProperty("font-size", number(5.f * crestScale, 3) + "dp");
     auto& compass = element("graph-calendar");
     const auto diameter = number(std::round(frameWidth * .11f)) + "px";
     compass.SetProperty("width", diameter);
     compass.SetProperty("height", diameter);
-    markersDirty_ = markerSizesDirty_ = true;
+    markersDirty_ = markerSizesDirty_ = pieceFacesDirty_ = true;
     updateLayout();
 }
 
@@ -264,8 +410,8 @@ bool View::overMap(SDL_FPoint point) const
         (settlementReadingOpen_ && contains(bounds("settlement-reading"), point))) return false;
     if (lifeModal_ == "world") return !overGraphInspector(point);
     if (!lifeModal_.empty()) return false;
-    return !contains(bounds("coming-dark"), point) && !contains(bounds("map-tools"), point) &&
-        !contains(bounds("legend"), point) &&
+    return !contains(bounds("coming-dark"), point) && !contains(bounds("chaos-collapse"), point) &&
+        !contains(bounds("map-tools"), point) &&
         (!settlementScreen_ || garrisonChoosing_ || lifeOpen_) &&
         !(document_->IsClassSet("settlement-selected") && !lifeOpen_ && contains(bounds("panel"), point)) &&
         !(lifeAtlas_ && document_->IsClassSet("life-choosing") && contains(bounds("life-candidate-rail"), point)) &&
@@ -373,9 +519,9 @@ void View::positionMarkers()
     auto& placed = mapObstacles_;
     placed.clear();
     placed.reserve(markers.GetNumChildren() * 2 + 3);
-    placed.push_back(bounds("legend"));
     placed.push_back(bounds("map-tools"));
     placed.push_back(bounds("coming-dark"));
+    placed.push_back(bounds("chaos-collapse"));
     float visibleRight = area.x + area.w;
     if (!lifeOpen_ && !selection_.region.empty() && (!settlementScreen_ || garrisonChoosing_)) {
         auto& reader = element("panel");
@@ -388,19 +534,23 @@ void View::positionMarkers()
     crests_.position(map_, area, *snapshot, shapes, selection_.region, hoveredRegion_, density_, visibleRight, placed,
         overlayVisible_ && overlayTab_ == GraphTab::resources, overlayVisible_ && overlayTab_ == GraphTab::chaos);
     positionRegionalOverlay();
-    const auto priority = [&](const Region& region) {
+    const auto priority = [&](const Region& region, std::size_t index) {
         if (region.id == selection_.region) return 0;
         if (region.id == hoveredRegion_) return 1;
-        if (region.id == snapshot->capital || region.holder == Holder::player) return 2;
-        return region.holder == Holder::monster ? 3 : 4;
+        if (lifeAtlas_ && std::ranges::find(lifeTargets_, index) != lifeTargets_.end()) return 2;
+        return 3;
     };
-    for (int tier = 0; tier < 5; ++tier) {
+    for (int tier = 0; tier < 4; ++tier) {
         for (int i = 0; i < markers.GetNumChildren(); ++i) {
             const auto index = static_cast<std::size_t>(i);
             const auto& region = snapshot->regions[index];
-            if (priority(region) != tier) continue;
+            if (priority(region, index) != tier) continue;
             auto& marker = *markers.GetChild(i);
             marker.SetClass("hovered", region.id == hoveredRegion_);
+            if (tier == 3) {
+                marker.SetClass("occluded", true);
+                continue;
+            }
             const auto point = map_.project(shapes[index].label, area);
             const auto size = marker.GetBox().GetSize(Rml::BoxArea::Border);
             const bool pinned = tier < 2;
@@ -550,7 +700,8 @@ void View::refresh()
     }
     if (snapshot && lifeOpen_) refreshLife(*snapshot);
     const bool atlasVisible = !settlementScreen_ || garrisonChoosing_;
-    refreshRegionalOverlay(snapshot, shell_.screen() == Screen::game && !lifeOpen_ && atlasVisible &&
+    const auto visibleGraphTab = session_.previousPreview() ? previousGraphTab_ : graphTab_;
+    refreshRegionalOverlay(snapshot, visibleGraphTab != GraphTab::population && shell_.screen() == Screen::game && !lifeOpen_ && atlasVisible &&
         !session_.opening() && !loadingVisible_);
     if (((!lifeOpen_ && atlasVisible) || lifeAtlas_) && (map_.animate(now_, reduced_) || markersDirty_)) {
         positionMarkers();
@@ -575,8 +726,9 @@ void View::prepareFrame()
     if (openingTour_ && shell_.screen() == Screen::game && runFrameAt_)
         openingElapsed_ += static_cast<double>(std::min<Uint64>(now_ - runFrameAt_, 100)) / 1000.;
     if (runFrameAt_ && shell_.screen() == Screen::game && !dialog_ && !shownOutcome_ && !cardOverlayOpen() &&
-        helpPage_ == HelpPage::closed && !openingTour_ && (session_.playbackRate() || session_.followingForecast())) {
+        helpPage_ == HelpPage::closed && !openingTour_ && (session_.playbackControl() != 0 || session_.followingForecast())) {
         const auto requested = session_.requested();
+        session_.setPlaybackSpan(graphWindow_.span());
         session_.updatePlayback(static_cast<double>(std::min<Uint64>(now_ - runFrameAt_, 100)) / 1000.);
         if (session_.requested() != requested && session_.requested()) focusSecond(*session_.requested());
     }
@@ -612,7 +764,19 @@ void View::prepareFrame()
             element("layout-dock").SetClass("timeline-backdrop", backdrop);
         }
         refreshHelp();
+        updateDecisionClose();
+        const bool showPassage = screen == Screen::game && !dialog_ && helpPage_ == HelpPage::closed;
+        if (showPassage) {
+            if (outcomePassage_) updatePassage(outcomePassage_, true);
+            else if (!cardOverlayOpen()) updatePassage(recapPassage_, false);
+        }
+        prepareOutcomeGuidance();
         updateLayout();
+        if (showPassage) {
+            if (outcomePassage_) layoutPassageDigits(*outcomePassage_, true);
+            else if (recapPassage_ && !cardOverlayOpen()) layoutPassageDigits(*recapPassage_, false);
+        }
+        fitPieceFaces();
         if (slotBook(screen)) {
             auto& book = element("slot-scroll");
             auto& cue = element("slot-scroll-cue");
@@ -666,6 +830,7 @@ void View::drawFrame()
     const bool game = screen == Screen::game;
     const bool showRun = game && !loadingVisible_;
     const bool drawDockCalendar = dockActionSlot_ != DockActionSlot::lowerRight && !document_->IsClassSet("life-dock-covered");
+    outcomeGuidance_.endpoint.reset();
     const auto frame = bounds("layout-frame");
     colour(renderer_, {23, 30, 30, 255});
     SDL_RenderFillRect(renderer_, &frame);
@@ -676,7 +841,7 @@ void View::drawFrame()
             !session_.previewing() && drag_ != Drag::graph && !shownOutcome_,
             graphics_, lifeAtlas_ ? lifeTargets_ : garrisonHighlights_,
             overlayVisible_ && overlayTab_ == GraphTab::resources,
-            session_.playbackRate() != 0 || session_.followingForecast()};
+            session_.playbackControl() != 0 || session_.followingForecast()};
         const bool pressed = drag_ == Drag::map && !moved_ && pressedRegion_ == hoveredRegion_;
         const bool worldDecision = lifeModal_ == "world";
         const auto& selected = worldDecision ? lifeTarget_ : selection_.region;
@@ -716,7 +881,13 @@ void View::drawFrame()
     context_.Render();
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
     SDL_SetRenderClipRect(renderer_, nullptr);
-    if (showRun && outcomeProjected_ && !dialog_ && helpPage_ == HelpPage::closed) drawOutcomeClock();
+    if (showRun && !dialog_ && helpPage_ == HelpPage::closed) {
+        if (outcomePassage_) {
+            drawPassage(*outcomePassage_, true);
+            drawOutcomeGuidance();
+        }
+        else if (recapPassage_ && lifeOpen_ && !cardOverlayOpen()) drawPassage(*recapPassage_, false);
+    }
     if (showRun && !shownOutcome_ && !shopOpen_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
         drawGraph();
         if (drawDockCalendar) drawCalendar();

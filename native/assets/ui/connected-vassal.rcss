@@ -2,7 +2,7 @@
 #life-screen { display: none; left: .7%; width: 98.6%; box-sizing: border-box; }
 #life-route { display: none; position: absolute; left: 0; right: 0; top: 0; bottom: 0; border: 1dp #877050;
   overflow: hidden; clip: always; }
-#life-screen.with-hud #life-route { top: 11%; }
+#life-screen.with-hud #life-route { top: 10%; }
 #life-screen.with-route #life-route { display: block; }
 #life-screen.atlas-decision, #life-screen.choosing { pointer-events: none; }
 #life-screen.atlas-decision #life-route, #life-screen.choosing #life-route { display: none; }
@@ -21,8 +21,12 @@
 .next-choice-card strong { color: #f2d7a5; margin-bottom: 3dp; }
 .next-choice-card span { font-size: 12dp; line-height: 13dp; }
 .next-choice-card small { color: #e1a28b; }
-#life-hud { display: none; position: absolute; left: 0; right: 0; top: 0; height: 9%; }
-#life-screen.with-hud #life-hud { display: block; pointer-events: auto; }
+/* Crest pivot: stage x 712; font-size comes from View::syncWindow. The crest
+   follows the decision mount so the decision scrim and frame sit below it. */
+#layout-overlay #life-hud { display: none; position: absolute; left: 356dp; top: 7.2%; width: 0; height: 0;
+  font-size: 5dp; pointer-events: none; }
+.life-open #layout-frame:not(.shell-cover) #life-hud.shown { display: block; }
+#life-hud .crest [data-help] { pointer-events: auto; }
 #life-inspector { display: none; position: absolute; left: 4%; top: 28%; width: 28%; max-height: 39%;
   box-sizing: border-box; overflow-y: auto; overflow-x: hidden; padding: 6dp 8dp;
   background-color: #232921f7; z-index: 3; pointer-events: auto; }
@@ -78,25 +82,39 @@ button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
 .candidate-signature { color: #eacb8c; }
 .life-candidate-stat { color: #dbe3bd; }
 
-/* Chronicle identity follows the full-width route above the body. */
-.vassal-hud { position: relative; height: 100%; display: flex; align-items: center; gap: 7dp; padding: 0 7dp;
-  background-color: #25271e; box-sizing: border-box; font-size: 12dp; }
-.vassal-lintel { position: absolute; left: 0; right: 0; bottom: 0; height: 5dp; pointer-events: none;
-  decorator: image(/images/dark-fantasy/chronicle-hud-frames-v1/lintel-mid.png fill); }
-.vassal-hud-head { display: flex; align-items: center; height: 100%; gap: 5dp; white-space: nowrap; }
-.vassal-hud-head h2 { font-size: 15dp; }
-.vassal-hud-portrait-button { width: 32dp; height: 100%; box-sizing: border-box; }
-.vassal-hud-portrait { width: 100%; height: 100%; }
-.vassal-hud-portrait-button, .vassal-relic { padding: 0; min-width: 0; min-height: 0; }
-.vassal-ledger-button { padding: 0 5dp; min-width: 0; min-height: 25dp; color: #f4d18c; }
-.vassal-exp { white-space: nowrap; color: #f4d18c; }
-.vassal-exp .progress { height: 3dp; margin-top: 1dp; }
-.vassal-stats { display: flex; gap: 6dp; }
-.vassal-stats span { white-space: nowrap; }
-.vassal-stats strong, .vassal-effect strong { color: #f7dfac; }
-.vassal-heirlooms { display: flex; align-items: center; gap: 3dp; }
-.vassal-relic-image { width: 21dp; height: 19dp; line-height: 19dp; color: #c5a56b; text-align: center; }
-.vassal-goal { flex: 1; min-width: 0; color: #cdd5a9; max-height: 100%; overflow: hidden; }
+/* Chronicle crest (vassal-life-hud-pixi.js). 1em is 10 browser stage units. */
+.crest, .crest div, .crest .button { position: absolute; }
+.crest { left: 0; top: 0; width: 0; height: 0; font-family: var(--text-narrative); color: #e6dcc4; }
+.crest .button { font-size: 1em; padding: 0; min-width: 0; min-height: 0; border-width: 0;
+  background-color: transparent; }
+.crest .button:hover, .crest .button:active, .crest .button.key-down { background-color: transparent; }
+.crest .button:focus-visible { background-color: #f4ce8424; }
+.crest-art, .crest-slice, .crest-lintel, .crest-rod, .crest-socket, .crest-glow, .crest-text { pointer-events: none; }
+.crest-slice, .crest-lintel { overflow: hidden; clip: always; }
+.crest-portrait { border-radius: 4.5em; }
+.crest-portrait-art { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.crest-portrait:hover .crest-portrait-art { image-color: #fff4dc; }
+.crest-rod { background-color: #c5a366; }
+.crest-glow { border-radius: 1.4em; background-color: #ffb3476b; }
+.crest-text { white-space: nowrap; overflow: hidden; font-weight: bold; }
+.crest-text span { font-size: 2em; }
+.crest-level { text-align: right; color: #f1d79a; }
+.crest-prestige span { font-size: 2.6em; color: #c5a366; font-weight: normal; }
+.crest-income-value { text-align: center; color: #b6ce92; }
+.crest-income-value span { font-family: var(--text-display); font-size: 2.6em; }
+/* Georgia's line box is taller than its figures; let it overhang the plaque cut. */
+.crest-stat-value { text-align: center; overflow: visible; }
+.crest-stat-value span { font-size: 2.4em; }
+.crest-bag-count { text-align: right; color: #c5a366; }
+.crest-bag-count span { font-size: 1.8em; }
+.crest-tab-text { text-align: center; }
+.crest-icon .card-icon { position: absolute; left: 0; top: 0; width: 100%; height: 100%; margin: 0; }
+.crest-socket-well { left: .4em; top: .4em; right: .4em; bottom: .4em; border-radius: 2.7em; background-color: #121513eb; }
+.crest-socket-ring { left: 0; top: 0; right: 0; bottom: 0;
+  decorator: image(/images/dark-fantasy/class-picker-frames-v1/socket.png fill); }
+.crest-heirloom-art { left: .6em; top: .6em; right: .6em; bottom: .6em; }
+.crest-heirloom:hover .crest-heirloom-art, .crest-pendant:hover .crest-slice div { image-color: #fff4dc; }
+.crest-stat:hover .crest-art { image-color: #fff4dc; }
 
 /* Common decision stage. The world variant leaves the map viewport uncovered. */
 #layout-overlay #life-overlay { display: none; position: absolute; left: 0; right: 0; top: 0; bottom: 0;
@@ -106,31 +124,56 @@ button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
   background-color: #0b0d0b9e; pointer-events: auto; }
 #life-overlay.founder #life-scrim, #life-overlay.dossier #life-scrim { top: 0; }
 #life-tableau { position: absolute; left: 1.8%; right: 1.8%; top: 12.4%; bottom: 22%;
-  box-sizing: border-box; border: 4dp #57452c; border-radius: 6dp; background-color: #22261e;
+  box-sizing: border-box; border: 4dp transparent; background-color: transparent;
+  decorator: stone-studs border-box; image-color: #242928;
   pointer-events: auto; }
-.life-frame-top, .life-frame-bottom, .life-frame-left, .life-frame-right,
-.life-frame-tl, .life-frame-tr, .life-frame-bl, .life-frame-br { position: absolute; pointer-events: none; }
-.life-frame-top, .life-frame-bottom { left: 10dp; right: 10dp; height: 8dp; }
-.life-frame-left, .life-frame-right { top: 10dp; bottom: 10dp; width: 8dp; }
-.life-frame-top { top: -5dp; decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-edge-top.png fill); }
-.life-frame-bottom { bottom: -5dp; decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-edge-bottom.png fill); }
-.life-frame-left { left: -5dp; decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-edge-left.png fill); }
-.life-frame-right { right: -5dp; decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-edge-right.png fill); }
-.life-frame-tl, .life-frame-tr, .life-frame-bl, .life-frame-br { width: 17dp; height: 17dp; }
-.life-frame-tl { left: -5dp; top: -5dp; decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-corner-tl.png fill); }
-.life-frame-tr { right: -5dp; top: -5dp; decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-corner-tr.png fill); }
-.life-frame-bl { left: -5dp; bottom: -5dp; decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-corner-bl.png fill); }
-.life-frame-br { right: -5dp; bottom: -5dp; decorator: image(/images/dark-fantasy/class-picker-frames-v1/window-corner-br.png fill); }
+#life-close-outline { display: none; position: absolute; box-sizing: border-box;
+  border: 3dp #c29d64; border-radius: 9dp; background-color: #292f2bc9; pointer-events: none; }
+#life-overlay.closing #life-close-outline { display: block; }
+#life-overlay.closing #life-tableau, #life-overlay.closing #life-tableau *, #life-overlay.closing #life-scrim {
+  pointer-events: none; focus: none; }
+#life-overlay.closing.close-outline-only #life-tableau { visibility: hidden; }
+.life-pending-progress { position: relative; overflow: hidden; }
+.life-pending-gleam { position: absolute; top: 0; bottom: 0; left: 0; right: 0;
+  pointer-events: none; animation: 1.416s linear infinite life-pending-gleam; }
+.life-pending-gleam span { display: block; width: 4dp; height: 100%; background-color: #ffdda1; }
+@keyframes life-pending-gleam { from { transform: translateX(-4dp); } to { transform: translateX(100%); } }
+.reduce-motion .life-pending-gleam { display: none; }
+/* All trim is paint. The transparent border keeps the existing content inset. */
+#life-window-rim { display: none; left: -4dp; top: -4dp; right: -4dp; bottom: -4dp; }
+#life-overlay.founder #life-window-rim, #life-overlay.dossier #life-window-rim,
+#life-overlay.development #life-window-rim { display: block; }
+#life-overlay.founder #life-tableau, #life-overlay.dossier #life-tableau,
+#life-overlay.development #life-tableau { decorator: stone-fill padding-box; image-color: #101314; }
+#life-overlay.development.class-warrior #life-tableau { image-color: #3b1f1d; }
+#life-overlay.development.class-scholar #life-tableau { image-color: #1b2438; }
+#life-overlay.class-warrior #life-window-rim .rim-ink { image-color: #ffc9b8; }
+#life-overlay.class-scholar #life-window-rim .rim-ink { image-color: #bfd0ff; }
 #life-tableau-title { position: absolute; left: 2%; top: -12dp; margin: 0; padding: 4dp 14dp;
-  background-color: #4c3d28; border: 1dp #b3915d; border-radius: 3dp; color: #f4d7a2; }
+  background-color: transparent; border: 1dp transparent; decorator: stone-edge border-box; image-color: #333833; color: #f4d7a2; }
+/* The title uses a restrained version of the Life Map family's rim colour. */
+#life-tableau-title[data-family=training], #life-tableau-title[data-family=discovery],
+#life-tableau-title[data-family=campaign], #life-tableau-title[data-family=challenge],
+#life-tableau-title[data-family=practiceReform], #life-tableau-title[data-family=philosopherFounding],
+#life-tableau-title[data-family=removePractice] { decorator: stone-surface(fine #a46fc4) border-box; color: #deb7f1; }
+#life-tableau-title[data-family=development], #life-tableau-title[data-family=classMarket],
+#life-tableau-title[data-family=knowledgeShop] { decorator: stone-surface(fine #5e9bcf) border-box; color: #add5f3; }
+#life-tableau-title[data-family=crisis], #life-tableau-title[data-family=warlordFounding],
+#life-tableau-title[data-family=monsterHunt] { decorator: stone-surface(fine #ca5b5b) border-box; color: #f0ad9e; }
+#life-tableau-title[data-family=crossroads], #life-tableau-title[data-family=housingShop] {
+  decorator: stone-surface(fine #62ad82) border-box; color: #b0dfba; }
+#life-tableau-title[data-family=legacy], #life-tableau-title[data-family=legacyPlus] {
+  decorator: stone-surface(fine #8a86d1) border-box; color: #c5c2f4; }
 #life-tableau-close { position: absolute; right: 2%; top: 4dp; min-height: 24dp; z-index: 2; }
 #life-tableau-body { position: absolute; top: 28dp; bottom: 42dp; left: 2%; right: 2%;
   overflow-y: auto; overflow-x: hidden; clip: always; }
+#life-overlay.specialty #life-tableau-title { font-size: 15dp; padding: 4dp 8dp; }
+#life-overlay.specialty #life-tableau-body { top: 64dp; bottom: 12dp; }
 #life-tableau-actions { position: absolute; left: 2%; right: 2%; bottom: 6dp; height: 31dp;
   display: flex; align-items: stretch; justify-content: flex-end; gap: 5dp; pointer-events: none; }
 #life-tableau-actions button { pointer-events: auto; min-height: 0; margin: 0; white-space: normal; text-align: center; }
 #life-overlay.world #life-scrim { display: none; }
-#life-overlay.world #life-tableau { background-color: transparent; pointer-events: none; }
+#life-overlay.world #life-tableau { decorator: none; border-color: #57452c; pointer-events: none; }
 #life-overlay.world #life-tableau-body { left: 2%; right: 61%; bottom: 8dp;
   background-color: #22261efc; padding: 4dp; pointer-events: auto; }
 #life-overlay.world #life-tableau-close { pointer-events: auto; }
@@ -141,22 +184,42 @@ button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
 #map.life-atlas .marker.life-target { border: 2dp #cad698; color: #faf3cc; }
 #map.life-atlas .marker.life-target.selected { border-color: #ffda88; }
 #map.life-world { top: 23%; bottom: 34%; left: 40.5%; width: 56%; }
-#map.life-world #coming-dark, #map.life-world #legend, #map.life-world #region-return { display: none; }
+#life-map-inset { display: none; }
+#map.life-world.crossroads-world #life-map-inset { display: block; position: absolute; top: 0; bottom: 0; left: 0; right: 0;
+  box-sizing: border-box; border: 3dp #131b1bc0; pointer-events: none; }
+#life-map-inset div { position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+  border: 1dp #59665f9e; pointer-events: none; }
+#map.life-world #coming-dark, #map.life-world #region-return { display: none; }
 #life-overlay.founder #life-tableau-body,
 #life-overlay.ledger #life-tableau-body { bottom: 8dp; }
-#life-overlay.recap #life-tableau { left: 25.25%; right: 25.25%; top: 9%; bottom: 24.4%; }
-#life-overlay.recap #life-tableau-title, #life-overlay.development #life-tableau-title {
-  left: 8%; right: 8%; top: 3dp; padding: 1dp 3dp; text-align: center; background-color: transparent; border: 0; }
+/* vassal-resolution-recap-pixi.js is 1200 units wide from below the crest and
+   runs over the graph strip. Native docks draw above the Life overlay, so the
+   recap stops at the dock and its clock overlaps the counters as the browser's
+   does (counters at 308 of a 342-unit mechanism). */
+#life-overlay.recap #life-tableau { left: 25.25%; right: 25.25%; top: 20.6%; bottom: 23.4%;
+  decorator: stone-recap border-box; image-color: #242928; }
+#life-overlay.recap #life-tableau-title {
+  left: 8%; right: 8%; top: 3dp; padding: 1dp 3dp; text-align: center; background-color: transparent; border: 0; decorator: none; }
+/* The optional Commission or Retinue ribbon hangs over the right half. */
+#life-overlay.recap.recap-hanging-task #life-tableau-title { left: 2%; text-align: left; }
 #life-overlay.recap #life-tableau-close { display: none; }
-#life-overlay.recap #life-tableau-body { top: 25dp; bottom: 42dp; }
-#life-overlay.recap #life-tableau-actions { bottom: 10dp; height: 26dp; }
-#life-overlay.recap #life-tableau-actions button { padding: 1dp 10dp; }
+#life-overlay.recap #life-tableau-body { top: 25dp; bottom: 41dp; }
+#life-overlay.recap #life-tableau-actions { bottom: 6dp; height: 34dp; }
+#life-overlay.recap #life-tableau-actions button { width: 193dp; padding: 1dp 10dp;
+  border: 1dp #819366; border-radius: 5dp; line-height: 29dp; background-color: #405a3c; }
+#life-overlay.recap #life-tableau-actions button:hover,
+#life-overlay.recap #life-tableau-actions button:focus-visible { border-color: #dce8c5; background-color: #527249; }
+#life-overlay.recap #life-tableau-actions button:active,
+#life-overlay.recap #life-tableau-actions button.key-down { background-color: #242928; }
 #life-overlay.recap-dock-next #life-tableau-body { bottom: 8dp; }
-#life-overlay.development #life-tableau { left: 17.8%; right: 17.8%; top: 20%; bottom: 25%; }
+/* vassal-level-up-modal-pixi.js: a 1560-unit window from below the crest to
+   the graph area's bottom (838 of 1080). */
+#life-overlay.development #life-tableau { left: 17.82%; right: 17.82%; top: 20.9%; bottom: 22.4%; }
 #life-overlay.commission #life-tableau { left: 13.6%; right: 13.6%; top: 24.1%; bottom: 23.1%; }
 #life-overlay.commission #life-tableau-body { bottom: 8dp; }
+#life-overlay.commission #life-tableau { image-color: #101314; }
 #life-overlay.commission #life-tableau-title, #life-overlay.heirlooms #life-tableau-title {
-  left: 2%; top: 3dp; padding: 1dp 3dp; background-color: transparent; border: 0; }
+  left: 2%; top: 3dp; padding: 1dp 3dp; background-color: transparent; border: 0; decorator: none; }
 #life-overlay.heirlooms #life-tableau, #life-overlay.inventory #life-tableau {
   left: 6.2%; right: 6.2%; top: 14.6%; bottom: 23.2%; }
 #life-overlay.heirlooms #life-tableau-body { bottom: 8dp; }
@@ -164,35 +227,130 @@ button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
 #layout-overlay #reform-dialog.life-confirmation { left: 29%; right: 29%; top: 28%; }
 #layout-overlay #reform-dialog.life-confirmation #dialog-confirm { float: right; }
 
-.founder-dossier { position: absolute; left: 0; top: 0; bottom: 0; width: 39%;
-  display: flex; flex-direction: column; gap: 4dp; }
-.founder-hero { flex: 1; min-height: 0; text-align: center; white-space: normal; }
-.founder-portrait { height: 75%; width: 100%; margin: 0 auto; }
-.founder-tabs, .heirloom-tabs { display: flex; gap: 4dp; }
-.founder-tab { flex: 1; min-width: 0; text-align: center; white-space: normal; padding: 0 3dp; }
-.founder-tab.chosen, .heirloom-tab.chosen { color: #f1d294; border-color: #f1d294; background-color: #42402a; }
-.founder-tab.locked { color: #a6a28f; border: 1dp #57594d; }
-.candidate-traits { display: flex; flex-wrap: wrap; gap: 4dp; }
-.candidate-traits p { width: 48%; padding: 3dp 0; border-top: 1dp #5b543c; }
-.candidate-traits strong { color: #f0d193; }
-.founder-details { margin-left: 41%; font-size: 12dp; line-height: 14dp; }
-.founder-details > p { margin: 2dp 0; }
-.founder-details .candidate-traits p { margin: 0; padding: 2dp 0; }
-.founder-details .vassal-preview { margin: 2dp 0; padding: 3dp; }
+/* protovassal-introduction-pixi.js: four 520-unit painted panels, 28 apart,
+   148 units below the window top under a 64-unit title. */
+#life-overlay.founder #life-tableau-title { left: 0; right: 0; top: 22dp; padding: 0; text-align: center;
+  background-color: transparent; border: 0; decorator: none; font-size: 32dp; color: #eadcb8; }
+#life-overlay.founder #life-tableau-close { display: none; }
+#life-overlay.founder #life-tableau-body { top: 74dp; left: 0; right: 0; bottom: 0; overflow: visible; clip: none; }
+#life-overlay.founder #life-tableau-actions { display: none; }
+#life-overlay.founder .life-candidates { gap: 14dp; height: 260dp; align-items: flex-start; }
+.founder-card { position: relative; flex: 0 0 auto; width: 260dp; height: 260dp; margin: 0; padding: 0;
+  background-color: transparent; border: 0; border-radius: 0; color: #eadcb8; text-align: center; white-space: normal;
+  transition: transform 0.12s cubic-out; }
+.founder-card > div { position: absolute; }
+.founder-fill { left: 2.5dp; top: 2.5dp; right: 2.5dp; bottom: 2.5dp; decorator: stone-fill; image-color: #242928; }
+.founder-card.class-warrior .founder-fill { image-color: #3b1f1d; }
+.founder-card.class-scholar .founder-fill { image-color: #1b2438; }
+.founder-card .painted-panel .rim-ink { image-color: #85877d; }
+.founder-card.class-warrior .painted-panel .rim-ink { image-color: #ffc9b8; }
+.founder-card.class-scholar .painted-panel .rim-ink { image-color: #bfd0ff; }
+.founder-card.class-warrior:hover .painted-panel .rim-ink, .founder-card.class-scholar:hover .painted-panel .rim-ink { image-color: #fff4dc; }
+.founder-card.class-warrior:hover, .founder-card.class-scholar:hover { transform: translateY(-3dp); }
+.founder-card.class-warrior:active, .founder-card.class-scholar:active { transform: translateY(0dp) scale(.985); }
+.founder-crest { left: 80dp; top: 21dp; width: 100dp; height: 115dp; }
+.founder-card.locked .founder-fill { image-color: #242721; }
+.founder-mystery { height: 103dp; opacity: .65; }
+.founder-name { left: 10dp; right: 10dp; top: 134dp; font-size: 18dp; letter-spacing: 1dp; color: #eadcb8; }
+.founder-card.locked .founder-name { color: #a2a493; }
+.founder-question { left: 0; right: 0; top: 34dp; font-size: 57dp; color: #a2a493; }
+.founder-unlocks { left: 10dp; right: 10dp; top: 157dp; font-family: var(--text-ui); font-weight: bold; font-size: 10dp;
+  letter-spacing: 1.5dp; }
+.founder-card.class-warrior .founder-unlocks { color: #e08a64; }
+.founder-card.class-scholar .founder-unlocks { color: #9fb8ec; }
+.founder-playstyle { left: 20dp; right: 20dp; top: 177dp; font-size: 14dp; line-height: 17dp; }
+.founder-focus { left: 9dp; top: 9dp; right: 9dp; bottom: 9dp; border: 1dp #e08a6499; border-radius: 3dp; }
+.founder-card.class-scholar .founder-focus { border-color: #9fb8ec99; }
+
+.heirloom-tabs { display: flex; gap: 4dp; }
+.heirloom-tab.chosen { color: #f1d294; border-color: #f1d294; background-color: #42402a; }
+
+/* protovassal-dossier-pixi.js uses the full shared window and the dock Confirm. */
+#life-overlay.dossier #life-tableau-title, #life-overlay.dossier #life-tableau-close,
+#life-overlay.dossier #life-tableau-actions { display: none; }
+#life-overlay.dossier #life-tableau-body { top: -4dp; left: -4dp; right: -4dp; bottom: -4dp; overflow: visible; clip: none; }
+.founder-dossier { position: absolute; left: 0; top: 0; right: 0; bottom: 0; color: #eadcb8; }
+.founder-dossier .dossier-control { position: relative; box-sizing: border-box; flex: 0 0 auto;
+  margin: 0; padding: 0; min-height: 0; border: 0; border-radius: 0; background-color: transparent;
+  decorator: stone-fill; image-color: #242928;
+  color: #eadcb8; white-space: normal; text-align: left; }
+.dossier-control > div { position: absolute; pointer-events: none; }
+.dossier-control:hover .painted-panel .rim-ink, .dossier-control:focus-visible .painted-panel .rim-ink { image-color: #fff4dc; }
+.dossier-control:active { opacity: .85; }
+.founder-dossier.class-warrior .class-panel, .founder-tab.class-warrior.chosen { image-color: #3b1f1d; }
+.founder-dossier.class-scholar .class-panel, .founder-tab.class-scholar.chosen { image-color: #1b2438; }
+.founder-dossier.class-warrior .class-panel .painted-panel .rim-ink, .founder-tab.class-warrior .painted-panel .rim-ink,
+.founder-dossier.class-warrior .class-panel .tablet-ring { image-color: #ffc9b8; }
+.founder-dossier.class-scholar .class-panel .painted-panel .rim-ink, .founder-tab.class-scholar .painted-panel .rim-ink,
+.founder-dossier.class-scholar .class-panel .tablet-ring { image-color: #bfd0ff; }
+.founder-dossier .class-panel:hover .painted-panel .rim-ink, .founder-dossier .class-panel:focus-visible .painted-panel .rim-ink { image-color: #fff4dc; }
+.class-warrior .dossier-unlocks, .class-warrior .dossier-feature-title, .class-warrior .dossier-chevron,
+.class-warrior .dossier-info, .class-warrior .dossier-more { color: #e08a64; }
+.class-scholar .dossier-unlocks, .class-scholar .dossier-feature-title, .class-scholar .dossier-chevron,
+.class-scholar .dossier-info, .class-scholar .dossier-more { color: #9fb8ec; }
+.class-warrior .dossier-effects span, .class-warrior .dossier-accent { background-color: #e08a64; }
+.class-scholar .dossier-effects span, .class-scholar .dossier-accent { background-color: #9fb8ec; }
+.founder-dossier .dossier-banner { position: absolute; left: 23dp; top: 23dp; width: 265dp; height: 299dp; text-align: center; }
+.dossier-portrait { left: 57.5dp; top: 31dp; width: 150dp; height: 150dp; }
+.dossier-name, .dossier-unlocks, .dossier-flavour { left: 0; right: 0; }
+.dossier-name { top: 186dp; font-size: 23dp; font-weight: bold; letter-spacing: 1dp; }
+.dossier-unlocks { top: 213dp; font-size: 11dp; font-weight: bold; letter-spacing: 2dp; }
+.dossier-flavour { left: 32.5dp; right: 32.5dp; top: 227dp; font-size: 11dp; font-style: italic; color: #c2c3b4; }
+.dossier-label, .dossier-feature-title, .dossier-more { font-family: var(--text-display); font-weight: bold; letter-spacing: 1.5dp; font-size: 12dp; }
+.dossier-label { position: absolute; top: 18dp; color: #b0b2a3; }
+.dossier-attributes { left: 308dp; }
+.dossier-ability-label { left: 719dp; }
+.dossier-stats, .dossier-abilities, .dossier-tabs { position: absolute; display: flex; gap: 9dp; }
+.dossier-stats { left: 308dp; top: 38dp; width: 389dp; row-gap: 7dp; flex-wrap: wrap; }
+.dossier-chip { width: 190dp; height: 57dp; }
+.dossier-chip .tablet-socket { left: 8dp; top: 5.5dp; margin: 0; width: 46dp; height: 46dp; }
+.dossier-chip .tablet-ring { position: absolute; width: 46dp; height: 46dp; }
+.dossier-chip .tablet-icon { position: absolute; left: 7dp; top: 7dp; width: 32dp; height: 32dp; }
+.dossier-stat { left: 62dp; top: 17dp; right: 8dp; font-weight: bold; font-size: 18dp; white-space: nowrap; }
+.dossier-chip[data-id=Intelligence] .dossier-stat { font-size: 16.5dp; top: 18dp; }
+.dossier-chip[data-id=Effectiveness] .dossier-stat { font-size: 15.5dp; top: 19dp; }
+.dossier-chip.class-panel .dossier-stat { top: 7dp; color: #fff0d6; }
+.dossier-replacement { left: 62dp; top: 33dp; color: #8d9084; font-size: 12dp; }
+.dossier-replacement span { text-decoration: line-through; }
+.founder-dossier .dossier-feature { position: absolute; left: 308dp; top: 166dp; width: 389dp; height: 84dp; }
+.dossier-feature-title { left: 15dp; top: 8dp; }
+.dossier-effects { left: 18dp; right: 32dp; top: 28dp; font-family: var(--text-narrative); font-size: 15dp; line-height: 22dp; }
+.dossier-effects span { display: inline-block; width: 4dp; height: 4dp; vertical-align: middle; margin-right: 12dp; transform: rotate(45deg); }
+.dossier-chevron { right: 18dp; top: 22dp; font-size: 25dp; font-weight: bold; }
+.dossier-halo { left: -3dp; right: -3dp; top: -3dp; bottom: -3dp; border: 3dp #c4573f42; border-radius: 4dp; }
+.class-scholar .dossier-halo { border-color: #6a86c94d; }
+.dossier-abilities { left: 719dp; top: 38dp; }
+.dossier-ability { width: 210dp; height: 212dp; }
+.dossier-ability-art { left: 7dp; right: 7dp; top: 7dp; height: 95dp; }
+.dossier-ability-art.art-vigil { decorator: image(/ui/dossier-vigil.png fill); }
+.dossier-ability-art.art-crisis { decorator: image(/ui/dossier-crisis.png fill); }
+.dossier-ability-art.art-patronage { decorator: image(/ui/dossier-patronage.png fill); }
+.dossier-ability-art.art-study { decorator: image(/ui/dossier-study.png fill); }
+.dossier-info { right: 14dp; top: 12dp; box-sizing: border-box; width: 24dp; height: 24dp; border: 1.5dp #e08a64;
+  border-radius: 12dp; background-color: #101415e8; font-family: var(--text-narrative); font-size: 15dp; font-weight: bold;
+  font-style: italic; line-height: 21dp; text-align: center; }
+.class-scholar .dossier-info { border-color: #9fb8ec; }
+.dossier-accent { left: 13dp; top: 110dp; width: 28dp; height: 2dp; }
+.dossier-ability-name { left: 13dp; right: 13dp; top: 117dp; font-size: 18dp; font-weight: bold; }
+.dossier-summary { left: 13dp; right: 13dp; top: 143dp; font-family: var(--text-narrative); font-size: 13.5dp; line-height: 15.5dp; color: #c2c3b4; }
+.dossier-more { left: 13dp; bottom: 8dp; }
+.dossier-back { position: absolute; left: 308dp; top: 289dp; box-sizing: border-box; width: 225dp; height: 34dp;
+  margin: 0; padding: 0 8dp; border: 1dp transparent; background-color: transparent; color: #eadcb8;
+  text-align: left; font-family: var(--text-display); font-weight: bold; font-size: 13dp; letter-spacing: 1dp; }
+.dossier-tabs { left: 567.5dp; top: 258dp; gap: 7dp; }
+.founder-dossier .founder-tab { width: 75dp; height: 64dp; text-align: center; color: #b0b2a3; }
+.founder-dossier .founder-tab.chosen { color: #eadcb8; }
+.dossier-emblem { left: 23.5dp; top: 8.5dp; width: 28dp; height: 29dp; opacity: .72; }
+.founder-tab.chosen .dossier-emblem { opacity: 1; }
+.dossier-tab-name { left: 0; right: 0; top: 38dp; font-family: var(--text-narrative); font-weight: bold; font-size: 9.5dp; }
+.founder-dossier .founder-tab.locked { image-color: #1d1e1b; color: #80847a; }
+.founder-tab.locked .painted-panel .rim-ink, .founder-tab.locked .dossier-emblem { opacity: .5; }
+.dossier-lock { left: 31dp; top: 22dp; width: 13dp; height: 10dp; background-color: #b8b09a; border-radius: 2dp; }
+.dossier-lock div { position: absolute; left: 2dp; top: -6dp; width: 6dp; height: 8dp; border: 1.5dp #b8b09a; border-radius: 5dp; }
 
 .life-choice-grid { display: flex; align-items: stretch; flex-wrap: wrap; gap: 5dp; }
 .life-choice-grid.illustrated { height: 100%; justify-content: center; }
 .life-choice-grid.illustrated.with-reading { width: 67%; justify-content: flex-end; }
-.illustrated-option { flex: 0 1 24%; min-width: 95dp; max-width: 190dp; min-height: 80dp;
-  display: flex; flex-direction: column; gap: 3dp; }
-.illustrated-option .life-choice { position: relative; width: 100%; height: 77%; overflow: hidden; flex: 1;
-  text-align: left; padding: 4dp; }
-.illustrated-option .life-choice-art { height: 55%; width: 100%; }
-.illustrated-option .life-choice > .card-cost { display: none; }
-.illustrated-footer { display: flex; flex-direction: column; gap: 2dp; align-items: stretch; }
-.illustrated-footer .inspect-choice { align-self: flex-start; padding: 1dp 4dp; font-size: 11dp; min-height: 17dp; }
-.illustrated-footer .card-cost { min-height: 19dp; margin: 0; padding: 2dp 3dp;
-  background-color: #2e352b; border: 1dp #8d7750; }
 .life-choice-reading { display: none; position: absolute; top: 47dp; bottom: 42dp; right: 2%; width: 29%; padding: 4dp 6dp;
   box-sizing: border-box; overflow-y: auto; background-color: #252821; border: 1dp #a38857; }
 .life-choice-reading.shown { display: block; }
@@ -205,36 +363,60 @@ button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
 .life-choice-art { width: 100%; height: 50dp; margin-bottom: 3dp; }
 .life-choice.blocked { border-color: #675c4d; background-color: #292821; }
 .life-choice.primary { flex: 0 1 auto; color: #f2d397; }
-.commission-accept { color: #f5dcad; background-color: #605036; border: 1dp #9f8659; padding: 3dp; }
 #life-overlay.world .life-choice { flex-basis: 44%; }
-.life-world-modes { display: flex; gap: 3dp; margin-bottom: 4dp; }
-.world-travel-art { height: 34dp;
-  decorator: image(/images/dark-fantasy/chronicle-illustrations-v1/travel.png cover); }
+.life-world-modes { display: flex; gap: 6dp; margin: 2dp 0 4dp; }
 #life-overlay.world .world-mode-card { flex: 1 1 28%; padding: 4dp; min-width: 0; white-space: normal; font-size: 12dp;
   min-height: 46dp; background-color: #31382d; border-color: #8f7955; }
 #life-overlay.world .world-mode-card.chosen { background-color: #494936; border-color: #e3c080; }
 #life-overlay.world .life-choice-art { height: 34dp; }
-#life-overlay.development .life-choice, #life-overlay.commission .life-choice { flex: 1 1 24%; }
-#life-overlay.development .life-choice { min-height: 84dp; background-color: #303932; color: #efdaab; }
-#life-overlay.development .stat-exchange { justify-content: center; font-size: 22dp; padding: 4dp; }
-#life-overlay.development #life-tableau-actions { justify-content: center; }
-#life-overlay.commission .life-choice { position: relative; min-height: 110dp; text-align: left; padding: 7dp 6dp 25dp; }
-#life-overlay.commission .commission-accept { position: absolute; bottom: 3dp; left: 5dp; right: 5dp; text-align: center; }
+/* vassal-commission-picker-pixi.js: 540 x 344 unit cards on the night panel. */
+#life-overlay.commission .life-choice.commission-card { position: relative; flex: 1 1 30%; min-width: 0; height: 172dp;
+  padding: 13dp 12dp; text-align: left; white-space: normal; background-color: transparent; border: 1dp transparent; color: #e0d4b4;
+  decorator: stone-studs border-box; image-color: #101314; }
+#life-overlay.commission .commission-card:hover, #life-overlay.commission .commission-card:focus-visible {
+  decorator: stone-surface(studded #e3c080) border-box; image-color: #242928; }
+#life-overlay.commission .commission-card:active { image-color: #333833; }
+.commission-title { font-size: 16dp; line-height: 19dp; color: #e0d4b4; }
+.life-choice p.commission-description { font-family: var(--text-narrative); position: absolute; left: 12dp; right: 12dp; top: 58dp; margin: 0;
+  font-size: 13dp; line-height: 16dp; }
+.life-choice p.commission-reward { position: absolute; left: 12dp; right: 12dp; top: 124dp; margin: 0;
+  font-size: 15dp; color: #c3a469; }
+.life-choice p.commission-accept { position: absolute; left: 12dp; top: 150dp; margin: 0; padding: 0;
+  font-size: 12dp; color: #c3a469; background-color: transparent; border-width: 0; }
+.commission-card .blocked-reason { position: absolute; left: 12dp; right: 12dp; top: 100dp; margin: 0; font-size: 11dp; }
 .vassal-preview, .vassal-recap { padding: 5dp; margin: 4dp 0; }
+.vassal-recap { padding: 0; margin: 0; }
 .vassal-preview { background-color: #2c2c22; border: 1dp #837256; }
-.vassal-preview p, .vassal-recap p { margin: 3dp 0; }
-.recap-wheel { position: relative; width: 112dp; height: 112dp; margin: 0 auto 3dp;
-  decorator: image(/images/dark-fantasy/resource-language-v1/solar-wheel.png contain); }
-.recap-moon-wheel { position: absolute; left: 21%; right: 21%; top: 21%; bottom: 21%;
-  decorator: image(/images/dark-fantasy/resource-language-v1/moon-wheel.png contain); }
-.recap-calendar, .recap-changes { display: flex; gap: 4dp; margin: 3dp 0; }
-.recap-tile, .recap-change { flex: 1; min-width: 0; padding: 4dp; text-align: center;
-  background-color: #252921; border: 1dp #8f764f; }
-.recap-tile { display: flex; align-items: center; justify-content: center; gap: 4dp; }
-.recap-tile-icon { width: 19dp; height: 19dp; }
-.recap-tile strong, .recap-change strong { color: #f7dfac; }
-.recap-tile strong { font-size: 18dp; }
-.recap-change span { display: block; color: #c7bda7; font-size: 11dp; }
+.vassal-preview p { margin: 3dp 0; }
+.vassal-recap p { margin: 1dp 0; }
+.recap-wheel { width: 104dp; height: 104dp; margin: 0 auto -17dp; }
+/* consequential-time-pixi.js plates: 358 x 120 units, rivets, icon and label
+   on the left, the previous count, an arrow and the new count. */
+.recap-calendar { display: flex; gap: 9dp; margin: 2dp 0 5dp; }
+.recap-tile { position: relative; flex: 1; min-width: 0; height: 60dp; decorator: stone-recap border-box; image-color: #111b1b;
+  border: 1dp transparent; }
+.recap-rivets { position: absolute; left: 6dp; right: 6dp; top: 5dp; height: 1dp; background-color: #c3a46999; }
+.recap-rivets span { position: absolute; top: -1dp;
+  width: 3dp; height: 3dp; border-radius: 1.5dp; background-color: #c3a469; }
+.recap-rivets .left { left: -2dp; }
+.recap-rivets .right { right: -2dp; }
+.recap-rivets.lower { top: auto; bottom: 5dp; background-color: transparent; }
+.recap-tile-icon { position: absolute; left: 7dp; top: 6dp; width: 38dp; height: 38dp; }
+.recap-tile-name { position: absolute; left: 0; width: 52dp; top: 43dp; text-align: center; font-size: 15dp; color: #c7bda7; }
+.recap-before { position: absolute; left: 54dp; top: 26dp; font-size: 17dp; color: #c3a469; }
+.recap-tile .recap-arrow { position: absolute; left: 70dp; top: 34dp; }
+.recap-after { display: block; position: absolute; left: 96dp; right: 8dp; top: 9dp; font-family: var(--text-display);
+  font-size: 41dp; line-height: 44dp; white-space: nowrap; color: #f0e3c8; }
+.clock-locked .recap-after { color: #ffe3a1; }
+.recap-arrow { display: inline-block; position: relative; width: 20dp; height: 10dp; margin: 0 7dp; }
+.recap-arrow .arrow-shaft { position: absolute; left: 0; top: 4dp; width: 18dp; height: 2dp; background-color: #c3a469; }
+.recap-arrow .arrow-head { position: absolute; right: 1dp; top: 1dp; width: 6dp; height: 6dp;
+  border-top: 2dp #c3a469; border-right: 2dp #c3a469; transform: rotate(45deg); }
+.recap-changes { display: flex; gap: 9dp; margin: 2dp 0 1dp; }
+.recap-change { flex: 1; min-width: 0; }
+.recap-change > span { display: block; color: #c7bda7; font-size: 12dp; }
+.recap-change strong { display: block; font-size: 17dp; color: #e6dcc4; white-space: nowrap; }
+.recap-change.changed strong { color: #e5c58c; }
 .recap-result { text-align: center; }
 .vassal-risk { color: #f0c6ab; }
 .vassal-effect { display: flex; justify-content: space-between; gap: 5dp; border-top: 1dp #544d38; padding: 3dp 0; }
@@ -247,3 +429,117 @@ button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
 .relic-rarity.Gold { color: #d9b45d; }
 .relic-rarity.Diamond { color: #92d7dc; }
 .life-displaced { color: #e5c699; }
+
+/* Browser choice cards (vassal-node-decision/cards.js). 1dp is two design units. */
+.choice-card { position: relative; flex: 0 0 auto; }
+.choice-card div, .choice-card .choice-face, .choice-card .cost-footer { position: absolute; }
+.choice-card .choice-face, .choice-card .cost-footer, .level-tablet, .level-plaque {
+  display: block; box-sizing: border-box; margin: 0; padding: 0; min-height: 0; border-width: 0;
+  background-color: transparent; white-space: normal; text-align: left; }
+.choice-card .choice-face { border: 1dp #796745; border-radius: 4dp; background-color: transparent;
+  decorator: stone-fill; image-color: #242928; }
+.choice-card.chosen .choice-face { border-color: #7fa568; }
+.choice-card.tier-bronze .choice-face { border-color: #b07a4b; }
+.choice-card.tier-silver .choice-face { border-color: #bfc7d5; }
+.choice-card.tier-gold .choice-face { border-color: #e2bd55; }
+.choice-card.tier-diamond .choice-face { border-color: #83dbea; }
+.choice-card .choice-face:hover, .choice-card .choice-face:focus-visible { border-color: #d4b276; }
+.choice-card .choice-face:hover .choice-art { image-color: #fff4dc; }
+.choice-card.unavailable .choice-art { opacity: .8; }
+.choice-plate, .choice-summary-shade { background-color: #101918eb; }
+.choice-title { font-family: var(--text-display); font-weight: bold; font-size: 18dp; line-height: 18dp; color: #e6dcc4; }
+.choice-summary { font-family: var(--text-ui); font-size: 12dp; line-height: 14dp; color: #e6dcc4; }
+.choice-face-label { font-family: var(--text-ui); font-size: 12dp; line-height: 15dp; color: #e6dcc4; }
+.outcome-title { font-family: var(--text-display); font-weight: bold; font-size: 15dp; line-height: 17dp; color: #e6dcc4; }
+.outcome-effects p { margin: 0 0 9dp; font-family: var(--text-display); font-weight: bold; font-size: 14dp; line-height: 16dp; }
+.outcome-effects .gain { color: #7fa568; }
+.outcome-effects .loss { color: #be6352; }
+
+/* Cost footer (resource-cost-pixi.js addCostPanel). */
+@spritesheet cost-frame-sheet {
+  src: /images/dark-fantasy/resource-language-v1/cost-frame.png;
+  cost-frame-outer: 0px 0px 2172px 724px;
+  cost-frame-inner: 217px 217px 1738px 290px;
+}
+.cost-footer { background-color: #17211f; color: #e6dcc4; }
+.cost-footer div { position: absolute; }
+.cost-frame { left: 0; top: 0; right: 0; bottom: 0; decorator: ninepatch(cost-frame-outer, cost-frame-inner, 7dp); }
+.cost-footer:hover .cost-frame, .cost-footer:focus-visible .cost-frame { image-color: #fff2d0; }
+.cost-footer.selected .cost-frame { border: 1.5dp #b6ce92; }
+.cost-footer.muted { color: #a9b0a2; }
+.cost-hourglass { opacity: .65; }
+.cost-hourglass .card-icon, .cost-row .card-icon { width: 100%; height: 100%; margin: 0; }
+.time-coin { text-align: center; }
+.time-coin span { font-weight: bold; }
+.cost-dot { border-radius: 2dp; background-color: #b69c63cc; }
+.cost-rule { background-color: #8290784d; }
+.cost-row { text-align: center; white-space: nowrap; font-family: var(--text-numeric); }
+.cost-row .cost-icon { display: inline-block; vertical-align: middle; margin-right: 3dp; }
+.cost-row.cost-gain { color: #b6ce92; }
+.cost-row.cost-short, .cost-row.cost-pressure { color: #f0ad97; }
+.cost-mark { right: 6dp; top: 3dp; }
+.cost-check { width: 4dp; height: 8dp; border-right: 2dp #b6ce92; border-bottom: 2dp #b6ce92;
+  transform: rotate(45deg); }
+.cost-alert { font-family: var(--text-ui); font-weight: bold; font-size: 13dp; color: #db967f; }
+
+/* Level up (vassal-level-up-modal-pixi.js): three carved stat tablets and the
+   confirmation plaque. Tablets are 440 x 343 units at phone size. */
+#life-overlay.development #life-tableau-title { left: 50%; margin-left: -105dp; width: 210dp; top: 6dp;
+  padding: 7dp 0; text-align: center; letter-spacing: 2dp; color: #f1d79a; font-size: 18dp;
+  background-color: transparent; border: 1dp transparent; decorator: stone-edge border-box; image-color: #242928; }
+#life-overlay.development #life-tableau-title { text-align: left; padding-left: 17dp; padding-right: 17dp; width: 176dp; }
+.level-pips { position: absolute; right: 17dp; top: 50%; margin-top: -6.5dp; height: 13dp; }
+.level-pip { display: inline-block; width: 13dp; height: 13dp; margin-left: 4dp;
+  decorator: image(/ui/level-pip.png fill); }
+.level-pip-more { display: inline-block; font-size: 13dp; line-height: 13dp; color: #c3a469; vertical-align: top; }
+#life-overlay.development #life-tableau-body { top: 48dp; left: 0; right: 0; bottom: 0; overflow: visible; clip: none; }
+#life-overlay.development #life-tableau-actions { display: none; }
+#life-overlay.development .life-choice-grid { justify-content: center; gap: 20dp; flex-wrap: nowrap; }
+.level-tablet { position: relative; flex: 0 0 auto; width: 220dp; height: 171.5dp; color: #e0d4b4;
+  transition: transform opacity 0.12s cubic-out; }
+.level-tablet div { position: absolute; }
+.level-tablet .tablet-fill { left: 2.5dp; top: 2.5dp; right: 2.5dp; bottom: 2.5dp; decorator: stone-fill; image-color: #242928; }
+.level-tablet:hover .painted-panel .rim-ink { image-color: #fff4dc; }
+.level-tablet.chosen { transform: translateY(-6dp) scale(1.025); }
+.level-tablet.chosen .painted-panel .rim-ink, .level-tablet.chosen .tablet-ring { image-color: #ffdc91; }
+.level-tablet.other { opacity: .62; }
+.level-tablet.other .painted-panel .rim-ink { image-color: #6f736f; }
+.level-tablet.other:hover { opacity: 1; }
+.tablet-socket { left: 50%; margin-left: -25dp; top: 6dp; width: 50dp; height: 50dp; }
+.tablet-well { left: 2dp; top: 2dp; width: 46dp; height: 46dp; border-radius: 23dp; background-color: #090c0deb; }
+.tablet-ring { left: 0; top: 0; width: 50dp; height: 50dp;
+  decorator: image(/images/dark-fantasy/class-picker-frames-v1/socket.png fill); }
+.tablet-icon { left: 10.5dp; top: 10.5dp; width: 29dp; height: 29dp; }
+.tablet-icon .card-icon { width: 100%; height: 100%; margin: 0; }
+.tablet-glow { display: none; left: 2dp; top: 2dp; width: 46dp; height: 46dp; border-radius: 23dp; }
+.level-tablet.chosen .tablet-glow { display: block; }
+.tablet-glow div { left: 3dp; right: 3dp; top: 3dp; bottom: 3dp; border-radius: 23dp; }
+.tablet-name { left: 0; right: 0; top: 60dp; text-align: center; font-family: var(--text-display); font-weight: bold;
+  font-size: 16dp; letter-spacing: 1.5dp; }
+.tablet-change { left: 0; right: 0; top: 82dp; height: 38dp; line-height: 38dp; text-align: center; font-family: var(--text-display); }
+.tablet-change span { display: inline-block; vertical-align: middle; }
+.tablet-before { font-size: 38dp; color: #a2a493; }
+/* The fonts carry no arrow glyph, so the arrow is drawn: a shaft and a turned head. */
+.tablet-change .tablet-arrow { position: relative; width: 22dp; height: 12dp; margin: 0 9dp; }
+.tablet-change .arrow-shaft { position: absolute; left: 0; top: 5dp; width: 19dp; height: 2dp; background-color: #8b7049; }
+.tablet-change .arrow-head { position: absolute; right: 2dp; top: 2dp; width: 6dp; height: 6dp;
+  border-top: 2dp #8b7049; border-right: 2dp #8b7049; transform: rotate(45deg); }
+.tablet-after { font-size: 38dp; font-weight: bold; }
+.tablet-effect { left: 9dp; right: 9dp; top: 128dp; text-align: center; font-family: var(--text-display); font-size: 16dp; line-height: 18dp; }
+.stat-cunning .tablet-name, .stat-cunning .tablet-after { color: #d69a62; }
+.stat-wisdom .tablet-name, .stat-wisdom .tablet-after { color: #7fb2de; }
+.stat-effectiveness .tablet-name, .stat-effectiveness .tablet-after { color: #8fbf79; }
+.stat-intelligence .tablet-name, .stat-intelligence .tablet-after { color: #b994d8; }
+.stat-cunning .tablet-glow, .stat-cunning .tablet-glow div { background-color: #d69a6220; }
+.stat-wisdom .tablet-glow, .stat-wisdom .tablet-glow div { background-color: #7fb2de20; }
+.stat-effectiveness .tablet-glow, .stat-effectiveness .tablet-glow div { background-color: #8fbf7920; }
+.stat-intelligence .tablet-glow, .stat-intelligence .tablet-glow div { background-color: #b994d820; }
+.level-plaque-slot { height: 66.5dp; margin-top: 3dp; display: flex; align-items: center; justify-content: center; }
+.level-plaque { position: relative; width: 280dp; height: 62.5dp; text-align: center; decorator: stone-fill; image-color: #1d1e1b; }
+.level-plaque.ready { image-color: #3a3020; }
+.level-plaque .painted-panel .rim-ink { image-color: #777b79; }
+.level-plaque.ready .painted-panel .rim-ink { image-color: #ffdc91; }
+.level-plaque.ready:hover { image-color: #4a3d27; }
+.level-plaque span { display: block; line-height: 62.5dp; font-family: var(--text-display); font-weight: bold; font-size: 19dp;
+  letter-spacing: 1dp; color: #a2a493; }
+.level-plaque.ready span { color: #ffe3a6; }

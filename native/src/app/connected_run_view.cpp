@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace waffle::connected {
 namespace {
@@ -32,10 +33,48 @@ Ending ending(RunEndReason reason)
     return {"Civilization lost", "Your civilization reached a loss condition."};
 }
 
-constexpr std::array speeds{
-    std::pair{"run-rewind-fast", -256}, std::pair{"run-rewind", -1}, std::pair{"run-hold", 0},
-    std::pair{"run-forward", 1}, std::pair{"run-forward-fast", 256}
-};
+// Hold lever (browser time-lever-pixi / time-controls-pixi). The handle
+// travels 2%..82% of the track; its normalised position maps to the control
+// on a 1.5 power curve, with detents at -1, 0 and +1.
+constexpr double leverCurve = 1.5, leverSnap = .07, leverSticky = .5;
+constexpr float leverHandle = .16f, leverInset = .02f, leverTravel = .8f;
+constexpr std::array leverLocks{-1., 0., 1.};
+constexpr std::array leverSteps{-4., -2., -1., 0., 1., 2., 4.};
+
+double leverControl(double norm)
+{
+    norm = std::clamp(norm, -1., 1.);
+    return std::copysign(std::pow(std::abs(norm), leverCurve) * Session::maxPlaybackControl, norm);
+}
+
+double leverNorm(double control)
+{
+    const auto magnitude = std::min(1., std::abs(control) / Session::maxPlaybackControl);
+    return std::copysign(std::pow(magnitude, 1. / leverCurve), control);
+}
+
+// Detents return the lock's exact control so -1, 0 and +1 are exact rates.
+double snappedControl(double norm)
+{
+    norm = std::clamp(norm, -1., 1.);
+    auto control = leverControl(norm);
+    auto distance = leverSnap;
+    for (const auto lock : leverLocks) {
+        const auto gap = std::abs(leverNorm(lock) - norm);
+        if (gap <= distance) {
+            distance = gap;
+            control = lock;
+        }
+    }
+    return control;
+}
+
+std::string rateText(double rate)
+{
+    char text[24];
+    std::snprintf(text, sizeof text, "%sx%.1f", rate < 0 ? "-" : "", std::abs(rate));
+    return text;
+}
 
 void visible(Rml::Element& element, bool show)
 {
@@ -56,11 +95,6 @@ void pressed(Rml::Element& element, bool value)
     element.SetAttribute("aria-pressed", value ? "true" : "false");
 }
 
-Second elapsedMoonTime(Second second)
-{
-    return second ? second - 1 : 0;
-}
-
 }
 
 void View::resetRun()
@@ -68,7 +102,6 @@ void View::resetRun()
     showRealmBoard(false);
     hideRunOutcome();
     seenOutcome_.reset();
-    confirmedAdvance_.reset();
     runHudKey_.reset();
     runFrameAt_ = 0;
     committedReading_.reset();
@@ -77,7 +110,6 @@ void View::resetRun()
     element("clock").RemoveAttribute("data-help");
     element("prestige-accent").SetInnerRML("");
     showComingDark(false);
-    visible(element("run-advance"), false);
 }
 
 void View::refreshRealmBoard(const Snapshot* snapshot)
@@ -150,8 +182,13 @@ void View::refreshComingDark(const Snapshot* snapshot)
         chaosFill_ = fill;
         element("chaos-fill").SetProperty("transform", "scaleX(" + markup::number(fill / 100., 2) + ")");
     }
-    if (!chaosOpen_) return;
     const auto reading = session_.chaos();
+    element("chaos-summary").SetInnerRML("Chaos " + markup::number(std::round(chaos.power)) +
+        " · Resistance " + markup::number(std::round(chaos.resistance)));
+    const auto spawn = reading.spawn.substr(0, reading.spawn.find(" · "));
+    element("chaos-spawn").SetInnerRML(reading.spawnSecond ? "Last: " + markup::escape(spawn) :
+        "Repelled monsters: +" + markup::number(reading.repelGain) + " Strength");
+    if (!chaosOpen_) return;
     auto line = [](std::string_view label, double amount) {
         return "<div class=\"chaos-line\"><span>" + markup::escape(label) + "</span><strong>" +
             markup::number(amount, 2) + "</strong></div>";
@@ -189,11 +226,31 @@ void View::showComingDark(bool open)
     button.SetClass("on", open);
     button.SetAttribute("aria-expanded", open ? "true" : "false");
     if (open) {
+        auto& summary = element("coming-dark");
+        summary.SetClass("summary-collapsed", false);
+        auto& collapse = element("chaos-collapse");
+        collapse.SetAttribute("aria-expanded", "true");
+        collapse.SetAttribute("aria-label", "Collapse the Coming Dark");
+        collapse.SetInnerRML("‹");
         chaosRevision_ = ~std::uint64_t{};
         refreshComingDark(session_.displayed());
         panel.SetScrollTop(0);
         panel.Focus();
     } else button.Focus();
+}
+
+void View::toggleComingDarkSummary()
+{
+    auto& summary = element("coming-dark");
+    const bool collapse = !summary.IsClassSet("summary-collapsed");
+    if (collapse) showComingDark(false);
+    summary.SetClass("summary-collapsed", collapse);
+    auto& button = element("chaos-collapse");
+    button.SetAttribute("aria-expanded", collapse ? "false" : "true");
+    button.SetAttribute("aria-label", collapse ? "Expand the Coming Dark" : "Collapse the Coming Dark");
+    button.SetInnerRML(collapse ? "›" : "‹");
+    button.Focus();
+    markerSizesDirty_ = markersDirty_ = true;
 }
 
 void View::refreshCommittedFeedback()
@@ -253,10 +310,7 @@ void View::refreshRun()
         element("run-strip").SetProperty("display", ready ? "flex" : "none");
     }
     if (!ready) {
-        if (runHudKey_) {
-            visible(element("run-advance"), false);
-            runHudKey_.reset();
-        }
+        runHudKey_.reset();
         return;
     }
 
@@ -267,9 +321,8 @@ void View::refreshRun()
         if (end && end->second == viewed->second && !live->terminal) showRunOutcome(*end, true, true);
     }
     const auto through = session_.browseThrough();
-    const auto advance = session_.advanceTarget();
     const bool active = shell_.screen() == Screen::game && !session_.busy() && through.has_value();
-    const RunHudKey key{session_.viewRevision(), session_.generation(), through, advance, end,
+    const RunHudKey key{session_.viewRevision(), session_.generation(), through, end,
         session_.playbackRate(), session_.previewing(), session_.previousPreview(), session_.followingForecast(),
         graphWorking_, active, live->terminal};
     if (runHudKey_ == key) return;
@@ -278,9 +331,6 @@ void View::refreshRun()
         runHudKey_->active != key.active || runHudKey_->terminal != key.terminal;
     const bool transportChanged = !runHudKey_ || runHudKey_->rate != key.rate ||
         runHudKey_->follow != key.follow || runHudKey_->active != key.active;
-    const bool showAdvance = active && advance.has_value();
-    if (!runHudKey_ || (runHudKey_->active && runHudKey_->advance.has_value()) != showAdvance)
-        visible(element("run-advance"), showAdvance);
     runHudKey_ = key;
 
     if (live->outcome && seenOutcome_ != live->outcome && active) {
@@ -335,14 +385,91 @@ void View::refreshRun()
             "Return to the confirmed end (Home)." : "Return to Present (Home).");
         element("run-mode").SetClass("read-only", key.preview || live->terminal);
     }
-    if (transportChanged) for (const auto& [id, rate] : speeds) {
-        auto& button = element(id);
-        pressed(button, !key.follow && key.rate == rate);
-        disabled(button, !active);
-    }
+    if (transportChanged) refreshLever(active);
     auto& follow = element("run-follow");
     if (transportChanged) pressed(follow, key.follow);
     disabled(follow, !active || live->terminal || session_.chart().through <= live->second);
+}
+
+void View::refreshLever(bool active)
+{
+    auto& lever = element("run-controls");
+    if (lever.IsClassSet("disabled") == active) lever.SetClass("disabled", !active);
+    const auto control = leverDrag_.value_or(session_.followingForecast() ? 0. : session_.playbackControl());
+    const auto rate = session_.playbackRate();
+    const auto norm = leverNorm(control);
+    auto top = markup::number(100. * (leverInset + leverTravel * (1. - norm) / 2.), 2) + "%";
+    if (top != leverTop_) element("run-lever-handle").SetProperty("top", leverTop_ = std::move(top));
+    const char* tone = std::abs(control) < leverSticky ? "hold" : control < 0 ? "reverse" : rate > 1.05 ? "fast" : "";
+    if (tone != leverTone_) {
+        auto& handle = element("run-lever-handle");
+        for (const auto* name : {"hold", "reverse", "fast"}) handle.SetClass(name, name == std::string_view(tone));
+        leverTone_ = tone;
+    }
+    auto label = session_.followingForecast() ? std::string("AUTO") :
+        std::abs(control) < leverSticky && !leverDrag_ ? std::string("HOLD") : rateText(rate);
+    if (label != leverLabel_) {
+        element("run-lever-label").SetInnerRML(markup::escape(label));
+        lever.SetAttribute("aria-valuenow", markup::number(control, 2));
+        lever.SetAttribute("aria-valuetext", label == "HOLD" ? std::string("Hold") : label == "AUTO" ?
+            std::string("Following the forecast") : label + " speed");
+        leverLabel_ = std::move(label);
+    }
+}
+
+bool View::beginLever(SDL_FPoint point)
+{
+    auto& lever = element("run-controls");
+    const auto track = bounds(lever);
+    if (track.w <= 0 || track.h <= 0 || lever.IsClassSet("disabled")) return false;
+    // A little horizontal slack, like the browser's hit area, for thumbs.
+    const SDL_FRect hit{track.x - track.w * .2f, track.y, track.w * 1.4f, track.h};
+    if (!SDL_PointInRectFloat(&point, &hit)) return false;
+    if (session_.opening() || session_.busy() || !session_.browseThrough()) return false;
+    lever.Focus();
+    lever.SetClass("dragging", true);
+    selection_.destination.reset();
+    dragLever(point);
+    return true;
+}
+
+void View::dragLever(SDL_FPoint point)
+{
+    const auto track = bounds("run-controls");
+    if (track.h <= 0) return;
+    const auto handle = std::clamp((point.y - track.y) / track.h - leverHandle / 2, leverInset, leverInset + leverTravel);
+    const auto control = snappedControl(1. - 2. * (handle - leverInset) / leverTravel);
+    leverDrag_ = control;
+    session_.setPlaybackSpan(graphWindow_.span());
+    session_.setPlayback(control);
+    runHudKey_.reset();
+}
+
+void View::releaseLever()
+{
+    element("run-controls").SetClass("dragging", false);
+    const auto control = leverDrag_.value_or(0.);
+    leverDrag_.reset();
+    session_.setPlayback(std::abs(control) < leverSticky ? 0. : control);
+    runHudKey_.reset();
+}
+
+void View::stepLever(int direction)
+{
+    if (shell_.screen() != Screen::game || !session_.browseThrough() || session_.busy() || session_.opening()) return;
+    const auto current = session_.followingForecast() ? 0. : session_.playbackControl();
+    auto next = current;
+    if (direction > 0) {
+        const auto step = std::ranges::find_if(leverSteps, [&](double value) { return value > current + 1e-6; });
+        if (step != leverSteps.end()) next = *step;
+    } else {
+        const auto step = std::ranges::find_if(leverSteps.rbegin(), leverSteps.rend(),
+            [&](double value) { return value < current - 1e-6; });
+        if (step != leverSteps.rend()) next = *step;
+    }
+    session_.setPlaybackSpan(graphWindow_.span());
+    if (session_.setPlayback(next)) selection_.destination.reset();
+    runHudKey_.reset();
 }
 
 void View::showRunOutcome(const RunOutcome& outcome, bool projected, bool emphasis)
@@ -355,17 +482,14 @@ void View::showRunOutcome(const RunOutcome& outcome, bool projected, bool emphas
     auto& overlay = element("outcome-overlay");
     overlay.SetClass("projected", projected);
     element("live").SetClass("outcome-present", projected);
-    element("outcome-dialog").SetClass("emphasis", emphasis && !reduced_);
+    element("outcome-dialog").SetClass("emphasis", !projected && emphasis && !reduced_);
     element("outcome-title").SetInnerRML(projected ? "Foreseen extinction" :
         outcome.reason == RunEndReason::tenuresExhausted ? "Dynasty Complete" : "Game Over");
     element("outcome-year").SetInnerRML("Year " + std::to_string(outcome.year) + " · s " + std::to_string(outcome.second));
     if (projected) {
         const auto steps = session_.calendarSteps();
-        const auto elapsed = elapsedMoonTime(outcome.second);
-        element("outcome-clock-year").SetInnerRML(std::to_string(outcome.year));
-        element("outcome-clock-moon").SetInnerRML(std::to_string(elapsed % steps[3] / steps[1]));
-        element("outcome-clock-phase").SetInnerRML(std::to_string(elapsed % steps[1] / (steps[1] / moonPhases.size())));
-    }
+        outcomePassage_ = PassagePlayback{{0, outcome.second, steps[1], steps[3], outcome.year}, animationNow()};
+    } else outcomePassage_.reset();
     element("outcome-cause").SetInnerRML(copy.cause);
     element("outcome-copy").SetInnerRML(copy.explanation);
     element("outcome-guidance").SetInnerRML(projected ?
@@ -379,27 +503,12 @@ void View::showRunOutcome(const RunOutcome& outcome, bool projected, bool emphas
     element("outcome-browse").Focus(true);
 }
 
-void View::drawOutcomeClock()
-{
-    const auto face = bounds("outcome-clock-face");
-    const auto steps = session_.calendarSteps();
-    const auto elapsed = elapsedMoonTime(shownOutcome_->second);
-    const auto moon = elapsed % steps[1];
-    const auto inset = [&](float scale) {
-        const auto pad = (1.f - scale) * .5f;
-        return SDL_FRect{face.x + face.w * pad, face.y + face.h * pad, face.w * scale, face.h * scale};
-    };
-    bridge_.DrawCalendarRegion(calendarSprites_[0], face, 360. * (elapsed % steps[3]) / steps[3]);
-    bridge_.DrawCalendarRegion(calendarSprites_[1], inset(.73f), 360. * moon / steps[1]);
-    bridge_.DrawCalendarRegion(calendarBezel_, inset(.36f));
-    bridge_.DrawCalendarRegion(calendarSprites_[moon / (steps[1] / moonPhases.size()) + 2], inset(.17f));
-}
-
 void View::hideRunOutcome(bool browse)
 {
     if (!shownOutcome_) return;
     const auto outcome = std::exchange(shownOutcome_, {});
     const bool projected = std::exchange(outcomeProjected_, false);
+    outcomePassage_.reset();
     visible(element("outcome-overlay"), false);
     element("live").SetClass("outcome-present", false);
     element("outcome-dialog").SetClass("emphasis", false);
@@ -414,22 +523,10 @@ void View::hideRunOutcome(bool browse)
 bool View::activateRun(std::string_view op, std::string_view id)
 {
     if (shell_.screen() != Screen::game || session_.opening() || session_.busy()) return false;
-    if (op == "run-speed") {
-        if (!session_.setPlayback(std::stoi(std::string(id)))) return false;
-        selection_.destination.reset();
-    } else if (op == "run-follow") {
+    if (op == "run-follow") {
         if (!session_.followForecast()) return false;
         selection_.destination.reset();
         if (const auto second = session_.requested()) focusSecond(*second);
-    } else if (op == "run-advance") {
-        confirmedAdvance_ = session_.advanceTarget();
-        if (!confirmedAdvance_) return false;
-        const auto projected = session_.projectedOutcome();
-        const bool untilEnd = projected && projected->second == *confirmedAdvance_;
-        const auto target = untilEnd ? "Year " + std::to_string(projected->year) + " · " : "";
-        confirm(Confirmation::advanceRun, untilEnd ? "Advance to the foreseen end?" : "Advance Live?",
-            "Time will pass without appointing a Vassal. This commits the new decision boundary.",
-            "Advance to " + target + std::to_string(*confirmedAdvance_) + " s", "Advance Live");
     } else if (op == "run-outcome") {
         const auto* live = session_.liveSnapshot();
         const auto end = live->outcome ? live->outcome : session_.projectedOutcome();

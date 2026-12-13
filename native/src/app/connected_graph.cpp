@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace waffle::connected {
 namespace {
@@ -57,6 +58,28 @@ public:
             line(points[i - 1].x, points[i - 1].y, points[i].x, points[i].y, ink);
     }
 
+    // A stroked polyline of the given physical width. Square joins cover the
+    // notches between segments that turn sharply, as forecast steps do.
+    void stroke(std::span<const SDL_FPoint> points, Ink ink, float width)
+    {
+        if (width <= 1.f) {
+            path(points, ink);
+            return;
+        }
+        const auto half = width * .5f;
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            const auto [x, y] = points[i];
+            rect({x - half, y - half, width, width}, ink);
+            if (!i) continue;
+            const auto [x0, y0] = points[i - 1];
+            const auto dx = x - x0, dy = y - y0;
+            const auto length = std::hypot(dx, dy);
+            if (length < .01f) continue;
+            const auto nx = -half * dy / length, ny = half * dx / length;
+            quad({x0 + nx, y0 + ny}, {x + nx, y + ny}, {x - nx, y - ny}, {x0 - nx, y0 - ny}, ink);
+        }
+    }
+
     void submit()
     {
         if (vertices_.empty()) return;
@@ -85,6 +108,80 @@ const char* endLabel(timegraph::Completion status)
     }
 }
 
+}
+
+void View::prepareOutcomeGuidance()
+{
+    auto& guide = outcomeGuidance_;
+    guide.monster = 0;
+    if (!outcomePassage_ || shell_.screen() != Screen::game || dialog_ || helpPage_ != HelpPage::closed) {
+        guide.rim = 0;
+        return;
+    }
+    const auto now = animationNow();
+    const auto elapsed = now - outcomePassage_->started.value_or(now);
+    const auto rim = reduced_ ? 1. : .675 + .325 * std::cos(elapsed % 1800 * (2 * std::numbers::pi / 1800));
+    if (guide.rim != rim) {
+        guide.rim = rim;
+        element("outcome-present-rim").SetProperty(Rml::PropertyId::Opacity,
+            Rml::Property(static_cast<float>(rim), Rml::Unit::NUMBER));
+    }
+    if (shownOutcome_->reason == sim::browser::RunEndReason::monsterOverrun)
+        guide.monster = reduced_ ? .65 : .45 + .3 * std::sin(elapsed % 2000 * (std::numbers::pi / 1000));
+}
+
+void View::drawOutcomeGuidance()
+{
+    const auto& guide = outcomeGuidance_;
+    if (!guide.rim) return;
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    const auto rim = [&](SDL_FRect area, float thickness) {
+        if (area.w <= 2 * thickness || area.h <= 2 * thickness) return;
+        SDL_SetRenderDrawColor(renderer_, 255, 221, 149, static_cast<Uint8>(255 * guide.rim));
+        const std::array edges{SDL_FRect{area.x, area.y, area.w, thickness},
+            SDL_FRect{area.x, area.y + area.h - thickness, area.w, thickness},
+            SDL_FRect{area.x, area.y + thickness, thickness, area.h - 2 * thickness},
+            SDL_FRect{area.x + area.w - thickness, area.y + thickness, thickness, area.h - 2 * thickness}};
+        SDL_RenderFillRects(renderer_, edges.data(), static_cast<int>(edges.size()));
+    };
+    const auto area = plot();
+    rim(area, std::max(1.f, 1.5f * density_));
+    if (guide.endpoint) {
+        const SDL_Rect clip{static_cast<int>(std::ceil(area.x)), static_cast<int>(std::ceil(area.y)),
+            static_cast<int>(area.w), static_cast<int>(area.h)};
+        SDL_SetRenderClipRect(renderer_, &clip);
+        const auto [x, y] = *guide.endpoint;
+        const auto radius = std::max(2.5f, static_cast<float>(4 + guide.monster * 3) * density_);
+        const auto disc = [&](float r) {
+            for (int row = static_cast<int>(-r); row <= r; ++row) {
+                const float half = std::sqrt(r * r - row * row);
+                SDL_RenderLine(renderer_, x - half, y + row, x + half, y + row);
+            }
+        };
+        SDL_SetRenderDrawColor(renderer_, 113, 44, 30, 255);
+        disc(radius);
+        SDL_SetRenderDrawColor(renderer_, 255, 174, 113, static_cast<Uint8>(170 + 85 * guide.monster));
+        disc(radius - static_cast<float>(.8 + guide.monster) * density_);
+        SDL_SetRenderClipRect(renderer_, nullptr);
+        const auto scale = std::max(1.f, density_);
+        const auto height = SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE * scale;
+        const auto width = guide.countText.size() * height;
+        const auto pad = 2 * scale;
+        if (width + 2 * pad <= area.w && height + 2 * pad <= area.h) {
+            const auto labelX = std::clamp(x - width - radius - 2 * pad, area.x + pad, area.x + area.w - width - pad);
+            const auto labelY = std::clamp(y - height / 2, area.y + pad, area.y + area.h - height - pad);
+            const SDL_FRect backing{labelX - pad, labelY - pad / 2, width + 2 * pad, height + pad};
+            SDL_SetRenderDrawColor(renderer_, 57, 34, 27, 235);
+            SDL_RenderFillRect(renderer_, &backing);
+            SDL_SetRenderDrawColor(renderer_, 255, 211, 156, 255);
+            float scaleX{}, scaleY{};
+            SDL_GetRenderScale(renderer_, &scaleX, &scaleY);
+            SDL_SetRenderScale(renderer_, scaleX * scale, scaleY * scale);
+            SDL_RenderDebugText(renderer_, labelX / scale, labelY / scale, guide.countText.c_str());
+            SDL_SetRenderScale(renderer_, scaleX, scaleY);
+        }
+    }
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
 }
 
 void View::resetGraph()
@@ -240,7 +337,6 @@ void View::refreshGraph(bool loading)
             status = std::string(live->terminal ? "Ended · " : "Foreseen · ") + terminal;
     } else if (session_.busy() && !loading) {
         if (pendingAction_ == "reform") status = "Applying reform";
-        else if (pendingAction_ == "run-advance") status = "Advancing Live";
         else status = "Applying decision";
     }
     else if (working) status = "Forecasting · " + (percentage < 1 ? std::string("<1") : markup::number(percentage)) + "%";
@@ -453,6 +549,15 @@ void View::drawGraph()
     if (sharedScale)
         for (std::size_t i = 0; i < activeSeries_.size(); ++i) sharedPeak = std::max(sharedPeak, peakOf(i));
     graphTraceCount_ = activeSeries_.size();
+    // Browser timegraph strokes: 2.8 design units by default; while a series
+    // is being read (its key hovered or its help open) it rises to 3 and the
+    // others dim to 1.5 units at 22% strength. One dp is two design units.
+    const auto emphasised = seriesHelp_ ? seriesHelp_ :
+        !touch_ && readingLine_ && element("graph-label-one").IsPseudoClassSet("hover") ? readingLine_ : std::nullopt;
+    const auto strokeWidth = [&](const GraphLine& line) {
+        const auto units = !emphasised ? 2.8f : line == *emphasised ? 3.f : 1.5f;
+        return units * .5f * density_;
+    };
     for (std::size_t i = 0; i < activeSeries_.size(); ++i) {
         auto& geometry = graphTraces_[i];
         geometry.line = activeSeries_[i];
@@ -463,7 +568,8 @@ void View::drawGraph()
         const auto y = [&](float value) {
             return bottom - 2.f - std::max(1.f, bottom - body - 4.f) * std::clamp(value / peak, 0.f, 1.f);
         };
-        const auto trace = [&](const auto& columns, Second floor, Ink ink, double fillStrength, bool reveal,
+        const auto width = strokeWidth(geometry.line);
+        const auto trace = [&](const auto& columns, Second floor, Ink ink, double fillStrength, bool reveal, float stroke,
                                std::vector<SDL_FPoint>& hitPath) {
             if (columns.empty()) return;
             std::size_t count = 0, lit = 0;
@@ -478,14 +584,28 @@ void View::drawGraph()
                 if (band.high != band.low)
                     fill({(x0 + x1) * .5f, y(band.high), 1.f, y(band.low) - y(band.high)}, rangeInk);
             }
-            if (lit) batch.path(std::span(points).first(lit), ink);
-            if (lit < count) batch.path(std::span(points).subspan(lit ? lit - 1 : 0, count - (lit ? lit - 1 : 0)),
-                mix(bg, ink, .55));
+            if (lit) batch.stroke(std::span(points).first(lit), ink, stroke);
+            if (lit < count) batch.stroke(std::span(points).subspan(lit ? lit - 1 : 0, count - (lit ? lit - 1 : 0)),
+                mix(bg, ink, .55), stroke);
             hitPath.assign(points.begin(), points.begin() + count);
         };
-        const auto ink = mix({42, 29, 28}, graphInk(geometry.line, catalog), .66);
-        if (prior) trace(graphColumns_[graphLineLimit + i], fork, mix(bg, ink, oldStrength * .43), .75, false, geometry.previous);
-        trace(graphColumns_[i], chart.start, ink, .66, sweeping, geometry.current);
+        auto ink = mix({42, 29, 28}, graphInk(geometry.line, catalog), .66);
+        if (emphasised && geometry.line != *emphasised) ink = mix(bg, ink, .22);
+        if (prior) trace(graphColumns_[graphLineLimit + i], fork, mix(bg, ink, oldStrength * .43), .75, false, width, geometry.previous);
+        auto& guide = outcomeGuidance_;
+        const auto accent = geometry.line == GraphLine{Series::monsters} ? guide.monster : 0.;
+        const auto& current = graphColumns_[i];
+        const auto traceWidth = width + static_cast<float>(accent * 3) * density_;
+        trace(current, chart.start, mix(ink, {246, 117, 65}, accent), .66, sweeping, traceWidth, geometry.current);
+        if (accent > 0 && !current.empty() && current.back().last == shownOutcome_->second &&
+            shownOutcome_->second <= stop && onScreen(shownOutcome_->second)) {
+            const auto count = current.back().band.last;
+            guide.endpoint = SDL_FPoint{edge(shownOutcome_->second), y(count)};
+            if (const auto rounded = static_cast<int>(count); rounded != guide.count) {
+                guide.count = rounded;
+                guide.countText = std::to_string(rounded);
+            }
+        }
     }
 
     eventPins_.clear();

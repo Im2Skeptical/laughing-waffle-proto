@@ -12,7 +12,7 @@ public:
     TimelineAudio& operator=(const TimelineAudio&) = delete;
 
     void toggle();
-    void update(double viewed, int rate);
+    void update(double viewed, double rate);
     void stop();
     void removed(SDL_AudioDeviceID device);
     void added();
@@ -24,10 +24,11 @@ public:
 private:
     void open();
     void close();
-    void fill(int frames, int rate);
+    void fill(int frames, double rate);
     SDL_AudioStream* stream_{};
     double nextSecond_{};
-    int rate_{}, fadeIn_{};
+    double rate_{};
+    int fadeIn_{};
     bool enabled_{}, initialized_{};
 };
 

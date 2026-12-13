@@ -13,6 +13,12 @@ constexpr SDL_FColor gold{1, .82f, .48f, 1};
 constexpr SDL_FColor ivory{1, .94f, .77f, 1};
 constexpr std::array<std::array<float, 3>, 4> factions{{
     {.69f, .78f, .46f}, {.81f, .56f, .34f}, {.60f, .63f, .55f}, {.87f, .40f, .35f}}};
+constexpr std::array<SDL_FColor, 4> borderInk{{
+    {228.f / 255, 194.f / 255, 113.f / 255, 1}, {193.f / 255, 122.f / 255, 87.f / 255, 1},
+    {143.f / 255, 147.f / 255, 110.f / 255, .9f}, {193.f / 255, 81.f / 255, 101.f / 255, 1}}};
+constexpr std::array<SDL_FColor, 4> borderLight{{
+    {1, .93f, .72f, 1}, {.96f, .84f, .71f, 1}, {}, {1, .69f, .60f, 1}}};
+constexpr SDL_FColor borderShadow{.047f, .09f, .106f, .98f};
 constexpr float transitionMs = 265.f;
 
 SDL_FColor withAlpha(SDL_FColor colour, float alpha)
@@ -307,10 +313,13 @@ std::optional<RegionalMap::Hit> RegionalMap::hit(SDL_FPoint point, SDL_FRect are
 
 RegionalMap::Territory RegionalMap::blend(const Territory& from, const Territory& to, float t)
 {
-    return {{std::lerp(from.colour[0], to.colour[0], t), std::lerp(from.colour[1], to.colour[1], t),
+    auto result = Territory{{std::lerp(from.colour[0], to.colour[0], t), std::lerp(from.colour[1], to.colour[1], t),
                 std::lerp(from.colour[2], to.colour[2], t)},
         std::lerp(from.control, to.control, t), std::lerp(from.scale, to.scale, t),
         std::lerp(from.presence, to.presence, t), std::lerp(from.creep, to.creep, t), std::lerp(from.market, to.market, t)};
+    for (std::size_t i = 0; i < result.ownership.size(); ++i)
+        result.ownership[i] = std::lerp(from.ownership[i], to.ownership[i], t);
+    return result;
 }
 
 float RegionalMap::progress(Uint64 now) const
@@ -339,9 +348,11 @@ void RegionalMap::updateInk(const Snapshot& snapshot, Display display)
     for (const auto& region : snapshot.regions) {
         const bool creep = region.occupied;
         const auto footprint = 4.3f + .24f * static_cast<float>(std::sqrt(std::clamp(region.population, 0., 300.)));
-        incoming_.push_back({factions[static_cast<std::size_t>(region.holder)],
+        const auto holder = static_cast<std::size_t>(region.holder);
+        auto& ink = incoming_.emplace_back(Territory{factions[holder],
             region.holder == Holder::neutral ? 0.f : creep ? .19f : .135f, footprint,
             region.hasSite || creep ? 1.f : 0.f, creep ? 1.f : 0.f, region.holder == Holder::neutral ? 1.f : 0.f});
+        ink.ownership[holder] = 1;
     }
     incomingRoads_.clear();
     for (auto [a, b] : snapshot.roads) incomingRoads_.emplace_back(std::min(a, b), std::max(a, b));
@@ -639,17 +650,6 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
             }
         }
     }
-    for (std::size_t i = 0; i < shapes.size(); ++i) {
-        const auto region = paint(i);
-        const auto& border = borders_[i];
-        const SDL_FColor faction{region.colour[0], region.colour[1], region.colour[2], .67f};
-        auto a = at(border.back());
-        for (const auto& point : border) {
-            const auto b = at(point);
-            stroke(a, b, 1.1f, faction);
-            a = b;
-        }
-    }
     const auto texelOrigin = baked_ ? at(baked_->min) : SDL_FPoint{};
     const auto texelEnd = baked_ ? at(baked_->max) : SDL_FPoint{};
     const auto texelWidth = baked_ ? (texelEnd.x - texelOrigin.x) / baked_->full.width : 0.f;
@@ -728,6 +728,46 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
         for (const auto& road : roads_) drawRoad(road, 1.f);
     }
     if (!ferries_.empty()) moveFerries(area, ferrySecond);
+    // Each geography edge is stored once. Give shared frontiers one stripe
+    // per owner, and keep seams inside a faction at ordinary territory weight.
+    const auto borderScale = area.w / 2424.f * std::clamp(camera_.zoom, 1.f, 2.f);
+    constexpr auto neutral = static_cast<std::size_t>(Holder::neutral);
+    for (std::size_t i = 0; i < shapes.size(); ++i) {
+        const auto owner = paint(i);
+        const auto center = at(shapes[i].label);
+        for (const auto& edge : shapes[i].ink) {
+            const bool shared = edge.neighbor >= 0;
+            const auto neighbour = shared ? paint(static_cast<std::size_t>(edge.neighbor)) : Territory{};
+            float separation = 0;
+            if (shared) {
+                for (std::size_t ownerId = 0; ownerId < owner.ownership.size(); ++ownerId)
+                    separation += std::abs(owner.ownership[ownerId] - neighbour.ownership[ownerId]) * .5f;
+            } else separation = 1.f;
+            const auto held = shared ? 1.f - std::min(owner.market, neighbour.market) : 1.f - owner.market;
+            const auto strength = separation * held;
+            for (std::size_t p = 1; p < edge.points.size(); ++p) {
+                const auto a = at(edge.points[p - 1]), b = at(edge.points[p]);
+                const auto length = std::hypot(b.x - a.x, b.y - a.y);
+                if (length < .01f) continue;
+                stroke(a, b, std::lerp(4.f, 13.f, strength) * borderScale, borderShadow);
+                if (strength < 1.f) stroke(a, b, 1.75f * borderScale, withAlpha(borderInk[neutral], .9f * (1.f - strength)));
+                const auto stripe = [&](const Territory& side, float offset) {
+                    const SDL_FPoint shift{(a.y - b.y) * offset / length, (b.x - a.x) * offset / length};
+                    const SDL_FPoint from{a.x + shift.x, a.y + shift.y}, to{b.x + shift.x, b.y + shift.y};
+                    for (std::size_t ink = 0; ink < side.ownership.size(); ++ink) {
+                        const auto alpha = side.ownership[ink] * separation;
+                        if (ink == neutral || alpha <= 0) continue;
+                        stroke(from, to, (shared ? 4.f : 8.f) * borderScale, withAlpha(borderInk[ink], alpha));
+                        stroke(from, to, 1.75f * borderScale, withAlpha(borderLight[ink], alpha));
+                    }
+                };
+                const auto inward = (b.x - a.x) * (center.y - a.y) - (b.y - a.y) * (center.x - a.x);
+                const auto offset = shared ? std::copysign(2.f * borderScale, inward) : 0.f;
+                stripe(owner, offset);
+                if (shared) stripe(neighbour, -offset);
+            }
+        }
+    }
     const auto drawHighlight = [&](std::size_t i, float weight, SDL_FColor color) {
         const auto& border = borders_[i];
         auto a = at(border.back());
@@ -745,7 +785,7 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
             drawHighlight(i, pressed ? 3.f : 1.45f, ivory);
     for (std::size_t i = 0; i < shapes.size(); ++i)
         if (snapshot.regions[i].id == selected)
-            drawHighlight(i, pressed && selected == hovered ? 3.f : 2.35f, pressed && selected == hovered ? ivory : gold);
+            drawHighlight(i, 6.f * borderScale, pressed && selected == hovered ? ivory : SDL_FColor{.60f, .91f, .95f, 1});
     for (std::size_t i = 0; i < shapes.size(); ++i) {
         const auto region = paint(i);
         if (region.presence <= 0.f) continue;
