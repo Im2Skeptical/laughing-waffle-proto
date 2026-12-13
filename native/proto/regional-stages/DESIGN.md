@@ -1,12 +1,11 @@
-# Regional stages prototype: design spec
+# Regional Stages
 
-**Status: draft 3, decisions settled (6 Dec 2026).** The scope and decisions are
-in [PLAN.md](PLAN.md). This spec is what implementation is delegated against.
-Values marked *tune* are first-pass numbers that the audit (§10) may change.
-
-The prototype is a native ruleset, `full-map-stages-v1`. It starts from the
-ordinary full-map New Game and changes only what this spec names. Everything
-not mentioned keeps today's full-map rules.
+This playable native prototype extends standard New Game. In Development on
+main choose **Developer tools → New game · Regional Stages**. See [decisions
+and tuning](PLAN.md) for the December playtests. Values marked *tune* record
+the design pass. Use the [stage table](../../src/sim/settlement/regional_stages.hpp),
+[Mandate definitions](../../src/sim/settlement/mandates.cpp) and
+[tests](../../src/tests/regional_stages_test.cpp) to check the running version.
 
 ## 1. Regional stages
 
@@ -266,7 +265,7 @@ bot calibrated *D* = 900. See the [tuning audit](history/2026-12-06-step-3.md).
   timings. It never appears at Early timing.
 - Class Mandates follow the class pool rules, as Practices do.
 
-**Name clash:** an Heirloom is already called "Mandate" (the once-per-life
+**Name clash:** the standard Heirloom is called "Mandate of Heaven" (the once-per-life
 death prevention). In this ruleset, the prototype's content compile labels it
 "Reprieve" (Cam, 6 Dec: accepted).
 
@@ -311,37 +310,19 @@ forecast is unchanged.
 
 ## 9. State, replay and integration
 
-- **Ruleset:** a new `rulesetId` value. Content compilation applies:
-  - the §3 activation and filter remap;
-  - §7 Housing and Structure removals;
-  - the Mandate definitions and the Court family;
-  - the Reprieve label.
-- **The stage table** selects the §2 phase steps for this ruleset. With the id
-  absent, today's table and code paths run.
-- **New serialized state:**
-  - per region: `stage`, `needStreak`, `lastNeeds` (per need: required,
-    supplied);
-  - civilization: `realmBoard` (Mandate ids or null), `lastMandateIncome`
-    and `mandateCarry` (per slot).
+[Native serialization](../../src/sim/state/mirror_mapping.cpp) adds a
+`nativePrototype` extension only for Regional Stages. Its `rulesetId` is
+`full-map-stages-v1`. The [extension codec](../../src/sim/settlement/regional_stages.cpp)
+stores stage, need streak and supply details by region, plus Realm slots,
+income, carry, Research and repelled Strength. Optional experiment settings
+travel with the run. Standard saves omit the extension.
 
-  These are written in a prototype extension that is absent from
-  non-prototype saves, so their bytes don't change. Native prototype saves
-  carry prototype schema `1`.
-- **Actions:** Court purchases use the existing staged shop actions. Stage
-  advancement is automatic and needs no action.
-- **Determinism and replay:**
-  - Court offers draw on `vassalSeed`, like other node content. Shop tiers
-    draw as today.
-  - Births draw the same RNG when blocked.
-  - Arithmetic is integer except where an existing rule already uses doubles.
-  - Live play, restore and `rebuildStateAtSecond` must agree.
-  - Windows and Android per-second hashes must match.
-- **Layering:** all rules live in `waffle_sim`. UI reads view models.
-- **Unchanged hashes:**
-  - full `verify-native.ps1` passes;
-  - step windows, the L0 corpus, existing native cases and the full-game
-    replay checkpoints are byte-identical;
-  - `src/` has no diff.
+Compilation remaps card activations and filters, adjusts Structures and
+Housing, and changes the Heirloom label. Court uses staged shop actions.
+Advancement is automatic. Preserve the Vassal stream for offers and the
+birth draws even when blocked. Check live play against restore and native
+replay, then compare Windows and Android hashes. Use the standard step
+windows and replay checkpoints to detect accidental changes outside the prototype.
 
 ## 10. Bot and audit
 
@@ -393,13 +374,12 @@ ignored `artifacts/regional-stages/`.
 - **Life Map:** one page of next choices.
 
 Everything follows the layout-parity rules, with the realm board and the
-"To advance" panel as additions. Coordinate with the UX thread and check with
-`--fit-smoke` at phone presets.
+"To advance" panel as additions. Check `--fit-smoke` at phone presets.
 
 ## 12. Decisions
 
 Settled by Cam on 6 Dec 2026:
 
 1. **Scale:** the City threshold is 400, fitted to today's food economy.
-2. **Rename:** the "Mandate" Heirloom is labelled "Reprieve" in this ruleset.
+2. **Rename:** the "Mandate of Heaven" Heirloom is labelled "Reprieve" in this ruleset.
 3. **Biome needs:** deferred until the stage UX has been playtested (§1.2).

@@ -18,7 +18,7 @@ trackers are added.
 - **Synthesis (Scholar):** count other local Scholar-staffed Practices whose
   Consume/Require recipe can currently be supplied. Check each independently
   through ordinary supply without spending or reserving Stock. Empty recipes
-  qualify; trigger timing and Charge readiness are irrelevant. Each adds +1
+  qualify; trigger timing and Charge readiness are irrelevant. Each adds +1 to
   the printed multiplier pool, without a cap. The ledger names the contributing Practices.
 - **Monster Trophies (Warrior):** count monsters destroyed by the civilization
   through real Hunt or Campaign resolutions. Clearing a front without destroying
@@ -54,21 +54,15 @@ Practice definition. The contribution is `floor(score / per) * amount` (an expli
 Validation requires a known keyword, integer `per >= 1`, optional integer `cap >= 0`,
 finite nonnegative `amount` and a Stock-generating effect. Edited coefficients
 are respected in play, inspection, saves and authoritative replay.
-`src/model/practice-keywords.js` owns ordinary rules;
-`src/model/detailed-settlements/synthesis.js` owns the pure supply query.
-The prototype adapter handles only explicitly requested historical comparisons.
+[Native Stock calculations](../native/src/sim/practice/stock.cpp) check
+class, supply and the captured coefficient. [Event handling](../native/src/sim/practice/events.cpp)
+records Trophies. The frozen browser reference uses
+`src/model/practice-keywords.js` and `src/model/detailed-settlements/synthesis.js`.
 
-Game state v53 / runner saves v33 reject older saves. Captured config schema is
-v31: keyword coefficients remain part of its captured card data. No RNG
-streams, time advancement, layering or forecast-specific rules were introduced.
+Playtest whether the payoff becomes compulsory and whether losing a Vassal
+makes the temporary loss of class benefits clear.
 
-This serves **pillar 1 (interacting engines)** through supply and kill engines,
-and **pillar 4 (inspectable consequences)** through named contributors and replay.
-It can strain **pillar 2 (limited build opportunities)** if the common scaling
-payoff becomes compulsory, and **pillar 3 (civilization growth)** when Vassal gaps
-temporarily suppress otherwise established institutions. The five-slot constraint remains; throughput and long-run class identity still need playtesting.
-
-## Test and view
+## Browser test and viewing decks
 
 Ordinary New Game needs no setup: establish Scholar or Warrior and buy the cards
 through its normal shops. For a quick viewing deck, open developer Prototypes,

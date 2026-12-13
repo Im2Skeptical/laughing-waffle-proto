@@ -1,38 +1,9 @@
-# Regional stages prototype: plan and decisions
+# Regional Stages decisions
 
-Branch `proto/stops-simple-moon`, from `main` at v1.1.101 (`c71c8a2d`). The
-spec is [DESIGN.md](DESIGN.md). This file records scope, decisions and the
-order of work.
-
-## Background
-
-The Realm prototype (`archive/proto-realm-rev9`) is closed. Two of its ideas
-were proposed for the main game: no Lifegraph and a simple moon. Plan
-revision 1 (6 Dec) carried both over as Realm built them, including stops and
-a death schedule. Cam replaced that with the scope below.
-
-## Scope (Cam, 6 Dec 2026)
-
-1. **Vassal choices without the graph.** Keep Life Map generation and rules.
-   Show the next choices on one page. Judge further once native matches the
-   browser better.
-2. **The simple moon:** Work, Feast, Growth, Rite, Influence, Reckoning,
-   reviewed phase by phase.
-3. **Population:** remove residency and migration. Keep age, allegiance,
-   specialties, happiness and faith.
-4. **Regional stages** (Hamlet, Village, Town, City), the main new idea.
-   - Advancing needs population and access to Stock. Biome-specific
-     requirements are deferred until the stage UX has been playtested.
-   - The stage sets the population cap (replacing Housing) and the Practice
-     slots (replacing the Prestige slot purchases).
-   - The Vassal's region caps shop tiers. Research becomes odds within that cap.
-   - Inspirations: Slipways, Anno.
-5. **Realm board of Mandates.** Each is a goal that pays Prestige. The first is
-   today's population income, counting happy residents under control. Similar
-   to Realm's Law board.
-
-UX polish is handled in a separate thread. This prototype adds only the
-display its systems need.
+The prototype is playable on main. [Launch it](../../README.md#shared-core-and-build-profiles)
+in Development. The [design](DESIGN.md) captures the December 2026 decisions.
+The earlier Realm experiment is closed. This version keeps Life Map generation
+and changes the choices shown to the player.
 
 ## Decisions
 
@@ -46,20 +17,15 @@ display its systems need.
 | Stage values | Accepted as a starting point, with the City threshold at 400 to fit today's food economy | Cam, 6 Dec |
 | Biome requirements | Deferred until the stage UX is playtested; needs stay data so they can be added later | Cam, 6 Dec |
 | Realm board | In this pass; Mandates replace the population term of node Prestige | Cam, 6 Dec |
-| Mandate Heirloom | Labelled "Reprieve" in this ruleset | Cam, 6 Dec |
+| Mandate of Heaven Heirloom | Labelled "Reprieve" in this ruleset | Cam, 6 Dec |
 | City reach | No bot reaches City (the Ore/Fuel → Smelting → Toolmaking chain spans several shops). Keep City needs and judge reachability in Cam's playtest | Cam, 7 Dec |
 
-## Order of work
+## Evidence
 
-Claude specs and audits. Implementation is delegated to Codex `gpt-6.2-sol`
-(`reasoningEffort: high`) in this worktree. Claude re-runs builds and tests
-after each step. Commits stay local until Cam asks for a push.
+- [Initial tuning and calibration](history/2026-12-06-step-3.md)
+- [Follow-up balance audit](history/2026-12-06-step-3b.md)
+- [Collapse alternatives](history/2026-12-07-step-3c.md)
+- [Playable cases and fit results](history/2026-12-07-step-4.md)
 
-1. **Spec:** DESIGN.md, for Cam's review.
-2. **Headless rules:** DESIGN §1–7 and §9, with a CLI and the bot (§10).
-   - Tests: the unchanged-hash gate, round-trip, replay, Windows/Android
-     agreement, the piece-phase table, need producibility, stage advancement
-     and Mandate income.
-3. **Audit and tuning:** DESIGN §10, accepted on fresh seeds.
-4. **Playable slice:** DESIGN §11, native cases and phone-fit checks, then
-   Cam's playtest.
+Physical phone playtesting and City reachability remain open. Record results
+in the [work plan](../../WORKPLAN.md).

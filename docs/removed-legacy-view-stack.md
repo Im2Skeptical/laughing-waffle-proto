@@ -1,6 +1,9 @@
 # Removed Legacy View Stack
 
-This repo now preserves the settlement prototype as the active runtime. The older board, inventory,
+This deletion report concerns the browser prototype. [Native](../native/README.md)
+is the active game.
+
+The settlement prototype became the active browser path at the time. The older board, inventory,
 process-widget, debug, log, pawn, and in-repo skill-tree view/editor stack was removed because it was
 inactive source code from the previous prototype path.
 

@@ -1,43 +1,18 @@
 ---
 name: change-vassal-life-map
-description: Change Vassal Life Map rules, nodes, shops, lifecycle, generator, or presentation. Use when editing patronage, development, travel, crisis, legacy, prestige, phases, or Life Map topology. Route rules through the vassal-life-map modules.
+description: Vassal candidates, Life Map generation, node decisions, shops, Prestige and succession.
 ---
 
-# Change Vassal Life Map
+# Change Vassals and the Life Map
 
-Route Life Map rules through `src/model/vassal-life-map.js` (barrel) /
-`src/model/vassal-life-map/`. Definitions live in
-`src/defs/gamepieces/vassal-life-map-defs.js`. Generated topology lives in
-`src/model/vassal-life-map-generator.js`.
+Start with [Vassal rules](../../../native/src/sim/vassal/) for candidates,
+graph, choices, shop drafts and resolution. Trace a submitted choice from
+[dispatch](../../../native/src/sim/step/actions.cpp) through its scheduled
+result. For presentation use [UI routes](../../../ai/repository-map.md#ui-routes).
+The [browser generator and lifecycle](../../../src/model/vassal-life-map/README.md)
+provide the standard reference. Regional Stages adds Court and a different
+choice presentation.
 
-## Where rules go
-
-| Concern | File |
-|---|---|
-| Public API / barrel | `src/model/vassal-life-map.js` |
-| Selectors | `src/model/vassal-life-map/selectors.js` |
-| Shop | `src/model/vassal-life-map/shop.js` |
-| Lifecycle (candidates / confirm / step) | `src/model/vassal-life-map/lifecycle/` |
-| Presentation | `src/model/vassal-life-map/presentation.js` |
-| Node/room defs | `src/defs/gamepieces/vassal-life-map-defs.js` |
-| Generator | `src/model/vassal-life-map-generator.js` |
-
-After the map lands in a split folder, read that folder README before the
-orchestrator file. See `src/model/vassal-life-map/README.md` and
-`lifecycle/README.md`.
-
-## Do not
-
-- Extend `src/model/settlement-state.js` for new Life Map rules.
-- Put Life Map gameplay in `src/model/detailed-settlements.js`.
-- Load `ai/history/` unless the task is explicitly about a past design
-  decision.
-
-## Test
-
-```
-npm run test:vassal-life-map
-```
-
-Replay-sensitive schema or tick changes also need
-`npm run test:detailed-replay`.
+Check selection, eligibility, revision or undo, rejected input, payment,
+time cost and replay through resolution. Keep named RNG streams independent.
+For progression changes include retirement or death and the next tenure.

@@ -1,22 +1,15 @@
 ---
 name: illustrate-gamepiece
-description: "Generate or replace illustrations for this repository's Practice and Structure cards, including art needed for a new gamepiece. Use for plain requests such as 'please generate a new illustration for the observation practice'; the user does not need to mention the art guidelines. Gameplay tuning and UI layout alone do not use this skill."
+description: Generate or replace a Practice or Structure illustration, including artwork for a new card.
 ---
 
 # Illustrate a gamepiece
 
-Read [the current illustration guidelines](../../../images/dark-fantasy/settlement-pieces-v4/README.md#current-illustration-guidelines)
-before choosing references or drafting a prompt. That section is the source of
-truth for composition, anonymous figures, palette, and framing. Archived prompts
-and individual existing paintings are provenance or references, not replacements
-for those rules.
-
-## Subject and references
-
-Resolve the named Practice or Structure in
-`src/defs/gamepieces/detailed-settlement-defs.js` with a targeted lookup. Read its
-label, effect, pool, and Structure footprint to choose one recognizable action or
-building. An art request does not authorize changing its gameplay definition.
+Read the [current illustration guidelines](../../../images/dark-fantasy/settlement-pieces-v4/README.md#current-illustration-guidelines)
+before choosing references or drafting a prompt. Check the card's name,
+class, effect and footprint in the requested run or
+[opening content](../../../native/reference/fixtures/seed-1/state-0.json).
+Choose one recognizable action or building. Leave gameplay unchanged.
 
 Inspect the requested card's existing painting, the guidelines' style references,
 and a relevant current painting when using them as inputs. Treat a replacement
@@ -41,16 +34,15 @@ card size for silhouette, focal action, palette, and room for overlays. A polish
 image with a readable face or misplaced focal action needs correction before it
 is accepted. Use a targeted retry describing the failed criterion.
 
-For a requested replacement, preserve the old source as an ignored review artifact
-until the new image passes. Save accepted artwork under its existing named source
-path in `images/dark-fantasy/settlement-pieces-v4/`; add a new named source only for
-a new card. Record the exact prompt, references, tool, and output path beside the
-source art. Preserve prior prompt records as provenance and identify the current
-record so a future request does not reuse a superseded brief.
+For a proposed image, deliver the reviewed source and its prompt. For an
+integrated replacement, preserve the original until review passes. Record
+prompt, references, tool and output beside the artwork. Retain older records
+as provenance.
 
-Register new assets in `images/asset-manifest.json` and repack the affected atlas
-group using its settings in `scripts/build-sprite-sheets.mjs`. Verify
-`npm run check:docs`, `npm run check:assets`, and `npm run build`; inspect the
-actual rendered card using the repository's browser tools. Follow `AGENTS.md`
-for task verification and publishing. Simulation state, RNG, schemas, and replay
-remain unchanged for illustration-only work.
+Use the [art library](../../../images/dark-fantasy/README.md) for source
+and atlas conventions. Keep the browser runtime frozen. Check how the
+[native asset list](../../../native/assets/browser-art.txt) and
+[loader](../../../native/src/app/connected_art.cpp) resolve the art before
+integration. Check the built card and overlays in a
+[reopened phone-sized case](../../../native/README.md#native-cases).
+Follow [root verification](../../../AGENTS.md) including asset checks.

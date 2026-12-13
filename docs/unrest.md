@@ -1,7 +1,8 @@
 # Unrest
 
-Cam's direction, 10 November 2026. Unrest is a temporary collapse of faction
-control, replacing the old continuously adjusted 0–100 severity value.
+Unrest is a temporary collapse of faction control. This describes standard
+rules. See [control checks](../native/src/sim/territory/control.cpp) and
+[expiry](../native/src/sim/settlement/prelude.cpp) for the implementation.
 
 - At a Death control check, an inhabited faction holding below its current
   Force-adjusted allegiance threshold immediately becomes unheld and enters
@@ -55,10 +56,10 @@ identity, active local production, isolated supply, blocked claims, exact expiry
 ten-year Chaos totals, conquest, last-holding loss, JSON validation, save continuation
 and authoritative replay. `npm run verify` includes that contract suite.
 `npm run probe:monster-extinction` measures opening survival and year-50 Crown
-retention across seeds. New Game is required: GameState v51 and captured config
-v31 reject obsolete trajectories. Runner saves remain v33.
+retention across seeds. Use a fresh run for opening comparisons.
 
-The initial 32-seed balance sample averages 149.871 years to extinction, below the
+The initial 32-seed balance sample predates the [later audit](monster-escalation.md#measured-baseline).
+It averaged 149.871 years to extinction, below the
 200-year mean target; all runs finish within the 400-year measurement window.
 Original Crown holdings retained at year 50 average 10.5 (8 to 13), with all
 capitals held. Detailed rows: `artifacts/monster-escalation/extinction-32.json`.

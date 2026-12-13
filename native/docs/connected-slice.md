@@ -1,5 +1,9 @@
 # N04d Windows connected slice
 
+This records the first Windows slice. For current controls use [screens](../../ai/ui.md)
+and the [native runbook](../README.md). The Live button and original
+population strip described below belong to the earlier layout.
+
 The session owns a base state, its action journal and a live second-boundary
 state. The application thread owns SDL, RmlUi, selection and the displayed
 view model. Loading, New Game, replay to a saved frontier, and action execution
@@ -80,5 +84,5 @@ drag on the population plot to hold a read-only preview. Click **Live** to
 return to the committed settlement. Use the **New Game** button to start again
 with the command-line seed. Press Escape to close the window.
 
-The [N04d WORKPLAN entry](../WORKPLAN.md#n04d---windows-connected-playable-slice)
+The [N04d engineering log](../WORKLOG.md#n04d---windows-connected-playable-slice)
 records the full parity and benchmark commands, measurements and captures.

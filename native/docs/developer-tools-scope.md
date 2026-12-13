@@ -1,8 +1,12 @@
 # N08a · Native developer tools
 
+This v1.1.95 audit predates the native [case launcher](../README.md#native-cases)
+and [Dev app](../ANDROID.md#phone-iteration). Use it for authoring boundaries
+and the original rationale. Later implementations supersede the proposed queue.
+
 The browser's Development Lab, live workshop and test-link workflow still belong to the browser. Native already has seeded launches, save import, smokes, benchmarks, parity tools, Development reload and F8, and a local diagnostics ZIP. It can use browser-authored cards, settings, Lifegraph recipes and supported Map Lab scenarios once the browser launches them into a captured run. Start with a disposable, reproducible native capture workflow and a small Development launcher for Cam. Keep the authoring editors in the independently runnable browser, and add native controls only where Cam needs to exercise the actual SDL/RmlUi interaction.
 
-| Browser tool and users | Browser files | v1.1.95 check | Native today and recommended disposition |
+| Browser tool and users | Browser files | v1.1.95 check | Native at v1.1.95 and recommended disposition |
 | --- | --- | --- | --- |
 | **Developer launcher** opens Gym through Edit profiles in Gym. The menu also exposes settings, diagnostics, performance and test import. Lab navigation and hash routes open the other workspaces. Cam and agents. | `V/game-menu-dom.js`, `V/development-lab-dom.js`, `V/ui-root-pixi.js` | Menu, profile toggle and direct Lab hash entries checked. | Seed entry and diagnostics exist. **Port in-game** as one Development-only title/pause entry inside the shared shell. |
 | **Gym and New run setup** edit a cloned board, population, Stock, actors and Vassals, step/reset a bounded forecast, or launch a disposable run from a seeded combined recipe. Cam, authors and agents. | `V/development-lab/workbench.js`, `V/development-lab/new-run-setup.js`, `C/development-lab-controller.js`, `C/development-lab-bridge.js`, `M/dev-lab/` | Gym and Map Lab probes plus targeted checks below. | Smokes and seed/file launch cover parts. **Native tooling replacement** for running, stepping and sharing fixtures. Keep full Gym editing, graph experiments and profile construction browser-side. |
@@ -35,7 +39,7 @@ The browser's Development Lab, live workshop and test-link workflow still belong
 
 ## Phased plan
 
-Sizes are relative to the existing Windows CLI and connected UI. **S** is a bounded change, **M** adds an integration boundary or panel, and **L** spans simulation admission and presentation. N07b supplies the shared frame and overlay mount. N07c is Settlement, N07d Vassal/Life Map, N07e Shop/Library, N07f Shell/outcome and N07g graph tabs. [N07 layout spec](layout-parity.md#rebuild-plan), [N07 work plan](../WORKPLAN.md#n07a)
+Sizes are relative to the existing Windows CLI and connected UI. **S** is a bounded change, **M** adds an integration boundary or panel, and **L** spans simulation admission and presentation. N07b supplies the shared frame and overlay mount. N07c is Settlement, N07d Vassal/Life Map, N07e Shop/Library, N07f Shell/outcome and N07g graph tabs. [N07 layout spec](layout-parity.md#rebuild-plan), [N07 work plan](../WORKLOG.md#n07a)
 
 | Order | Work and size | Dependencies | Verification |
 | --- | --- | --- | --- |

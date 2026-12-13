@@ -1,6 +1,8 @@
 # Creep and Monster Spawn
 
-Trial player-facing vocabulary requested by Cam on 3 November 2026. Names and supported bindings live in [the mechanics catalogue](../src/defs/mechanics.js).
+Use **Creep** for the meter and **Monster Spawn** for an event. See the
+[native resolver](../native/src/sim/territory/spawn.cpp) and the
+[browser vocabulary](../src/defs/mechanics.js).
 The Creep threshold and passive rate are unchanged. Repelled Monsters now gain
 +1 Strength for their next attack; see [Monster escalation](monster-escalation.md).
 
@@ -33,8 +35,7 @@ The Creep threshold and passive rate are unchanged. Repelled Monsters now gain
 regional outcomes. The event carries `cause` (`creep` or `direct`), outcome and
 source/target region IDs where applicable. Existing state field names and RNG
 behavior are retained. The latest result is saved in `chaos.lastMonsterSpawn`
-for replayable UI feedback. Current GameState v51 rejects obsolete trajectories,
-including the previous holding-Force rule.
+for replayable UI feedback.
 
 The existing `monsterPressure` event is **not** a once-per-Spawn event. One
 resolution can emit `action: 'advance'` at the source and `action: 'expand'` at

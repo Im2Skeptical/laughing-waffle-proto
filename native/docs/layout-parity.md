@@ -1,12 +1,14 @@
-# Browser layout parity specification
+# Native layout specification
 
-N07a used browser build 1.1.94 at `ba97ca82`. N07i uses the frozen browser
-at 1.1.100 from `bc5284ae`. Use the browser's placement, relative scale,
-screen transitions and decision flow as the native target. Native owns
-hover, press, disabled and focus feedback, animation and rendering of
-code-drawn elements. Reuse the illustrated artwork. This audit concerns
-presentation only. It makes no changes to actions, simulation, RNG, saves,
-schemas or authoritative replay.
+Use the browser's placements, proportions and decision flow, subject to
+[Cam's exceptions](#browser-issues-and-cams-decisions). Native owns input
+feedback, animation and code-drawn effects. Reuse the illustrated assets.
+Compare against the **full-art** browser at phone landscape size.
+
+The geometry tables capture browser references from N07a (1.1.94) and
+N07i (1.1.100). Descriptions of native gaps and the [rebuild plan](#rebuild-plan)
+document those audits. Check the [current UI](../../ai/ui.md) and
+[work plan](../WORKPLAN.md) before treating an old gap as open.
 
 ## Phone landscape and geometry
 
@@ -91,12 +93,10 @@ disclosure. Keep keyboard, touch and mouse camera and restore semantics.
 | Practice Reform | Node overlay, same canvas and dock as Life Map decisions | Enter the Reform node, inspect or reorder the practice tableau, stage a discard or recovery, then confirm. The quote and changed board are visible together. Leaving/returning follows the node decision. The ordinary settlement browser tabs do not expose a separate Reform transaction. |
 
 Keep the Atlas/Settlement/Life Map navigation pads and the graph below the
-body. Native currently shows a retained atlas and a five-tab right pane
-with Overview, Moon, Structures, Practices and Census, plus a quick Reform
-path. Compose the browser's Overview and Demographics as full-width
-destinations and place those detailed native readings within their relevant
-board, cohort and Moon inspection contexts. Preserve existing native
-interaction affordances where they support the browser flow.
+body. Use full-width Overview and Demographics destinations. Keep the
+detailed readings accessible from the relevant board, cohort and Moon
+inspection contexts.
+
 [Settlement screen](../../src/views/settlement-prototype-view.js),
 [Overview](../../src/views/settlement-overview-pixi.js),
 [card surfaces](../../src/views/settlement-piece-pixi.js),
@@ -198,14 +198,10 @@ Cam decided these on 30 November 2026.
   Chaos, Resources and Population tabs instead. Each tab has a fixed basket of
   series and its own regional map overlay. The key shows one large icon and
   label for the line under the pointer or the last tapped line. Tab targets
-  must be comfortable touch targets at compact size. The design is Cam's
-  16 November iteration, which never reached `main`. It is preserved as local
-  branch `wip/graph-tabs-map-overlays-20261116`. Read its
-  two design docs (`population-timegraph-tabs.md` and
-  `resources-overlay-iteration.md`) and its new view and metric files
-  (`line-selection.js`, `selected-series-key.js`, `regional-population.js`,
-  `regional-stock.js` and `economic-readout.js`) with `git show`. These are
-  reading selectors only and add no rules.
+  must be comfortable touch targets at compact size. See the [native series definitions](../src/app/connected_graph_series.cpp)
+  and [chart](../src/ui/forecast_chart.cpp) for the implemented selection and
+  overlay behavior.
+
 - **Save-slot page: fix.** Keep the browser's three-across cards and full-width
   Back. Let the slot content scroll when it exceeds the available height.
   Keep Back visible and show the overflow cue only when there is more to scroll
@@ -213,10 +209,9 @@ Cam decided these on 30 November 2026.
 
 ## Rebuild plan
 
-Reserve shared shell anchors and overlay mounting points in the first item.
-The four overlays can then work in isolation against the same layout contract
-and supply their own stylesheet and scoped markup. Integrate registrations
-and asset-manifest additions once at the end.
+This table records the original division of work. Use it to locate the
+relevant files and acceptance cases. See the [work plan](../WORKPLAN.md)
+for outstanding tasks.
 
 | Item | Primary ownership | Dependencies | Completion evidence |
 | --- | --- | --- | --- |

@@ -1,6 +1,9 @@
 # Timegraph: UX and capacity requirements brief
 
-**Status:** Draft. This records Cam's stated intent (from an interview), not behaviour verified in the repo. Items marked "Current build" come from reading the repo docs and code. Related engineering constraints live in `docs/research/timegraph-performance-implementation.md`, `timegraph-performance-audit.md` and `timegraph-codec-audit.md`.
+This interview draft records Cam's intent. “Current build” and the
+60-tick constraint refer to the browser at the time. See [guardrails](timegraph-optimisation-guardrails.md)
+for shared behavior and [native architecture](../native/ARCHITECTURE.md#determinism-contract)
+for native timing.
 
 ## 1. Purpose
 The timegraph is the main feedback and gameplay loop. The player sees when their civilization is projected to end, makes changes through vassals, and each change updates the graph. The graph shows data as graph lines and is also interactive.

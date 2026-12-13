@@ -37,8 +37,8 @@ a fresh independent review when needed, then squash-merges after checks pass.
 ## Reconciliation with main
 
 Main and the prototype independently used GameState v43 for different changes.
-That integration used v44. Current tuning is **GameState v51**, runner envelope
-v33, captured config v31. Start a fresh game; obsolete trajectories are rejected.
+That integration used v44. See [checked schemas](../ai/ai-context.md#current-schemas)
+for the versions accepted today.
 
 Main's degraded starter Practices, shop exclusions and
 adjacent-only map decisions are retained. Specialist-generating Muster belongs
