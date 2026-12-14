@@ -125,12 +125,19 @@ const View::ShopTarget* View::shopTarget(const ShopControl& key) const
 std::string View::shopPieceControl(std::string_view op, std::string id, std::string caption,
     const ShopPiece* piece, bool locked, bool disabled, const DevelopmentStep* unlock) const
 {
+    if (unlock) {
+        const auto title = "Practice slot " + std::to_string(unlock->slots);
+        return "<button class=\"button shop-cell locked growth-slot\" data-op=\"help-pin\" data-id=\"" +
+            title + "\" data-unlock=\"" + id + "\" data-help=\"" + escape(unlockHelp(*unlock)) +
+            "\" aria-label=\"" + escape(unlockHelp(*unlock)) + "\"" +
+            (disabled ? " disabled=\"disabled\"" : "") + ">" + foundation(*unlock, true) + "</button>";
+    }
     const auto* target = locked ? nullptr : shopTarget({std::string(op), id});
     const auto selected = piece && shopSource_.second == piece->id;
     const auto state = selected ? " chosen" : target ? (target->reason.empty() ? " valid-target" : " invalid-target") :
         locked ? " locked" : piece ? " occupied" : "";
     const auto pending = piece && (!piece->receipt.empty() || piece->moved);
-    const auto help = unlock ? unlockHelp(*unlock) : target ? (target->reason.empty() ? target->consequence : target->reason) :
+    const auto help = target ? (target->reason.empty() ? target->consequence : target->reason) :
         (piece ? caption + " · " + piece->label : caption);
     const bool practice = op == "life-slot";
     const bool open = practice && !piece && !locked && life_.shop && life_.shop->stage;
@@ -143,7 +150,7 @@ std::string View::shopPieceControl(std::string_view op, std::string id, std::str
         (practice && piece ? "<div class=\"shop-practice-pose\">" + shopFace(piece->art, piece->tier) + "</div>" : "") +
         (open ? "<div class=\"open-inscription\"><strong>" + escape(caption) +
             "</strong><span>" + (target && target->reason.empty() ? "Place here" : "Open") + "</span></div>" :
-            unlock ? foundation(*unlock, false) : practice && !piece ? "<span class=\"shop-slot-mark\">" +
+            practice && !piece ? "<span class=\"shop-slot-mark\">" +
             std::string(locked ? "Locked" : "+") + "</span>" :
             !practice && !piece && !locked ? "<span class=\"plot-mark\"></span>" : "") +
         (practice && pending ? "<span class=\"shop-pending-mark\">" +
@@ -154,6 +161,9 @@ std::string View::shopOffers(bool disabled) const
 {
     const auto& shop = *life_.shop;
     const auto tickets = offerTickets(shop);
+    const bool openSeat = shop.realm && std::ranges::any_of(*shop.realm, [](const auto& slot) {
+        return slot.active && slot.id.empty();
+    });
     std::string html = "<div class=\"shop-fitting\"><div id=\"shop-market\">";
     if (shop.realm && !shop.offers.empty()) {
         const auto* offer = selectedOffer();
@@ -224,7 +234,8 @@ std::string View::shopOffers(bool disabled) const
         // inspects or drags, even if today's funds cannot cover the price.
         const bool unavailable = !ticket.receipt && !item.reason.empty();
         const auto& cost = ticket.receipt ? ticket.receipt->cost : item.cost;
-        const auto quote = shop.realm ? number(price.prestige) + " Prestige" : cost;
+        const auto quote = shop.realm ? (openSeat && !ticket.receipt ? "From " : "") +
+            number(price.prestige) + " Prestige" : cost;
         const std::string action = ticket.receipt ? "Undo purchase" : unavailable ? item.blockedLabel : chosen ? "Selected" : "Choose";
         const auto operation = ticket.receipt ? "life-undo-purchase" : "life-offer";
         const auto helpText = unavailable ? item.reason : (ticket.receipt ? "Undo " + item.label + " · " + cost : cost);
@@ -249,33 +260,47 @@ std::string View::shopOffers(bool disabled) const
         button("life-shop-page", "next", "›", "decision", "Next offers", shopPage_ + 1 == pages) + "</div>";
     html += "</div><div id=\"shop-support\"></div></div><div class=\"shop-tableau\">";
     if (shop.realm) {
-        html += "<h3>Realm board</h3><p class=\"court-price\">Install for " + shop.installation +
-            " Prestige   ·   Replace for " + shop.replacement + " Prestige</p><div class=\"court-slots\">";
+        const auto seats = static_cast<std::size_t>(std::ranges::count(*shop.realm, true, &MandateCard::active));
+        const auto price = openSeat ? "Install for " + shop.installation + " Prestige · Replace for " :
+            "All seats filled · Replace for ";
+        html += "<h3>Realm board · " + std::to_string(seats) + " active seats</h3><p class=\"court-price\">" +
+            price + shop.replacement + " Prestige</p><div class=\"court-slots" +
+            std::string(shop.realm->size() > 3 ? " court-list" : "") + "\">";
         for (std::size_t i = 0; i < shop.realm->size(); ++i) {
             const auto& slot = (*shop.realm)[i];
             const auto id = std::to_string(i);
             const auto* target = shopTarget({"life-mandate-slot", id});
-            const bool staged = shop.stagedMandate == i;
-            const auto label = slot.label.empty() ? (slot.active ? "Available" : "Locked") : slot.label;
-            std::string caption = "<strong>" + escape(label) + "</strong>";
-            if (!slot.id.empty()) caption = "<div class=\"mandate-art\" data-mandate=\"" + escape(slot.id) + "\"></div>" + caption;
-            if (slot.id.empty() && slot.active && !target && !staged)
-                caption = "<span class=\"vacant-banner\"></span>" + caption + "<small>Place a Mandate here</small>";
-            if (!slot.id.empty() && slot.active && !target && !staged)
-                caption += "<small>" + escape(slot.rule) + "</small>";
-            if (!slot.active && !slot.label.empty()) caption += "<small>Inactive</small>";
-            if (staged && !shop.staged.empty()) {
+            const bool staged = shop.stagedMandate == i && !shop.staged.empty();
+            const auto seat = "Seat " + std::to_string(i + 1);
+            auto name = slot.label.empty() ? seat : slot.label;
+            auto art = slot.id;
+            auto detail = slot.rule;
+            std::string status;
+            if (!slot.active) {
+                status = "Inactive";
+                const auto missing = i + 1 - seats;
+                detail = missing == 1 ? "Hold one more Town or City." :
+                    "Hold " + std::to_string(missing) + " more Towns or Cities.";
+            } else if (staged) {
                 const auto& draft = shop.staged.front();
-                caption = "<div class=\"mandate-art\" data-mandate=\"" + escape(draft.id.substr(6)) + "\"></div><strong>" +
-                    escape(draft.label) + "</strong><small class=\"gold\">" +
-                    (slot.label.empty() ? "New Mandate" : "Replaces " + escape(slot.label)) + "</small>";
-            } else if (target && slot.active) {
-                if (slot.label.empty()) caption = "<span class=\"vacant-banner\"></span><strong>Install</strong><small>" +
-                    shop.installation + " Prestige</small>";
-                else caption += "<small>Replace · " + shop.replacement + " Prestige</small>";
-                if (!target->reason.empty()) caption += "<small>Unavailable</small>";
+                name = draft.label;
+                art = draft.id.substr(6);
+                status = "Staged";
+                detail = slot.label.empty() ? "Install in " + seat : "Replaces " + slot.label;
+            } else {
+                if (!slot.id.empty()) status = "+" + std::to_string(slot.income) + " last Moon";
+                if (target) {
+                    detail = slot.id.empty() ? "Install · " + shop.installation + " Prestige" :
+                        "Replace · " + shop.replacement + " Prestige";
+                    if (!target->reason.empty()) detail += " · " + target->reason;
+                } else if (slot.id.empty()) detail = "Available";
             }
-            const auto help = staged && !shop.staged.empty() ? shop.staged.front().description :
+            const auto picture = art.empty() ? "<span class=\"vacant-banner\"></span>" :
+                "<div class=\"mandate-art\" data-mandate=\"" + escape(art) + "\"></div>";
+            auto caption = picture + "<div class=\"seat-name\"><strong>" + escape(name) + "</strong>";
+            if (!status.empty()) caption += "<span class=\"seat-income\">" + escape(status) + "</span>";
+            caption += "</div><small>" + escape(detail) + "</small>";
+            const auto help = staged ? shop.staged.front().description :
                 target ? (target->reason.empty() ? target->consequence : target->reason) : slot.rule;
             html += "<button type=\"button\" class=\"button court-slot" +
                 std::string(staged ? " staged" : !target ? "" : target->reason.empty() ? " valid-target" : " invalid-target") +
@@ -321,7 +346,8 @@ std::string View::shopOffers(bool disabled) const
     if (const auto* target = shopTarget({"life-purchase", {}}))
         html += button("life-purchase", {}, target->consequence, "decision", target->reason, disabled);
     else if (!shopTargets_.empty()) {
-        auto guidance = std::string("Choose a destination on the board.");
+        auto guidance = shop.realm && selectedOffer() ? "Place " + selectedOffer()->label + "." :
+            std::string("Choose a destination on the board.");
         if (const auto* offer = selectedOffer(); offer && offer->kind == "practice" && offer->mode == "learn") {
             const auto unlocked = std::span(shop.practices).first(std::min(shop.capacity, shop.practices.size()));
             const bool full = !unlocked.empty() && std::ranges::none_of(unlocked, [](const auto& p) { return p.id.empty(); });
@@ -536,6 +562,9 @@ void View::refreshShopLayout(bool visible, bool disabled)
     const bool placing = !shopSource_.first.empty() && !shopTargets_.empty();
     const auto error = !shopError_.empty() ? shopError_ : blocked ? checkout->reason : std::string{};
     auto hint = shopDetail(disabled || placing);
+    if (shop.realm && placing && selectedOffer()) {
+        hint = "<p class=\"shop-hint\">" + escape(selectedOffer()->label + " · " + selectedOffer()->description) + "</p>";
+    }
     if (!error.empty()) hint = "<p class=\"blocked-reason\" role=\"alert\">" + escape(error) + "</p>";
     else if (hint.empty()) {
         const auto message = placing ? "Place the selection or cancel it to continue." :

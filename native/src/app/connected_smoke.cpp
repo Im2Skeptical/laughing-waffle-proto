@@ -95,6 +95,7 @@ struct InteractionProbe {
     void regionalRelics(Session& session);
     void regionalAtlas(Session& session);
     void regionalShop(Session& session);
+    void regionalBoard(Session& session);
     void courtPlacement(Session& session);
 #endif
     void shellRecovery(Session& session, const SaveSlots& store);
@@ -452,6 +453,16 @@ void InteractionProbe::regionalShop(Session& session)
         finger(SDL_EVENT_FINGER_UP, 1, point);
         present(nullptr);
     };
+    if (view.document_->QuerySelector("#shop-practices .growth-slot")) {
+        const auto before = view.life_.shop->staged.size();
+        tap("#shop-practices .growth-slot");
+        require(view.helpPage_ == View::HelpPage::topic && view.document_->QuerySelector(".unlock-guide .tier-supply"),
+            "Locked Practice did not show the development goal");
+        present("market-growth");
+        tap("#help-pin-close");
+        require(view.shopOpen_ && view.helpPage_ == View::HelpPage::closed && before == view.life_.shop->staged.size(),
+            "Inspecting a locked slot changed the draft");
+    }
     if (view.document_->QuerySelector(".shop-offer[data-op=cards-shop]")) {
         tap(".shop-offer[data-op=cards-shop]");
         require(view.inspectedCard_.has_value(), "Tapping an offer did not open its card");
@@ -544,18 +555,41 @@ void InteractionProbe::courtPlacement(Session& session)
     const auto offer = shop.offers.front().id;
     const auto ticket = "[data-op=life-offer][data-id='" + offer + "']";
     const auto realm = *shop.realm;
+    if (!shop.offers.front().reason.empty()) {
+        // A blocked quote is an inspection. No placement has begun, so
+        // leaving the Court must remain possible.
+        const auto count = shop.staged.size();
+        click(ticket.c_str(), true);
+        require(view.shopTargets_.empty() && view.life_.shop->staged.size() == count &&
+            !control(".shop-commands .blocked-reason").GetInnerRML().empty() &&
+            !control("#dock-action").HasAttribute("disabled"), "A blocked Mandate hid the reason or trapped the player");
+        present("court-unavailable");
+        click(".shop-commands [data-op=life-clear-selection]", true);
+        require(view.shopSource_.first.empty() && session.liveDigest() == initial, "Inspecting a blocked Mandate changed the run");
+        return;
+    }
     const auto place = [&](bool replace) {
-        const auto slot = std::ranges::find_if(realm, [&](const auto& item) {
+        // Exercise the farthest seat as well as the ordinary first occupied seat.
+        const auto slot = std::find_if(realm.rbegin(), realm.rend(), [&](const auto& item) {
             return item.active && item.label.empty() != replace;
         });
-        if (slot == realm.end()) return;
-        const auto i = static_cast<std::size_t>(slot - realm.begin());
+        if (slot == realm.rend()) return;
+        const auto i = static_cast<std::size_t>(slot.base() - realm.begin() - 1);
         const auto before = center(control(ticket.c_str()));
         click(ticket.c_str(), true);
         require(control("#dock-action").HasAttribute("disabled"), "Court allowed leaving with an unplaced Mandate");
         present(replace ? "court-choose-replace" : "court-choose-install");
         const auto target = "[data-op=life-mandate-slot][data-id='" + std::to_string(i) + "']";
+        const bool blocked = control(target.c_str()).IsClassSet("invalid-target");
         click(target.c_str(), true);
+        if (blocked) {
+            require(!view.life_.shop->stagedMandate && !view.shopError_.empty() &&
+                control("#dock-action").HasAttribute("disabled") && session.liveDigest() == initial,
+                "An unavailable Mandate seat accepted a draft or hid the reason");
+            present("court-blocked");
+            click(".shop-commands [data-op=life-clear-selection]", true);
+            return;
+        }
         require(view.life_.shop->stagedMandate == i, "Court did not stage into the tapped slot");
         const auto& staged = view.life_.shop->staged.front();
         require(staged.price.prestige == sim::regional::mandate_price +
@@ -646,12 +680,19 @@ void InteractionProbe::nextChoices(Session& session)
     std::vector<std::string> enabled;
     for (auto* card : cards)
         if (!card->HasAttribute("disabled")) enabled.push_back(card->GetAttribute<Rml::String>("data-id", ""));
+    unsigned index = 0;
     for (const auto& id : enabled) {
         const auto selector = ".next-choice-card[data-id='" + id + "']";
         click(selector.c_str(), true);
         require(view.dialog_ && view.lifeConfirm_ && !view.lifeConfirm_->payload.empty() &&
             view.lifeConfirm_->payload.front().value.as_string() == id,
             "Touching a next choice did not open its entry confirmation");
+        require(control("#reform-dialog").IsClassSet("path-confirmation") &&
+            control("#dialog-confirm").GetInnerRML() == "Take this path" &&
+            (count <= 1 || control("#dialog-cost").GetInnerRML().find("closes the others") != std::string::npos),
+            "Path confirmation omitted the commitment");
+        const auto label = "path-" + std::to_string(++index);
+        present(label.c_str());
         click("#dialog-back", true);
         require(!view.dialog_ && session.liveDigest() == digest, "Backing out changed the Regional Life Map");
     }
@@ -788,7 +829,13 @@ void InteractionProbe::regionalAtlas(Session& session)
     click("#atlas-growth", true);
     require(view.stageAdvanceOpen_ && view.selection_.region == id, "Atlas goal did not disclose the featured holding");
     present("atlas-ledger");
+    const auto finalRank = developmentSteps().back().rank;
+    click((".stage-track [data-id='" + std::to_string(finalRank) + "']").c_str(), true);
+    require(view.stagePreview_ == finalRank && view.selection_.region == id,
+        "Previewing the final stage lost the selected Atlas holding");
+    present("atlas-final-stage");
     click("#settlement-reading-close", true);
+    require(!view.stagePreview_, "The Atlas retained a stage preview after closing Development");
     waitFor(session, [&] { return atlas.camera_ == atlas.target_; }, present);
     present("atlas-selected");
     const auto found = std::ranges::find(session.displayed()->regions, id, &Region::id);
@@ -828,10 +875,93 @@ void InteractionProbe::regionalAtlas(Session& session)
     std::puts("Regional Atlas passed: building continuity, replay and development touch");
 }
 
+void InteractionProbe::regionalBoard(Session& session)
+{
+    if (view.caseIntent().panel != CasePanel::settlement || !view.settlementReading_.advance ||
+        view.settlementTab_ != SettlementTab::overview || view.settlementReadingOpen_) return;
+    const auto* site = view.selection_.selected(session.displayed());
+    if (!site || !site->stage) return;
+    const auto rank = site->stage->rank;
+    const auto digest = session.liveDigest();
+    const auto journal = session.journalDigest();
+    const auto tap = [&](const char* selector) {
+        const auto point = center(control(selector));
+        finger(SDL_EVENT_FINGER_DOWN, 1, point);
+        finger(SDL_EVENT_FINGER_UP, 1, point);
+        present(nullptr);
+    };
+    tap(".town-front");
+    require(view.stageAdvanceOpen_ && !view.stagePreview_, "Development did not start at the current settlement");
+    present("board-goal");
+    key(SDLK_TAB);
+    key(SDLK_RETURN);
+    present(nullptr);
+    require(view.stagePreview_ == 0, "Keyboard did not reach the first development milestone");
+    tap((".stage-track [data-id='" + std::to_string(rank) + "']").c_str());
+    if (view.document_->QuerySelector(".next-source")) {
+        const auto row = control(".next-source").GetAttribute<unsigned>("data-id", 0);
+        const auto count = view.settlementReading_.advance->needs.at(row).sources.size();
+        for (std::size_t i = 1; i <= count; ++i) {
+            tap(".next-source");
+            require(view.supplierPages_.at(row) == i % count, "Development supplier failed to cycle");
+            if (i == 1) present("board-next-source");
+        }
+    }
+    const auto steps = developmentSteps();
+    for (const auto& step : steps) {
+        const auto selector = ".stage-track [data-id='" + std::to_string(step.rank) + "']";
+        tap(selector.c_str());
+        require(view.stagePreview_ == step.rank && control(selector.c_str()).IsClassSet("viewing"),
+            "Tapping the chart selected the wrong stage");
+        if (step.rank > rank + 1)
+            require(!view.element("settlement-reading-scroll").QuerySelector(".stage-progress"),
+                "Future stage displayed an unrelated streak");
+        const auto label = "board-" + step.name;
+        present(label.c_str());
+    }
+    key(SDLK_ESCAPE);
+    present(nullptr);
+    require(!view.stageAdvanceOpen_ && !view.stagePreview_ && view.supplierPages_.empty(), "Back retained the preview");
+    for (std::size_t i = 0; i < site->cards.size(); ++i) {
+        if (!site->cards[i].locked || !site->cards[i].id.empty()) continue;
+        const auto selector = ".growth-slot[data-id='" + std::to_string(i) + "']";
+        click(selector.c_str(), true);
+        const auto* step = practiceUnlock(i);
+        require(step && view.stagePreview_ == step->rank && view.stageAdvanceOpen_,
+            "A future Practice slot opened the wrong stage");
+        click("#settlement-reading-close", true);
+    }
+    if (view.element("stock-page").IsVisible(true)) {
+        const auto first = control("#overview-stock .stock-disclosure").GetAttribute<Rml::String>("data-id", "");
+        tap("#stock-page");
+        require(view.stockPage_ == 1 && first != control("#overview-stock .stock-disclosure").GetAttribute<Rml::String>("data-id", ""),
+            "The stock ledger did not turn to a new set of goods");
+        present("board-more-goods");
+        tap("#overview-stock .stock-disclosure");
+        require(view.settlementReadingOpen_, "Second-page stock did not disclose its sources");
+        tap("#settlement-reading-close");
+        require(view.stockPage_ == 1, "Closing a supplier discarded the Stock page");
+        const auto limit = view.settlementReading_.overview->economy.size();
+        for (std::size_t i = 0; view.stockPage_ && i < limit; ++i) tap("#stock-page");
+        require(!view.stockPage_ && first == control("#overview-stock .stock-disclosure").GetAttribute<Rml::String>("data-id", ""),
+            "The stock ledger did not wrap back to the first page");
+    }
+    if (view.document_->QuerySelector("#overview-stock .stock-disclosure")) {
+        tap("#overview-stock .stock-disclosure");
+        require(view.settlementReadingOpen_ && view.document_->QuerySelector("#stock-drilldown"),
+            "Stock entry did not open its sources");
+        present("board-source");
+        click("#settlement-reading-close", true);
+    }
+    require(!view.settlementReadingOpen_ && session.liveDigest() == digest && session.journalDigest() == journal,
+        "Inspecting stage or stock changed the run");
+}
+
 void regionalCaseSmoke(Session& session, View& view, const SmokeFrame& frame)
 {
     InteractionProbe probe{view, frame};
-    if (view.caseIntent().panel != CasePanel::atlas) {
+    if (view.caseIntent().panel == CasePanel::settlement) probe.regionalBoard(session);
+    else if (view.caseIntent().panel != CasePanel::atlas) {
         probe.nextChoices(session);
         probe.regionalRelics(session);
         probe.regionalShop(session);

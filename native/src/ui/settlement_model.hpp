@@ -143,7 +143,17 @@ struct SettlementReading {
     struct Advance {
         std::string next, benefits;
         unsigned threshold{}, streak{}, moons{};
-        std::vector<Reading> needs;
+        struct Need {
+            std::string label;
+            std::vector<std::string> sources;
+            unsigned goal{}, upkeep{}, required{};
+            double supplied{};
+            bool meal{}, possible{};
+            bool missedUpkeep() const { return required && supplied < upkeep; }
+            bool met() const { return required >= goal && supplied >= goal; }
+            bool shortfall() const { return supplied < required; }
+        };
+        std::vector<Need> needs;
     };
     std::optional<Advance> advance;
     std::optional<SettlementOverview> overview;

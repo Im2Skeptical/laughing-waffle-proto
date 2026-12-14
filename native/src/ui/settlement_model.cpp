@@ -931,48 +931,40 @@ SettlementReading readSettlement(const RuntimeState& state, const Region& region
     if (region.stage && (tab == SettlementTab::overview || tab == SettlementTab::board)) {
         namespace regional = sim::regional;
         const auto& stage = state.regionalStages->regions[key.value];
+        const auto& current = regional::settings_for(stage.stage);
         const auto rank = static_cast<unsigned>(stage.stage) + 1;
+        const bool final = rank == regional::settings.size();
+        const auto& target = final ? current : regional::settings[rank];
         auto& advance = result.advance.emplace();
-        if (rank < regional::settings.size()) {
-            const auto& next = regional::settings[rank];
+        if (!final) {
             const auto& goal = developmentSteps()[rank];
-            advance.next = next.name;
+            advance.next = target.name;
             advance.benefits = "Practice slot " + units(goal.slots) + " · " + goal.tier + " offers · Capacity " + units(goal.cap);
-            advance.threshold = next.threshold;
+            advance.threshold = target.threshold;
             advance.streak = stage.needStreak;
             advance.moons = regional::advance_moons;
-            const bool held = region.holder == Holder::player;
-            const auto& reachable = stock::stock_sources(state, site, !held, {}, true);
-            for (const auto need : next.needs) {
-                const auto i = static_cast<unsigned>(need);
-                const auto& supply = stage.lastNeeds[i];
-                const bool meal = need == regional::Need::edible;
-                const auto amount = meal ? 1u : next.needAmount;
+        }
+        const auto& reachable = stock::stock_sources(state, site, region.holder != Holder::player, {}, true);
+        for (const auto need : target.needs) {
+            const auto i = static_cast<unsigned>(need);
+            const auto& supply = stage.lastNeeds[i];
+            const bool meal = need == regional::Need::edible;
+            const bool maintained = std::ranges::find(current.needs, need) != current.needs.end();
+            const auto upkeep = !maintained ? 0u : meal ? 1u : current.needAmount;
+            SettlementReading::Advance::Need reading{std::string(regional::need_names[i]), {},
+                meal ? 1u : target.needAmount, upkeep, supply.required, supply.supplied, meal};
+            auto suppliers = supply.sources;
+            if (suppliers.empty()) {
                 const auto trait = state.find_id<TraitId>(regional::need_names[i]);
-                auto suppliers = supply.sources;
-                if (suppliers.empty()) {
-                    for (const auto& source : reachable)
-                        if ((meal || !source.priced) && stock::has(source.traits, trait) &&
-                            std::ranges::find(suppliers, source.region) == suppliers.end())
-                            suppliers.push_back(source.region);
-                }
-                const bool supplied = supply.required && supply.supplied >= amount;
-                const bool available = supplied || !suppliers.empty();
-                Reading reading{{}, std::string(regional::need_names[i]),
-                    supplied ? "Met" : !supply.required ? "Not tested" : available ? "Short" : "Missing", {}, !supplied};
-                if (!meal) {
-                    if (supply.required) {
-                        reading.detail = demand(supply.supplied, amount);
-                        reading.value += " " + reading.detail;
-                    } else reading.value = "Needs " + units(amount) + " · untested";
-                }
-                for (const auto supplier : suppliers) {
-                    if (!reading.sources.empty()) reading.sources += ", ";
-                    reading.sources += state.topology->region_name(supplier);
-                }
-                if (reading.sources.empty()) reading.sources = supplied ? "Source not recorded" : "No supplier";
-                advance.needs.push_back(std::move(reading));
+                for (const auto& source : reachable)
+                    if ((meal || !source.priced) && stock::has(source.traits, trait) &&
+                        std::ranges::find(suppliers, source.region) == suppliers.end())
+                        suppliers.push_back(source.region);
             }
+            reading.possible = supply.sources.empty() && !suppliers.empty();
+            for (const auto supplier : suppliers)
+                reading.sources.emplace_back(state.topology->region_name(supplier));
+            advance.needs.push_back(std::move(reading));
         }
     }
     if (site.neutral) {

@@ -343,6 +343,8 @@ private:
     void setSettlementScreen(bool open);
     void openStageAdvance(Rml::Element& control);
     bool stageAdvanceOpen_{}, realmOpen_{};
+    std::optional<unsigned> stagePreview_;
+    std::vector<std::size_t> supplierPages_;
     std::string atlasGrowthMarkup_;
     bool restoreStageAdvance_{};
     std::string stageAdvanceMarkup_, overviewAdvanceMarkup_, realmMarkup_, prestigeHelp_;
@@ -434,6 +436,7 @@ private:
     Rml::ObserverPtr<Rml::Element> settlementReadingOpener_, settlementDragScroll_;
     bool settlementReadingOpen_{}, keyboardHelp_{};
     std::optional<Second> settlementFaceSecond_;
+    std::size_t stockPage_{};
     SettlementTab settlementTab_{SettlementTab::overview};
     SettlementTab renderedSettlementTab_{SettlementTab::overview};
     std::optional<std::size_t> building_;

@@ -850,7 +850,7 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
         }
         if (options.fitSmoke && !resumesDecision &&
             (file.intent.panel == CasePanel::lifeDecision || file.intent.panel == CasePanel::lifeMap ||
-                file.intent.panel == CasePanel::atlas))
+                file.intent.panel == CasePanel::atlas || file.intent.panel == CasePanel::settlement))
             regionalCaseSmoke(session, view, [&](const char* label) {
                 paintChecked();
                 if (label) checkScreenFit(view, label);

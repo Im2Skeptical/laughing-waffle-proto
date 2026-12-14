@@ -26,11 +26,13 @@ constexpr auto regionalOverviewLayout =
 
 constexpr auto overviewLayout =
     "<div class=\"settlement-overview\">"
+    "<div id=\"overview-advance\"></div>"
     "<section class=\"settlement-stock-panel settlement-scroll-lane settlement-group\">"
-    "<div id=\"regional-vista\"></div><h3>Regional Stock</h3>"
+    "<div class=\"stock-head\"><h3>Regional Stock</h3><button id=\"stock-page\" class=\"button\""
+    " data-op=\"settlement-stock-page\" data-help=\"Next page of stock\">1 / 1</button></div>"
     "<p id=\"overview-empty-stock\" class=\"quiet\">No hosted Stock</p><div id=\"overview-stock\"></div></section>"
     "<div class=\"settlement-boards\"><section class=\"settlement-practice-panel settlement-group\">"
-    "<h3>Practices</h3><div id=\"overview-advance\"></div><div id=\"settlement-practices\"></div></section>"
+    "<h3>Practices</h3><div id=\"settlement-practices\"></div></section>"
     "<section class=\"settlement-construction-panel settlement-group\">"
     "<div id=\"settlement-construction\"></div>"
     "<button class=\"button settlement-measure\" id=\"settlement-labour\" data-op=\"settlement-labour\""
@@ -49,45 +51,52 @@ std::string qty(double value)
     return number(value, value == std::floor(value) ? 0 : 1);
 }
 
-std::string panorama(const RegionalStage& stage)
-{
-    std::string parts;
-    if (stage.rank >= 3) parts += "<span class=\"citadel\"></span>";
-    if (stage.rank >= 2) parts += "<span class=\"street\"></span>";
-    parts += "<span class=\"stead\"></span>";
-    if (stage.rank >= 1) parts += "<span class=\"works\"></span>";
-    parts += "<span class=\"hall\"></span>";
-    if (stage.rank >= 1) parts += "<span class=\"yard\"></span>";
-    if (stage.rank >= 2) parts += "<span class=\"wall\"></span>";
-    return parts;
-}
-
-std::string landscape(const Region& region)
-{
-    if (!region.stage) return {};
-    return "<div class=\"vista " + country(region) + "\">" + panorama(*region.stage) + "</div>";
-}
-
 std::string nextNeed(const Region& region, const SettlementReading::Advance& advance)
 {
-    if (advance.next.empty()) return region.stage->summary();
-    if (region.holder != Holder::player) return "Take control to develop";
+    if (region.holder != Holder::player) return advance.next.empty() ? region.stage->summary() : "Take control to develop";
+    for (const auto& need : advance.needs)
+        if (need.missedUpkeep())
+            return need.meal ? "Upkeep · Feed all residents" : "Upkeep · " + need.label + " " +
+                qty(need.supplied) + " / " + qty(need.upkeep);
+    if (advance.next.empty()) return "Maintain supplies for births";
     if (region.population < advance.threshold) return "Reach " + qty(advance.threshold) + " residents";
     for (const auto& need : advance.needs)
-        if (need.warning) return need.label == "Edible" ? "Feed all residents" : "Supply " + need.label;
+        if (!need.met()) return need.meal ? "Feed all residents" : "Supply " + qty(need.goal) + " " + need.label;
     return "Maintain supplies until Growth";
 }
 
-std::string developmentControl(const Region& region, const SettlementReading::Advance& advance)
+std::string provingMarks(const SettlementReading::Advance& advance)
+{
+    if (!advance.moons) return {};
+    std::string marks = "<div class=\"stage-progress\" aria-hidden=\"true\">";
+    for (unsigned i = 0; i < advance.moons; ++i)
+        marks += i < advance.streak ? "<span class=\"proved\"></span>" : "<span></span>";
+    return marks + "</div>";
+}
+
+std::string developmentControl(const Region& region, const SettlementReading::Advance& advance, bool wide)
 {
     const auto& stage = *region.stage;
     auto need = nextNeed(region, advance);
-    if (advance.streak && region.holder == Holder::player && region.population >= advance.threshold) {
-        need = "Fed";
-        for (const auto& supply : advance.needs) {
-            if (supply.warning) { need = nextNeed(region, advance); break; }
-            if (supply.label != "Edible") need += " · " + supply.label + " " + supply.detail;
+    if (advance.streak && region.holder == Holder::player && region.population >= advance.threshold &&
+        std::ranges::all_of(advance.needs, &SettlementReading::Advance::Need::met)) {
+        need = advance.needs.size() > 2 ? "All supplies met · Maintain until Growth" : "Full meals";
+        if (advance.needs.size() == 2) {
+            const auto& supply = advance.needs.back();
+            need += " · " + supply.label + " " + qty(supply.supplied) + " / " + qty(supply.goal);
         }
+    }
+    if (wide) {
+        const auto title = stage.destination();
+        const auto prize = advance.next.empty() ? qty(stage.slots) + " slots · " + stage.tier + " offers · Capacity " +
+            qty(stage.cap) : advance.benefits;
+        return "<button class=\"button town-front\" data-op=\"settlement-advance\" data-id=\"\" data-help=\"" +
+            escape("Development · " + title + ". " + prize) + "\">" + landscape(region) +
+            "<div class=\"town-goal\"><div class=\"town-heading\">" +
+            skyline(stage.rank + (advance.next.empty() ? 0 : 1)) + "<strong>" + escape(title) +
+            "</strong><span>›</span></div>" + provingMarks(advance) +
+            "<div class=\"town-need\">" + escape(need) + "</div><div class=\"town-prize\">" +
+            escape(prize) + "</div></div></button>";
     }
     return "<button class=\"button stage-advance-button\" data-op=\"settlement-advance\" data-id=\"\" data-help=\"" +
         escape("Development · " + need + ". " + advance.benefits) + "\">" + skyline(stage.rank) +
@@ -95,37 +104,88 @@ std::string developmentControl(const Region& region, const SettlementReading::Ad
         escape(need) + "   ›</span></button>";
 }
 
-std::string advancement(const Region& region, const SettlementReading::Advance& advance, bool wide)
+std::string supplier(const SettlementReading::Advance::Need& need, std::size_t row,
+    std::span<const std::size_t> pages)
+{
+    if (need.sources.empty()) return need.supplied ? "Source not recorded" : "No supplier";
+    const auto count = need.sources.size();
+    const auto page = row < pages.size() ? pages[row] % count : 0;
+    auto name = escape(need.sources[page]);
+    if (need.possible) name = "Possible · " + name;
+    if (count == 1) return name;
+    return "<button class=\"next-source\" data-op=\"settlement-supplier\" data-id=\"" +
+        std::to_string(row) + "\" data-help=\"Next supplier for " + escape(need.label) + "\">" +
+        name + "  " + std::to_string(page + 1) + "/" + std::to_string(count) + " ›</button>";
+}
+
+std::string advancement(const Region& region, const SettlementReading::Advance& advance, bool wide,
+    std::optional<unsigned> preview, std::span<const std::size_t> pages)
 {
     const auto& stage = *region.stage;
-    auto html = "<div class=\"growth-ledger\"><div class=\"growth-region\">" + landscape(region) +
-        "<div class=\"growth-name\">" + escape(region.name) + "</div><div class=\"stage-track\">";
-    for (const auto& step : developmentSteps()) {
+    const auto steps = developmentSteps();
+    const auto rank = preview.value_or(stage.rank);
+    const auto& shown = steps[rank];
+    const auto caption = rank == stage.rank ? region.name + " · " + stage.name : shown.name + " preview · Now " + stage.name;
+    auto html = "<div class=\"growth-ledger\"><div class=\"growth-region\">" + landscape(region, rank) +
+        "<div class=\"growth-name\">" + escape(caption) + "</div><div class=\"stage-track\">";
+    for (const auto& step : steps) {
         const auto tone = step.rank == stage.rank ? "reached" : step.rank < stage.rank ? "passed" :
             step.rank == stage.rank + 1 ? "target" : "future";
-        html += std::string("<div class=\"step ") + tone + "\">" + skyline(step.rank) +
-            "<span>" + escape(step.name) + "</span><span>" + qty(step.slots) + " slots</span></div>";
+        const bool selected = step.rank == rank;
+        html += std::string("<button class=\"step ") + tone + (selected ? " viewing" : "") +
+            "\" data-op=\"settlement-tier\" data-id=\"" + std::to_string(step.rank) +
+            "\" aria-pressed=\"" + (selected ? "true" : "false") + "\">" + skyline(step.rank) +
+            "<span>" + escape(step.name) + "</span><span>" + qty(step.slots) + " slots</span></button>";
     }
     html += "</div></div><div class=\"growth-proof\">";
-    if (advance.next.empty())
-        return html + "<h3>City complete</h3><p>" + escape(stage.summary()) + "</p><p>" +
-            qty(stage.cap) + " resident capacity</p></div></div>";
-    html += "<h3>" + escape(stage.name + " to " + advance.next) + "</h3><p class=\"growth-prize\">" +
-        escape(advance.benefits) + "</p><p class=\"growth-check\">" +
-        qty(region.population) + " / " + qty(advance.threshold) + " residents   ·   " +
-        qty(advance.streak) + " / " + qty(advance.moons) + " moons</p><div class=\"stage-progress\" aria-hidden=\"true\">";
-    for (unsigned i = 0; i < advance.moons; ++i)
-        html += i < advance.streak ? "<span class=\"proved\"></span>" : "<span></span>";
+    // Only the immediate goal has measured progress. Later steps describe
+    // the rules without carrying today's supplies or streak into the future.
+    if (rank < stage.rank || rank > stage.rank + 1) {
+        html += tierGuide(shown);
+        return html + "<p class=\"growth-instruction\">" + escape(stage.destination()) + "</p></div></div>";
+    }
+    if (advance.next.empty()) {
+        html += "<h3>" + escape(stage.name) + " upkeep</h3><p class=\"growth-prize\">" +
+            qty(stage.slots) + " Practice slots · " + escape(stage.tier) + " offers · Capacity " +
+            qty(stage.cap) + "</p>";
+    } else {
+        html += "<h3>" + escape(stage.name + " to " + advance.next) + "</h3><p class=\"growth-prize\">" +
+            escape(advance.benefits) + "</p><p class=\"growth-check\">" +
+            qty(region.population) + " / " + qty(advance.threshold) + " residents   ·   " +
+            qty(advance.streak) + " / " + qty(advance.moons) + " moons</p>" + provingMarks(advance);
+    }
     // On the settlement board the painted landscape and the stage road
     // fill the left page. The narrow Atlas reader stacks the supplies.
-    html += wide ? "</div>" : "</div></div></div>";
+    if (!wide) html += "</div></div>";
     html += "<div class=\"growth-supplies\">";
-    for (const auto& need : advance.needs)
-        html += "<div class=\"stage-need" + std::string(need.warning ? " stage-short" : "") +
-            "\"><strong>" + escape(need.label == "Edible" ? "Full meals" : need.label) + "</strong><span>" +
-            escape(need.value) + "</span><span>" + escape(need.sources) + "</span></div>";
-    html += "</div><p class=\"growth-instruction\"><strong>" + escape(nextNeed(region, advance)) +
-        ".</strong> A missed requirement at Growth resets the streak.</p>";
+    if (wide && !advance.needs.empty()) {
+        const auto& destination = advance.next.empty() ? stage.name : advance.next;
+        html += "<div class=\"stage-need stage-key\"><strong>" + escape(destination) +
+            " needs</strong><span>Last check</span><span>Supplier</span></div>";
+    }
+    for (std::size_t row = 0; row < advance.needs.size(); ++row) {
+        const auto& need = advance.needs[row];
+        // Below the population threshold, the last check can be upkeep
+        // alone. Show that check separately from the larger promotion goal.
+        const auto label = need.meal ? "Full meals" : qty(need.goal) + " " + need.label;
+        const auto amount = qty(need.supplied) + " / " + qty(need.required);
+        const auto result = !need.required ? std::string("Not tested") : need.meal ?
+            (need.met() ? "Fed" : "Short") : need.required < need.goal ?
+            "Upkeep " + amount : (need.met() ? "Met " : "Short ") + amount;
+        const auto tone = need.shortfall() ? " stage-short" : !need.met() ? " stage-pending" : "";
+        html += "<div class=\"stage-need" + std::string(tone) + "\"><strong>" + escape(label) +
+            "</strong><span>" + escape(result) + "</span><span>" + supplier(need, row, pages) + "</span></div>";
+    }
+    const bool missedUpkeep = std::ranges::any_of(advance.needs, &SettlementReading::Advance::Need::missedUpkeep);
+    html += "</div><p class=\"growth-instruction\">";
+    if (missedUpkeep && region.holder == Holder::player) {
+        html += "Births pause until all upkeep is supplied.";
+    } else {
+        html += "<strong>" + escape(nextNeed(region, advance)) + ".</strong>";
+        if (!advance.next.empty() && region.holder == Holder::player)
+            html += " A missed requirement at Growth resets the streak.";
+    }
+    html += "</p>";
     return wide ? html + "</div></div>" : html;
 }
 
@@ -346,12 +406,13 @@ std::string storefrontLanding(const StorefrontReading& market, const Region& reg
 
 std::string stockSources(const Reading& stock)
 {
-    const auto accounting = stock.key == "market-stock" ?
-        "Markets sell through meals and recipes using local Currency." :
-        "Current inventory is stored with each producer. Allied towns use their own Stock first at meals.";
-    return "<div id=\"stock-drilldown\" class=\"territory-landing\"><p>" +
-        escape(stock.value + " Stock · " + stock.detail) + "</p><p class=\"stock-source-list\">" +
-        escape(stock.sources) + "</p><p class=\"quiet\">" + accounting + "</p>" +
+    const bool market = stock.key == "market-stock";
+    const auto accounting = market ? "Meals and recipes can buy these goods with local Currency." :
+        "Producers store these goods. At meals, each allied settlement uses its own stock first.";
+    const auto title = market ? " for sale" : " in stock";
+    return "<div id=\"stock-drilldown\" class=\"territory-landing\"><h3>" +
+        escape(stock.value + title) + "</h3><p class=\"stock-source-list\">" +
+        escape(stock.sources.empty() ? stock.detail : stock.sources) + "</p><p class=\"quiet\">" + accounting + "</p>" +
         button("help-term", "Stock & Trait", "Stock & Trait", "term") + "</div>";
 }
 
@@ -479,15 +540,25 @@ void View::syncOverview(const Region& region, const SettlementOverview& reading,
                     hasMeter ? "<div class=\"settlement-meter reading-hidden\"><div></div></div>" : "";
                 const auto line = ledger == 3 ?
                     "<button class=\"ledger-line stock-disclosure\" data-op=\"settlement-stock\" data-id=\"" +
-                        escape(value.key) + "\" data-help=\"Inspect Stock sources\">" :
+                        escape(value.key) + "\" data-help=\"" + escape(value.label + " · Inspect sources") +
+                        "\" aria-label=\"" + escape(value.label) + "\">" :
                     "<button class=\"ledger-line overview-disclosure\" data-op=\"settlement-measure\">";
                 // The whole Stock entry, including the source split, opens its ledger.
                 std::string extra;
                 if (ledger == 3) {
-                    const auto icon = value.key == "market-stock" ? faceSprite("trade") :
-                        faceSprite("trait:" + value.label.substr(0, value.label.find(" / ")));
-                    extra = "<p class=\"quiet ledger-detail reading-hidden\">0</p>"
-                        "<span class=\"stock-emblem\" style=\"decorator:image(" + icon + " contain);\"></span>";
+                    extra = "<p class=\"quiet ledger-detail reading-hidden\">0</p><span class=\"stock-emblem\">";
+                    // Each stock row is keyed by its sorted trait combination.
+                    // Keep every icon when a large inventory needs two columns.
+                    auto traits = std::string_view(value.label);
+                    while (!traits.empty()) {
+                        const auto split = traits.find(" / ");
+                        const auto icon = value.key == "market-stock" ? faceSprite("trade") :
+                            faceSprite("trait:" + std::string(traits.substr(0, split)));
+                        extra += "<span style=\"decorator:image(" + icon + " contain);\"></span>";
+                        if (split == std::string::npos) break;
+                        traits.remove_prefix(split + 3);
+                    }
+                    extra += "</span>";
                 }
                 node->SetInnerRML(line + "<span>0</span><span class=\"ledger-value\">0</span>" +
                     meterMarkup + extra + "</button>");
@@ -502,8 +573,22 @@ void View::syncOverview(const Region& region, const SettlementOverview& reading,
                 parent.InsertBefore(parent.RemoveChild(row.node), cursor);
             }
             cursor = row.node->GetNextSibling();
-            bool changed = setText(*row.text[0], value.label);
-            changed |= setText(*row.text[1], ledger == 3 ? value.value + " ›" : value.value);
+            auto label = value.label;
+            auto amount = value.value;
+            if (region.stage) {
+                if (ledger == 0) {
+                    const auto& people = reading.census[i];
+                    label = "Young " + qty(people.children);
+                    amount = "Adults " + qty(people.adults) + " · Elders " + qty(people.elders);
+                } else if (ledger == 1) label = "Mood & faith";
+                else if (ledger == 2) label = value.key == "food" ? "Local food" : "Local Currency";
+                else if (ledger == 4 && value.key == "holding" && value.fill && !value.warning) {
+                    label = "Loyalty";
+                    amount = qty(region.loyalSharePercent) + "%";
+                }
+            }
+            bool changed = setText(*row.text[0], label);
+            changed |= setText(*row.text[1], ledger == 3 ? amount + " ›" : amount);
             auto detail = value.detail;
             auto* meter = row.meter;
             std::array<int, 3> widths{};
@@ -578,24 +663,10 @@ void View::syncOverview(const Region& region, const SettlementOverview& reading,
         faith[faithCount++] = {label, label, people.mood + " · " + people.faith, std::move(cause),
             people.collapse || people.mood == "Distressed"};
     }
-    auto& vista = element("regional-vista");
-    const auto vistaClass = region.stage ? "vista " + country(region) : std::string{};
-    const auto rank = region.stage ? static_cast<int>(region.stage->rank) : -1;
-    if (vista.GetClassNames() != vistaClass || vista.GetAttribute<int>("data-rank", -1) != rank) {
-        vista.SetClassNames(vistaClass);
-        vista.SetAttribute("data-rank", rank);
-        vista.SetInnerRML(region.stage ? panorama(*region.stage) +
-            "<div class=\"settlement-caption\">" + escape(region.stage->name) + " · " +
-            qty(region.stage->slots) + " slots · " + escape(region.stage->tier) + " offers</div>" : "");
-        element("resident-limit").SetInnerRML(region.stage ?
-            "<strong>" + qty(region.stage->cap) + "</strong><span>Capacity</span>" : "");
-    }
-    if (region.stage) {
-        const int height = reading.economy.size() <= 7 ? 111 : reading.economy.size() <= 8 ? 77 : 55;
-        if (vista.GetAttribute<int>("data-height", 0) != height) {
-            vista.SetAttribute("data-height", height);
-            vista.SetProperty("height", std::to_string(height) + "dp");
-        }
+    auto& limit = element("resident-limit");
+    if (region.stage && limit.GetAttribute<int>("data-rank", -1) != static_cast<int>(region.stage->rank)) {
+        limit.SetAttribute("data-rank", static_cast<int>(region.stage->rank));
+        limit.SetInnerRML("<strong>" + qty(region.stage->cap) + "</strong><span>Capacity</span>");
     }
     auto& total = element("overview-total");
     setText(*static_cast<Rml::ElementText*>(total.GetChild(0)), qty(region.population));
@@ -606,7 +677,22 @@ void View::syncOverview(const Region& region, const SettlementOverview& reading,
     update(0, std::span(population).first(censusCount));
     update(1, std::span(faith).first(faithCount));
     update(2, economy.first(baseEconomy));
-    update(3, economy.subspan(baseEconomy));
+    auto stock = economy.subspan(baseEconomy);
+    auto& pane = element("overview-stock");
+    pane.SetClass("many-goods", region.stage && stock.size() > 5);
+    pane.SetClass("stock-grid", region.stage && stock.size() > 7);
+    auto& page = element("stock-page");
+    constexpr std::size_t pageSize = 12;
+    const auto pages = region.stage ? (stock.size() + pageSize - 1) / pageSize : 1;
+    if (stockPage_ >= pages) stockPage_ = 0;
+    visibility(page, pages > 1);
+    if (pages > 1) {
+        const auto text = std::to_string(stockPage_ + 1) + " / " + std::to_string(pages) + " ›";
+        setText(*static_cast<Rml::ElementText*>(page.GetChild(0)), text);
+        stock = stock.subspan(stockPage_ * pageSize);
+        stock = stock.first(std::min(stock.size(), pageSize));
+    }
+    update(3, stock);
     update(4, reading.control);
 }
 
@@ -677,7 +763,7 @@ std::string View::structureBoard(const StructureReading* board)
 {
     if (!board || !board->capacity) return "<p class=\"empty-reading\">No construction board at this settlement.</p>";
     std::string html = "<div class=\"moon-heading\"><h3>Construction</h3><span class=\"quiet\">" +
-        std::to_string(board->occupied) + " / " + std::to_string(board->capacity) + " cells occupied</span></div>";
+        std::to_string(board->occupied) + " / " + std::to_string(board->capacity) + " occupied</span></div>";
     html += "<div class=\"construction-board\">";
     for (std::size_t cell = 0; cell < board->capacity;) {
         const auto it = std::ranges::find(board->buildings, cell, &Building::origin);
@@ -766,6 +852,7 @@ void View::refreshPanel(const Snapshot* snapshot)
     auto& head = element("settlement-head");
     auto& body = element("settlement-scroll");
     if (!sameRegion) {
+        stockPage_ = 0;
         building_.reset();
         closeSettlementReading();
         markersDirty_ = true;
@@ -887,7 +974,7 @@ void View::refreshPanel(const Snapshot* snapshot)
     if (site && showOverview) {
         if (settlementReading_.advance)
             replace(context_, element("overview-advance"), overviewAdvanceMarkup_,
-                developmentControl(*site, *settlementReading_.advance), !dialog_);
+                developmentControl(*site, *settlementReading_.advance, settlementScreen_), !dialog_);
         if (settlementScreen_) {
             syncOverview(*site, *settlementReading_.overview, comparable);
             auto& icon = element("overview-population-icon");
@@ -903,8 +990,8 @@ void View::refreshPanel(const Snapshot* snapshot)
             replace(context_, entry, garrisonEntry_, markup, !dialog_);
             const auto& census = settlementReading_.overview->census;
             setText(*static_cast<Rml::ElementText*>(element("settlement-labour").GetChild(0)),
-                "Elders " + qty(census[0].elders + census[1].elders) +
-                    (site->id == snapshot->vassalRegion ? " · Vassal here" : "") + " · Elder Order & labour");
+                "Labour · " + qty(census[0].elders + census[1].elders) + " Elders" +
+                    (site->id == snapshot->vassalRegion ? " · Vassal here" : ""));
             const auto& roads = settlementReading_.roadSummary;
             replace(context_, element("overview-boards"), overviewBoards_,
                 roads.empty() ? "" : button("help-pin", "Connected roads", "Roads", "settlement-measure", roads), !dialog_);
@@ -916,8 +1003,8 @@ void View::refreshPanel(const Snapshot* snapshot)
     }
     if (stageAdvanceOpen_ && site && settlementReading_.advance) {
         auto& reading = element("settlement-reading-scroll");
-        const auto next = advancement(*site, *settlementReading_.advance, settlementScreen_);
-        if (next != stageAdvanceMarkup_) reading.SetInnerRML(stageAdvanceMarkup_ = next);
+        replace(context_, reading, stageAdvanceMarkup_,
+            advancement(*site, *settlementReading_.advance, settlementScreen_, stagePreview_, supplierPages_), !dialog_);
     }
     if (wasChoosing != garrisonChoosing_ && keyboard && !dialog_) {
         Rml::Element* next = nullptr;
@@ -980,11 +1067,14 @@ void View::showSettlementReading(std::string title, std::string body, Rml::Eleme
 void View::closeSettlementReading()
 {
     stageAdvanceOpen_ = false;
+    stagePreview_.reset();
+    supplierPages_.clear();
     stageAdvanceMarkup_.clear();
     if (!settlementReadingOpen_) return;
     settlementReadingOpen_ = false;
     element("settlement-reading").SetClass("reading-open", false);
     element("settlement-reading").SetClass("stage-advance", false);
+    element("settlement-reading").SetClass("stock-reading", false);
     document_->SetClass("reading-development", false);
     if (auto* opener = settlementReadingOpener_.get()) opener->Focus(true);
     settlementReadingOpener_.reset();
@@ -995,7 +1085,11 @@ void View::openStageAdvance(Rml::Element& control)
     const auto* region = selection_.selected(session_.displayed());
     if (!region || !settlementReading_.advance) return;
     stageAdvanceOpen_ = true;
-    stageAdvanceMarkup_ = advancement(*region, *settlementReading_.advance, settlementScreen_);
+    stagePreview_.reset();
+    supplierPages_.clear();
+    if (control.IsClassSet("growth-slot"))
+        if (const auto* step = practiceUnlock(control.GetAttribute<int>("data-id", 0))) stagePreview_ = step->rank;
+    stageAdvanceMarkup_ = advancement(*region, *settlementReading_.advance, settlementScreen_, stagePreview_, supplierPages_);
     showSettlementReading("Development", stageAdvanceMarkup_, &control);
     auto& reader = element("settlement-reading");
     reader.SetClass("stage-advance", true);
@@ -1071,6 +1165,30 @@ void View::refreshSettlementTime()
 
 void View::activateSettlement(std::string_view op, const std::string& id, Rml::Element& control)
 {
+    if (op == "settlement-stock-page") {
+        if (const auto* site = selection_.selected(session_.displayed()); site && settlementReading_.overview) {
+            ++stockPage_;
+            syncOverview(*site, *settlementReading_.overview, false);
+        }
+        return;
+    }
+    if ((op == "settlement-tier" || op == "settlement-supplier") && stageAdvanceOpen_ && settlementReading_.advance) {
+        const auto* region = selection_.selected(session_.displayed());
+        if (!region || !region->stage) return;
+        const auto index = control.GetAttribute<unsigned>("data-id", 0);
+        if (op == "settlement-tier") {
+            if (index >= developmentSteps().size()) return;
+            stagePreview_ = index;
+        } else {
+            const auto& needs = settlementReading_.advance->needs;
+            if (index >= needs.size() || needs[index].sources.empty()) return;
+            supplierPages_.resize(needs.size());
+            supplierPages_[index] = (supplierPages_[index] + 1) % needs[index].sources.size();
+        }
+        replace(context_, element("settlement-reading-scroll"), stageAdvanceMarkup_,
+            advancement(*region, *settlementReading_.advance, settlementScreen_, stagePreview_, supplierPages_), true);
+        return;
+    }
     if (op == "settlement-advance") {
         openStageAdvance(control);
         return;
@@ -1099,7 +1217,10 @@ void View::activateSettlement(std::string_view op, const std::string& id, Rml::E
             if (!model.overview) return;
             const auto& economy = model.overview->economy;
             const auto it = std::ranges::find(economy, id, &Reading::key);
-            if (it != economy.end()) showSettlementReading(it->label, stockSources(*it), &control);
+            if (it != economy.end()) {
+                element("settlement-reading").SetClass("stock-reading", true);
+                showSettlementReading(it->label, stockSources(*it), &control);
+            }
         } else if (op == "settlement-moon") {
             const auto model = session_.settlement(*region, SettlementTab::moon, {});
             showSettlementReading("Local Moon", moonReport(model.moon ? &*model.moon : nullptr, values), &control);

@@ -3,6 +3,7 @@
 #include "game_build_info.hpp"
 #include "sdl_rml_renderer.hpp"
 #include "connected_markup.hpp"
+#include "connected_development.hpp"
 
 #include <RmlUi/Core/ElementText.h>
 
@@ -538,6 +539,20 @@ void View::renderHelpPage()
     auto& body = element("help-pin-scroll");
     if (helpPage_ == HelpPage::topic) {
         title.SetInnerRML(escape(helpTitle_));
+        const auto* opener = helpOpener_.get();
+        if (opener && opener->HasAttribute("data-unlock") && life_.shop && life_.shop->stage) {
+            const auto* step = practiceUnlock(opener->GetAttribute<unsigned>("data-unlock", 0));
+            const auto* world = session_.displayed();
+            if (step && world) {
+                const auto site = std::ranges::find(world->regions, life_.region, &Region::id);
+                const auto painting = site != world->regions.end() ? landscape(*site, step->rank) : "";
+                body.SetInnerRML("<div class=\"unlock-guide\"><div class=\"growth-region\">" + painting +
+                    "</div><div class=\"growth-proof\">" + tierGuide(*step) +
+                    "<p class=\"growth-instruction\">" + escape(life_.shop->stage->destination()) +
+                    "</p></div></div>");
+                return;
+            }
+        }
         body.SetInnerRML("<p>" + escape(helpCopy(helpTitle_, helpBody_)) + "</p>" + button("help-glossary", {}, "Effect glossary"));
     } else if (helpPage_ == HelpPage::glossary) {
         title.SetInnerRML("Effect glossary");

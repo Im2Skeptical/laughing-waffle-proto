@@ -2,9 +2,9 @@
 
 ## Handoff
 
-**15 Dec 2026 · Overnight Pixel pass · claimed on `t3/polish-native-strategy-ux`**
+**15 Dec 2026 · Overnight Pixel pass · 05:45 work complete, unclaimed on `t3/polish-native-strategy-ux`**
 Repair Atlas detail and scale, inspect relic decisions and iterate on landscape UI.
-04:40 scope covers the paired Pixel critique, card comparison and modal input. Native views and rendering only.
+The Android and release checks remain with the later overnight passes.
 
 - Atlas test on a Pixel 6 Pro landscape viewport (3120×1440, 145 px inset).
   Open `atlas-villages` at 777 s, zoom and reset, then switch through
@@ -95,6 +95,38 @@ Repair Atlas detail and scale, inspect relic decisions and iterate on landscape 
   `market-discard.png` and `market-recover.png`. The same touch sequence
   passed on 20:9 and 640×360. Android verification of these changes
   belongs to the next device pass.
+- The 05:45 pass gives the ordinary Regional board a continuous skyline.
+  The holding keeps its biome and landmarks as new buildings appear.
+  Open `village-board` at 777 s, then `town-board` at 801 s. Compare the
+  gate, fourth Practice socket and current capacity. Tap City on either
+  board. A distant stage shows its rules. Only today's stage and the
+  immediate goal show live supplies. Tap any supplier count to cycle the
+  sources. The last upkeep check and next stage's needs are separate.
+- Practice Reform uses the same skyline and lock details without losing
+  the draft. In Court the Realm board gives last Moon's payout, prices
+  and missing holdings. Five seats use rows so the last stays reachable.
+  In `life-next-choices` at 361 s, tap each path and back out. The same
+  painting and consequence carry into the confirmation. No run state,
+  rules, replay or save changes.
+- Windows Quick passed 31 checks, including 62 CTests, 153 step comparisons
+  and 34 journals. See
+  `artifacts/verify-native/20261214T191334080Z-6476cb4a/summary.json`.
+  Further trials split three suppliers per row into independent controls
+  after the old ledger overflowed. The `domain-trade11` cycle and return
+  checks passed on Pixel and compact. The 24 Regional checks in `domain11`
+  passed across Pixel, 20:9 and compact. The last trial adds goal and
+  supply column labels, precise inactive seat instructions and an Atlas
+  stage preview check. See `artifacts/ux/night/settlement-review/README.md`
+  for the paired captures. All 21 checks in `domain12` passed across
+  those sizes. Optimized Windows Standard fixtures also passed 13
+  Settlement, 32 Life and 82 Vassal checkpoints at each of four sizes.
+- Five Court seats still crowded Cancel on compact in two placement
+  states. Keeping the hit heights and trimming the margins fixed both.
+  All 15 Court checks in `domain13` passed. Test 32 Prestige against a
+  30 Prestige installation and 40 Prestige replacement. At zero Prestige,
+  tapping the price explains the shortfall and Leave Court stays enabled.
+  See `domain-funds14`. Device testing and release remain with the next
+  overnight passes.
 
 **14 Dec 2026 · Illustrated realm on `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
 

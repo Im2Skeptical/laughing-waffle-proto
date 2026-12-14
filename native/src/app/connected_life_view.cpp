@@ -20,11 +20,19 @@ using Colour = std::array<Uint8, 4>;
 std::string_view nextChoiceArt(std::string_view icon)
 {
     if (icon == "crossroads") return "travel";
-    if (icon == "patronage" || icon == "court") return "patronage";
-    if (icon == "development" || icon == "training" || icon == "discovery" || icon == "philosopherFounding")
-        return "development";
+    if (icon == "court") return "realm";
+    if (icon == "patronage") return "patronage";
+    if (icon == "practiceReform") return "reform";
+    if (icon == "publicWorks") return "works";
+    if (icon == "housingShop") return "housing";
+    if (icon == "removePractice" || icon == "removeStructure") return "removal";
+    if (icon == "training") return "training";
+    if (icon == "philosopherFounding") return "founding";
+    if (icon == "discovery") return "discovery";
+    if (icon == "development") return "development";
     if (icon == "crisis" || icon == "campaign" || icon == "challenge" || icon == "monsterHunt") return "crisis";
-    if (icon == "legacy" || icon == "legacyPlus" || icon == "relic" || icon == "specialRelic") return "legacy";
+    if (icon == "legacy" || icon == "legacyPlus") return "succession";
+    if (icon == "relic" || icon == "specialRelic") return "legacy";
     return "settlement";
 }
 
@@ -1280,8 +1288,19 @@ void View::activateLife(std::string_view op, const std::string& id)
         const auto node = std::ranges::find(life_.nodes, id, &LifeNode::id);
         if (node == life_.nodes.end() || node->status != NodeStatus::available) return;
         lifeConfirm_ = LifeCommand{"vassalEnterLifeNode", {{"nodeId", Value(id)}}, "Entered " + node->label};
-        confirm(Confirmation::life, "Enter " + node->label + "?", node->description,
-            node->risky ? "Some choices here can kill this Vassal. · " + life_.location : life_.location, "Enter node");
+        if (life_.nextChoicesOnly) {
+            const auto paths = std::ranges::count(life_.nodes, NodeStatus::available, &LifeNode::status);
+            std::string consequence = paths > 1 ? "Taking this path closes the others." : "This is the last available path.";
+            if (node->risky) consequence += " Some choices here can kill this Vassal.";
+            confirm(Confirmation::life, node->label, node->description, consequence, "Take this path");
+            element("reform-dialog").SetClass("path-confirmation", true);
+            auto& scene = element("dialog-scene");
+            scene.SetClassNames("path-" + std::string(nextChoiceArt(node->icon)));
+            scene.SetInnerRML("<span>" + escape(life_.location) + "</span>");
+        } else {
+            confirm(Confirmation::life, "Enter " + node->label + "?", node->description,
+                node->risky ? "Some choices here can kill this Vassal. · " + life_.location : life_.location, "Enter node");
+        }
     } else if (op == "life-inheritance") {
         const bool overflow = life_.decision == "Heirloom vault overflow";
         if (lifeModal_ != "inventory" || session_.busy() || session_.previewing() ||

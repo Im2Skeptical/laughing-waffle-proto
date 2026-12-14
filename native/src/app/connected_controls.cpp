@@ -258,6 +258,7 @@ void View::confirm(Confirmation action, std::string_view title, std::string_view
     const bool keyboard = focus && focus->IsPseudoClassSet("focus-visible");
     auto& dialog = element("reform-dialog");
     dialog.SetClass("life-confirmation", action == Confirmation::life);
+    dialog.SetClass("path-confirmation", false);
     dialog.SetClass("leave", false);
     dialog.SetClass("enter", true);
     show(element("modal-dimmer"), true);
@@ -1078,7 +1079,7 @@ void View::activate(Rml::Element& control)
     else if (op.starts_with("graphics-")) toggleGraphic(op);
     else if (op.starts_with("life-")) activateLife(op, id);
     else if (op.starts_with("settlement-")) {
-        if (!settlementReadingOpen_ || op == "settlement-reading-close")
+        if (!settlementReadingOpen_ || op == "settlement-reading-close" || (stageAdvanceOpen_ && (op == "settlement-tier" || op == "settlement-supplier")))
             activateSettlement(op, id, control);
     }
     else if (op == "start" && shell_.screen() == Screen::title) startFromSeed();

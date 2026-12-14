@@ -143,7 +143,6 @@
 .vista.country-island { decorator: image(island-bank cover center bottom); }
 .vista.country-marsh { decorator: image(marsh-bank cover center bottom); }
 .vista.country-mountain { decorator: image(mountain-bank cover center bottom); }
-#regional-vista.vista { position: relative; width: 100%; margin: 0 0 7dp; border-bottom: 1dp #996b3d; }
 @spritesheet honours {
   src: /ui/folio-honours.png;
   roof-hamlet: 60px 173px 328px 251px;
@@ -160,9 +159,9 @@
 .skyline.rank-1 { decorator: image(roof-village contain center bottom); }
 .skyline.rank-2 { decorator: image(roof-town contain center bottom); }
 .skyline.rank-3 { decorator: image(roof-city contain center bottom); }
-.foundation .skyline { width: 35dp; height: 30dp; }
+.foundation .skyline { width: 60dp; height: 44dp; }
 #shop-decision .foundation { gap: 1dp; }
-#shop-decision .foundation .skyline { height: 21dp; }
+#shop-decision .foundation .skyline { height: 40dp; }
 .stage-track .skyline { width: 38dp; height: 30dp; }
 .stage-track .future .skyline { opacity: .5; }
 #panel .stage-advance-button {
@@ -175,7 +174,7 @@
 #panel .stage-advance-button:active { background-color: #26190e; }
 .regional-stages .regional-overview #settlement-practices { top: 38dp; }
 .regional-stages.settlement-screen .settlement-practice-panel > h3 { display: none; }
-.regional-stages.settlement-screen #settlement-practices { top: 44dp; bottom: 4%; }
+
 #board .card.growth-slot, #shop-decision .shop-cell.locked {
   decorator: none; background-color: #0a1219; border: 1dp #564d3c; border-top: 2dp #9b7855;
   color: #d2c1a7; text-align: center; padding: 0; image-color: #fff;
@@ -186,7 +185,7 @@
   flex-direction: column; align-items: center; justify-content: center; gap: 2dp; line-height: 1.1;
   font-family: var(--text-narrative); font-size: 12dp; pointer-events: none; }
 .foundation strong { font-size: 17dp; color: #f5ce90; }
-.foundation .foundation-goods { color: #f2dabb; }
+.foundation .slot-rank { color: #d5b68a; font-size: 14dp; }
 .foundation .proving-time { color: #ddba73; }
 #layout-overlay #settlement-reading.stage-advance { top: 7.8%; left: .7%; width: 38.6%; height: 68%; padding: 9dp; }
 .settlement-screen #layout-overlay #settlement-reading.stage-advance { top: 9%; left: 21%; width: 58%; height: 65%; }
@@ -452,6 +451,15 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
   market-scene: 771px 687px 762px 332px;
 }
 .path-travel { decorator: image(road-scene cover); }
+.path-realm { decorator: image(deed-tour cover center 37%); }
+.path-reform { decorator: image(deed-build cover center 60%); }
+.path-works { decorator: image(/ui/folio-builders.png cover center 39%); }
+.path-housing { decorator: image(law-1 cover); }
+.path-removal { decorator: image(deed-patronage cover center 41%); }
+.path-training { decorator: image(deed-training cover center 52%); }
+.path-founding { decorator: image(deed-founding cover center 35%); }
+.path-discovery { decorator: image(deed-discovery cover center 48%); }
+.path-succession { decorator: image(deed-legacy cover center 68%); }
 .path-patronage { decorator: image(court-scene cover); }
 .path-development { decorator: image(study-scene cover); }
 .path-crisis, #chaos-control #chaos-portrait { decorator: image(siege-scene cover); }
@@ -591,7 +599,8 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #shop-checkout .shop-alternative p { flex: 1; min-width: 0; font-size: 15dp; }
 #shop-decision .court-slot.invalid-target small { color: #ffb58d; }
 #shop-decision .court-slot.staged { border-color: #ffcf77; background-color: #452a10; color: #ffe7ba; }
-.court-shop .shop-tableau { padding: 10dp; }
+.court-shop .shop-tableau { padding: 5dp 10dp; }
+#shop-decision.court-shop .shop-commands { margin-top: 4dp; }
 .court-shop .court-invitation, .court-shop .shop-tableau h3 { font-size: 16dp; color: #fbd898;
   padding: 4dp; font-family: var(--text-narrative); }
 .court-shop .court-price { font-size: 14dp; color: #f5dcac; }
@@ -676,12 +685,6 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #panel .settlement-group.settlement-practice-panel, #panel .settlement-group.settlement-construction-panel {
   background-color: #130e0b90; }
 #panel .settlement-stock-panel, #panel .settlement-population-panel { decorator: iron border-box; }
-#panel .settlement-caption { position: absolute; left: 0; bottom: 0; right: 0; text-align: center;
-  background-color: #170e08e8; color: #f3d496; font-size: 13dp; line-height: 21dp; }
-#panel #regional-vista > span { bottom: 17%; height: 52%; }
-#panel #regional-vista .citadel { height: 80%; }
-#panel #regional-vista .works { height: 70%; }
-#panel #regional-vista .wall { height: 45%; bottom: 15%; }
 #panel #overview-stock .stock-disclosure { padding: 2dp 3dp 2dp 36dp; line-height: 16dp; }
 #panel #overview-stock .stock-emblem { top: 3dp; }
 #panel #overview-stock .ledger-detail { margin-top: 0; line-height: 14dp; }
@@ -696,7 +699,6 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
   background-color: #201a13; border-color: #765734; }
 #board .card.growth-slot, #shop-decision .shop-cell.locked { decorator: iron border-box; border: 0; }
 #board .card.growth-slot:hover, #board .card.growth-slot:focus-visible { image-color: #ffe4a1; border: 1dp #dbaa5d; }
-#shop-decision .court-slot .mandate-art { height: 100dp; }
 #shop-decision.court-shop .shop-offer-face .mandate-art { position: absolute; top: 0; left: 0; right: 0; bottom: 0; height: auto; margin: 0; }
 .mandate-art, .next-choice-card .next-choice-art { image-color: #e1b592; }
 #layout-overlay #card-reference { background-color: #0605049e; border: 0; decorator: none; }
@@ -804,10 +806,19 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 .reading-development.settlement-screen .growth-proof h3 { font-size: 25dp; }
 .reading-development.settlement-screen .growth-proof .growth-prize { font-size: 17dp; }
 .reading-development.settlement-screen .stage-progress span { height: 9dp; }
-.reading-development.settlement-screen .growth-supplies { margin-top: 10dp; font-size: 15dp; }
+.reading-development.settlement-screen .growth-supplies { margin-top: 4dp; font-size: 15dp; }
+#layout-overlay #settlement-reading .stage-key { border-top-width: 0; }
+#layout-overlay #settlement-reading .stage-key > span, #layout-overlay #settlement-reading .stage-key > strong {
+  color: #dab681; font-weight: normal;
+}
 .reading-development.settlement-screen .growth-instruction { font-size: 15dp; }
-.reading-development.settlement-screen .stage-need > strong { width: 21%; }
-.reading-development.settlement-screen .stage-need > span:last-child { flex: 1.25; }
+.reading-development.settlement-screen .stage-need > span:last-child { flex: 1.55; }
+.stage-need .next-source {
+  display: block; width: 100%; padding: 0; margin: 0; box-sizing: border-box;
+  text-align: left; color: #ffdc91; background-color: #493621; border: 0; font-size: 1em;
+}
+.stage-need .next-source:hover, .stage-need .next-source:focus-visible { background-color: #73502d; color: #ffefd4; }
+.stage-need .next-source:active { background-color: #332515; }
 .reading-development:not(.settlement-screen) .growth-region .vista { height: 50dp; }
 .reading-development:not(.settlement-screen) .growth-supplies { font-size: 13dp; }
 .reading-development:not(.settlement-screen) .stage-track .skyline { height: 23dp; }
@@ -970,3 +981,136 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #life-overlay .relic-decline:hover, #life-overlay .relic-back:hover,
 #life-overlay .relic-decline:focus-visible, #life-overlay .relic-back:focus-visible {
   border-color: #f4c779; background-color: #50311c; }
+
+/* Regional overview. Keep the horizon and goal together above the goods and board. */
+#panel .settlement-overview .town-front {
+  display: flex; align-items: stretch; position: absolute; top: 0; left: 0; width: 72.1%; height: 29%;
+  padding: 0; background-color: #20150f; decorator: iron border-box; box-sizing: border-box;
+  border: 1dp #997445; color: #ffdf99; text-align: left; font-family: var(--text-narrative);
+}
+#panel .town-front .vista { width: 51%; flex: none; }
+#panel .town-front .town-goal { flex: 1; min-width: 0; display: flex; flex-direction: column;
+  justify-content: center; padding: 0 13dp; gap: 3dp; }
+#panel .town-front .town-heading { display: flex; align-items: center; gap: 8dp; font-size: 19dp; }
+#panel .town-heading strong { flex: 1; }
+#panel .town-front .stage-progress { margin: 1dp 0 2dp; height: 7dp; }
+#panel .town-front .town-need { font-size: 16dp; color: #fff2d9; }
+#panel .town-front .town-prize { font-size: 14dp; color: #d5b782; }
+#panel .town-front:hover, #panel .town-front:focus-visible { border-color: #ffd989; background-color: #48311e; }
+#panel .town-front:active { background-color: #332014; image-color: #c5b69b; }
+.regional-stages.settlement-screen #panel .settlement-stock-panel,
+.regional-stages.settlement-screen #panel .settlement-boards { top: 30%; }
+.regional-stages.settlement-screen #panel .settlement-practice-panel { height: 64%; padding: 0; }
+.regional-stages.settlement-screen #settlement-practices { top: 2%; bottom: 2%; left: 1%; right: 1%; }
+.regional-stages.settlement-screen #panel .settlement-construction-panel { height: 35%; }
+.regional-stages.settlement-screen #settlement-construction { bottom: 2%; }
+.regional-stages.settlement-screen .construction-board { top: 30%; }
+.regional-stages.settlement-screen #settlement-labour { top: 2%; bottom: auto; left: auto; right: 2%; height: 22dp; }
+.regional-stages.settlement-screen #settlement-construction .moon-heading { width: 55%; justify-content: flex-start; gap: 10dp; }
+.regional-stages.settlement-screen #panel .plot-mark { opacity: .19; }
+#panel #overview-stock.many-goods .ledger-detail { display: none; }
+#panel #overview-stock.many-goods .stock-emblem { height: 20dp; width: 22dp; top: 1dp; }
+
+#panel .town-front .stead { left: 12%; height: 53%; }
+#panel .town-front .hall { left: 22%; height: 68%; }
+#panel .town-front .works { left: 36%; height: 86%; }
+#panel .town-front .yard { left: 9%; height: 54%; }
+#panel .town-front .street { left: 56%; height: 69%; }
+#panel .town-front .wall { left: 17%; height: 78%; bottom: 0; }
+#panel .town-front .citadel { left: 6%; bottom: 5%; height: 94%; }
+.growth-region .vista .wall { height: 69%; bottom: 0; }
+.growth-region .vista .street { height: 62%; }
+.stage-track button.step {
+  font-family: var(--text-narrative); min-width: 0; border-radius: 0; decorator: none;
+  border-width: 0 0 2dp; background-color: #1b130d;
+}
+.stage-track button.step.viewing { border-color: #ffc467; background-color: #412d1e; color: #ffe2a6; }
+.stage-track .step.viewing .skyline { opacity: 1; }
+.stage-track button.step:hover, .stage-track button.step:focus-visible { background-color: #594224; border-color: #fcebaf; }
+.stage-track button.step:active { background-color: #71491f; }
+.growth-proof .tier-supply { padding: 3dp 5dp; border-bottom: 1dp #5d4025; color: #f3d8a7; }
+
+/* The live inventory and the last proving check answer different questions. */
+#layout-overlay #settlement-reading .stage-pending span { color: #ddc298; }
+.reading-development.settlement-screen .stage-need > strong { width: 25%; }
+.reading-development:not(.settlement-screen) #settlement-reading .stage-need > strong { width: 27%; }
+.reading-development:not(.settlement-screen) #settlement-reading .stage-need > span:last-child { flex: 1.18; }
+.regional-stages #panel #overview-population .ledger-line > span:first-child { width: 32%; }
+.regional-stages #panel #overview-population .ledger-value { width: 68%; }
+.regional-stages #panel #overview-population .overview-disclosure { font-size: 14dp; }
+.regional-stages #panel #overview-provisions .overview-disclosure { font-size: 15dp; line-height: 20dp; min-height: 34dp; }
+.regional-stages #panel #overview-provisions .overview-disclosure > span:first-child { width: 65%; }
+.regional-stages #panel #overview-provisions .ledger-value { width: 35%; }
+.regional-stages #panel #overview-faith { top: 265dp; }
+.regional-stages #panel #overview-faith .overview-disclosure span { display: inline-block; font-size: 15dp; line-height: 21dp; }
+.regional-stages #panel #overview-faith .overview-disclosure > span:first-child { width: 39%; }
+.regional-stages #panel #overview-faith .overview-disclosure .ledger-value { width: 61%; text-align: right; }
+.regional-stages #panel .settlement-population-links .settlement-measure { font-size: 14dp; padding: 5dp 10dp; }
+#layout-overlay #settlement-reading.stock-reading { padding: 12dp; height: 52%; }
+#stock-drilldown h3 { font-size: 22dp; color: #ffdb93; margin: 8dp 0; }
+#stock-drilldown .stock-source-list { font-size: 16dp; line-height: 1.45; border-top: 1dp #745530;
+  border-bottom: 1dp #745530; padding: 8dp 0; margin: 6dp 0; color: #fff1d5; }
+#stock-drilldown .quiet { font-size: 14dp; margin: 8dp 0; }
+#stock-drilldown .term { font-size: 14dp; padding: 5dp; }
+
+#shop-practices .shop-cell.growth-slot:hover, #shop-practices .shop-cell.growth-slot:focus-visible {
+  image-color: #ffe4a1; border: 1dp #dbaa5d; background-color: #352616; }
+#shop-practices .shop-cell.growth-slot:active { background-color: #47301b; }
+#board .growth-slot .foundation, #shop-practices .foundation { font-size: 13dp; line-height: 1.15; }
+#panel .settlement-overview #board .growth-slot .skyline { height: 57dp; width: 68dp; }
+#help-pin-scroll .unlock-guide .vista { height: 125dp; margin-bottom: 8dp; }
+#help-pin-scroll .unlock-guide .growth-proof { font-size: 16dp; }
+#help-pin-scroll .unlock-guide p { margin: 3dp 0; }
+#help-pin-scroll .unlock-guide .growth-instruction { font-size: 15dp; margin-top: 7dp; }
+
+/* A path stays illustrated through confirmation. */
+.next-choice-cards:not(.compact) .next-choice-card { max-width: 336dp; min-height: 204dp; }
+.next-choice-cards:not(.compact) .next-choice-art { height: 117dp; }
+.next-choice-cards:not(.compact) .next-choice-card span { font-size: 16dp; line-height: 18dp; margin: 0 10dp 6dp; }
+#dialog-scene { display: none; }
+#layout-overlay #reform-dialog.path-confirmation {
+  left: 21%; right: 21%; top: 25%; padding: 21dp 22dp 19dp 290dp; min-height: 169dp; }
+#reform-dialog.path-confirmation #dialog-scene { display: block; position: absolute; top: 13dp; left: 13dp; bottom: 13dp;
+  width: 260dp; image-color: #e1b592; border: 1dp #ae8354; }
+#dialog-scene span { display: block; position: absolute; left: 0; right: 0; bottom: 0; padding: 6dp 3dp;
+  background-color: #140e08e6; font-family: var(--text-narrative); font-size: 14dp; text-align: center; }
+#reform-dialog.path-confirmation #dialog-title { font-size: 23dp; color: #ffd597; }
+#reform-dialog.path-confirmation #dialog-copy, #reform-dialog.path-confirmation #dialog-cost {
+  font-family: var(--text-narrative); font-size: 17dp; line-height: 1.18; margin: 8dp 0 10dp; }
+#reform-dialog.path-confirmation #dialog-back, #reform-dialog.path-confirmation #dialog-confirm {
+  font-size: 17dp; padding: 10dp 16dp; font-family: var(--text-narrative); border: 1dp #aa7948; }
+#reform-dialog.path-confirmation #dialog-back { background-color: #302219; }
+#reform-dialog.path-confirmation #dialog-back:hover, #reform-dialog.path-confirmation #dialog-back:focus-visible,
+#reform-dialog.path-confirmation #dialog-confirm:hover, #reform-dialog.path-confirmation #dialog-confirm:focus-visible {
+  border-color: #ffdb8f; background-color: #7e391d; }
+#reform-dialog.path-confirmation #dialog-back:active, #reform-dialog.path-confirmation #dialog-confirm:active {
+  background-color: #271009; }
+
+/* A second row of tall cards would cover checkout at four and five seats. */
+.court-slot .seat-income { display: block; color: #e4b76e; font-size: 14dp; line-height: 17dp; }
+#shop-decision .court-slot .mandate-art { height: 93dp; }
+#shop-decision .court-slot .vacant-banner { height: 76dp; margin: 10dp auto; }
+#shop-decision .court-list { flex-direction: column; flex-wrap: nowrap; gap: 2dp; }
+#shop-decision .court-list .court-slot {
+  flex: none; width: 100%; min-height: 43dp; display: flex; align-items: center;
+  gap: 9dp; padding: 1dp 5dp 1dp 2dp; text-align: left; }
+#shop-decision .court-list .mandate-art, #shop-decision .court-list .vacant-banner {
+  width: 65dp; height: 34dp; margin: 0; flex: none; }
+#shop-decision .court-list .seat-name { width: 34%; flex: none; }
+#shop-decision .court-list strong { font-size: 14dp; line-height: 16dp; }
+#shop-decision .court-list small { flex: 1; min-width: 0; margin: 0; font-size: 14dp; line-height: 16dp; }
+
+.stock-head { display: flex; justify-content: space-between; align-items: center; }
+#panel #stock-page { padding: 2dp 8dp; font-size: 15dp; }
+#panel #overview-stock .stock-emblem > span { display: none; }
+#panel #overview-stock .stock-emblem > span:first-child { display: block; width: 100%; height: 100%; }
+#panel #overview-stock.stock-grid { display: flex; flex-wrap: wrap; gap: 3dp; }
+#panel #overview-stock.stock-grid .ledger-row { flex: none; width: 49%; box-sizing: border-box; }
+#panel #overview-stock.stock-grid .stock-disclosure {
+  position: relative; padding: 0; height: 31dp; border: 1dp #59432e; }
+#panel #overview-stock.stock-grid .stock-disclosure > span:first-child { display: none; }
+#panel #overview-stock.stock-grid .stock-emblem { display: flex; position: absolute; top: 3dp;
+  left: 2dp; height: 22dp; width: 61%; }
+#panel #overview-stock.stock-grid .stock-emblem > span { display: block; width: 23dp; height: 23dp; }
+#panel #overview-stock.stock-grid .ledger-value { position: absolute; right: 3dp; top: 5dp;
+  width: 37%; font-size: 15dp; line-height: 19dp; text-align: right; }
