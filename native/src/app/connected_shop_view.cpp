@@ -152,6 +152,9 @@ std::string View::shopOffers(bool disabled) const
     for (const auto& ticket : std::span(tickets).subspan(start, count)) {
         const auto& item = *(ticket.offer ? ticket.offer : ticket.receipt);
         const auto art = shopFace(item.art.empty() ? item.piece : item.art, item.tier);
+        const auto picture = item.kind == "mandate" && item.id.starts_with("court:") ?
+            "<div class=\"mandate-art\" data-mandate=\"" + escape(item.id.substr(6)) + "\"></div>" :
+            art.empty() ? cardIcon(item.kind == "connection" ? "staff" : "prestige") : art;
         const auto help = !item.reason.empty() ? item.reason : item.description.empty() ? item.label : item.description;
         const bool chosen = shopSource_ == ShopControl{"life-offer", item.id};
         const bool drag = ticket.offer && !disabled && item.reason.empty() &&
@@ -184,7 +187,7 @@ std::string View::shopOffers(bool disabled) const
             (drag ? " data-shop-drag=\"true\" data-drag-op=\"life-offer\" data-drag-id=\"" + escape(item.id) + "\"" : "") +
             (!ticket.offer && (disabled || (!reorder && inspectId.empty())) ? " disabled=\"disabled\"" : "") + ">" +
             "<span class=\"shop-offer-name\">" + escape(offerTitle(item)) + "</span><div class=\"shop-offer-face\">" +
-            (art.empty() ? cardIcon(item.kind == "connection" ? "staff" : "prestige") : art) +
+            picture +
             (item.kind == "mandate" ? "<p>" + escape(item.description) + "</p>" : "") + "</div></button>";
         const auto& price = ticket.receipt ? ticket.receipt->price : item.price;
         LifePreview quote;
@@ -224,6 +227,7 @@ std::string View::shopOffers(bool disabled) const
             const bool staged = shop.stagedMandate == i;
             const auto label = slot.label.empty() ? (slot.active ? "Empty slot" : "Locked slot") : slot.label;
             std::string caption = "<strong>" + escape(label) + "</strong>";
+            if (!slot.id.empty()) caption = "<div class=\"mandate-art\" data-mandate=\"" + escape(slot.id) + "\"></div>" + caption;
             if (!slot.active && !slot.label.empty()) caption += "<small>Inactive</small>";
             if (staged && !shop.staged.empty())
                 caption += "<small class=\"gold\">Staged " + escape(shop.staged.front().label) + "</small>";

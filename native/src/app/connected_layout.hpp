@@ -27,7 +27,7 @@ inline constexpr float regionalReadingOffset = .29f;
 inline constexpr std::array styles{
     "interaction.rcss", "connected-layout.rcss", "connected-stone.rcss", "connected-frame.rcss",
     "connected-settlement.rcss", "connected-vassal.rcss", "connected-cards.rcss",
-    "connected-shop.rcss", "connected-shell.rcss", "connected-graph.rcss",
+    "connected-shop.rcss", "connected-shell.rcss", "connected-graph.rcss", "connected-folio.rcss",
 };
 
 struct Fragment {

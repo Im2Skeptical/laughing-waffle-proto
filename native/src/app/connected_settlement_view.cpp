@@ -35,7 +35,7 @@ constexpr auto overviewLayout =
     "<button class=\"button settlement-measure\" id=\"settlement-labour\" data-op=\"settlement-labour\""
     " data-help=\"Inspect Elder Order, Resistance and assigned labour.\">Elder Order &amp; labour</button></section></div>"
     "<section class=\"settlement-population-panel settlement-group\"><h3>People &amp; allegiance</h3>"
-    "<div class=\"resident-total\"><span id=\"overview-population-icon\"></span>"
+    "<div id=\"regional-vista\"></div><div class=\"resident-total\"><span id=\"overview-population-icon\"></span>"
     "<div><strong id=\"overview-total\" class=\"resident-number\">0</strong><span>Residents</span></div></div>"
     "<div id=\"overview-population\"></div><div id=\"overview-control\"></div><div id=\"overview-provisions\"></div>"
     "<p id=\"overview-empty-faith\" class=\"quiet\">No residents</p><div id=\"overview-faith\"></div>"
@@ -48,13 +48,30 @@ std::string qty(double value)
     return number(value, value == std::floor(value) ? 0 : 1);
 }
 
+std::string landscape(const Region& region)
+{
+    if (!region.stage) return {};
+    return "<div class=\"vista stage-" + std::to_string(region.stage->rank) + "\"></div>";
+}
+
 std::string advancement(const Region& region, const SettlementReading::Advance& advance)
 {
-    if (advance.next.empty()) return "<p class=\"gold\">City complete</p><p>" +
+    auto scene = landscape(region) + "<div class=\"stage-track\">";
+    constexpr std::array stages{"Hamlet", "Village", "Town", "City"};
+    for (unsigned i = 0; i < stages.size(); ++i) {
+        const auto tone = i == region.stage->rank ? "reached" : i < region.stage->rank ? "passed" : "future";
+        scene += std::string("<span class=\"") + tone + "\">" + stages[i] + "</span>";
+    }
+    scene += "</div>";
+    if (advance.next.empty()) return scene + "<p class=\"gold\">City complete</p><p>" +
         escape(region.stage->summary()) + " · " + qty(region.stage->cap) + " population cap</p>";
-    std::string html = "<h3>" + escape(region.stage->name + " to " + advance.next) +
+    std::string html = scene + "<h3>" + escape(region.stage->name + " to " + advance.next) +
         "</h3><p>" + qty(region.population) + " / " + qty(advance.threshold) + " population · <strong>" +
         qty(advance.streak) + " of " + qty(advance.moons) + "</strong> proving moons</p>";
+    html += "<div class=\"stage-progress\" aria-hidden=\"true\">";
+    for (unsigned i = 0; i < advance.moons; ++i)
+        html += i < advance.streak ? "<span class=\"proved\"></span>" : "<span></span>";
+    html += "</div>";
     for (const auto& need : advance.needs)
         html += "<div class=\"stage-need" + std::string(need.warning ? " stage-short" : "") +
             "\"><strong>" + escape(need.label) + "</strong><span>" + escape(need.value) +
@@ -165,7 +182,7 @@ std::string censusPanel(const Region& region, const Demographics& reading, const
     const auto meal = reading.meal ? qty(reading.meal->consumed) + " / " + qty(reading.meal->demand) : "—";
     const auto mealDetail = reading.meal ? "Edible Stock supplied at s " + std::to_string(reading.meal->second) :
         neutral ? "No active meal demand" : "First meal has yet to resolve";
-    std::string population = "<h3>Population</h3>" +
+    std::string population = "<h3>Population</h3>" + landscape(region) +
         std::string("<div class=\"census-residents\">") +
         censusMeasure("Residents and growth", std::string(populationIcon) +
             "<div class=\"census-resident-stat\"><strong class=\"census-number\">" + qty(region.population) +
@@ -500,6 +517,9 @@ void View::syncOverview(const Region& region, const SettlementOverview& reading,
         faith[faithCount++] = {label, label, people.mood + " · " + people.faith, std::move(cause),
             people.collapse || people.mood == "Distressed"};
     }
+    auto& vista = element("regional-vista");
+    const auto vistaClass = region.stage ? "vista stage-" + std::to_string(region.stage->rank) : std::string{};
+    if (vista.GetClassNames() != vistaClass) vista.SetClassNames(vistaClass);
     auto& total = element("overview-total");
     setText(*static_cast<Rml::ElementText*>(total.GetChild(0)), qty(region.population));
     visibility(element("overview-empty-faith"), faithCount == 0);
@@ -661,7 +681,7 @@ void View::refreshPanel(const Snapshot* snapshot)
         if (regionalBoard) header += regionalStatus(*site, populationIcon, cardIcon("food"));
         if (settlementReading_.advance && !settlementScreen_) {
             const auto& advance = *settlementReading_.advance;
-            const auto caption = advance.next.empty() ? "City complete" : "To advance";
+            const auto caption = advance.next.empty() ? "City complete" : site->stage->name + " ›";
             header += button("settlement-advance", {}, caption, "stage-advance-button",
                 site->stage->summary());
         }
@@ -727,7 +747,7 @@ void View::refreshPanel(const Snapshot* snapshot)
             if (!icon.GetNumChildren()) icon.SetInnerRML(populationIcon);
             if (settlementReading_.advance) {
                 const auto caption = settlementReading_.advance->next.empty() ? "City complete" :
-                    site->stage->name + " · To advance";
+                    site->stage->name + " to " + settlementReading_.advance->next;
                 replace(context_, element("overview-advance"), overviewAdvanceMarkup_,
                     button("settlement-advance", {}, caption, "stage-advance-button", site->stage->summary()), !dialog_);
             }
@@ -834,7 +854,7 @@ void View::openStageAdvance(Rml::Element& control)
     if (!region || !settlementReading_.advance) return;
     stageAdvanceOpen_ = true;
     stageAdvanceMarkup_ = advancement(*region, *settlementReading_.advance);
-    showSettlementReading("To advance", stageAdvanceMarkup_, &control);
+    showSettlementReading("Development", stageAdvanceMarkup_, &control);
     auto& reader = element("settlement-reading");
     reader.SetClass("stage-advance", true);
     reader.RemoveProperty("left");

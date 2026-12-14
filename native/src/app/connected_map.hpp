@@ -77,6 +77,8 @@ private:
         std::array<float, 3> colour{};
         float control{}, scale{}, presence{}, creep{}, market{};
         std::array<float, 4> ownership{};
+        int stage{-1};
+        bool ruined{}, unrest{};
         bool operator==(const Territory&) const = default;
     };
     using Road = std::pair<std::size_t, std::size_t>;

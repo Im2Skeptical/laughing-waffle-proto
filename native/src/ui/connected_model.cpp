@@ -19,7 +19,7 @@ RegionalStage readRegionalStage(const sim::RuntimeState& state, std::size_t regi
     constexpr std::array glyphs{"I", "II", "III", "IV"};
     constexpr std::array tiers{"Bronze", "Silver", "Gold", "Diamond"};
     const auto rank = static_cast<unsigned>(stage);
-    return {std::string(settings.name), glyphs[rank], tiers[rank], settings.cap, settings.slots};
+    return {std::string(settings.name), glyphs[rank], tiers[rank], settings.cap, settings.slots, rank};
 }
 
 std::string mandateRule(const sim::RuntimeState& state, std::string_view id)
@@ -48,7 +48,7 @@ RealmBoard readRealmBoard(const sim::RuntimeState& state)
         if (const auto id = realm.realmBoard[i]) {
             const auto& definition = sim::regional::mandate_definition(state, *id);
             result.push_back({std::string(definition.label), mandateRule(state, definition.id),
-                realm.lastMandateIncome[i], i < active});
+                realm.lastMandateIncome[i], i < active, std::string(definition.id)});
         } else if (i < active) result.push_back({{}, {}, 0, true});
         else result.push_back({});
     }

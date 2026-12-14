@@ -411,8 +411,7 @@ void View::refreshLife(const Snapshot& snapshot)
                 escape(entry.id) + "\" aria-label=\"" + escape(entry.label) + "\"" +
                 (disabled ? " disabled=\"disabled\"" : "") + ">";
             if (count <= 5)
-                graph += "<div class=\"next-choice-art\" style=\"decorator: image(/images/dark-fantasy/chronicle-illustrations-v1/" +
-                    std::string(nextChoiceArt(entry.icon)) + ".png cover);\"></div>";
+                graph += "<div class=\"next-choice-art path-" + std::string(nextChoiceArt(entry.icon)) + "\"></div>";
             graph += "<strong>" + escape(entry.label) + "</strong><span>" + escape(entry.description) + "</span>";
             if (entry.risky) graph += "<small>Risk of death</small>";
             graph += "</button>";

@@ -345,7 +345,7 @@ void View::drawShellGate()
 {
     if (!shellGate_) {
         Rml::Vector2i size;
-        shellGate_ = bridge_.LoadTexture(size, "/images/sprite-sheets/chronicle-gate.png");
+        shellGate_ = bridge_.LoadTexture(size, "/ui/folio-horizon.png");
     }
     bridge_.DrawTextureCover(*shellGate_, bounds("safe-content"));
 }

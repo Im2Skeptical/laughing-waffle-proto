@@ -2,6 +2,33 @@
 
 ## Handoff
 
+**14 Dec 2026 · Illustrated Regional Stages · `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
+
+- Twelve original image sheets in `assets/ui/folio-*.png` cover the opening,
+  controls, card frames, available paths, Mandates and settlement art. The
+  shared stylesheet is `assets/ui/connected-folio.rcss`. The existing card
+  paintings, terrain, crests and clock are still in use. No rules, RNG, save
+  format, forecast or replay changes. Regional Stages remains the default.
+- Open `artifacts/native-cases/regional/atlas-villages.waffle-case.json` in
+  Development. Scrub the Atlas from second 777 to 801. R18 in the southwest
+  replaces its windmill with a walled Town. Compare 1650 with 1696 when R19
+  enters unrest. Scrub back to verify the art follows the requested second.
+  Stage never demotes. Population affects footprint, unrest adds smoke,
+  ruins use damaged art and monster occupation uses the existing monster art.
+  Unclaimed Hamlets retain their local market buildings and the Crown keeps
+  its modular architecture.
+- Open `village-proving` at 777 to see the three completed proving moons,
+  `town-advancement` at 3100 to see supply shortages and `court-offers` at
+  1247 to compare a Mandate in court with installed art on the Realm board.
+  Use `--case FILE --case-check --fit-smoke --device phone20x9 --capture DIR`
+  with an existing capture directory. Also checked pixel6pro and 640×360.
+- Windows verification passed 100 checks in
+  `artifacts/verify-native/20261214T000140514Z-3944208c/summary.json`.
+  After the final map and decision changes the optimized quick suite passed
+  31 checks in `artifacts/verify-native/20261214T001026029Z-6c6a70a4/summary.json`.
+  Next playtest on hardware for small text, touch feedback, cold load and
+  memory pressure. The sheets add about 34 MiB of PNGs.
+
 **14 Dec 2026 · Regional Stages on `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
 The prototype tip `7f2beba5` and its squash merge `4ae98e31` have identical
 trees. This branch restores the prototype's New game profile. Existing

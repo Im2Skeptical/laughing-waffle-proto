@@ -317,6 +317,10 @@ RegionalMap::Territory RegionalMap::blend(const Territory& from, const Territory
                 std::lerp(from.colour[2], to.colour[2], t)},
         std::lerp(from.control, to.control, t), std::lerp(from.scale, to.scale, t),
         std::lerp(from.presence, to.presence, t), std::lerp(from.creep, to.creep, t), std::lerp(from.market, to.market, t)};
+    // The viewed second owns milestones, even mid-transition or when scrubbing back.
+    result.stage = to.stage;
+    result.ruined = to.ruined;
+    result.unrest = to.unrest;
     for (std::size_t i = 0; i < result.ownership.size(); ++i)
         result.ownership[i] = std::lerp(from.ownership[i], to.ownership[i], t);
     return result;
@@ -353,6 +357,14 @@ void RegionalMap::updateInk(const Snapshot& snapshot, Display display)
             region.holder == Holder::neutral ? 0.f : creep ? .19f : .135f, footprint,
             region.hasSite || creep ? 1.f : 0.f, creep ? 1.f : 0.f, region.holder == Holder::neutral ? 1.f : 0.f});
         ink.ownership[holder] = 1;
+        // Unclaimed hamlets keep the local biome's market buildings. A claimed
+        // holding, advanced site or ruin carries its stage silhouette.
+        if (region.stage && region.hasSite && (region.ruin || (region.crown == CrownRank::none &&
+                (region.holder == Holder::player || region.stage->rank > 0 || region.unrestFraction > 0)))) {
+            ink.stage = static_cast<int>(region.stage->rank);
+            ink.ruined = region.ruin;
+            ink.unrest = !region.ruin && region.unrestFraction > 0;
+        }
     }
     incomingRoads_.clear();
     for (auto [a, b] : snapshot.roads) incomingRoads_.emplace_back(std::min(a, b), std::max(a, b));
@@ -481,7 +493,18 @@ void RegionalMap::buildings(SDL_FRect area, std::size_t index, Point anchor,
 {
     if (!baked_) return;
     const auto& plan = baked_->sites[index];
-    if (territory.creep < 1.f && !plan.buildings.empty()) {
+    if (territory.stage >= 0 && territory.creep < 1.f) {
+        const auto& frame = art_->towns.frame((territory.ruined ? "ruins" : "sites") + std::to_string(territory.stage));
+        const auto p = project(anchor, area);
+        const float vitality = territory.ruined ? .86f : std::clamp(territory.scale / 7.f, .68f, 1.13f);
+        const float width = area.w * camera_.zoom * (.058f + .011f * territory.stage) * vitality;
+        const float height = width * frame.h / frame.w;
+        const float alpha = territory.presence * (1.f - territory.creep);
+        sprite(frame, {p.x - width / 2, p.y - .82f * height}, {p.x + width / 2, p.y + .18f * height}, alpha);
+        if (territory.unrest)
+            sprite(art_->towns.frame("unrest"), {p.x - .46f * width, p.y - 1.24f * height},
+                {p.x + .58f * width, p.y - .2f * height}, alpha);
+    } else if (territory.creep < 1.f && !plan.buildings.empty()) {
         const auto alpha = territory.presence * (1.f - territory.creep);
         for (const auto& piece : plan.buildings) {
             // Scale the individual village buildings around their planted feet.
@@ -496,7 +519,7 @@ void RegionalMap::buildings(SDL_FRect area, std::size_t index, Point anchor,
             }
         }
     }
-    if (territory.creep > 0.f || (plan.buildings.empty() && territory.presence > 0.f)) {
+    if (territory.creep > 0.f || (territory.stage < 0 && plan.buildings.empty() && territory.presence > 0.f)) {
         const auto radius = std::max(plan.radiusX, .017);
         const auto height = std::max(plan.radiusY, .031);
         const auto lod = camera_.zoom < 1.55f ? "/2" : camera_.zoom < 2.6f ? "/1" : "/0";
@@ -796,7 +819,7 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
         if (baked_) {
             const auto& site = baked_->sites[i];
             const float alpha = region.presence * (1.f - region.creep);
-            if (alpha > 0 && !site.buildings.empty()) {
+            if (region.stage < 0 && alpha > 0 && !site.buildings.empty()) {
                 const auto wetland = snapshot.regions[i].biome == 5;
                 const SDL_FColor paving = wetland ? SDL_FColor{.53f, .46f, .40f, alpha * .56f}
                     : SDL_FColor{.68f, .60f, .46f, alpha * .56f};

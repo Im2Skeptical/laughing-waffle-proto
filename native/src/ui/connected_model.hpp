@@ -48,7 +48,7 @@ enum class CrownRank { none, province, capital };
 
 struct RegionalStage {
     std::string name, glyph, tier;
-    unsigned cap{}, slots{};
+    unsigned cap{}, slots{}, rank{};
     std::string summary() const;
 };
 
@@ -56,6 +56,7 @@ struct MandateCard {
     std::string label, rule;
     Second income{};
     bool active{};
+    std::string id;
 };
 
 using RealmBoard = std::vector<MandateCard>;

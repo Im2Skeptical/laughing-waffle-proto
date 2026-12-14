@@ -135,7 +135,7 @@ void View::refreshRealmBoard(const Snapshot* snapshot)
         }
         tooltip += " · " + entry.label + " " + income + (entry.active ? "" : " (Inactive)");
         cards += "<div class=\"realm-card" + std::string(entry.active ? "" : " inactive") + "\">" +
-            cardIcon("prestige") + "<strong>" + escape(entry.label) + "</strong><p>" +
+            "<div class=\"mandate-art\" data-mandate=\"" + escape(entry.id) + "\"></div><strong>" + escape(entry.label) + "</strong><p>" +
             escape(entry.rule) + "</p><span class=\"realm-income\">" + income +
             " last Moon</span>" + (entry.active ? "" : "<small>Inactive</small>") + "</div>";
     }

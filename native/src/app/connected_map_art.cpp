@@ -36,38 +36,52 @@ MapPixels decode(std::string_view name)
     return result;
 }
 
-MapPixels decodeCloud(std::string_view name, int columns)
+// Filter each cell independently in premultiplied colour before packing mip levels.
+MapPixels decodeGrid(const std::string& path, int columns, int width, int height, int split = 0)
 {
-    const auto source = readGameAsset(std::string(directory) + std::string(name) + ".png");
+    const auto source = readGameAsset(path);
     int sourceWidth{}, sourceHeight{};
     const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
         stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(source.data()), static_cast<int>(source.size()),
             &sourceWidth, &sourceHeight, nullptr, 4), stbi_image_free);
-    // Keep independent filtered silhouettes. Weather samples the world on a
-    // coarser lattice, so retaining the original full-size PNG pixels is wasteful.
-    constexpr int size = 128;
-    if (!pixels || sourceWidth < columns * size || sourceHeight < 2 * size)
-        throw std::runtime_error("Could not decode cloud atlas: " + std::string(name));
-    MapPixels result{columns * size, 2 * size, std::vector<std::uint8_t>(columns * size * size * 8)};
+    if (!split) split = sourceHeight / 2;
+    if (!pixels || sourceWidth < columns * width || split < height || sourceHeight - split < height)
+        throw std::runtime_error("Could not decode atlas: " + path);
+    MapPixels result{columns * width, 2 * height, std::vector<std::uint8_t>(columns * width * height * 8)};
     for (int row = 0; row < 2; ++row) for (int col = 0; col < columns; ++col) {
-        for (int y = 0; y < size; ++y) for (int x = 0; x < size; ++x) {
-            const auto sx = (col * size + x) * sourceWidth / (columns * size);
-            const auto sy = (row * size + y) * sourceHeight / (2 * size);
-            const auto right = (col * size + x + 1) * sourceWidth / (columns * size);
-            const auto bottom = (row * size + y + 1) * sourceHeight / (2 * size);
+        const int start = row ? split : 0, rows = row ? sourceHeight - split : split;
+        for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+            const auto sx = (col * width + x) * sourceWidth / (columns * width);
+            const auto sy = start + y * rows / height;
+            const auto right = (col * width + x + 1) * sourceWidth / (columns * width);
+            const auto bottom = start + (y + 1) * rows / height;
             std::array<unsigned, 4> sum{};
             for (int yy = sy; yy < bottom; ++yy) for (int xx = sx; xx < right; ++xx) {
                 const auto* p = pixels.get() + (static_cast<std::size_t>(yy) * sourceWidth + xx) * 4;
                 for (int ch = 0; ch < 3; ++ch) sum[ch] += p[ch] * p[3];
                 sum[3] += p[3];
             }
-            auto* out = result.at(col * size + x, row * size + y);
+            auto* out = result.at(col * width + x, row * height + y);
             if (sum[3]) for (int ch = 0; ch < 3; ++ch) out[ch] = (sum[ch] + sum[3] / 2) / sum[3];
             const auto count = (right - sx) * (bottom - sy);
             out[3] = (sum[3] + count / 2) / count;
         }
     }
     return result;
+}
+
+MapPixels decodeCloud(std::string_view name, int columns)
+{
+    return decodeGrid(std::string(directory) + std::string(name) + ".png", columns, 128, 128);
+}
+
+MapAtlas settlementsSheet(const std::string& kind, int split)
+{
+    constexpr int w = 288, h = 192;
+    MapAtlas sheet{decodeGrid("ui/folio-" + kind + ".png", 2, w, h, split), {}};
+    for (int i = 0; i < 4; ++i)
+        sheet.frames.emplace(kind + std::to_string(i), MapRect{(i % 2) * w, (i / 2) * h, w, h});
+    return sheet;
 }
 
 MapRect rect(const Value& record, const MapPixels& pixels)
@@ -120,7 +134,7 @@ MapAtlas combine(const std::vector<MapAtlas>& sheets, const MapAtlas& relief, de
 
     MapAtlas result;
     auto& packed = result.pixels;
-    packed.width = 512;
+    packed.width = 1024;
     int x = 0, y = 0, rowHeight = 0;
     for (auto& tile : tiles) {
         const auto w = tile.dst.w + 2, h = tile.dst.h + 2;
@@ -231,6 +245,9 @@ std::shared_ptr<const MapArtwork> prepareMapArtwork()
         atlas("settlement-buildings-v1", artField(settlements, "frames"),
             [](const Value& row) { return key(row, "biome") + "/" + key(row, "role"); }),
         atlas("crown-modular-v1", artField(cities, "frames"), [](const Value& row) { return key(row, "role"); }),
+        settlementsSheet("sites", 472),
+        settlementsSheet("ruins", 0),
+        {decodeGrid("ui/folio-unrest.png", 1, 192, 64), {{"unrest", {0, 0, 192, 128}}}},
         std::move(landmarkArt),
     }, art->relief, art->townLevels);
     return art;
