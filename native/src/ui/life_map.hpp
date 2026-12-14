@@ -124,6 +124,7 @@ struct ShopItem {
     std::string tier;
     ShopCost price;
     std::string blockedLabel;
+    std::string benefit, timing, condition;
 };
 
 struct ShopPiece {
@@ -142,7 +143,7 @@ struct ShopReading {
     std::size_t capacity{};
     bool changed{};
     std::optional<RealmBoard> realm;
-    std::optional<std::size_t> stagedMandate;
+    std::optional<std::size_t> stagedMandate, stagedOfferIndex;
     std::string replacementPrice, installation, replacement;
     ShopCost checkoutPrice;
 };

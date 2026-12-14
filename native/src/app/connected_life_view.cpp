@@ -105,6 +105,7 @@ void View::setLifeOpen(bool open)
     document_->SetClass("life-open", open);
     document_->SetClass("life-choosing", false);
     document_->SetClass("life-dock-covered", false);
+    document_->SetClass("full-decision", false);
     lifeModal_.clear();
     lifeReadingChoice_.reset();
     lifeWorldFilter_.clear();
@@ -432,7 +433,13 @@ void View::refreshLife(const Snapshot& snapshot)
         if (!life_.decision.empty() && !life_.progress && !showDecision && !showShop && !inspecting && !showRecap) {
             const auto resume = lifeChartOverview_ && !life_.shop && !count ?
                 pausedRelic(life_, heirloomPicks_, relicDestination_.has_value(), disabled) : std::string{};
-            graph += resume.empty() ? button("life-open-decision", {}, life_.shop ? "Return to shop" : "Open " + life_.decision,
+            if (life_.shop && !count) {
+                const auto& shop = *life_.shop;
+                graph += "<div class=\"paused-market\"><div>" + escape(shop.region) + "</div><p>" +
+                    std::string(shop.changed ? "Draft total" : "On leaving") + " · " +
+                    escape(shop.total) + "</p>" + button("life-open-decision", {},
+                        shop.realm ? "Return to Court" : "Return to shop", "decision", {}, disabled) + "</div>";
+            } else graph += resume.empty() ? button("life-open-decision", {}, "Open " + life_.decision,
                 "decision", {}, disabled) : resume;
         } else if (readOnly) graph += "<p class=\"quiet\">Return to Present to enter a node.</p>";
         graph += "</div>";
@@ -759,6 +766,9 @@ void View::refreshLife(const Snapshot& snapshot)
     if (!mode.empty() || readOnly || !session_.error().empty()) stopDecisionClose();
     const bool preserveClosingContents = decisionClose_ && mode.empty();
     document_->SetClass("life-dock-covered", !mode.empty() && mode != "recap");
+    // Keep the graph geometry intact for Minimize. While a decision covers
+    // it, both SDL and RmlUi must treat the lower band as part of the dialog.
+    document_->SetClass("full-decision", showShop || (mode == "decision" && relicDecision) || mode == "inventory");
     if (rail || mode == "dossier") {
         setDockAction(DockActionSlot::lowerLeft, "Confirm", DockActionIcon::check, "life-appoint",
             !disabled && selectedCandidate != life_.candidates.end());

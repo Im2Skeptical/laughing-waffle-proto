@@ -610,17 +610,20 @@ std::string View::relicChoices(bool disabled) const
                 const auto glyph = active ? portrait("/images/dark-fantasy/class-picker-frames-v1/socket.png", "relic-object") :
                     relicArt("bag", "relic-object");
                 const auto detail = active ? "Gain its effect while equipped." : "No effect while carried.";
-                body = glyph + "<div class=\"relic-copy\"><strong>" + escape(choice.label) +
+                const auto destination = shown ? "<div class=\"relic-destination\">" + relicArt(shown->id, "relic-object") +
+                    "<div class=\"relic-badge\">" + glyph + "</div></div>" : glyph;
+                body = destination + "<div class=\"relic-copy\"><strong>" + escape(choice.label) +
                     "</strong><div class=\"relic-effect\">" + detail + "</div></div>" +
                     (selected ? "<span class=\"relic-verb\">Selected</span>" : "");
                 help = choice.label + "\n" + detail;
             } else if (offer && shown && preview && !preview->monsterPressure.empty()) {
                 const auto pressure = preview->monsterPressure + " pressure";
-                body = relicFace(*shown, {}) + "<div class=\"relic-verb\">" + escape(verb) +
+                body = relicFace(*shown, {}) + "<div class=\"relic-verb\">" + (selected ? escape(verb) : "") +
                     "<div class=\"relic-toll\">" + escape(pressure) + "</div></div>";
                 help += "\n" + preview->monsterPressure + " Monster pressure";
-            } else body = shown ? relicFace(*shown, verb) : "<strong>" + escape(choice.label) + "</strong>";
+            } else body = shown ? relicFace(*shown, offer && !selected ? "" : verb) : "<strong>" + escape(choice.label) + "</strong>";
             return "<button class=\"button life-choice relic-row " + std::string(style) +
+                (shown && offer ? " " + escape(shown->rarity) : "") +
                 (selected ? " chosen" : "") + (choice.reason.empty() ? "" : " blocked") +
                 "\" data-op=\"life-choice\" data-id=\"" + id + "\" data-help=\"" + escape(help) +
                 "\" aria-label=\"" + escape(std::string(verb) + " " + help) + "\" aria-pressed=\"" +

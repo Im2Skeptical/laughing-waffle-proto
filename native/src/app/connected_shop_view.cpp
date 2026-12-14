@@ -45,6 +45,10 @@ std::vector<OfferTicket> offerTickets(const ShopReading& shop)
             current->receipt = &receipt;
             continue;
         }
+        if (shop.realm && shop.stagedOfferIndex && *shop.stagedOfferIndex <= tickets.size()) {
+            tickets.insert(tickets.begin() + *shop.stagedOfferIndex, {nullptr, &receipt});
+            continue;
+        }
         const auto [series, index] = inventoryPosition(receipt.id);
         const auto position = std::ranges::find_if(tickets, [&](const auto& ticket) {
             const auto [otherSeries, otherIndex] = inventoryPosition((ticket.offer ? ticket.offer : ticket.receipt)->id);
@@ -121,7 +125,7 @@ const View::ShopTarget* View::shopTarget(const ShopControl& key) const
 std::string View::shopPieceControl(std::string_view op, std::string id, std::string caption,
     const ShopPiece* piece, bool locked, bool disabled, const DevelopmentStep* unlock) const
 {
-    const auto* target = shopTarget({std::string(op), id});
+    const auto* target = locked ? nullptr : shopTarget({std::string(op), id});
     const auto selected = piece && shopSource_.second == piece->id;
     const auto state = selected ? " chosen" : target ? (target->reason.empty() ? " valid-target" : " invalid-target") :
         locked ? " locked" : piece ? " occupied" : "";
@@ -129,14 +133,18 @@ std::string View::shopPieceControl(std::string_view op, std::string id, std::str
     const auto help = unlock ? unlockHelp(*unlock) : target ? (target->reason.empty() ? target->consequence : target->reason) :
         (piece ? caption + " · " + piece->label : caption);
     const bool practice = op == "life-slot";
+    const bool open = practice && !piece && !locked && life_.shop && life_.shop->stage;
     return "<button class=\"button shop-cell" + std::string(state) + (pending ? " staged" : "") +
-        (practice && piece ? " shop-practice-card" : "") +
+        (practice && piece ? " shop-practice-card" : open ? " open-practice" : "") +
         "\" data-op=\"" + std::string(op) + "\" data-id=\"" + escape(id) + "\" data-help=\"" + escape(help) +
         "\" aria-label=\"" + escape(help) + "\"" +
         (piece ? " data-piece=\"" + escape(piece->id) + "\"" : "") +
         (disabled || (!piece && !target) ? " disabled=\"disabled\"" : "") + ">" +
         (practice && piece ? "<div class=\"shop-practice-pose\">" + shopFace(piece->art, piece->tier) + "</div>" : "") +
-        (unlock ? foundation(*unlock, false) : practice && !piece ? "<span class=\"shop-slot-mark\">" + std::string(locked ? "Locked" : "+") + "</span>" :
+        (open ? "<div class=\"open-inscription\"><strong>" + escape(caption) +
+            "</strong><span>" + (target && target->reason.empty() ? "Place here" : "Open") + "</span></div>" :
+            unlock ? foundation(*unlock, false) : practice && !piece ? "<span class=\"shop-slot-mark\">" +
+            std::string(locked ? "Locked" : "+") + "</span>" :
             !practice && !piece && !locked ? "<span class=\"plot-mark\"></span>" : "") +
         (practice && pending ? "<span class=\"shop-pending-mark\">" +
             std::string(piece->receipt.empty() ? "Moved" : "New") + "</span>" : "") + "</button>";
@@ -147,17 +155,27 @@ std::string View::shopOffers(bool disabled) const
     const auto& shop = *life_.shop;
     const auto tickets = offerTickets(shop);
     std::string html = "<div class=\"shop-fitting\"><div id=\"shop-market\">";
-    if (shop.realm && !shop.offers.empty())
-        html += "<p class=\"court-invitation\">Choose one Mandate</p>";
+    if (shop.realm && !shop.offers.empty()) {
+        const auto* offer = selectedOffer();
+        const auto prompt = shop.stagedMandate ? "Mandate placed" :
+            offer && offer->reason.empty() ? "Choose a seat on the Realm board" : "Choose one Mandate";
+        html += "<p class=\"court-invitation\">" + std::string(prompt) + "</p>";
+    }
     html += "<div class=\"shop-rail\">";
     const auto start = shopPage_ * offersPerPage;
     const auto count = std::min(offersPerPage, tickets.size() - start);
     for (const auto& ticket : std::span(tickets).subspan(start, count)) {
         const auto& item = *(ticket.offer ? ticket.offer : ticket.receipt);
-        const auto art = shopFace(item.art.empty() ? item.piece : item.art, item.tier);
+        const auto& piece = item.art.empty() ? item.piece : item.art;
+        // The offer compares the untended base yield. Keep the full live
+        // counters for installed pieces, drag ghosts and inspection.
+        const bool illustrated = !item.benefit.empty();
+        auto art = illustrated ? shopArt(piece, "cover") : std::string{};
+        if (art.empty()) art = shopFace(piece, item.tier);
         const auto picture = item.kind == "mandate" && item.id.starts_with("court:") ?
             "<div class=\"mandate-art\" data-mandate=\"" + escape(item.id.substr(6)) + "\"></div>" :
-            art.empty() ? cardIcon(item.kind == "connection" ? "staff" : "prestige") : art;
+            item.kind == "connection" ? "<div class=\"shop-art path-travel\"></div>" :
+            art.empty() ? cardIcon("prestige") : art;
         const auto help = !item.reason.empty() ? item.reason : item.description.empty() ? item.label : item.description;
         const bool chosen = shopSource_ == ShopControl{"life-offer", item.id};
         const bool drag = ticket.offer && !disabled && item.reason.empty() &&
@@ -173,8 +191,7 @@ std::string View::shopOffers(bool disabled) const
                 }
             }
         }
-        // The face inspects and drags; the coin footer chooses, like the
-        // browser's offer cards (resource-cost-pixi.js addCostPanel).
+        // Tap the painting to inspect, drag it to place, or use the price below.
         const bool inspectable = !inspectId.empty() && !art.empty();
         const auto op = ticket.offer ? (inspectable ? "cards-shop" : "life-offer") : reorder ? "life-receipt" : "cards-shop";
         const auto& id = ticket.offer ? (inspectable ? inspectId : item.id) : !reorder ? inspectId : item.id;
@@ -189,29 +206,38 @@ std::string View::shopOffers(bool disabled) const
             "\" aria-pressed=\"" + (chosen ? "true" : "false") + "\"" +
             (drag ? " data-shop-drag=\"true\" data-drag-op=\"life-offer\" data-drag-id=\"" + escape(item.id) + "\"" : "") +
             (!ticket.offer && (disabled || (!reorder && inspectId.empty())) ? " disabled=\"disabled\"" : "") + ">" +
-            "<span class=\"shop-offer-name\">" + escape(offerTitle(item)) + "</span><div class=\"shop-offer-face\">" +
-            picture +
-            (item.kind == "mandate" ? "<p>" + escape(item.description) + "</p>" : "") + "</div></button>";
+            "<div class=\"shop-offer-face\">" + picture;
+        if (illustrated && !item.tier.empty())
+            html += "<span class=\"shop-tier " + escape(item.tier) + "\">" + escape(item.tier) + "</span>";
+        html += "</div><div class=\"shop-caption\"><span class=\"shop-offer-name\">" +
+            escape(offerTitle(item)) + "</span>";
+        if (illustrated) {
+            html += "<span class=\"shop-benefit\">" + escape(item.benefit) + "</span><span class=\"shop-timing\">" +
+                escape(item.timing) + "</span>";
+            if (!item.condition.empty()) html += "<span class=\"shop-condition\">" + escape(item.condition) + "</span>";
+        } else if (!item.description.empty()) {
+            html += "<span class=\"shop-rule\">" + escape(item.description) + "</span>";
+        }
+        html += "</div></button>";
         const auto& price = ticket.receipt ? ticket.receipt->price : item.price;
         // Keep the quote an independent touch target. The illustration still
         // inspects or drags, even if today's funds cannot cover the price.
         const bool unavailable = !ticket.receipt && !item.reason.empty();
-        const bool inert = disabled || (!ticket.offer && !reorder && inspectId.empty());
-        const std::string action = ticket.receipt ? "Staged" : unavailable ? item.blockedLabel : chosen ? "Selected" : "Choose";
         const auto& cost = ticket.receipt ? ticket.receipt->cost : item.cost;
-        html += "<div class=\"shop-cost\"><button class=\"button offer-price" +
-            std::string(chosen || ticket.receipt ? " selected" : unavailable ? " unaffordable" : "") +
-            "\" data-op=\"" + (ticket.offer ? "life-offer" : op) + "\" data-id=\"" +
-            escape(ticket.offer ? item.id : id) + "\" aria-label=\"" + escape(action + " " + item.label + " · " + cost) +
-            "\" data-help=\"" + escape(unavailable ? item.reason : cost) + "\"" +
-            (inert ? " disabled=\"disabled\"" : "") + "><strong>" + action + "</strong>" +
-            (shop.realm ? "<span>" + number(price.prestige) + " Prestige</span>" : "<span>" + escape(cost) + "</span>") +
-            "</button></div>";
-        if (ticket.receipt && !ticket.receipt->description.empty())
+        const auto quote = shop.realm ? number(price.prestige) + " Prestige" : cost;
+        const std::string action = ticket.receipt ? "Undo purchase" : unavailable ? item.blockedLabel : chosen ? "Selected" : "Choose";
+        const auto operation = ticket.receipt ? "life-undo-purchase" : "life-offer";
+        const auto helpText = unavailable ? item.reason : (ticket.receipt ? "Undo " + item.label + " · " + cost : cost);
+        html += "<div class=\"shop-cost" + std::string(ticket.receipt ? " shop-ticket-actions" : "") +
+            "\"><button class=\"button offer-price" +
+            std::string(ticket.receipt ? " shop-undo selected" : chosen ? " selected" : unavailable ? " unaffordable" : "") +
+            "\" data-op=\"" + operation + "\" data-id=\"" + escape(item.id) + "\" aria-label=\"" +
+            escape(action + " " + item.label + " · " + cost) + "\" data-help=\"" + escape(helpText) + "\"" +
+            (disabled ? " disabled=\"disabled\"" : "") + "><strong>" + action + "</strong><span>" +
+            escape(quote) + "</span></button></div>";
+        if (ticket.receipt && !shop.realm && !ticket.receipt->description.empty())
             html += "<span class=\"shop-receipt-placement\">" + escape(ticket.receipt->description) + "</span>";
-        html += "<div class=\"shop-ticket-actions\">";
-        if (ticket.receipt) html += button("life-undo-purchase", ticket.receipt->id, "Undo", "shop-undo", "Return " + item.label, disabled);
-        html += "</div></div>";
+        html += "</div>";
     }
     html += "</div>";
     const auto pages = (tickets.size() + offersPerPage - 1) / offersPerPage;
@@ -221,7 +247,7 @@ std::string View::shopOffers(bool disabled) const
         button("life-shop-page", "previous", "‹", "decision", "Previous offers", shopPage_ == 0) +
         "<span>" + std::to_string(shopPage_ + 1) + " / " + std::to_string(pages) + "</span>" +
         button("life-shop-page", "next", "›", "decision", "Next offers", shopPage_ + 1 == pages) + "</div>";
-    html += "</div>" + shopDetail(disabled) + "</div><div class=\"shop-tableau\">";
+    html += "</div><div id=\"shop-support\"></div></div><div class=\"shop-tableau\">";
     if (shop.realm) {
         html += "<h3>Realm board</h3><p class=\"court-price\">Install for " + shop.installation +
             " Prestige   ·   Replace for " + shop.replacement + " Prestige</p><div class=\"court-slots\">";
@@ -238,20 +264,27 @@ std::string View::shopOffers(bool disabled) const
             if (!slot.id.empty() && slot.active && !target && !staged)
                 caption += "<small>" + escape(slot.rule) + "</small>";
             if (!slot.active && !slot.label.empty()) caption += "<small>Inactive</small>";
-            if (staged && !shop.staged.empty())
-                caption += "<small class=\"gold\">" + std::string(slot.label.empty() ? "Install " : "Replaced by ") +
-                    escape(shop.staged.front().label) + "</small>";
-            else if (target && slot.active)
-                caption += slot.label.empty() ? "<small>Install</small>" :
-                    "<small>Replace · " + shop.replacement + " Prestige</small>";
-            const auto help = target ? (target->reason.empty() ? target->consequence : target->reason) : slot.rule;
+            if (staged && !shop.staged.empty()) {
+                const auto& draft = shop.staged.front();
+                caption = "<div class=\"mandate-art\" data-mandate=\"" + escape(draft.id.substr(6)) + "\"></div><strong>" +
+                    escape(draft.label) + "</strong><small class=\"gold\">" +
+                    (slot.label.empty() ? "New Mandate" : "Replaces " + escape(slot.label)) + "</small>";
+            } else if (target && slot.active) {
+                if (slot.label.empty()) caption = "<span class=\"vacant-banner\"></span><strong>Install</strong><small>" +
+                    shop.installation + " Prestige</small>";
+                else caption += "<small>Replace · " + shop.replacement + " Prestige</small>";
+                if (!target->reason.empty()) caption += "<small>Unavailable</small>";
+            }
+            const auto help = staged && !shop.staged.empty() ? shop.staged.front().description :
+                target ? (target->reason.empty() ? target->consequence : target->reason) : slot.rule;
             html += "<button type=\"button\" class=\"button court-slot" +
-                std::string(target && target->reason.empty() ? " valid-target" : "") +
+                std::string(staged ? " staged" : !target ? "" : target->reason.empty() ? " valid-target" : " invalid-target") +
                 "\" data-op=\"life-mandate-slot\" data-id=\"" + id + "\" data-help=\"" + escape(help) + "\"" +
                 (disabled || !target || !slot.active ? " disabled=\"disabled\"" : "") + ">" + caption + "</button>";
         }
         html += "</div>";
     } else html += shopBoard("life-slot", disabled) + shopBoard("life-origin", disabled);
+    html += "<p id=\"shop-target-preview\" class=\"shop-target-preview\"></p><div class=\"shop-commands\">";
     if (const auto* offer = selectedOffer(); offer && offer->kind == "practice" && offer->mode == "learn" && offer->reason.empty()) {
         html += "<div class=\"shop-tabs shop-placement-mode\">" +
             button("life-insert-mode", "replace", "Replace", shopInsert_ ? "decision" : "decision chosen",
@@ -259,7 +292,7 @@ std::string View::shopOffers(bool disabled) const
             button("life-insert-mode", "insert", "Insert", shopInsert_ ? "decision chosen" : "decision",
                 "Shift the board order. The last Practice is discarded if the board is full.", disabled) + "</div>";
     }
-    if (shop.stage && !shop.realm && shopSource_.first.empty() && !selectedOffer()) {
+    if (shop.stage && !shop.realm && shopSource_.first.empty()) {
         std::string added, removed;
         for (std::size_t i = 0; i < shop.practices.size(); ++i) {
             const auto& card = shop.practices[i];
@@ -283,20 +316,35 @@ std::string View::shopOffers(bool disabled) const
         }
         html += "</div>";
     }
-    html += "<p id=\"shop-target-preview\" class=\"shop-target-preview\"></p>";
     if (const auto* offer = selectedOffer(); offer && !offer->reason.empty())
         html += "<p class=\"blocked-reason\">" + escape(offer->reason) + "</p>";
     if (const auto* target = shopTarget({"life-purchase", {}}))
         html += button("life-purchase", {}, target->consequence, "decision", target->reason, disabled);
-    else if (!shopTargets_.empty()) html += "<p class=\"quiet\">Choose a destination on the board.</p>";
-    if (!shopSource_.first.empty()) html += button("life-clear-selection", {}, "Clear selection");
-    html += "</div><div id=\"shop-recovery\" class=\"shop-recovery\">";
+    else if (!shopTargets_.empty()) {
+        auto guidance = std::string("Choose a destination on the board.");
+        if (const auto* offer = selectedOffer(); offer && offer->kind == "practice" && offer->mode == "learn") {
+            const auto unlocked = std::span(shop.practices).first(std::min(shop.capacity, shop.practices.size()));
+            const bool full = !unlocked.empty() && std::ranges::none_of(unlocked, [](const auto& p) { return p.id.empty(); });
+            if (shopInsert_) {
+                guidance = "Choose where to insert.";
+                if (full) guidance += " Discards " + unlocked.back().label + ".";
+            } else guidance = full ? "Tap the Practice to replace." : "Tap a slot to place or replace.";
+        }
+        html += "<p class=\"quiet\">" + escape(guidance) + "</p>";
+    }
+    if (shopSource_.second.starts_with("practice:") || shopSource_.second.starts_with("structure:"))
+        html += button("cards-shop", shopSource_.second, "Inspect card", "decision");
+    if (!shopSource_.first.empty()) html += button("life-clear-selection", {}, "Cancel", "decision", "Clear the selected card. Keep other draft changes.");
+    html += "</div></div><div id=\"shop-recovery\" class=\"shop-recovery\">";
     const auto* discard = shopTarget({"life-scrap", {}});
     if (discard)
         html += button("life-scrap", {}, discard->consequence,
             discard->reason.empty() ? "decision valid-target" : "decision invalid-target", discard->reason, disabled);
     const auto& removed = shopConstruction_ ? shop.demolished : shop.discarded;
-    if (removed.empty() && !discard) html += "<div class=\"shop-recovery-empty\" aria-hidden=\"true\"></div>";
+    if (removed.empty() && !discard) {
+        html += "<div class=\"shop-recovery-empty\"><span>" +
+            std::string(shopConstruction_ ? "Drag a building here to demolish" : "Drag a Practice here to discard") + "</span></div>";
+    }
     for (const auto& piece : removed) {
         const auto label = escape("Recover " + piece.label);
         html += "<button class=\"button shop-recover" + std::string(shopSource_.second == piece.id ? " chosen" : "") +
@@ -371,9 +419,15 @@ std::string View::shopBoard(std::string_view op, bool disabled) const
             html += "<div class=\"shop-slot" + std::string(i % 2 ? " shop-pose-right" : "") +
                 "\" data-shop-slot=\"" + std::to_string(i) + "\">";
             html += shopPieceControl(op, std::to_string(i), "Slot " + std::to_string(i + 1) +
-                (i >= shop.capacity ? " · Locked" : piece.id.empty() ? " · Empty" : ""),
+                (i >= shop.capacity ? " · Locked" : piece.id.empty() && !shop.stage ? " · Empty" : ""),
                 piece.id.empty() ? nullptr : &piece, i >= shop.capacity, disabled,
                 shop.stage && i >= shop.capacity && piece.id.empty() ? practiceUnlock(i) : nullptr);
+            if (shop.stage && !piece.id.empty()) {
+                const auto* target = shopTarget({std::string(op), std::to_string(i)});
+                const auto valid = target && target->reason.empty() && i < shop.capacity;
+                html += "<span class=\"shop-board-name" + std::string(valid ? " valid-destination" : "") +
+                    "\">" + escape(piece.label) + "</span>";
+            }
             if (unlock != shop.offers.end()) {
                 html += "<button class=\"button shop-unlock" + std::string(unlock->reason.empty() ? "" : " blocked") +
                     "\" data-op=\"life-offer\" data-id=\"" + unlockId + "\" data-help=\"" +
@@ -413,14 +467,12 @@ std::string View::shopDetail(bool disabled) const
         const auto& choice = life_.choices[i];
         if (choice.command.kind == "vassalConfirmLifeNode") continue;
         html += "<div class=\"shop-alternative\">" + button("life-choice", std::to_string(i), choice.label,
-            "decision", choice.reason.empty() ? choice.detail : choice.reason, disabled);
+            "decision", choice.reason.empty() ? choice.detail : choice.reason, disabled || !choice.reason.empty());
         if (!choice.reason.empty()) html += "<p class=\"blocked-reason\">" + escape(choice.reason) + "</p>";
         else html += "<p class=\"quiet\">" + escape(choice.detail) + "</p>";
         html += "</div>";
     }
-    if (shopSource_.second.starts_with("practice:") || shopSource_.second.starts_with("structure:"))
-        html += button("cards-shop", shopSource_.second, "Inspect card", "decision");
-    return html + "<div id=\"shop-support\"></div>";
+    return html;
 }
 
 void View::refreshShopLayout(bool visible, bool disabled)
@@ -435,6 +487,7 @@ void View::refreshShopLayout(bool visible, bool disabled)
 
     const auto& shop = *life_.shop;
     element("shop-decision").SetClass("court-shop", shop.realm.has_value());
+    element("shop-decision").SetClass("regional-market", shop.stage && !shop.realm);
     if (const auto* world = session_.displayed()) {
         const auto region = std::ranges::find(world->regions, life_.region, &Region::id);
         const auto place = region == world->regions.end() ? std::string{} : country(*region);
@@ -463,9 +516,8 @@ void View::refreshShopLayout(bool visible, bool disabled)
         button("life-cancel-draft", {}, "Clear draft", "shop-clear-draft", "Undo every edit.", disabled);
     render("shop-heading", shopHeadingMarkup_, "<div class=\"shop-heading-copy\"><h2 id=\"shop-title\">" + escape(life_.decision) +
         "</h2><p class=\"quiet\">" + escape(shop.region) + " · " + escape(shop.funds) +
-        (!shop.stage || shop.realm ? "" : " · " + escape(shop.stage->name)) + "</p></div><div class=\"shop-total\">" +
-        "<span class=\"shop-total-label\">" + std::string(shop.changed ? "Draft total" : shop.realm ? "Court visit" : "On leaving") + "</span>" +
-        costMarkup(shop.checkoutPrice, blocked) + "</div>" + edits + tabs + "<div class=\"shop-navigation\">" + button("life-board", {}, "Settlement") +
+        (!shop.stage || shop.realm ? "" : " · " + escape(shop.stage->name)) + "</p></div>" +
+        edits + tabs + "<div class=\"shop-navigation\">" + button("life-board", {}, "Settlement") +
         button("life-route", {}, "Minimize", "shop-minimize", "Return to the Life Map with this draft.") + "</div>");
     auto composer = shopOffers(disabled);
     const auto practiceSettling = std::exchange(shopPracticeSettling_, false);
@@ -481,13 +533,26 @@ void View::refreshShopLayout(bool visible, bool disabled)
         if (marketScroll) element("shop-market").SetScrollTop(marketScroll);
         if (recoveryScroll) element("shop-recovery").SetScrollTop(recoveryScroll);
     }
+    const bool placing = !shopSource_.first.empty() && !shopTargets_.empty();
     const auto error = !shopError_.empty() ? shopError_ : blocked ? checkout->reason : std::string{};
-    render("shop-checkout", shopCheckoutMarkup_, error.empty() ? "" :
-        "<p class=\"blocked-reason\" role=\"alert\">" + escape(error) + "</p>");
-    const auto label = shop.changed ? "Confirm draft" : shop.realm ? "Leave Court" : "Leave shop";
+    auto hint = shopDetail(disabled || placing);
+    if (!error.empty()) hint = "<p class=\"blocked-reason\" role=\"alert\">" + escape(error) + "</p>";
+    else if (hint.empty()) {
+        const auto message = placing ? "Place the selection or cancel it to continue." :
+            shop.realm ? "Choose a Mandate, then its place on the Realm board." :
+            !shop.staged.empty() ? "Tap a painting for its rules. Undo a purchase to change the draft." :
+            "Tap a painting to inspect. Drag it to the board or tap Choose.";
+        hint = "<p class=\"shop-hint\">" + std::string(message) + "</p>";
+    }
+    render("shop-checkout", shopCheckoutMarkup_, hint +
+        "<div class=\"shop-total\"><span class=\"shop-total-label\">" +
+        (placing ? "Before placement" : shop.changed ? "Draft total" : shop.realm ? "Court visit" : "On leaving") +
+        "</span>" + costMarkup(shop.checkoutPrice, blocked) + "</div>");
+    const auto label = placing ? (shop.realm ? "Choose seat" : selectedOffer() ? "Place first" : "Move or cancel") :
+        shop.changed ? "Confirm draft" : shop.realm ? "Leave Court" : "Leave shop";
     setDockAction(DockActionSlot::lowerRight, label, shop.changed ? DockActionIcon::check : DockActionIcon::enter,
         "life-shop-confirm",
-        !disabled && checkout != life_.choices.end() && !blocked);
+        !disabled && !placing && checkout != life_.choices.end() && !blocked);
 }
 
 
@@ -683,6 +748,7 @@ bool View::activateShop(std::string_view op, const std::string& id)
 {
     if (!life_.shop) return false;
     if (op == "life-shop-confirm") {
+        if (!shopSource_.first.empty() && !shopTargets_.empty()) return true;
         const auto& choices = life_.choices;
         const auto checkout = std::ranges::find_if(choices, [](const auto& choice) {
             return choice.command.kind == "vassalConfirmLifeNode";
@@ -1019,6 +1085,7 @@ void View::refreshShopDrop(const ShopDrop& drop)
     if (shopPressed_->structure && (!shopDropPreview_ || !shopDropPreview_->reason.empty()))
         element("shop-support").SetInnerRML(shopSupportMarkup_);
     element("shop-candidate-layer").SetInnerRML(preview);
+    element("shop-layer").SetClass("target-preview", !detail.empty());
     element("shop-target-preview").SetInnerRML(escape(detail));
 }
 
@@ -1036,6 +1103,7 @@ void View::finishShopDrag(bool release)
     ghost.SetProperty("display", "none");
     ghost.SetInnerRML("");
     element("shop-candidate-layer").SetInnerRML("");
+    element("shop-layer").SetClass("target-preview", false);
     element("shop-target-preview").SetInnerRML("");
     shopSupportDirty_ = true;
     if (release && target && press) {

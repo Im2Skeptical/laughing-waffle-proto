@@ -830,11 +830,14 @@ void View::drawFrame()
     if (const auto* snapshot = session_.displayed(); ((!lifeOpen_ && (!settlementScreen_ || garrisonChoosing_)) || lifeAtlas_) &&
         snapshot && !session_.opening() && game) {
         const auto mapStart = measureMapDraw_ ? SDL_GetTicksNS() : 0;
+        const auto& growth = element("atlas-growth");
+        const auto goal = growth.IsVisible(true) && selection_.region.empty() && !lifeAtlas_ && !garrisonChoosing_ ?
+            growth.GetAttribute<Rml::String>("data-id", "") : std::string{};
         const RegionalMap::Display display{now_, session_.viewRevision(), reduced_,
             !session_.previewing() && drag_ != Drag::graph && !shownOutcome_,
             graphics_, lifeAtlas_ ? lifeTargets_ : garrisonHighlights_,
             overlayVisible_ && overlayTab_ == GraphTab::resources,
-            session_.playbackControl() != 0 || session_.followingForecast()};
+            session_.playbackControl() != 0 || session_.followingForecast(), goal};
         const bool pressed = drag_ == Drag::map && !moved_ && pressedRegion_ == hoveredRegion_;
         const bool worldDecision = lifeModal_ == "world";
         const auto& selected = worldDecision ? lifeTarget_ : selection_.region;
@@ -858,7 +861,8 @@ void View::drawFrame()
     }
     if (lifeOpen_ && !lifeAtlas_ && showRun)
         drawLifePaths();
-    if (timelineBackdrop_) {
+    const bool showTimeline = !document_->IsClassSet("full-decision");
+    if (timelineBackdrop_ && showTimeline) {
         // The RmlUi dimmer and dialog composite over these drawing layers.
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
         const auto dock = bounds("layout-dock");
@@ -883,7 +887,7 @@ void View::drawFrame()
         }
         else if (recapPassage_ && lifeOpen_ && !cardOverlayOpen()) drawPassage(*recapPassage_, false);
     }
-    if (showRun && !shownOutcome_ && !shopOpen_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
+    if (showRun && showTimeline && !shownOutcome_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
         drawGraph();
         if (drawDockCalendar) drawCalendar();
     }

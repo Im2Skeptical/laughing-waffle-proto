@@ -531,6 +531,7 @@ bool View::key(SDL_Event event)
             default: break;
         }
     }
+    if (document_->IsClassSet("full-decision")) return true;
     if (keySettlement(key, focus)) return true;
     if (keySeries(key, focus)) return true;
     if (focus == &element("map")) {
@@ -640,7 +641,7 @@ void View::pointer(const SDL_Event& event)
         keyboardHelp_ = false;
         hoveredAt_ = SDL_GetTicks();
         const auto map = bounds("map");
-        hoverSecond_ = game && !touch_ && session_.browseThrough() && contains(plot(), pointer_) &&
+        hoverSecond_ = game && !document_->IsClassSet("full-decision") && !touch_ && session_.browseThrough() && contains(plot(), pointer_) &&
             graphWindow_.at((pointer_.x - plot().x) / std::max(1.f, plot().w)) <= *session_.browseThrough()
             ? std::optional(secondAt(pointer_.x)) : std::nullopt;
         if (hoverSecond_ && !pointerDown_ && !eventAt(pointer_) && !lifeEventAt(pointer_))
@@ -715,7 +716,7 @@ void View::pointer(const SDL_Event& event)
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
             keyboardHelp_ = false;
             const bool worldInput = game && !realmOpen_ && !overDockAction(pointer_) &&
-                !(shopOpen_ && contains(bounds("shop-decision"), pointer_));
+                !document_->IsClassSet("full-decision");
             touch_ = event.button.which == SDL_TOUCH_MOUSEID;
             if (touch_ || !contains(plot(), pointer_)) hoverSecond_.reset();
             pointerDown_ = true;
@@ -858,7 +859,7 @@ void View::pointer(const SDL_Event& event)
     if (event.type == SDL_EVENT_MOUSE_WHEEL && drag_ == Drag::none && !dialog_) {
         const SDL_FPoint at{event.wheel.mouse_x, event.wheel.mouse_y};
         const auto area = bounds("map");
-        const bool worldInput = game && !overDockAction(at) && !(shopOpen_ && contains(bounds("shop-decision"), at));
+        const bool worldInput = game && !overDockAction(at) && !document_->IsClassSet("full-decision");
         if (slotBook(shell_.screen()) && contains(bounds("slot-scroll"), at))
             scrollSlotBook(-event.wheel.y * 45.f * density_);
         else if (worldInput && contains(plot(), at) && !session_.opening() && event.wheel.y != 0)

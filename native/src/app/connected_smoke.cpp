@@ -94,6 +94,7 @@ struct InteractionProbe {
     void nextChoices(Session& session);
     void regionalRelics(Session& session);
     void regionalAtlas(Session& session);
+    void regionalShop(Session& session);
     void courtPlacement(Session& session);
 #endif
     void shellRecovery(Session& session, const SaveSlots& store);
@@ -425,6 +426,115 @@ void regionalShellSmoke(Session& session, View& view, const SmokeFrame& frame, c
 }
 
 #if WAFFLE_DEV_CASES
+void InteractionProbe::regionalShop(Session& session)
+{
+    if (!view.shopOpen_ || !view.life_.shop) return;
+    require(view.document_->IsClassSet("full-decision"), "The timeline still owns part of the shop");
+    const auto market = view.bounds("shop-market");
+    Rml::ElementList prices;
+    control("#shop-market").QuerySelectorAll(prices, "button.offer-price");
+    for (auto* price : prices) {
+        const auto box = view.bounds(*price);
+        require(box.y >= market.y - 1 && box.y + box.h <= market.y + market.h + 1,
+            "An offer needs scrolling to read its price");
+    }
+    if (auto* delve = view.document_->QuerySelector("#shop-checkout .shop-alternative button")) {
+        const auto footer = view.bounds("shop-checkout");
+        const auto at = center(*delve);
+        require(at.y >= footer.y && at.y < footer.y + footer.h, "Delve fell outside the checkout");
+    }
+    if (!view.life_.shop->stage || view.life_.shop->realm) return;
+    const auto live = session.liveDigest();
+    const auto journal = session.journalDigest();
+    const auto tap = [&](const char* selector) {
+        const auto point = center(control(selector));
+        finger(SDL_EVENT_FINGER_DOWN, 1, point);
+        finger(SDL_EVENT_FINGER_UP, 1, point);
+        present(nullptr);
+    };
+    if (view.document_->QuerySelector(".shop-offer[data-op=cards-shop]")) {
+        tap(".shop-offer[data-op=cards-shop]");
+        require(view.inspectedCard_.has_value(), "Tapping an offer did not open its card");
+        present("market-inspect");
+        tap("#card-close");
+    }
+    const auto count = view.life_.shop->staged.size();
+    if (view.document_->QuerySelector(".offer-price.unaffordable")) {
+        tap(".offer-price.unaffordable");
+        require(view.shopTargets_.empty() && view.life_.shop->staged.size() == count &&
+            !control(".shop-commands .blocked-reason").GetInnerRML().empty(), "Blocked offer did not explain the restriction");
+        present("market-blocked");
+        tap(".shop-commands [data-op=life-clear-selection]");
+    }
+    if (count && view.document_->QuerySelector(".shop-cost .shop-undo")) {
+        tap(".shop-cost .shop-undo");
+        require(view.life_.shop->staged.size() < count, "Undo purchase left the draft unchanged");
+        present("market-undo");
+        constexpr auto installed = "#shop-practices .shop-practice-card:not(.staged)";
+        if (view.document_->QuerySelector(installed)) {
+            tap(installed);
+            require(!view.shopSource_.first.empty(), "Tapping an installed card did not select it");
+            present("market-board");
+            if (view.document_->QuerySelector("#shop-recovery .valid-target[data-op=life-scrap]")) {
+                const auto piece = view.shopSource_.second;
+                tap("#shop-recovery [data-op=life-scrap]");
+                require(std::ranges::find(view.life_.shop->discarded, piece, &ShopPiece::id) !=
+                    view.life_.shop->discarded.end(), "Discarded Practice was not recoverable");
+                present("market-discard");
+                const auto recover = "[data-op=life-recover][data-id='" + piece + "']";
+                tap(recover.c_str());
+                require(view.document_->QuerySelector(".open-practice.valid-target"), "Empty slot did not accept a recovered Practice");
+                present("market-recover");
+                tap(".open-practice.valid-target");
+                require(std::ranges::find(view.life_.shop->practices, piece, &ShopPiece::id) !=
+                    view.life_.shop->practices.end(), "Recovery did not place the Practice in an open slot");
+                tap("#shop-heading [data-op=life-revert]");
+                tap("#shop-heading [data-op=life-revert]");
+                require(std::ranges::find(view.life_.shop->practices, piece, &ShopPiece::id) !=
+                    view.life_.shop->practices.end(), "Undo did not restore the discarded Practice");
+            } else tap(".shop-commands [data-op=life-clear-selection]");
+        }
+        const auto chosen = std::ranges::find_if(view.life_.shop->offers, [](const auto& offer) {
+            return offer.reason.empty() && offer.kind == "practice" && offer.mode == "learn";
+        });
+        if (chosen != view.life_.shop->offers.end()) {
+            const auto id = chosen->id;
+            const auto price = ".offer-price[data-id='" + id + "']";
+            if (view.document_->QuerySelector(price)) {
+                tap(price.c_str());
+                require(view.shopSource_.second == id, "Tapping the quote did not select the Practice");
+                require(control("#dock-action").HasAttribute("disabled"), "Selected offer can be skipped at checkout");
+                present("market-select");
+                tap("[data-op=life-insert-mode][data-id=insert]");
+                require(view.shopInsert_, "The insertion alternative was unreachable");
+                present("market-insert");
+                tap("[data-op=life-insert-mode][data-id=replace]");
+                require(!view.shopInsert_, "The replacement alternative was unreachable");
+                const auto target = std::ranges::find_if(view.shopTargets_, [](const auto& entry) {
+                    return entry.control.first == "life-slot" && entry.reason.empty();
+                });
+                if (target != view.shopTargets_.end()) {
+                    const auto slot = "[data-op=life-slot][data-id='" + target->control.second + "']";
+                    tap(slot.c_str());
+                    require(view.life_.shop->staged.size() == count, "Replacement was not staged");
+                    present("market-replace");
+                    tap("#shop-heading [data-op=life-revert]");
+                }
+            }
+        }
+        tap("#shop-heading [data-op=life-revert]");
+        require(view.life_.shop->staged.size() == count, "Undo did not restore the receipt");
+    }
+    tap("#shop-heading .shop-minimize");
+    require(!view.shopOpen_ && !view.document_->IsClassSet("full-decision"), "Minimized shop still owns timeline");
+    present("market-minimized");
+    tap(".next-choices-page [data-op=life-open-decision]");
+    require(view.shopOpen_ && view.life_.shop && view.life_.shop->staged.size() == count &&
+        session.liveDigest() == live && session.journalDigest() == journal, "Returning to shop lost the draft or committed it");
+    present("market-restored");
+    std::puts("Regional shop touch passed");
+}
+
 void InteractionProbe::courtPlacement(Session& session)
 {
     if (!view.life_.shop || !view.life_.shop->realm) return;
@@ -440,7 +550,10 @@ void InteractionProbe::courtPlacement(Session& session)
         });
         if (slot == realm.end()) return;
         const auto i = static_cast<std::size_t>(slot - realm.begin());
+        const auto before = center(control(ticket.c_str()));
         click(ticket.c_str(), true);
+        require(control("#dock-action").HasAttribute("disabled"), "Court allowed leaving with an unplaced Mandate");
+        present(replace ? "court-choose-replace" : "court-choose-install");
         const auto target = "[data-op=life-mandate-slot][data-id='" + std::to_string(i) + "']";
         click(target.c_str(), true);
         require(view.life_.shop->stagedMandate == i, "Court did not stage into the tapped slot");
@@ -449,6 +562,8 @@ void InteractionProbe::courtPlacement(Session& session)
             (replace ? sim::regional::replacement_price : 0), "Court staged the wrong quote");
         present(replace ? "court-replacement" : "court-install");
         const auto undo = "[data-op=life-undo-purchase][data-id='" + staged.id + "']";
+        const auto after = center(control(undo.c_str()));
+        require(std::abs(before.x - after.x) < 2.f * view.density_, "Selecting a Mandate moved its card");
         click(undo.c_str(), true);
         require(!view.life_.shop->stagedMandate && session.liveDigest() == initial,
             "Undo did not restore offers without changing live state");
@@ -476,6 +591,7 @@ void InteractionProbe::regionalRelics(Session& session)
     constexpr auto offer = "button.relic-row.offer:not(.blocked):not(.chosen)";
     if (body.QuerySelector(offer)) tap(offer);
     if (!body.QuerySelector(".relic-decline")) return;
+    require(view.document_->IsClassSet("full-decision"), "Relic vault left the graph active");
     present("relic-selected");
     const auto plan = [&](const char* selector, const char* frame) {
         if (!body.QuerySelector(selector)) return;
@@ -488,11 +604,12 @@ void InteractionProbe::regionalRelics(Session& session)
         present(frame);
         const auto marked = view.relicDestination_;
         click("#life-tableau-close", true);
-        require(!view.document_->QuerySelector(".life-node") && view.document_->QuerySelector(".relic-return"),
+        require(!view.document_->IsClassSet("full-decision") && !view.document_->QuerySelector(".life-node") &&
+            view.document_->QuerySelector(".relic-return"),
             "Minimized relic lost the regional return control");
         present("relic-return");
         click(".relic-return", true);
-        require(view.relicDestination_ == marked && body.QuerySelector(".relic-commit"),
+        require(view.document_->IsClassSet("full-decision") && view.relicDestination_ == marked && body.QuerySelector(".relic-commit"),
             "Returning lost the quoted relic transaction");
         key(SDLK_ESCAPE);
         present(nullptr);
@@ -667,6 +784,7 @@ void InteractionProbe::regionalAtlas(Session& session)
     auto& goal = view.element("atlas-growth");
     if (!goal.IsVisible(true)) return;
     const auto id = goal.GetAttribute<Rml::String>("data-id", "");
+    require(view.map_.goal_ == id, "The highlighted settlement differs from the Atlas objective");
     click("#atlas-growth", true);
     require(view.stageAdvanceOpen_ && view.selection_.region == id, "Atlas goal did not disclose the featured holding");
     present("atlas-ledger");
@@ -716,6 +834,7 @@ void regionalCaseSmoke(Session& session, View& view, const SmokeFrame& frame)
     if (view.caseIntent().panel != CasePanel::atlas) {
         probe.nextChoices(session);
         probe.regionalRelics(session);
+        probe.regionalShop(session);
         probe.courtPlacement(session);
     } else probe.regionalAtlas(session);
 }

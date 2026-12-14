@@ -482,7 +482,7 @@ SDL_FRect RegionalMap::landmark(SDL_FRect area, std::size_t index, const Region&
     const auto p = project(plan.districtOrigin, area);
     const auto stage = region.stage->rank;
     const auto half = (stage >= 2 ? 49.f : stage ? 42.f : 38.f) * unit;
-    const float spire = static_cast<float>(plan.spireWidth) * 1.24f + 4.f;
+    const float spire = static_cast<float>(plan.spireWidth) * 1.30f + 4.f;
     const auto rise = (region.ruin ? 44.f : stage >= 3 ? spire : stage ? 43.f : 32.f) * unit;
     const auto foot = (stage >= 2 || region.ruin ? 12.f : 7.f) * unit;
     return {p.x - half, p.y - rise, 2 * half, rise + foot};
@@ -523,7 +523,7 @@ void RegionalMap::districts(SDL_FRect area, std::size_t index, const Territory& 
     plant(plan.pair, 27, 8, 19, village * outer * inhabited);
     plant(plan.yard, -29, 12, 29, village * inhabited);
     plant(plan.street, 33, 12, 32, town * inhabited);
-    plant(plan.rampart, 0, 20, 69, town * inhabited, .68f);
+    plant(plan.rampart, 0, 20, 74, town * inhabited, .68f);
     if (site.ruin > 0)
         plant(art_->towns.frame("ruins" + std::to_string(site.stage)), 0, 13, 59.f + 8.f * site.stage, site.ruin);
     if (site.unrest > 0)
@@ -889,18 +889,19 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
             }
             buildings(area, i, anchor, region);
         }
-        const auto roof = hot || id == selected ? landmark(area, i, snapshot.regions[i]) : SDL_FRect{};
+        const auto roof = hot || id == selected || id == goal_ ? landmark(area, i, snapshot.regions[i]) : SDL_FRect{};
         if (roof.w > 0) {
-            // Paint a broken gold oval beneath the settlement. A point marker
-            // centred on the map label disappears behind the illustrated gate.
+            // Bracket the featured holding as well as explicit selections. Keep
+            // the arcs out of the painting, especially across a newly built gate.
             const auto centre = SDL_FPoint{roof.x + roof.w * .5f, roof.y + roof.h - roof.w * .12f};
-            const auto width = std::clamp(area.w / 1400.f, 1.f, 2.5f);
+            const auto width = std::clamp(area.w / 890.f, 1.3f, 4.f);
             const auto atAngle = [&](int step) -> SDL_FPoint {
                 const float angle = step * std::numbers::pi_v<float> / 16.f;
                 return {centre.x + .57f * roof.w * std::cos(angle), centre.y + .17f * roof.w * std::sin(angle)};
             };
             for (int step = 0; step < 32; ++step) {
-                if (step % 16 == 7 || step % 16 == 8) continue;
+                const auto arc = step % 16;
+                if (arc >= 4 && arc < 12) continue;
                 const auto a = atAngle(step), b = atAngle(step + 1);
                 stroke(a, b, width * 2.5f, withAlpha(seam, region.presence * .8f));
                 stroke(a, b, width * (hot && pressed ? 1.6f : 1.f),
@@ -957,8 +958,9 @@ void RegionalMap::draw(SDL_Renderer* renderer, SDL_FRect area, const Snapshot& s
     }
     const auto ferrySecond = display.reduced || display.graphics == stillMap ? 0 : snapshot.second;
     if (dirty_ || changedAt_ || !sameArea(area, drawnArea_) || camera_ != drawnCamera_ ||
-        selected_ != selected || hovered_ != hovered || pressed_ != pressed ||
+        selected_ != selected || hovered_ != hovered || goal_ != display.goal || pressed_ != pressed ||
         !std::ranges::equal(garrisonTargets_, display.garrisonTargets)) {
+        goal_ = display.goal;
         garrisonTargets_.assign(display.garrisonTargets.begin(), display.garrisonTargets.end());
         buildOverlay(area, snapshot, shapes, selected, hovered, pressed, progress(display.now), ferrySecond);
         selected_ = selected;

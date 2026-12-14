@@ -937,7 +937,7 @@ SettlementReading readSettlement(const RuntimeState& state, const Region& region
             const auto& next = regional::settings[rank];
             const auto& goal = developmentSteps()[rank];
             advance.next = next.name;
-            advance.benefits = "Practice slot " + units(goal.slots) + " · " + goal.tier + " offers · Cap " + units(goal.cap);
+            advance.benefits = "Practice slot " + units(goal.slots) + " · " + goal.tier + " offers · Capacity " + units(goal.cap);
             advance.threshold = next.threshold;
             advance.streak = stage.needStreak;
             advance.moons = regional::advance_moons;

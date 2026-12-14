@@ -102,9 +102,11 @@ void fitDistrict(MapTerrain::SitePlan& site, const Ground& ground, Point centre,
     // Do not move its heart far enough to disconnect the planned roads.
     for (double dy : {0., 3., 6., -3., -6.}) for (double dx : {0., 3., -3., 6., -6.}) {
         const Point base{centre[0] + dx, centre[1] + dy};
+        if (best == 0) break;
         if (ground.region(base) != index && (dx || dy)) continue;
-        for (double scale : {.76, .72, .68, .64, .60}) {
-            double score = (.76 - scale) * 70 + .54 * std::abs(dx) + .4 * std::abs(dy);
+        constexpr double preferred = .94;
+        for (double scale : {preferred, .89, .84, .79, .74, .69, .64, .60}) {
+            double score = (preferred - scale) * 70 + .54 * std::abs(dx) + .4 * std::abs(dy);
             if (score >= best) continue;
             for (const auto p : feet)
                 if (ground.region({base[0] + side * p[0] * scale, base[1] + p[1] * scale}) != index)
@@ -119,7 +121,7 @@ void fitDistrict(MapTerrain::SitePlan& site, const Ground& ground, Point centre,
             if (score >= best) continue;
             site.districtOrigin = exactWorld(terrain, base);
             site.districtScale = scale;
-            if (score == 0) return;
+            // Even a perfect footprint still needs a skyline check below.
             best = score;
         }
     }
@@ -128,7 +130,7 @@ void fitDistrict(MapTerrain::SitePlan& site, const Ground& ground, Point centre,
     const auto origin = terrain.pixel(site.districtOrigin);
     for (double w : {48., 44., 40., 36., 32.}) {
         site.spireWidth = w;
-        const int y = static_cast<int>(origin[1] - (8 + 1.24 * w) * site.districtScale);
+        const int y = static_cast<int>(origin[1] - (8 + 1.30 * w) * site.districtScale);
         bool clear = true;
         for (double x : {-22., -14., -6.}) {
             const int px = static_cast<int>(origin[0] + x * side * site.districtScale);

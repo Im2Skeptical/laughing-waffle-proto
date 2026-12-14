@@ -3,7 +3,8 @@
 ## Handoff
 
 **15 Dec 2026 · Overnight Pixel pass · claimed on `t3/polish-native-strategy-ux`**
-Repair Atlas detail and scale, inspect relic decisions and iterate on landscape UI. Native views and rendering only.
+Repair Atlas detail and scale, inspect relic decisions and iterate on landscape UI.
+04:40 scope covers the paired Pixel critique, card comparison and modal input. Native views and rendering only.
 
 - Atlas test on a Pixel 6 Pro landscape viewport (3120×1440, 145 px inset).
   Open `atlas-villages` at 777 s, zoom and reset, then switch through
@@ -58,6 +59,42 @@ Repair Atlas detail and scale, inspect relic decisions and iterate on landscape 
   can be fatal without advancing time. The separate 892 s Life Map case
   starts at successor equipment. Android touch results are from the
   isolated Pixel 6 Pro emulator. Physical hardware remains untested.
+- At 04:40 two independent reviews compared twelve captures from the
+  Pixel 6 Pro preset. The relic vault, Practice Reform and Court now use
+  the lower band for decisions. Minimize restores the chart without
+  committing. The chosen relic appears at both destinations. Offer art
+  opens inspection, the price selects the offer, and a valid destination
+  stages it. Inspect for conditions, modifiers and additional effects.
+  The short reading compares the base result.
+- Reopen `practice-shop` at 0 s in Life Decision. Inspect Dry Farming,
+  tap a blocked price for the reason, undo Foraging, choose Dry Farming
+  and switch Insert and Replace. Only valid slots light up. A purchase
+  waits for placement or cancellation. Check the displaced card, Undo,
+  Minimize and return, then review the total. Try both empty and occupied
+  seats in `court-offers` at 1247 s. A selected Mandate stays in its place
+  and the replacement names the previous occupant. Compare `relic-comparison`
+  at 744 s and `relic-full-bag` at 207 s. Use `--case-check --fit-smoke
+  --device pixel6pro` for the Development case checks.
+- The Atlas now fits a larger footprint to the same ground for every stage.
+  Two gold arcs mark the holding named by the development panel. City
+  spires check the northern border even on a perfect footprint. Compare
+  the Village at 777 s with the Town at 801 s. The settlement Development
+  reader pairs the landscape and stage road with progress and sources.
+  The narrower Atlas reader leaves its selected region board visible.
+- Ten Pixel map checks passed across six seeds and four controlled
+  same-map stage fixtures. Development, Atlas and both markets passed
+  on Pixel, 20:9 and compact at `artifacts/ux/regional/portrait11/`.
+  Windows Quick passed 31 checks, including 62 CTests, 153 step comparisons
+  and 34 replay journals. See
+  `artifacts/verify-native/20261214T181516838Z-471bc5ed/summary.json`.
+- The last market iterations added a seasonal range to the base yield
+  reading and made discard and recovery explicit. A vacant slot uses the
+  scaffold painting from the settlement board. The new touch probe also
+  selects an installed card, discards and recovers it, and undoes both.
+  See `artifacts/ux/regional/portrait14/pixel6pro/practice-shop/` for
+  `market-discard.png` and `market-recover.png`. The same touch sequence
+  passed on 20:9 and 640×360. Android verification of these changes
+  belongs to the next device pass.
 
 **14 Dec 2026 · Illustrated realm on `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
 

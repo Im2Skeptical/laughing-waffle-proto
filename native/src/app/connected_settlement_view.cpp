@@ -95,7 +95,7 @@ std::string developmentControl(const Region& region, const SettlementReading::Ad
         escape(need) + "   ›</span></button>";
 }
 
-std::string advancement(const Region& region, const SettlementReading::Advance& advance)
+std::string advancement(const Region& region, const SettlementReading::Advance& advance, bool wide)
 {
     const auto& stage = *region.stage;
     auto html = "<div class=\"growth-ledger\"><div class=\"growth-region\">" + landscape(region) +
@@ -116,13 +116,17 @@ std::string advancement(const Region& region, const SettlementReading::Advance& 
         qty(advance.streak) + " / " + qty(advance.moons) + " moons</p><div class=\"stage-progress\" aria-hidden=\"true\">";
     for (unsigned i = 0; i < advance.moons; ++i)
         html += i < advance.streak ? "<span class=\"proved\"></span>" : "<span></span>";
-    html += "</div></div></div><div class=\"growth-supplies\">";
+    // On the settlement board the painted landscape and the stage road
+    // fill the left page. The narrow Atlas reader stacks the supplies.
+    html += wide ? "</div>" : "</div></div></div>";
+    html += "<div class=\"growth-supplies\">";
     for (const auto& need : advance.needs)
         html += "<div class=\"stage-need" + std::string(need.warning ? " stage-short" : "") +
             "\"><strong>" + escape(need.label == "Edible" ? "Full meals" : need.label) + "</strong><span>" +
             escape(need.value) + "</span><span>" + escape(need.sources) + "</span></div>";
-    return html + "</div><p class=\"growth-instruction\">" + escape(nextNeed(region, advance)) +
-        ". A missed requirement at Growth resets the streak.</p>";
+    html += "</div><p class=\"growth-instruction\"><strong>" + escape(nextNeed(region, advance)) +
+        ".</strong> A missed requirement at Growth resets the streak.</p>";
+    return wide ? html + "</div></div>" : html;
 }
 
 std::string meter(double ratio, const char* treatment = "")
@@ -912,7 +916,7 @@ void View::refreshPanel(const Snapshot* snapshot)
     }
     if (stageAdvanceOpen_ && site && settlementReading_.advance) {
         auto& reading = element("settlement-reading-scroll");
-        const auto next = advancement(*site, *settlementReading_.advance);
+        const auto next = advancement(*site, *settlementReading_.advance, settlementScreen_);
         if (next != stageAdvanceMarkup_) reading.SetInnerRML(stageAdvanceMarkup_ = next);
     }
     if (wasChoosing != garrisonChoosing_ && keyboard && !dialog_) {
@@ -991,7 +995,7 @@ void View::openStageAdvance(Rml::Element& control)
     const auto* region = selection_.selected(session_.displayed());
     if (!region || !settlementReading_.advance) return;
     stageAdvanceOpen_ = true;
-    stageAdvanceMarkup_ = advancement(*region, *settlementReading_.advance);
+    stageAdvanceMarkup_ = advancement(*region, *settlementReading_.advance, settlementScreen_);
     showSettlementReading("Development", stageAdvanceMarkup_, &control);
     auto& reader = element("settlement-reading");
     reader.SetClass("stage-advance", true);

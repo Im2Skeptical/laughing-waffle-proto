@@ -19,6 +19,7 @@ public:
         MapGraphics graphics{};
         std::span<const std::size_t> garrisonTargets{};
         bool economic{}, playback{};
+        std::string_view goal{};
     };
     struct Hit {
         std::size_t region;
@@ -130,7 +131,7 @@ private:
     std::optional<Uint64> changedAt_, revision_;
     Second second_{};
     bool wasLive_{}, dirty_{true}, pressed_{};
-    std::string selected_, hovered_, capital_;
+    std::string selected_, hovered_, capital_, goal_;
     Camera drawnCamera_;
     SDL_FRect drawnArea_{};
     std::shared_ptr<const MapArtwork> art_;

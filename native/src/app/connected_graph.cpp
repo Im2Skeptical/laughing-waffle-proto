@@ -366,7 +366,8 @@ void View::refreshReadout()
     const auto* event = point && !life ? eventAt(*point) : nullptr;
     const auto second = life ? std::optional(life->second) : event ? std::optional(event->second) :
         drag_ == Drag::graph ? session_.requested() : hoverSecond_;
-    if (loadingVisible_ || dialog_ || moonReport_ || seriesHelp_ || shell_.screen() != Screen::game || !second) {
+    if (loadingVisible_ || dialog_ || moonReport_ || seriesHelp_ || document_->IsClassSet("full-decision") ||
+        shell_.screen() != Screen::game || !second) {
         if (!currentReadout_.empty()) {
             node.SetProperty("display", "none");
             currentReadout_.clear();

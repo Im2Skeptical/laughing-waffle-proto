@@ -538,6 +538,136 @@ void readShopBoard(ShopReading& shop, const RuntimeState& state, const Vassal& a
     }
 }
 
+// A short reading for side-by-side comparison. Amounts are base values.
+// The inspector retains the complete conditions, multipliers and costs.
+void offerReading(const RuntimeState& state, ShopItem& item, double qualityBonus)
+{
+    using namespace sim::browser;
+    const auto& defs = state.content->config.gamepieces;
+    if (item.kind == "structure") {
+        const auto face = readPieceFace(state, item.piece, item.tier, qualityBonus);
+        if (!face) return;
+        item.benefit = decimal(face->footprint) + (face->footprint == 1 ? " space" : " spaces");
+        item.timing = decimal(face->requiredCycles) + (face->requiredCycles == 1 ? " cycle" : " cycles");
+        if (!face->bonuses.empty()) {
+            const auto& bonus = face->bonuses.front();
+            const auto label = bonus.kind == "housingCapacity" ? "Housing" :
+                bonus.kind == "population" ? "Support" : bonus.kind == "stock" ? "Capacity" : "Output multiplier";
+            item.timing = item.benefit + " · " + item.timing;
+            item.benefit = (bonus.amount > 0 ? "+" : "") + decimal(bonus.amount) + bonus.unit + " " + label;
+        }
+        return;
+    }
+    if (item.kind != "practice") return;
+    const auto it = std::ranges::find(defs.practices, item.piece, &GamepiecesPractices::value_type::first);
+    if (it == defs.practices.end()) return;
+    const auto& def = it->second;
+    if (item.mode == "remove") {
+        item.benefit = "Remove Practice";
+        item.timing = "From this board";
+        return;
+    }
+    // A short comparison alongside the base yield. Keep full conditions,
+    // secondary effects and stacked bonuses in the shared rules inspector.
+    if (!def.consume.empty()) {
+        const auto& input = def.consume.front();
+        if (def.consume.size() == 1 && input.traits.size() == 1)
+            item.condition = "Uses " + decimal(input.amount) + " " + input.traits.front();
+        else item.condition = "Uses supplies";
+    } else if (!def.require.empty()) {
+        const auto& input = def.require.front();
+        item.condition = def.require.size() == 1 && input.traits.size() == 1 ?
+            "Needs " + input.traits.front() : "Needs supplies";
+    } else if (def.stockMultipliers) {
+        for (const auto& modifier : *def.stockMultipliers) {
+            std::visit([&](const auto& entry) {
+                if (entry.biome && entry.amount > 0)
+                    item.condition = "Bonus in " + *entry.biome;
+            }, modifier);
+            if (!item.condition.empty()) break;
+        }
+    }
+    const auto& activation = def.activation;
+    item.timing = activation.type == "passive" ? "Passive" : title(activation.type) + " phase";
+    if (def.charge) item.timing = "At " + decimal(def.charge->threshold) + " charge";
+    else if (activation.type == "season") {
+        const auto& seasons = activation.seasonKeys;
+        if (!seasons || seasons->empty() || seasons->size() == 4) item.timing = "Each season";
+        else {
+            item.timing.clear();
+            for (const auto& key : *seasons) {
+                if (!item.timing.empty()) item.timing += " · ";
+                item.timing += title(seasons->size() > 2 ? key.substr(0, 3) : key);
+            }
+        }
+    } else if (activation.also && !activation.also->empty()) item.timing = "Multiple phases";
+    if (def.cadenceMoons && *def.cadenceMoons > 1) item.timing = "Every " + decimal(*def.cadenceMoons) + " moons";
+    for (const auto& effect : def.effects) {
+        if (const auto* output = std::get_if<PracticeEffectgenerateStock>(&effect)) {
+            const auto trait = std::ranges::find_if(def.stockTraits, [](const auto& name) {
+                return name != "Edible" && name != "Construction";
+            });
+            const auto good = trait != def.stockTraits.end() ? *trait :
+                def.stockTraits.empty() ? std::string("Stock") : def.stockTraits.front();
+            if (output->activationAmounts || output->seasonAmounts || !output->amount) {
+                item.benefit = good;
+                // Keep a variable harvest attached to its season.
+                if (output->seasonAmounts && activation.seasonKeys && !activation.seasonKeys->empty()) {
+                    const auto& amounts = *output->seasonAmounts;
+                    const auto yield = [&](const std::string& key) {
+                        const auto amount = key == "spring" ? amounts.spring : key == "summer" ? amounts.summer :
+                            key == "autumn" ? amounts.autumn : amounts.winter;
+                        return amount.value_or(output->amount);
+                    };
+                    if (activation.seasonKeys->size() <= 2) {
+                        item.timing.clear();
+                        for (const auto& key : *activation.seasonKeys) {
+                            if (!item.timing.empty()) item.timing += ", ";
+                            // Keep the amount on the same line as the season.
+                            item.timing += title(key) + "\xc2\xa0" + decimal(yield(key));
+                        }
+                    } else {
+                        const auto [low, high] = std::ranges::minmax_element(*activation.seasonKeys, {}, yield);
+                        item.benefit = decimal(yield(*low));
+                        if (yield(*low) != yield(*high)) item.benefit += "–" + decimal(yield(*high));
+                        item.benefit += " " + good;
+                    }
+                } else if (output->populationBand) item.timing = "By population";
+                else if (output->externalConnectionScale.value_or(false)) item.timing = "By connections";
+                else if (output->localDeathScale.value_or(false)) item.timing = "By local deaths";
+                else item.timing = "Variable yield";
+            } else item.benefit = "+" + decimal(output->amount) + " " + good;
+            return;
+        }
+        if (const auto* research = std::get_if<PracticeEffectresearch>(&effect))
+            item.benefit = "+" + decimal(research->amount) + " Research";
+        if (const auto* influence = std::get_if<PracticeEffectconvertPopulation>(&effect))
+            item.benefit = "Convert up to " + decimal(influence->amount);
+        if (const auto* housing = std::get_if<PracticeEffectaddHousingForPhase>(&effect))
+            item.benefit = "+" + decimal(housing->amount) + " Housing";
+        if (const auto* support = std::get_if<PracticeEffectbankSupport>(&effect))
+            item.benefit = "+" + decimal(support->amount) + " Support";
+        if (const auto* force = std::get_if<PracticeEffectpoliticalForce>(&effect))
+            item.benefit = "+" + decimal(force->amount) + " Force";
+        if (const auto* training = std::get_if<PracticeEffecttrain>(&effect))
+            item.benefit = "Train " + decimal(training->amount) +
+                (training->classId == SpecialistClass::scholar ? " Scholar" : " Warrior") +
+                (training->amount == 1 ? "" : "s");
+        if (const auto* resistance = std::get_if<PracticeEffectaddFaithChaosResistance>(&effect))
+            item.benefit = "+" + decimal(resistance->amount) + " Resistance";
+        if (const auto* bonus = std::get_if<PracticeEffectbankCandidateDevelopment>(&effect))
+            item.benefit = "+" + decimal(bonus->amount) + " Development";
+        if (const auto* bonus = std::get_if<PracticeEffectbankPreview>(&effect))
+            item.benefit = "+" + decimal(bonus->amount) + " Preview";
+        if (const auto* bonus = std::get_if<PracticeEffectboostSeasonalFood>(&effect))
+            item.benefit = "+" + decimal(bonus->amount) + " seasonal Food";
+        if (const auto* saving = std::get_if<PracticeEffectreduceLocalFoodRequirement>(&effect))
+            item.benefit = "Save " + decimal(saving->amount) + " Edible";
+        if (!item.benefit.empty()) return;
+    }
+    item.benefit = def.tags.empty() ? title(def.pool) : def.tags.front();
+}
+
 void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
               const sim::browser::LifeMapNodeState& node, bool actionable)
 {
@@ -561,7 +691,12 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
         item.cost = shopCost(item.price);
         if (!quote.reason.empty()) {
             item.reason = actionReason(quote.reason);
-            item.blockedLabel = quote.reason == "insufficientPrestige" ? "Low Prestige" :
+            const bool draftFull = state.regionalStages && quote.reason == "practicePrefixFull" &&
+                std::ranges::any_of(node.purchasedOffers, [](const auto& receipt) {
+                    return receipt.intervention.kind == "practice" && receipt.intervention.mode == "learn";
+                });
+            if (draftFull) item.reason = "Undo a staged Practice to choose a different one.";
+            item.blockedLabel = draftFull ? "Undo first" : quote.reason == "insufficientPrestige" ? "Low Prestige" :
                 quote.reason == "insufficientCurrency" ? "Low Currency" :
                 quote.reason == "mandateAlreadyPurchased" ? "Undo first" :
                 quote.reason == "practicePrefixFull" ? "Slots full" :
@@ -595,6 +730,7 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
         }
         item.command = nodeCommand("vassalPurchaseShopOffer", node.nodeId, "Staged " + item.label,
             {{"offerId", Value(item.id)}});
+        offerReading(state, item, change.qualityBonus.value_or(0));
         shop.offers.push_back(std::move(item));
     }
     double prestige = 0, currency = 0, pressure = 0;
@@ -614,9 +750,9 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
         if (change.kind == "mandate" && shop.realm && receipt.tableauIndex) {
             const auto slot = static_cast<std::size_t>(*receipt.tableauIndex);
             shop.stagedMandate = slot;
-            staged.description = "Slot " + decimal(slot + 1);
-            if (slot < shop.realm->size() && !(*shop.realm)[slot].label.empty())
-                staged.description += " · Replaces " + (*shop.realm)[slot].label;
+            if (receipt.inventoryIndex && *receipt.inventoryIndex >= 0 && *receipt.inventoryIndex <= shop.offers.size())
+                shop.stagedOfferIndex = static_cast<std::size_t>(*receipt.inventoryIndex);
+            staged.description = mandateRule(state, std::string_view(staged.id).substr(6));
         }
         if (change.kind == "connection" && change.regionAId && change.regionBId) {
             staged.label = change.mode == "add" ? "Build road" : "Remove road";
@@ -629,6 +765,9 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
         }
         staged.command = nodeCommand("vassalUndoShopPurchase", node.nodeId, "Purchase removed",
             {{"offerId", Value(receipt.offerId)}});
+        staged.tier = change.resultingTier.value_or(change.tier.value_or(""));
+        if (change.structureId) staged.tier = structureTier(change.tier.value_or("bronze"), change.qualityBonus.value_or(0));
+        offerReading(state, staged, change.qualityBonus.value_or(0));
         shop.staged.push_back(std::move(staged));
     }
     if (node.removalReceipts) {
@@ -665,8 +804,8 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
             if (!result) reason = actionReason(result.reason);
             else if (const auto& pending = draft.tables.at(draft.indexes.currentVassal).value.lifeMap.pendingResolution) {
                 const auto risk = sim::vassal::mortality_at(state, actor, pending->resolveSec);
-                detail = "Delve time · " + durationLabel(state, pending->resolveSec - state.hot.tSec) +
-                    " · Age roll at " + decimal(risk.age) + " · " + decimal(std::round(risk.chance * 1000) / 10) + "%";
+                detail = calendarCost(state, pending->resolveSec - state.hot.tSec) +
+                    " · Age " + decimal(risk.age) + " · " + decimal(std::round(risk.chance * 1000) / 10) + "% mortality";
             }
         }
         view.choices.push_back({"Delve", std::move(detail), std::move(reason), {}, std::move(delve)});
