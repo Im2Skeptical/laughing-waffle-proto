@@ -119,7 +119,7 @@
   padding: 4dp 8dp; align-items: center; background-color: #100f0def; border: 1dp #9d804e;
   color: #ffe0a7; text-align: left; gap: 9dp;
 }
-.regional-stages:not(.settlement-selected):not(.life-open):not(.settlement-screen) #atlas-growth.available { display: flex; }
+.regional-stages:not(.opening-tour-active):not(.settlement-selected):not(.life-open):not(.settlement-screen) #atlas-growth.available { display: flex; }
 #atlas-growth:hover, #atlas-growth:focus { background-color: #43331e; border-color: #fbd396; }
 #atlas-growth:active { background-color: #624221; }
 #atlas-growth .vista { position: relative; width: 100dp; height: 60dp; flex: none; }
@@ -676,7 +676,7 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
   decorator: iron border-box; background-color: #17120e; border-color: transparent; }
 #layout-overlay #card-window, #layout-overlay #research-library, #layout-overlay #settlement-reading,
 #layout-overlay #realm-board, #layout-overlay #outcome-dialog, #layout-overlay #life-tableau,
-#shop-layer #shop-decision, #opening, #map-graphics, #chaos-panel, #life-inspector, #graph-moon-report,
+#shop-layer #shop-decision, #map-graphics, #chaos-panel, #life-inspector, #graph-moon-report,
 #layout-overlay #reform-dialog, #layout-frame #panel {
   decorator: tablet border-box; background-color: #1c1511; border: 1dp transparent; border-radius: 0; image-color: #fff; }
 #panel .settlement-group, #panel .regional-status-cell, #panel .regional-control,
@@ -968,7 +968,9 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
   height: 66dp; margin: 0; background-color: #100d0aef; border: 0; border-top: 1dp #805b37;
   display: flex; align-items: center; gap: 10dp; font-size: 14dp; color: #ffdfac; }
 #life-overlay .relic-quote { flex: 1; min-width: 0; }
-#life-overlay .relic-costs { display: flex; flex-direction: row; align-items: center; gap: 10dp; font-size: 14dp; line-height: 17dp; }
+/* Move a whole consequence to the next line. Keep each risk beside its percentage. */
+#life-overlay .relic-costs { display: flex; flex-wrap: wrap; align-items: center; gap: 1dp 10dp; font-size: 14dp; line-height: 17dp; }
+#life-overlay .relic-costs > span { flex: none; white-space: nowrap; }
 #life-overlay .relic-danger { background-color: #5a2319; color: #ffce9a; padding: 1dp 6dp; font-weight: bold; }
 #life-overlay .relic-terms .card-cost { margin: 0; flex: none; }
 #life-overlay .relic-summary { font-size: 16dp; line-height: 20dp; margin-top: 3dp; color: #ffe9bd; }

@@ -77,13 +77,13 @@
 #game-menu.busy-save { color: #f4ce84; }
 #shell-status { flex: none; margin-top: 5dp; }
 .slot-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5dp; }
-#shell .slot-head { gap: 7dp; }
+#shell .slot-head { gap: 7dp; margin-bottom: 11dp; }
+#shell .slot-head h2 { font-size: 26dp; color: #ffe2ab; }
 #shell .slot-head, #shell .slot-footer { flex: none; }
-#shell .slot-footer { margin-top: 7dp; }
-#shell .slot-back { width: 100%; text-align: center; background-color: #0d1218c0; }
+#shell .slot-footer { margin-top: 12dp; }
 #slot-scroll { flex: 0 1 auto; min-height: 0; max-height: 226dp; overflow-y: auto; }
 #slot-scroll:focus-visible .slot { border-color: #b29868; }
-#slot-scroll .slot-cards { display: flex; gap: 7dp; }
+#slot-scroll .slot-cards { display: flex; gap: 14dp; }
 #slot-scroll .slot {
   flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5dp;
   padding: 14dp; border: 0; border-top: 2dp #a68153; background-color: #0c1220f2;
@@ -94,19 +94,46 @@
 #slot-scroll .latest-slot { background-color: #292022; border-color: #cfad71; }
 #slot-scroll .slot-info { flex: 1 0 auto; min-width: 0; }
 #slot-scroll .slot-name { color: #f8d798; font-size: 20dp; }
-#slot-scroll .slot-info p { font-size: 13dp; word-break: break-word; }
-#shell .slot-action { flex: none; font-size: 14dp; }
+#slot-scroll .slot-info p { font-size: 15dp; line-height: 1.3; word-break: break-word; }
+#shell .slot-action { flex: none; min-height: 43dp; font-size: 17dp; padding: 9dp 16dp;
+  background-color: #22170fed; border: 1dp #88643e; color: #f2dab3; text-align: center; }
+#shell .slot-action:hover, #shell .slot-action:focus-visible { background-color: #55351e; border-color: #efbf78; }
+#shell .slot-action:active, #shell .slot-action.key-down { background-color: #341811; color: #ffe3ad; }
+/* Keep the full-width touch target on a single quiet rail below the book. */
+#shell .slot-back { width: 100%; border: 0; border-top: 1dp #977851; background-color: #100c09be; }
+#shell .slot-back:hover, #shell .slot-back:focus-visible { background-color: #382416e8; }
+#shell .slot-back:active, #shell .slot-back.key-down { background-color: #190d07ef; }
 #slot-scroll-cue { display: none; font-size: 14dp; color: #e6c890; margin-bottom: 4dp; }
 #slot-scroll-cue.overflowing { display: block; }
-#opening { display: none; }
+/* Keep geometry alive for the renderer but never paint the half-built HUD. */
+#layout-frame.shell-cover #play { visibility: hidden; }
+#shell.unfolding #shell-shade { background-color: transparent; }
+#shell.unfolding #shell-content { width: 38%; }
+#opening { display: none; padding: 8dp 4dp; }
+#opening #loading-title { color: #ffe6ae; font-size: 30dp; line-height: 1.12; }
+#opening p { color: #dfcbae; font-size: 17dp; line-height: 23dp; }
+#opening #loading-atlas, #opening.mapping #loading-status, #opening.mapping .progress { display: none; }
+#opening.mapping #loading-atlas { display: block; }
+#opening .progress { height: 6dp; background-color: #35271b; border: 1dp #795633; }
+#opening .progress-fill { background-color: #e8b762; }
+#shell #opening .shell-actions { margin-top: 16dp; }
+#shell #opening .button { min-height: 43dp; padding: 9dp 22dp; font-size: 17dp; border: 1dp #a88250;
+  background-color: #24170e; color: #ffe2af; }
+#shell #opening .button:hover, #shell #opening .button:focus-visible { background-color: #503721; }
+#shell #opening .button:active { background-color: #734328; }
+#shell .run-options .button[disabled], #shell .slot-action[disabled] {
+  background-color: transparent; border-color: transparent; color: #988a75; }
 #opening p, #opening .progress { margin-top: 8dp; }
 #opening-retry { display: none; }
 #opening-tour {
   position: absolute; display: none; left: 15%; right: 15%; bottom: 25%; z-index: 3;
   text-align: center; pointer-events: none;
 }
-#opening-tour-status { padding: 4dp 7dp; color: #f3d599; background-color: #1c211cea; }
-#opening-skip { pointer-events: auto; margin-left: 6dp; }
+#opening-tour-status { padding: 8dp 13dp; font-size: 17dp; color: #f3d599; background-color: #160f0aed; }
+#opening-tour #opening-skip { pointer-events: auto; margin-left: 6dp; background-color: #3a2516;
+  font-size: 17dp; padding: 9dp 16dp; color: #ffe3aa; border: 1dp #b98950; border-radius: 0; decorator: none; }
+#opening-tour #opening-skip:hover, #opening-tour #opening-skip:focus-visible { background-color: #63401e; }
+#opening-tour #opening-skip:active { background-color: #23160d; }
 
 #layout-overlay > #outcome-overlay {
   display: none; position: absolute; z-index: 3; left: 0; right: 0; top: 0; bottom: 0;
@@ -144,18 +171,18 @@
 .projected #outcome-cause { margin: 4dp 0; font-size: 16dp; }
 #outcome-copy, #outcome-guidance { margin: 0; font-size: 16dp; line-height: 21dp; }
 #outcome-copy { margin-bottom: 14dp; }
-.projected #outcome-guidance { margin-top: 6dp; font-size: 13dp; line-height: 17dp; }
+.projected #outcome-guidance { margin-top: 6dp; font-size: 16dp; line-height: 20dp; }
 #outcome-actions { display: flex; gap: 14dp; margin-top: auto; padding-top: 18dp; }
 .projected #outcome-actions { padding-top: 6dp; }
-#outcome-actions button { flex: 1; height: 38dp; min-height: 0; box-sizing: border-box;
-  border: 1dp #8b7049; border-radius: 6dp; padding: 0 8dp; line-height: 35dp; text-align: center;
-  background-color: #333833; }
-#outcome-actions #outcome-new { flex: 1.05; background-color: #405a3c; border-color: #819366; }
-#outcome-actions button:hover, #outcome-actions button:focus-visible { background-color: #414840; border-color: #e9cb92; }
-#outcome-actions #outcome-new:hover, #outcome-actions #outcome-new:focus-visible {
-  background-color: #527249; border-color: #dce8c5; }
-#outcome-actions button:active, #outcome-actions #outcome-new:active,
-#outcome-actions button.key-down, #outcome-actions #outcome-new.key-down { background-color: #242928; }
+#outcome-actions button {
+  flex: 1; height: 46dp; min-height: 0; box-sizing: border-box; border-radius: 0; decorator: none;
+  padding: 0 8dp; text-align: center; font-size: 18dp; line-height: 43dp;
+  color: #eed5af; background-color: #261910; border: 1dp #966c41;
+}
+#outcome-actions button.primary { background-color: #74291b; color: #ffe7bd; border-color: #d49452; }
+#outcome-actions button:hover, #outcome-actions button:focus-visible { background-color: #50311c; border-color: #ffd08a; }
+#outcome-actions button.primary:hover, #outcome-actions button.primary:focus-visible { background-color: #963720; border-color: #ffdb83; }
+#outcome-actions button:active, #outcome-actions button.key-down { background-color: #33140c; }
 #live.outcome-present { border-color: #f4ce84; background-color: #5c4c2e; }
 #outcome-present-rim { display: none; position: absolute; left: -2dp; right: -2dp; top: -2dp; bottom: -2dp;
   border: 2dp #ffdd95; border-radius: 14dp; pointer-events: none; }
@@ -170,6 +197,3 @@
 .projected #outcome-dialog { image-color: #172228; padding: 13dp 20dp; }
 #outcome-clock-readings > div { background-color: #0e181c; border-color: #594a39; color: #ccb891; }
 #outcome-clock-readings strong { color: #ffe2aa; }
-#outcome-actions button { decorator: signet; background-color: #204842; color: #ffebbd; border-color: #c49961; }
-#outcome-actions button:hover, #outcome-actions button:focus-visible { background-color: #32645b; }
-#outcome-actions button:active { background-color: #12252a; }

@@ -53,7 +53,9 @@ void View::refreshShell()
         building_.reset();
         settlementDirty_ = true;
         pauseFocus_.reset();
+        initialViewPending_ = true;
         openingTour_ = toured_ = false;
+        document_->SetClass("opening-tour-active", false);
         openingElapsed_ = 0.;
         openingGoal_.reset();
         show(element("opening-tour"), false);
@@ -190,7 +192,7 @@ void View::refreshShell()
                 const auto name = index ? "Slot " + std::to_string(index) : "Autosave";
                 const bool unavailable = loading && !row.metadata;
                 const bool recent = loading && shell_.latest() == row.slot;
-                const std::string label = loading ? "Continue" : row.metadata || !row.error.empty() ?
+                const std::string label = unavailable ? "Unavailable" : loading ? "Continue" : row.metadata || !row.error.empty() ?
                     "Replace" : saving ? "Save" : screen == Screen::import ? "Import" : "Start here";
                 html += "<div class=\"slot" + std::string(index ? "" : " slot-extra") +
                     (recent ? " latest-slot" : "") +
@@ -355,6 +357,7 @@ void View::syncShellVisibility()
     // reveals it. Keep the game geometry available behind the loading screen.
     show(element("play"), game);
     element("layout-frame").SetClass("shell-cover", covered);
+    element("shell").SetClass("unfolding", game && loadingVisible_);
 }
 
 void View::drawShellGate()
@@ -377,19 +380,25 @@ void View::scrollSlotBook(float delta)
 
 void View::refreshOpening()
 {
-    const bool preparingAtlas = shell_.guidedOpening() && !toured_ && !terrainReady();
+    // Loading a save or a case can finish the forecast before the first
+    // terrain bake. Only wait for work actually in flight on an Atlas start.
+    // Other panels, later resizes and device restores keep their current view.
+    const bool preparingAtlas = initialViewPending_ && showsAtlas() &&
+        !terrainReady() && map_.pendingTerrain_.valid();
     const bool load = session_.opening() || shell_.openingFailed() || !session_.displayed() || preparingAtlas;
+    if (!load) initialViewPending_ = false;
     if (load != loadingVisible_) {
         loadingVisible_ = load;
         syncShellVisibility();
         if (load && shell_.screen() == Screen::game) element("opening-cancel").Focus(false);
-        if (!load) map_.reveal(now_);
     }
     if (load) {
         const bool failed = shell_.openingFailed();
         const auto title = shell_.cancellingOpening() ? "Closing the opening forecast" :
-            failed ? "Could not open the run" : !session_.liveSnapshot() ? "Preparing the world" :
-            session_.opening() ? "Foreseeing your civilization" : "Preparing the atlas";
+            failed ? "Could not open the run" : !session_.liveSnapshot() ? "Opening the chronicle" :
+            session_.opening() ? "Reading your fate" : "Preparing the atlas";
+        element("opening").SetClass("mapping", preparingAtlas && !session_.opening() &&
+            !failed && !shell_.cancellingOpening() && session_.displayed());
         auto& heading = element("loading-title");
         if (heading.GetInnerRML() != title) heading.SetInnerRML(title);
         auto& retry = element("opening-retry");
@@ -402,6 +411,7 @@ void View::refreshOpening()
         openingGoal_ = session_.chart().through;
         if (!openingGoal_) return;
         openingTour_ = true;
+        document_->SetClass("opening-tour-active", true);
         show(element("opening-tour"), true);
         element("opening-skip").Focus(false);
     }
@@ -421,6 +431,8 @@ void View::finishOpeningTour()
     focusSecond(goal);
     openingTour_ = false;
     toured_ = true;
+    document_->SetClass("opening-tour-active", false);
+    markersDirty_ = true;
     show(element("opening-tour"), false);
     element("live").Focus(false);
 }

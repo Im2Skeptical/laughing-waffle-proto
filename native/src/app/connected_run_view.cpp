@@ -495,15 +495,19 @@ void View::showRunOutcome(const RunOutcome& outcome, bool projected, bool emphas
     } else outcomePassage_.reset();
     element("outcome-cause").SetInnerRML(copy.cause);
     element("outcome-copy").SetInnerRML(copy.explanation);
-    element("outcome-guidance").SetInnerRML(projected ?
-        "Return to Present to choose a Vassal and change this forecast." :
+    const auto* live = session_.liveSnapshot();
+    const auto guidance = live && !live->vassalRegion.empty() ?
+        "Your next choice on the Life Map can change this forecast." :
+        "Choose a Vassal in the present to change this forecast.";
+    element("outcome-guidance").SetInnerRML(projected ? guidance :
         "This run has ended. You can still browse the timeline to inspect what happened.");
+    visible(element("outcome-return"), projected);
     visible(element("outcome-new"), !projected);
     visible(element("outcome-copy"), !projected);
     visible(element("outcome-year"), !projected);
     visible(element("outcome-clock"), projected);
     visible(overlay, true);
-    element("outcome-browse").Focus(true);
+    element(projected ? "outcome-return" : "outcome-browse").Focus(true);
 }
 
 void View::hideRunOutcome(bool browse)

@@ -397,12 +397,16 @@ void InteractionProbe::regionalShell(Session& session, const SaveSlots& store, b
     click("[data-op=slot][data-id='1']", true);
     waitFor(session, [&] {
         shell.update();
-        return !session.opening() && session.liveSnapshot() && !view.loadingVisible_ && view.terrainReady() &&
+        return view.openingReady() && session.liveSnapshot() && view.terrainReady() &&
             store.inspect(Slot::first).metadata.has_value();
     }, present);
     require(session.liveSnapshot()->realm.has_value() && session.mapGeography()->seed == 42,
         "Regional New Game did not launch Regional Stages with the entered seed");
-    view.finishOpeningTour();
+    if (view.openingTour_) {
+        present("regional-tour");
+        require(!view.element("atlas-growth").IsVisible(true), "Skip to outcome overlaps the Atlas goal");
+        click("#opening-skip", true);
+    }
     present(nullptr);
     if (session.previewing()) click("#live", true);
     present("regional-opened");
@@ -413,11 +417,12 @@ void InteractionProbe::regionalShell(Session& session, const SaveSlots& store, b
     require(shell.screen() == Screen::title, "Prototype save did not return to title");
     click("[data-op=load]", true);
     click("[data-op=slot][data-id='1']", true);
-    waitFor(session, [&] { return !session.opening() && !view.loadingVisible_; }, present);
+    waitFor(session, [&] { return view.openingReady(); }, present);
     shell.update();
     require(session.liveSnapshot() && session.liveSnapshot()->realm &&
         session.liveDigest() == original, "Reload did not restore the prototype opening");
     present("regional-loaded");
+    require(view.terrainReady(), "Reload revealed the Atlas before the terrain and settlements were ready");
     std::puts("Regional Stages New Game and native save reload passed");
 }
 
@@ -636,13 +641,29 @@ void InteractionProbe::regionalRelics(Session& session)
         }
         require(view.relicDestination_ && body.QuerySelector(".relic-commit"), "Relic preview committed on touch");
         present(frame);
+        const auto terms = view.bounds(control(".relic-terms"));
+        const auto quote = view.bounds(control(".relic-quote"));
+        require(quote.y >= terms.y - 1 && quote.y + quote.h <= terms.y + terms.h + 1 &&
+            quote.x + quote.w <= view.bounds(control(".relic-back")).x + 1,
+            "Relic costs overlap the decision or its controls");
+        Rml::ElementList risks;
+        body.QuerySelectorAll(risks, ".relic-costs > span");
+        for (auto* risk : risks) {
+            const auto box = view.bounds(*risk);
+            require(box.h <= 21 * view.density_ && box.x + box.w <= quote.x + quote.w + 1,
+                "A relic percentage wrapped away from its label or escaped the quote");
+        }
         const auto marked = view.relicDestination_;
         click("#life-tableau-close", true);
         require(!view.document_->IsClassSet("full-decision") && !view.document_->QuerySelector(".life-node") &&
             view.document_->QuerySelector(".relic-return"),
             "Minimized relic lost the regional return control");
         present("relic-return");
-        click(".relic-return", true);
+        const auto reopen = center(control(".relic-return"));
+        finger(SDL_EVENT_FINGER_DOWN, 1, reopen);
+        finger(SDL_EVENT_FINGER_UP, 1, reopen);
+        present(nullptr);
+        require(!view.context_.GetHoverElement(), "Reopening a relic left a different destination highlighted");
         require(view.document_->IsClassSet("full-decision") && view.relicDestination_ == marked && body.QuerySelector(".relic-commit"),
             "Returning lost the quoted relic transaction");
         key(SDLK_ESCAPE);
@@ -663,6 +684,9 @@ void InteractionProbe::regionalRelics(Session& session)
         require(!view.relicDestination_ && !body.QuerySelector(".relic-commit") && session.liveDigest() == live,
             "Switching offers retained an old relic destination");
         present("relic-changed");
+        // The second offer can combine a pressure cost and a level-up with
+        // both mortality checks. Exercise the narrower, three-button quote.
+        plan(".relic-column:last-child button.relic-row.install:not(.blocked)", "relic-carried");
     }
     std::puts("Regional relic touch passed");
 }
@@ -1052,7 +1076,7 @@ void InteractionProbe::mapInteraction(Session& session)
 void InteractionProbe::atlasCapture(Session& session)
 {
     view.setBenchmarkDisplay(stillMap, true);
-    waitFor(session, [&] { return !session.opening() && view.terrainReady(); }, present);
+    waitFor(session, [&] { return view.openingReady() && view.terrainReady(); }, present);
     const auto area = view.bounds("map");
     std::printf("Atlas viewport %.0f %.0f %.0f %.0f\n", area.x, area.y, area.w, area.h);
     present("atlas-overview");
@@ -1402,7 +1426,7 @@ void profileStartup(Session& session, Selection& selection, Shell& shell, View& 
     sample("title_interactive");
     frame(nullptr);
     probe.click("[data-op=slot][data-id='1']");
-    waitFor(session, [&] { return !session.opening() && view.terrainReady(); }, frame);
+    waitFor(session, [&] { return view.openingReady() && view.terrainReady(); }, frame);
     sample("atlas");
     probe.selectCapital(session, selection);
     frame(nullptr);
@@ -1436,7 +1460,7 @@ void smoke(Session& session, Selection& selection, const SmokeFrame& frame, View
     const auto openingSecond = session.displayed()->second;
     const auto openingActions = session.actionCount();
     require(session.displayedDigest() == session.replayDigest(openingSecond), "Opening differs from authoritative replay");
-    if (view) waitFor(session, [&] { return view->terrainReady(); }, frame);
+    if (view) waitFor(session, [&] { return view->openingReady() && view->terrainReady(); }, frame);
     if (frame) frame("01-regional-map");
     if (frame) {
         if (view) {
@@ -1593,7 +1617,7 @@ void InteractionProbe::settlement(Session& session)
         return local;
     };
 
-    waitFor(session, [&] { return !session.opening(); }, present);
+    waitFor(session, [&] { return view.openingReady(); }, present);
     selectCapital(session, view.selection_);
     present(nullptr);
     click("#dock-settlement");
@@ -1783,7 +1807,7 @@ void settlementSmoke(Session& session, View& view, const SmokeFrame& frame)
 
 void InteractionProbe::chaos(Session& session)
 {
-    waitFor(session, [&] { return !session.opening() && session.projectedOutcome().has_value(); }, present);
+    waitFor(session, [&] { return view.openingReady() && session.projectedOutcome().has_value(); }, present);
     selectCapital(session, view.selection_);
     const auto live = session.liveDigest();
     const auto journal = session.journalDigest();
@@ -1842,7 +1866,7 @@ void InteractionProbe::chaos(Session& session)
     click("#live");
     present("n04w-10-consequential-time");
     view.shell_.open(Launch{.seed = 42});
-    waitFor(session, [&] { return !session.opening(); }, present);
+    waitFor(session, [&] { return view.openingReady(); }, present);
     preparePracticeShop(session, view.selection_, present);
     require(view.committedFeedback_.starts_with("Practice specialty") &&
         view.committedFeedback_.find("+10 earned") != std::string::npos &&
@@ -1861,7 +1885,7 @@ void chaosSmoke(Session& session, View& view, const SmokeFrame& frame)
 
 void InteractionProbe::research(Session& session)
 {
-    waitFor(session, [&] { return !session.opening(); }, present);
+    waitFor(session, [&] { return view.openingReady(); }, present);
     selectCapital(session, view.selection_);
     present("01-research-hud");
     const auto second = session.displayed()->second;
@@ -2034,7 +2058,7 @@ void InteractionProbe::territory(Session& session, const SaveSlots& store, const
 {
     using namespace sim::runtime;
     using core::json::Value;
-    const auto idle = [&] { waitFor(session, [&] { return !session.opening() && !session.busy(); }, present); };
+    const auto idle = [&] { waitFor(session, [&] { return view.openingReady() && !session.busy(); }, present); };
     const auto pick = [&](const char* id) {
         view.selectRegion(id);
         present(nullptr);
@@ -2306,7 +2330,7 @@ void InteractionProbe::crests(Session& session)
         return *row.monster;
     };
 
-    waitFor(session, [&] { return !session.opening(); }, present);
+    waitFor(session, [&] { return view.openingReady(); }, present);
     present("01-overview");
     const auto opening = session.replayStateForTest(0);
     town(opening, "R12", CrestControl::supported);
@@ -2633,12 +2657,12 @@ void InteractionProbe::shell(Session& session, const SaveSlots& store)
     for (const auto selector : {"[data-op=slot][data-id='2']", "[data-op=slot][data-id='3']"})
         require(control(selector).HasAttribute("disabled"), "Invalid slot can be loaded");
     click("[data-op=slot][data-id='1']");
-    waitFor(session, [&] { return !session.opening(); }, present);
+    waitFor(session, [&] { return view.openingReady(); }, present);
     shell.update();
     require(session.liveSnapshot()->second == live, "Load did not resume the saved frontier");
     click("#title-game");
     click("[data-op=continue]");
-    waitFor(session, [&] { return !session.opening(); }, present);
+    waitFor(session, [&] { return view.openingReady(); }, present);
     shell.update();
     require(session.liveSnapshot()->second == live, "Continue did not resume the latest save");
     click("#title-game");
@@ -2655,7 +2679,7 @@ void InteractionProbe::shell(Session& session, const SaveSlots& store)
     require(view.dialog_ && shell.overwrite() == Slot::second, "New Game did not confirm replacement");
     click("#dialog-confirm");
     require(session.opening(), "New Game did not start a fresh run");
-    waitFor(session, [&] { return !session.opening(); }, present);
+    waitFor(session, [&] { return view.openingReady(); }, present);
     shell.update();
     require(shell.seedInput() == "42" && session.actionCount() == 0 && view.selection_.region.empty(),
         "New Game did not use the entered seed or clear the previous run");
@@ -2676,7 +2700,7 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     checkCalendarPassage();
     auto& shell = view.shell_;
     const auto pump = [&](auto done) { waitFor(session, done, present); };
-    const auto ready = [&] { pump([&] { return !session.opening() && !session.busy(); }); };
+    const auto ready = [&] { pump([&] { return view.openingReady() && !session.busy(); }); };
     const auto blocked = store.path(Slot::autosave);
     require(std::filesystem::create_directories(blocked), "Could not make the autosave failure fixture");
     ready();
@@ -2911,6 +2935,8 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
     click("[data-op=start]");
     click("[data-op=slot][data-id='2']", true);
     present("n07f-06-loading");
+    require(view.loadingVisible_ && !view.element("play").IsVisible(true),
+        "Loading exposed the unfinished game HUD");
     pump([&] { return view.openingTour_ && session.previewReady(); });
     require(session.displayed()->second < *session.chart().through, "Opening skipped the animated reveal");
     present("n04v-08-opening-tour");
@@ -3016,7 +3042,7 @@ void InteractionProbe::shellRecovery(Session& session, const SaveSlots& store)
 
 void InteractionProbe::shellPreferences(Session& session)
 {
-    waitFor(session, [&] { return !session.opening(); }, present);
+    waitFor(session, [&] { return view.openingReady(); }, present);
     require(reduced() && !view.graphics_.fog && !view.graphics_.water && view.graphics_.shadows &&
         view.graphics_.clouds && view.graphics_.wisps, "Restart did not read the saved device preferences");
     click("#graphics");
@@ -3038,7 +3064,7 @@ void shellPreferencesSmoke(Session& session, View& view, const SmokeFrame& frame
 
 void InteractionProbe::lifeMap(Session& session, const SaveSlots& store, const std::filesystem::path& shop)
 {
-    const auto idle = [&] { waitFor(session, [&] { return !session.busy() && !session.opening(); }, present); };
+    const auto idle = [&] { waitFor(session, [&] { return !session.busy() && view.openingReady(); }, present); };
     const auto apply = [&](const char* selector, bool confirm = false) {
         const auto old = session.generation();
         click(selector, true);
@@ -3717,9 +3743,9 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
         std::ifstream input(fixtures / (name + ".json"), std::ios::binary);
         return core::json::parse(std::string(std::istreambuf_iterator<char>(input), {}));
     };
-    const auto idle = [&] { waitFor(session, [&] { return !session.opening() && !session.busy(); }, present); };
+    const auto idle = [&] { waitFor(session, [&] { return view.openingReady() && !session.busy(); }, present); };
     const auto completed = [&] {
-        waitFor(session, [&] { return !session.opening() && !session.busy() && !session.lifePending(); }, present);
+        waitFor(session, [&] { return view.openingReady() && !session.busy() && !session.lifePending(); }, present);
     };
     const auto choiceIndex = [&](std::string_view kind, const Value& payload) {
         const auto selected = std::ranges::find_if(view.life_.choices, [&](const auto& choice) {
@@ -4251,7 +4277,7 @@ void vassalDecisionSmoke(Session& session, View& view, const SmokeFrame& frame, 
 void InteractionProbe::run(Session& session, const SaveSlots& store)
 {
     using sim::browser::RunEndReason;
-    waitFor(session, [&] { return !session.opening(); }, present);
+    waitFor(session, [&] { return view.openingReady(); }, present);
     const auto projected = session.projectedOutcome();
     require(projected.has_value() && !session.liveSnapshot()->terminal, "Run smoke needs a future outcome");
     const auto first = session.chart().start;
@@ -4364,7 +4390,15 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
     key(SDLK_ESCAPE);
     view.smokeAnimationTime_.reset();
     readyAt(beforeDetails);
-    click("#live");
+    click("#run-outcome");
+    require(view.context_.GetFocusElement() == &control("#outcome-return"),
+        "Projected outcome did not offer a direct return to Present");
+    key(SDLK_TAB);
+    require(view.context_.GetFocusElement() == &control("#outcome-browse"), "Projected history is unreachable");
+    key(SDLK_TAB, SDL_KMOD_SHIFT);
+    require(view.context_.GetFocusElement() == &control("#outcome-return"), "Projected outcome focus left the dialog");
+    tap("#outcome-return");
+    require(!view.shownOutcome_, "Return to Present left the projected outcome open");
     require(!session.previewing() && !session.followingForecast() && session.liveDigest() == baseLive &&
         session.journalDigest() == baseJournal && fileDigest(Slot::first) == baseSave &&
         !view.shell_.hasUnsavedProgress(), "Browsing changed a saved frontier or journal");
@@ -4381,7 +4415,7 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
         present("n04n-03-revised");
         view.shell_.show(Screen::load);
         view.shell_.selectSlot(Slot::first);
-        waitFor(session, [&] { return !session.opening(); }, present);
+        waitFor(session, [&] { return view.openingReady(); }, present);
         view.shell_.update();
     }
 
@@ -4442,7 +4476,7 @@ void InteractionProbe::run(Session& session, const SaveSlots& store)
     click("#outcome-new");
     click("#dialog-confirm");
     click("[data-op=slot][data-id='2']", true);
-    waitFor(session, [&] { return !session.opening() && session.liveSnapshot() && !session.liveSnapshot()->terminal; }, present);
+    waitFor(session, [&] { return view.openingReady() && session.liveSnapshot() && !session.liveSnapshot()->terminal; }, present);
     view.shell_.update();
     require(!view.shownOutcome_ && !session.previewing() && session.liveSnapshot()->second == 0 &&
         session.liveSnapshot()->tenuresRemaining == 10 && !session.actionCount(),
@@ -4462,7 +4496,7 @@ void runSmoke(Session& session, View& view, const SmokeFrame& frame, const SaveS
 
 void InteractionProbe::timeInspection(Session& session)
 {
-    waitFor(session, [&] { return !session.opening() && view.terrainReady(); }, present);
+    waitFor(session, [&] { return view.openingReady() && view.terrainReady(); }, present);
     require(session.tenures().size() >= 2, "Time inspection needs the two-tenure fixture");
     const auto frame = view.bounds("layout-frame");
     const auto map = view.bounds("map");

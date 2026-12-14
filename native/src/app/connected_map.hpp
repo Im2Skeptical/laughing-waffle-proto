@@ -31,7 +31,6 @@ public:
     void reset();
     void overview();
     void invalidateTerrain();
-    void reveal(Uint64 now);
     bool animate(Uint64 now, bool reduced);
     void zoom(float steps, SDL_FPoint anchor, SDL_FRect area);
     void beginPan();
@@ -109,11 +108,11 @@ private:
 
     Camera camera_, target_;
     float regionalPanAllowance_{};
-    Uint64 lastFrame_{}, revealedAt_{};
+    Uint64 lastFrame_{};
     std::vector<std::vector<Point>> borders_;
     std::vector<std::size_t> garrisonTargets_;
     std::vector<SDL_Vertex> mesh_;
-    std::vector<SDL_Vertex> faded_, occupation_, buildings_;
+    std::vector<SDL_Vertex> occupation_, buildings_;
     struct MonsterSprite { std::size_t first, region; float left, right, amplitude; };
     std::vector<MonsterSprite> monsterSprites_;
     Uint64 monsterPhase_{};

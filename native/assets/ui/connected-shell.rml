@@ -8,6 +8,7 @@
     <div id="shell-panel"></div>
     <div id="opening" role="dialog" aria-labelledby="loading-title">
       <h2 id="loading-title">Preparing your chronicle</h2>
+      <p id="loading-atlas">Charting the land, roads and settlements.</p>
       <p id="loading-status" class="quiet" role="status">{{status}}</p>
       <div class="progress" role="progressbar"><div class="progress-fill" data-style-width="progress"></div></div>
       <div class="shell-actions">

@@ -298,7 +298,8 @@ void View::returnLive()
 {
     if (outcomeProjected_) {
         auto& present = element("live");
-        const bool keyboard = present.IsPseudoClassSet("focus-visible");
+        const bool keyboard = present.IsPseudoClassSet("focus-visible") ||
+            element("outcome-return").IsPseudoClassSet("focus-visible");
         hideRunOutcome();
         present.Focus(keyboard);
     }
@@ -409,7 +410,7 @@ bool View::key(SDL_Event event)
             }
         } else if (shownOutcome_ && shell_.screen() == Screen::game) {
             element(focus == &element("outcome-browse") ?
-                (outcomeProjected_ ? "live" : "outcome-new") : "outcome-browse").Focus(true);
+                (outcomeProjected_ ? "outcome-return" : "outcome-new") : "outcome-browse").Focus(true);
         } else if (shell_.screen() != Screen::game || loadingVisible_ || openingTour_) {
             Rml::ElementList controls;
             const bool game = shell_.screen() == Screen::game;
@@ -874,6 +875,9 @@ void View::pointer(const SDL_Event& event)
         longPress_ = false;
     }
     if (touch_ && !pointerDown_) {
+        // Dispatch the tap first. A lifted finger must not hover the new
+        // control that replaces it, such as Equip under Review choice.
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) context_.ProcessMouseLeave();
         markersDirty_ |= !hoveredRegion_.empty();
         hoveredRegion_.clear();
         longPress_ = false;

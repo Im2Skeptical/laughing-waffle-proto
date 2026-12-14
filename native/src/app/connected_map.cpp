@@ -136,7 +136,6 @@ void RegionalMap::reset()
     revision_.reset();
     wasLive_ = false;
     dirty_ = true;
-    revealedAt_ = 0;
     invalidateTerrain();
 }
 
@@ -153,8 +152,6 @@ void RegionalMap::overview()
     target_ = {};
     regionalPanAllowance_ = 0.f;
 }
-
-void RegionalMap::reveal(Uint64 now) { revealedAt_ = now; }
 
 bool RegionalMap::animate(Uint64 now, bool reduced)
 {
@@ -935,9 +932,6 @@ void RegionalMap::draw(SDL_Renderer* renderer, SDL_FRect area, const Snapshot& s
     }
     prepareTextures(renderer, area);
     updateInk(snapshot, display);
-    if (!display.live || display.reduced) revealedAt_ = 0;
-    const auto elapsed = std::clamp(static_cast<float>(display.now - revealedAt_) / 300.f, 0.f, 1.f);
-    const auto reveal = !revealedAt_ ? 1.f : 1 - (1 - elapsed) * (1 - elapsed);
     const SDL_Rect clip{static_cast<int>(area.x), static_cast<int>(area.y), static_cast<int>(area.w), static_cast<int>(area.h)};
     SDL_SetRenderClipRect(renderer, &clip);
     SDL_SetRenderDrawColorFloat(renderer, sea_.r, sea_.g, sea_.b, 1);
@@ -950,7 +944,6 @@ void RegionalMap::draw(SDL_Renderer* renderer, SDL_FRect area, const Snapshot& s
         destination = {origin.x, origin.y, end.x - origin.x, end.y - origin.y};
         const auto& pixels = baked_->level(terrainLod_);
         const SDL_FRect source{0, 0, static_cast<float>(pixels.width), static_cast<float>(baked_->naturalHeight(terrainLod_))};
-        SDL_SetTextureAlphaModFloat(terrain, reveal);
         SDL_RenderTexture(renderer, terrain, &source, &destination);
         atmosphere_.update(renderer, art_, baked_, geography_->seed, snapshot.second, display.now,
             display.graphics, display.reduced);
@@ -973,13 +966,7 @@ void RegionalMap::draw(SDL_Renderer* renderer, SDL_FRect area, const Snapshot& s
     if (terrain && !occupation_.empty())
         SDL_RenderGeometry(renderer, terrain, occupation_.data(), static_cast<int>(occupation_.size()), nullptr, 0);
     if (!ferries_.empty() && ferrySecond_ != ferrySecond) moveFerries(area, ferrySecond);
-    const auto* vertices = &mesh_;
-    if (reveal < 1.f) {
-        faded_ = mesh_;
-        for (auto& vertex : faded_) vertex.color.a *= reveal;
-        vertices = &faded_;
-    }
-    SDL_RenderGeometry(renderer, nullptr, vertices->data(), static_cast<int>(vertices->size()), nullptr, 0);
+    SDL_RenderGeometry(renderer, nullptr, mesh_.data(), static_cast<int>(mesh_.size()), nullptr, 0);
     if (towns_ && !buildings_.empty()) {
         if (!monsterSprites_.empty()) {
             const auto phase = display.reduced || !display.live || display.graphics == stillMap ? 0 : display.now / 33;

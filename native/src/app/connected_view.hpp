@@ -69,6 +69,8 @@ public:
     double terrainUploadMs() const { return map_.uploadMs(); }
     std::size_t mapTextureBytes() const { return map_.textureBytes(); }
     std::size_t crestTextureBytes() const { return crests_.textureBytes(); }
+    // A completed forecast can still be behind the Atlas loading screen.
+    bool openingReady() const { return !session_.opening() && !loadingVisible_; }
     bool terrainReady() const { return map_.terrainReady(); }
     void measureMapDraw() { measureMapDraw_ = true; }
     void setBenchmarkDisplay(MapGraphics graphics, bool reduced = false)
@@ -101,7 +103,7 @@ public:
     bool caseRestored() const { return caseRevision_ == shell_.runRevision(); }
     bool caseVisualReady() const
     {
-        return caseRestored() && (settlementScreen_ || (lifeOpen_ && !lifeAtlas_) || terrainReady());
+        return caseRestored() && openingReady() && (!showsAtlas() || terrainReady());
     }
     CaseIntent caseIntent() const;
     void caseToolsSmoke(const std::function<void(const char*)>& frame);
@@ -582,7 +584,8 @@ private:
     std::vector<std::size_t> eventPins_;
     std::vector<SDL_Vertex> graphInk_;
     double graphSampleMs_{};
-    bool loadingVisible_{}, loadingFailed_{};
+    bool initialViewPending_{}, loadingVisible_{}, loadingFailed_{};
+    bool showsAtlas() const { return lifeAtlas_ || (!lifeOpen_ && (!settlementScreen_ || garrisonChoosing_)); }
     bool opening_{}, busy_{}, previewing_{}, markersDirty_{true};
     bool markerSizesDirty_{};
     mutable bool pieceFacesDirty_{true};

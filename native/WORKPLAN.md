@@ -2,9 +2,9 @@
 
 ## Handoff
 
-**15 Dec 2026 · Overnight Pixel pass · 05:45 work complete, unclaimed on `t3/polish-native-strategy-ux`**
+**15 Dec 2026 · Overnight Pixel pass · 06:50 emulator pass complete, unclaimed on `t3/polish-native-strategy-ux`**
 Repair Atlas detail and scale, inspect relic decisions and iterate on landscape UI.
-The Android and release checks remain with the later overnight passes.
+The isolated Pixel 6 Pro emulator pass is complete. Full verification and release remain with the 08:00 pass.
 
 - Atlas test on a Pixel 6 Pro landscape viewport (3120×1440, 145 px inset).
   Open `atlas-villages` at 777 s, zoom and reset, then switch through
@@ -127,6 +127,37 @@ The Android and release checks remain with the later overnight passes.
   tapping the price explains the shortfall and Leave Court stays enabled.
   See `domain-funds14`. Device testing and release remain with the next
   overnight passes.
+- On the isolated Pixel 6 Pro emulator, a cold Atlas could show raw
+  polygons before the map was painted. A second effect faded the ground
+  in separately from the settlements. The illustrated opening now lasts
+  through the initial Atlas bake and the first map uses both textures
+  together. Other panels and subsequent camera changes keep their normal
+  behaviour. Back works while a saved world finishes loading.
+- Reopen `atlas-villages` at 777 s, zoom twice, reset, scrub to 1032 s
+  and return. In the Android x86_64 trial, all 21 Atlas samples from a
+  44-sample cold launch matched the detailed reference in the island,
+  inland and water patches. Each zoom also retained its own detail.
+  The reported sharp-to-blurry sequence did not reproduce on this device.
+  Physical hardware remains unverified. See
+  `artifacts/ux/night/android/README.md` for captures and limitations.
+- Start a fresh slot. Skip no longer obscures the regional goal. The
+  projected ending offers Browse history and Return to Present. Try Tab
+  in both directions and a touch return. Actual endings retain New game.
+  Empty Load slots no longer offer Continue. The full-width Back stays
+  below all three slots.
+- In `relic-comparison` at 744 s, select the Brooch, Carry, minimize and
+  reopen. The finger that tapped Review choice no longer lights Equip.
+  Check the separate mortality and immediate risk percentages, pressure,
+  level-up and carry consequence. In `practice-shop` at 0 s, undo Foraging
+  and tap the Dry Farming price. Amounts now stay beside their units.
+  All changes are in presentation, input and probes. Rules, RNG, saves,
+  simulation and replay are unchanged.
+- Windows Quick passed 31 checks with 62 CTests, 153 step comparisons
+  and 34 replay journals. See
+  `artifacts/verify-native/20261214T201712369Z-c07732f3/summary.json`.
+  The subsequent price wrapping change passed the Practice, Court and
+  Brooch checks at Pixel, 20:9 and compact sizes (`sun7`), plus the
+  paged market and caravan fixtures on Pixel and compact (`sun7-extra`).
 
 **14 Dec 2026 · Illustrated realm on `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
 

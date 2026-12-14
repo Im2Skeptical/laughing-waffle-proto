@@ -16,7 +16,8 @@
       <p id="outcome-copy"></p>
       <p id="outcome-guidance" class="quiet"></p>
       <div id="outcome-actions">
-        <button id="outcome-browse" class="button" data-op="run-browse">Minimise · Browse history</button>
+        <button id="outcome-browse" class="button" data-op="run-browse">Browse history</button>
+        <button id="outcome-return" class="button primary" data-op="live">Return to Present</button>
         <button id="outcome-new" class="button primary" data-op="run-new">New game</button>
       </div>
     </div>

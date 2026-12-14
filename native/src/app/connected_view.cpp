@@ -696,7 +696,7 @@ void View::refresh()
     const auto visibleGraphTab = session_.previousPreview() ? previousGraphTab_ : graphTab_;
     refreshRegionalOverlay(snapshot, visibleGraphTab != GraphTab::population && shell_.screen() == Screen::game && !lifeOpen_ && atlasVisible &&
         !session_.opening() && !loadingVisible_);
-    if (((!lifeOpen_ && atlasVisible) || lifeAtlas_) && (map_.animate(now_, reduced_) || markersDirty_)) {
+    if (showsAtlas() && (map_.animate(now_, reduced_) || markersDirty_)) {
         positionMarkers();
         markersDirty_ = false;
     }
@@ -827,7 +827,7 @@ void View::drawFrame()
     const auto frame = bounds("layout-frame");
     colour(renderer_, {23, 30, 30, 255});
     SDL_RenderFillRect(renderer_, &frame);
-    if (const auto* snapshot = session_.displayed(); ((!lifeOpen_ && (!settlementScreen_ || garrisonChoosing_)) || lifeAtlas_) &&
+    if (const auto* snapshot = session_.displayed(); showsAtlas() &&
         snapshot && !session_.opening() && game) {
         const auto mapStart = measureMapDraw_ ? SDL_GetTicksNS() : 0;
         const auto& growth = element("atlas-growth");

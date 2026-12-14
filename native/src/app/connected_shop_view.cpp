@@ -234,8 +234,13 @@ std::string View::shopOffers(bool disabled) const
         // inspects or drags, even if today's funds cannot cover the price.
         const bool unavailable = !ticket.receipt && !item.reason.empty();
         const auto& cost = ticket.receipt ? ticket.receipt->cost : item.cost;
-        const auto quote = shop.realm ? (openSeat && !ticket.receipt ? "From " : "") +
+        auto quote = shop.realm ? (openSeat && !ticket.receipt ? "From " : "") +
             number(price.prestige) + " Prestige" : cost;
+        // Narrow offer plaques can wrap between amounts, never between a
+        // number and its unit. Keep the accessible cost and tooltip intact.
+        for (std::size_t i = 1; i < quote.size(); ++i)
+            if (quote[i] == ' ' && std::isdigit(static_cast<unsigned char>(quote[i - 1])))
+                quote.replace(i, 1, "\u00a0");
         const std::string action = ticket.receipt ? "Undo purchase" : unavailable ? item.blockedLabel : chosen ? "Selected" : "Choose";
         const auto operation = ticket.receipt ? "life-undo-purchase" : "life-offer";
         const auto helpText = unavailable ? item.reason : (ticket.receipt ? "Undo " + item.label + " · " + cost : cost);

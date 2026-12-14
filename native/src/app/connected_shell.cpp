@@ -319,8 +319,9 @@ void Shell::backFromSlots()
 
 void Shell::cancelOpening()
 {
-    if (screen_ == Screen::game && (session_.opening() || openingFailed_ || guidedOpening_))
-        cancellingOpening_ = true;
+    // Both callers require a visible opening screen. The forecast may
+    // already have completed while a saved world's terrain is being painted.
+    if (screen_ == Screen::game) cancellingOpening_ = true;
 }
 
 void Shell::retryOpening()
