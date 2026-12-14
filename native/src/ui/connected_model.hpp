@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,10 +47,19 @@ struct Card {
 enum class Holder { player, crown, neutral, monster };
 enum class CrownRank { none, province, capital };
 
+struct DevelopmentStep {
+    std::string name, tier;
+    std::vector<std::string> requirements;
+    unsigned cap{}, slots{}, rank{}, threshold{}, moons{};
+};
+std::span<const DevelopmentStep> developmentSteps();
+const DevelopmentStep* practiceUnlock(std::size_t slotIndex);
+
 struct RegionalStage {
     std::string name, glyph, tier;
-    unsigned cap{}, slots{}, rank{};
+    unsigned cap{}, slots{}, rank{}, streak{};
     std::string summary() const;
+    std::string destination() const;
 };
 
 struct MandateCard {

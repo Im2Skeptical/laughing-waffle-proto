@@ -145,6 +145,14 @@ void village(MapTerrain::SitePlan& site, const MapTerrain& terrain, const MapArt
     }
 
     const auto prefix = std::string(biomes[biome]) + "/";
+    if (snapshot.regions[index].stage) {
+        site.hall = art.towns.frame(prefix + "stead");
+        site.pair = art.towns.frame(prefix + "cottages");
+        site.works = art.towns.frame(prefix + "works");
+        site.rampart = art.towns.frame(prefix + "rampart");
+        site.spire = art.towns.frame(prefix + "spire");
+        site.westBank = gate[0] < centre[0];
+    }
     const auto add = [&](Point p, double w, double h, std::string_view role) {
         for (double dx : {-.5, 0., .5}) for (double dy : {-.5, 0., .5})
             if (!dry({p[0] + dx * w, p[1] + dy * h})) return;

@@ -43,6 +43,9 @@ struct MapTerrain {
     };
     struct SitePlan {
         std::vector<SitePiece> buildings;
+        // Buildings share one local coordinate system across all times.
+        MapRect hall{}, pair{}, works{}, rampart{}, spire{};
+        bool westBank{};
         Point entrance{}, court{}, apron{};
         double radiusX{}, radiusY{}, angle{}, unit{.15};
         std::vector<std::array<Point, 2>> lanes;

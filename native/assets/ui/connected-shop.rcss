@@ -1,8 +1,8 @@
 #shop-decision, .shop-ticket-actions button, .shop-tabs button, .shop-paging button { font-family: var(--text-ui); }
 .shop-total, .shop-offer-quote { font-family: var(--text-numeric); }
 #shop-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 3;
-    background-color: #0e100c55; }
-#shop-decision { position: absolute; left: 1.8%; right: 1.8%; top: 12.4%; bottom: 22%;
+    background-color: #05060991; }
+#shop-decision { position: absolute; left: 1.8%; right: 1.8%; top: 7.8%; bottom: 24.1%;
     display: flex; flex-direction: column; padding: 5dp 9dp; box-sizing: border-box;
     border: 2dp #8b7049; border-radius: 5dp; background-color: #142226; decorator: bevel; }
 #shop-heading { display: flex; align-items: center; gap: 6dp; padding-bottom: 4dp;
@@ -27,9 +27,9 @@
 .shop-ticket { width: 32%; min-width: 0; display: flex; flex-direction: column; }
 .shop-offer { display: block; width: 100%; box-sizing: border-box; text-align: center;
     padding: 0; white-space: normal; border-color: transparent; background-color: transparent; }
-.shop-offer-name { font-family: var(--text-display); display: block; height: 28dp; padding: 2dp; box-sizing: border-box;
+.shop-offer-name { font-family: var(--text-ui); display: block; height: 32dp; padding: 2dp; box-sizing: border-box;
     color: #f0d8a4; font-weight: bold; font-size: 13dp; line-height: 13dp; overflow: hidden; }
-.shop-offer-face { position: relative; height: 140dp; width: 92%; margin: 0 auto;
+.shop-offer-face { position: relative; height: 133dp; width: 92%; margin: 0 auto;
     box-sizing: border-box; border: 1dp #a48955; background-color: #101a1c; }
 .shop-offer-face .shop-art, .shop-slot .shop-art, .shop-footprint > .shop-art, .shop-recovery-face > .shop-art {
     position: absolute; top: 0; bottom: 0; left: 0; right: 0; pointer-events: none; }
@@ -39,10 +39,7 @@
 .shop-offer-quote .card-price { margin-right: 2dp; }
 .shop-offer.staged .shop-offer-quote { border-color: #adc595; }
 .shop-receipt-placement { display: block; color: #b9c7a3; font-size: 10dp; }
-/* The coin footer (View::costFooter), 136 browser units tall. */
-.shop-cost { position: relative; height: 68dp; margin-top: 3dp; }
-.shop-cost .cost-footer { position: absolute; display: block; box-sizing: border-box; margin: 0; padding: 0; min-height: 0;
-  border-width: 0; white-space: normal; text-align: left; }
+.shop-cost { position: relative; margin: 2dp 0 0; }
 .shop-ticket-actions { display: flex; gap: 2dp; }
 .shop-ticket-actions button { flex: 1; padding: 1dp 2dp; margin: 1dp 0 0; min-height: 22dp; }
 .shop-ticket-actions .shop-undo { background-color: #3e5140; color: #f2e8be; }
@@ -53,7 +50,7 @@
 .shop-tabs .chosen { color: #fff2c8; border-color: #efcd83; background-color: #26524a; }
 .shop-placement-mode { margin-top: 4dp; }
 .shop-strip { display: flex; width: 100%; }
-.shop-practices { height: 146dp; gap: 7dp; }
+.shop-practices { height: 139dp; gap: 7dp; }
 .shop-slot { position: relative; min-width: 0; flex: 1; }
 .shop-cell { box-sizing: border-box; padding: 0; min-height: 0; min-width: 0; background-color: #1c2422;
     border: 1dp #85734f; white-space: normal; overflow: hidden; }
@@ -68,7 +65,7 @@
 .shop-unlock .card-price { margin-right: 0; }
 .shop-pending-mark { position: absolute; top: 0; right: 0; padding: 1dp 3dp; font-size: 10dp;
     color: #fff2ad; background-color: #3f553de8; pointer-events: none; }
-.shop-construction { width: 92%; height: 71dp; margin-top: 10dp;
+.shop-construction { width: 92%; height: 64dp; margin-top: 13dp;
     border: 1dp #827251; box-sizing: border-box; background-color: #1b211f; }
 .shop-footprint { position: relative; display: flex; min-width: 0; flex-basis: 0; border-right: 1dp #675d42; }
 .shop-footprint .shop-cell { width: 0; height: 100%; flex: 1; color: #e5cf99;

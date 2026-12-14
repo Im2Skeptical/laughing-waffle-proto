@@ -1,7 +1,7 @@
 #include "connected_view.hpp"
 #include "sdl_rml_renderer.hpp"
 #include <RmlUi/Core/Transform.h>
-#include "connected_markup.hpp"
+#include "connected_development.hpp"
 #include "connected_vassal_view.hpp"
 
 #include <algorithm>
@@ -402,8 +402,15 @@ void View::refreshLife(const Snapshot& snapshot)
     screen.SetClass("next-choices", life_.nextChoicesOnly);
     std::string graph;
     if (showGraph && life_.nextChoicesOnly) {
+        const auto location = std::ranges::find(snapshot.regions, life_.region, &Region::id);
+        const auto place = location != snapshot.regions.end() ? country(*location) : "country-plain";
+        auto& route = element("life-route");
+        if (route.GetAttribute<Rml::String>("data-land", "") != place)
+            route.SetAttribute("data-land", place);
         const auto count = std::ranges::count(life_.nodes, NodeStatus::available, &LifeNode::status);
-        graph = "<div class=\"next-choices-page\"><h2>Next choices</h2>";
+        graph = "<div class=\"next-choices-page\"><h2>" +
+            escape(count ? "Choose a path" :
+                life_.decision.empty() ? "Your path" : life_.decision) + "</h2>";
         if (count) graph += count > 5 ? "<div class=\"next-choice-cards compact\">" : "<div class=\"next-choice-cards\">";
         for (const auto& entry : life_.nodes) {
             if (entry.status != NodeStatus::available) continue;
@@ -539,9 +546,9 @@ void View::refreshLife(const Snapshot& snapshot)
             // world-screen.js: Move, Build a route and Tour as illustrated action
             // cards. Each quotes its selected option or its cheapest legal one.
             html += "<div class=\"life-world-modes\">";
-            constexpr std::array<std::array<std::string_view, 3>, 3> modes{{
-                {"move", "MOVE", "travel"}, {"build", "BUILD A ROUTE", "settlement"}, {"tour", "TOUR THIS REGION", "patronage"}}};
-            for (const auto& [id, label, art] : modes) {
+            constexpr std::array<std::array<std::string_view, 2>, 3> modes{{
+                {"move", "Move"}, {"build", "Build a route"}, {"tour", "Tour"}}};
+            for (const auto& [id, label] : modes) {
                 std::vector<const LifeChoice*> group, open;
                 for (const auto& choice : life_.choices)
                     if (choice.command.kind == "vassalSelectLifeOption" && crossroadsMode(choice) == id) {
@@ -569,19 +576,18 @@ void View::refreshLife(const Snapshot& snapshot)
                 const auto count = std::to_string(open.size());
                 if (id == "move") {
                     std::vector<double> rewards;
-                    for (const auto* choice : group)
+                    for (const auto* choice : open)
                         if (choice->preview && std::ranges::find(rewards, choice->preview->prestigeGain) == rewards.end())
                             rewards.push_back(choice->preview->prestigeGain);
                     std::ranges::sort(rewards);
-                    summary = "Travel to an adjacent settlement.\n" + count + " adjacent destination" +
-                        (open.size() == 1 ? "" : "s");
+                    summary = count + " nearby settlement" + (open.size() == 1 ? "" : "s");
                     if (!rewards.empty()) {
-                        summary += "\n+";
-                        for (std::size_t r = 0; r < rewards.size(); ++r) summary += (r ? " / +" : "") + number(rewards[r]);
-                        summary += " Prestige by destination";
+                        summary += "\n+" + number(rewards.front());
+                        if (rewards.size() > 1) summary += " to +" + number(rewards.back());
+                        summary += " Prestige";
                     }
                 } else if (id == "build") {
-                    summary = "Build a road from here.\n" + count + " legal connection" + (open.size() == 1 ? "" : "s");
+                    summary = count + " possible road" + (open.size() == 1 ? "" : "s");
                 } else if (!group.empty()) {
                     summary = group.front()->preview && !group.front()->preview->summary.empty() ?
                         group.front()->preview->summary : group.front()->label;
@@ -594,9 +600,9 @@ void View::refreshLife(const Snapshot& snapshot)
                     if (chosen == group.end() && varies) cost->prestigeGain = 0;
                 }
                 ChoiceCardSpec card{.op = "life-world-mode", .inspectOp = "life-world-mode", .id = std::string(id),
-                    .title = id == "tour" && !randomTour ? "LOCAL ACTIVITY" : std::string(label),
-                    .art = "/images/dark-fantasy/chronicle-illustrations-v1/" + std::string(art) + ".png",
-                    .summary = summary, .faceLabel = from ? "From" : active ? "Selected" : "Choose",
+                    .title = id == "tour" && !randomTour ? "Local activity" : std::string(label),
+                    .art = "deed-" + std::string(id),
+                    .summary = summary, .faceLabel = from ? "From" : active ? (chosen == group.end() ? "Pick target" : "Selected") : "Choose",
                     .footerLabel = std::string(from ? "From " : "Choose ") + std::string(label),
                     // The native world column is narrower than the browser's, so the
                     // three 282-unit columns shrink to fit beside the map.
@@ -613,6 +619,15 @@ void View::refreshLife(const Snapshot& snapshot)
             const auto node = std::ranges::find(life_.nodes, life_.current, &LifeNode::id);
             return node == life_.nodes.end() ? std::string{} : node->icon;
         }();
+        const auto deed = [](std::string_view type) {
+            if (type == "crossroads") return "deed-move";
+            if (type == "crisis" || type == "monsterHunt" || type == "campaign") return "deed-crisis";
+            if (type == "patronage") return "deed-patronage";
+            if (type == "development" || type == "training") return "deed-training";
+            if (type == "settlement" || type == "founding") return "deed-founding";
+            if (type == "legacy" || type == "legacyPlus") return "deed-legacy";
+            return "deed-discovery";
+        };
         // simpleOutcomes: personal choices state every effect; others show art.
         const bool outcomes = family == "patronage" || family == "development";
         const auto optionCount = std::ranges::count_if(life_.choices, [](const LifeChoice& choice) {
@@ -677,9 +692,7 @@ void View::refreshLife(const Snapshot& snapshot)
             }
             if (illustrated && choice.command.kind == "vassalSelectLifeOption" && choice.art.empty()) {
                 ChoiceCardSpec card{.op = "life-choice", .inspectOp = "life-inspect-choice", .id = std::to_string(i),
-                    .title = choice.label, .art = "/images/dark-fantasy/chronicle-illustrations-v1/" + std::string(
-                        family == "crisis" || family == "development" || family == "patronage" ? family :
-                        family == "crossroads" ? "travel" : "legacy") + ".png",
+                    .title = choice.label, .art = deed(family),
                     .faceLabel = "Inspect", .help = choice.reason.empty() ? choice.detail : choice.reason,
                     .footerLabel = "Choose " + choice.label, .width = cardWidth};
                 card.selected = selected;
@@ -741,7 +754,8 @@ void View::refreshLife(const Snapshot& snapshot)
     } else if (recapChoosesVassal) {
         setDockAction(DockActionSlot::lowerLeft, "Choose Vassal", DockActionIcon::person, "life-continue", !busy);
     } else if (showConfirm) {
-        setDockAction(DockActionSlot::lowerRight, "Confirm", DockActionIcon::check, "life-confirm-choice", canConfirm);
+        setDockAction(DockActionSlot::lowerRight, canConfirm ? "Confirm" : world ? "Pick target" : "Choose first",
+            canConfirm ? DockActionIcon::check : DockActionIcon::enter, "life-confirm-choice", canConfirm);
     } else if (showRouteAction) {
         const auto label = armed ? "Enter" : life_.shop ? "Return to Shop" : "Open decision";
         setDockAction(DockActionSlot::lowerRight, label, DockActionIcon::enter,

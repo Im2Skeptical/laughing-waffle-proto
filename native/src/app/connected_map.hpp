@@ -78,7 +78,7 @@ private:
         float control{}, scale{}, presence{}, creep{}, market{};
         std::array<float, 4> ownership{};
         int stage{-1};
-        bool ruined{}, unrest{};
+        float development{}, ruin{}, unrest{};
         bool operator==(const Territory&) const = default;
     };
     using Road = std::pair<std::size_t, std::size_t>;
@@ -95,6 +95,7 @@ private:
     void stroke(SDL_FPoint a, SDL_FPoint b, float width, SDL_FColor ink);
     void settlement(SDL_FPoint point, float size, const Territory& territory, bool capital, bool selected,
         bool hovered, bool pressed);
+    void districts(SDL_FRect area, std::size_t index, Point anchor, const Territory& territory);
     void buildings(SDL_FRect area, std::size_t index, Point anchor, const Territory& territory);
     void moveMonsterSprites(Uint64 phase);
     void ferry(SDL_FRect area, const std::vector<MapTerrain::FerryStop>& stops, float scale, float alpha);

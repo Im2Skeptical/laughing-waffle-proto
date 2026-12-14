@@ -1,4 +1,7 @@
 #include "connected_smoke.hpp"
+#if WAFFLE_DEV_CASES
+#include "connected_cases.hpp"
+#endif
 #include "connected_markup.hpp"
 #include "connected_view.hpp"
 #include "connected_vassal_view.hpp"
@@ -89,6 +92,7 @@ struct InteractionProbe {
     void regionalShell(Session& session, const SaveSlots& store, bool fromTitle);
 #if WAFFLE_DEV_CASES
     void nextChoices(Session& session);
+    void regionalAtlas(Session& session);
     void courtPlacement(Session& session);
 #endif
     void shellRecovery(Session& session, const SaveSlots& store);
@@ -377,6 +381,7 @@ void InteractionProbe::regionalShell(Session& session, const SaveSlots& store, b
             "Developer tools did not open the standard slot book");
         click("[data-op=back-slots]", true);
 #endif
+        click("[data-op=title-setup]", true);
         static_cast<Rml::ElementFormControl&>(control("#seed")).SetValue("42");
         click("[data-op=start]", true);
     } else {
@@ -479,11 +484,80 @@ void InteractionProbe::nextChoices(Session& session)
     std::printf("Regional Life Map passed: %zu cards, %zu entry confirmations\n", cards.size(), enabled.size());
 }
 
-void regionalLifeCaseSmoke(Session& session, View& view, const SmokeFrame& frame)
+void InteractionProbe::regionalAtlas(Session& session)
+{
+    if (!session.displayed()->realm || !view.selection_.region.empty()) return;
+    const auto origin = session.liveSnapshot()->second;
+    const auto initial = session.liveDigest();
+    const auto verify = [&] {
+        const auto& map = view.map_;
+        const auto& regions = session.displayed()->regions;
+        Rml::ElementList counts;
+        control("#graph-label-one").QuerySelectorAll(counts, ".plot-cohort-count");
+        if (!counts.empty()) {
+            PlotSample sample;
+            require(counts.size() == 3 && view.activeSeries_.size() == counts.size() &&
+                session.readPlot(session.generation(), view.graphScope_, session.displayed()->second,
+                    std::span(&sample, 1)) == 1, "Population key has no matching chart sample");
+            for (std::size_t i = 0; i < counts.size(); ++i)
+                require(counts[i]->GetInnerRML() == markup::number(sample.value(view.activeSeries_[i]), 0),
+                    "Atlas population key does not match the displayed second");
+        }
+        require(map.ink_.size() == regions.size() && !map.transitioning(),
+            "The restored Atlas has stale regional ink");
+        for (std::size_t i = 0; i < regions.size(); ++i) {
+            const auto& region = regions[i];
+            if (!region.stage || !region.hasSite || (!region.ruin && region.crown != CrownRank::none)) continue;
+            require(map.ink_[i].development == static_cast<float>(region.stage->rank) &&
+                (map.ink_[i].ruin > 0) == region.ruin, "Atlas buildings differ from the restored region");
+        }
+    };
+    if (!session.displayed()->terminal) {
+        // Sample a short forecast in both directions. No particular seed or
+        // stage change is required. Some cases end before the first sample.
+        waitFor(session, [&] {
+            const auto coverage = session.coverage();
+            return session.chart().through.value_or(0) >= origin + 48 ||
+                (coverage && coverage->completion != timegraph::Completion::running);
+        }, present);
+        const auto through = session.chart().through.value_or(origin);
+        if (through > origin) {
+            for (const auto offset : {24u, 48u, 1u}) {
+                const auto target = std::min(through, origin + offset);
+                // A terminal forecast can clamp two samples to the same endpoint.
+                if (session.displayed()->second == target) continue;
+                require(session.scrub(target), "Regional Atlas scrub was rejected");
+                waitFor(session, [&] { return session.previewReady(); }, present);
+                require(session.displayed()->second == target && session.displayedDigest() == session.replayDigest(target),
+                    "Restored regional forecast differs from replay");
+                verify();
+                present(offset == 24 ? "atlas-forward" : offset == 48 ? "atlas-later" : "atlas-back");
+            }
+            click("#live", true);
+            verify();
+            require(session.displayedDigest() == initial && !session.previewing(), "Regional Atlas failed to restore Live");
+        }
+    }
+    auto& goal = view.element("atlas-growth");
+    if (!goal.IsVisible(true)) return;
+    const auto id = goal.GetAttribute<Rml::String>("data-id", "");
+    click("#atlas-growth", true);
+    require(view.stageAdvanceOpen_ && view.selection_.region == id, "Atlas goal did not disclose the featured holding");
+    present("atlas-ledger");
+    click("#settlement-reading-close", true);
+    click("#region-return", true);
+    require(!view.stageAdvanceOpen_ && view.selection_.region.empty() && initial == session.liveDigest(),
+        "Closing the development ledger changed the saved run or left a region selected");
+    std::puts("Regional Atlas passed: building continuity, replay and development touch");
+}
+
+void regionalCaseSmoke(Session& session, View& view, const SmokeFrame& frame)
 {
     InteractionProbe probe{view, frame};
-    probe.nextChoices(session);
-    probe.courtPlacement(session);
+    if (view.caseIntent().panel != CasePanel::atlas) {
+        probe.nextChoices(session);
+        probe.courtPlacement(session);
+    } else probe.regionalAtlas(session);
 }
 #endif
 
@@ -2114,6 +2188,7 @@ void InteractionProbe::shell(Session& session, const SaveSlots& store)
     require(shell.screen() == Screen::title, "Saved run did not return to title");
     present("13-title");
     if (shell.diagnosticsAvailable()) {
+        click("[data-op=title-setup]", true);
         click("[data-op=copy-diagnostics]", true);
         waitFor(session, [&] {
             shell.update();
@@ -2144,6 +2219,7 @@ void InteractionProbe::shell(Session& session, const SaveSlots& store)
     shell.update();
     require(session.liveSnapshot()->second == live, "Continue did not resume the latest save");
     click("#title-game");
+    click("[data-op=title-setup]", true);
     control("#seed").Focus(true);
     SDL_Event text{};
     text.type = SDL_EVENT_TEXT_INPUT;

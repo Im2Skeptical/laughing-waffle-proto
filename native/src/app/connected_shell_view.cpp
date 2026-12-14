@@ -1,6 +1,5 @@
 #include "connected_view.hpp"
 #include "build_identity.hpp"
-#include "build_profile.hpp"
 #include "game_build_info.hpp"
 #include "sdl_rml_renderer.hpp"
 #include "connected_markup.hpp"
@@ -94,10 +93,10 @@ void View::refreshShell()
         if (auto* prototype = document_->GetElementById("title-prototype")) {
             const bool visible = screen == Screen::title && profileNewGameRuleset() != NewGameRuleset::standard;
             show(*prototype, visible);
-            if (visible) prototype->SetInnerRML("Prototype · " +
-                escape(buildProfile::title.empty() ? "Regional Stages" : buildProfile::title));
+            if (visible) prototype->SetInnerRML("Regional Stages");
         }
         element("shell").SetClass("at-gate", screen == Screen::title && !developerPane);
+        element("shell").SetClass("at-rest", screen == Screen::pause && !developerPane);
         panel.SetClass("slot-book", slotBook(screen));
         const auto* focus = context_.GetFocusElement();
         const bool keyboard = focus && focus != document_ && focus->IsPseudoClassSet("focus-visible");
@@ -119,12 +118,13 @@ void View::refreshShell()
             }
             html += button("start", {}, "New game", shell_.latest() ? "menu-choice" : "primary menu-choice") +
                 button("load", {}, "Load game", "menu-choice");
+            html += "<div class=\"shell-secondary title-utilities\"><button class=\"button\" data-op=\"title-setup\" "
+                "aria-expanded=\"false\" aria-controls=\"title-setup\">Setup &amp; diagnostics</button>";
 #if WAFFLE_DEV_CASES
-            html += button("dev-tools", {}, "Developer tools", "menu-choice tools-choice");
+            html += button("dev-tools", {}, "Developer tools");
 #endif
-            html +=
-                "<div class=\"shell-secondary\" role=\"group\" aria-label=\"Setup and diagnostics\">"
-                "<div class=\"seed-row\"><label for=\"seed\">World seed</label>"
+            html += "</div><div id=\"title-setup\"><div class=\"shell-secondary\" role=\"group\" aria-label=\"Setup and diagnostics\">"
+                "<div class=\"seed-row\"><label for=\"seed\">Seed</label>"
                 "<input id=\"seed\" type=\"text\" maxlength=\"10\" placeholder=\"Random\" "
                 "data-help=\"Leave blank to start with a random world seed.\" value=\"" +
                 escape(shell_.seedInput()) + "\" /></div>";
@@ -134,26 +134,41 @@ void View::refreshShell()
             if (shell_.diagnosticsAvailable()) {
                 html += button("copy-diagnostics", {}, "Copy diagnostics");
 #if defined(_WIN32)
-                html += button("open-diagnostics", {}, "Open diagnostics folder");
+                html += button("open-diagnostics", {}, "Open folder");
 #endif
             }
             const auto& build = buildLabel();
             html += std::string("</div><p class=\"title-build gold\" title=\"") + buildCommit + "\">" +
                 escape(build.title) + " · v" + gameVersion + "</p><p class=\"title-build-detail quiet\">" +
-                escape(build.detail) + "</p></div>";
+                escape(build.detail) + "</p></div></div>";
         } else if (screen == Screen::pause) {
-            html = "<div class=\"shell-home\">" + button("resume", {}, "Continue", "primary menu-choice") +
-                button("start", {}, "New game", "menu-choice") + button("load", {}, "Load game", "menu-choice");
-#if WAFFLE_DEV_CASES
-            html += button("dev-tools", {}, "Developer tools", "menu-choice tools-choice");
-#endif
-            html +=
-                "<p id=\"pause-reason\" class=\"gold\"></p><p id=\"last-save\" class=\"quiet\"></p>"
+            html = "<div class=\"shell-home\">";
+            if (const auto* world = session_.displayed()) {
+                const auto* region = selection_.selected(world);
+                if (!region) {
+                    auto capital = std::ranges::find(world->regions, world->capital, &Region::id);
+                    if (capital != world->regions.end()) region = &*capital;
+                }
+                html += std::string("<p class=\"run-clock\">") + (session_.previewing() ? "Preview" : "Paused") +
+                    "    ·    " + escape(world->season) + "    ·    Year " + number(world->year) + "</p>";
+                html += "<h1>" + (region ? escape(region->name) : std::string("The realm")) + "</h1>";
+                if (region && region->stage)
+                    html += "<p class=\"run-stage\">" + escape(region->stage->destination()) + "</p>";
+            }
+            html += button("resume", {}, "Continue", "primary menu-choice") +
+                "<p id=\"last-save\" class=\"quiet\"></p><p id=\"pause-reason\"></p>"
                 "<div id=\"shell-recovery\" class=\"shell-recovery\"></div>"
-                "<div class=\"shell-actions\">"
+                "<div class=\"run-options\">"
                 "<button id=\"save-game\" class=\"button\" data-op=\"save\">Save to slot</button>"
-                "<button id=\"export-game\" class=\"button\" data-op=\"export\">Export backup</button>"
-                "<button id=\"title-game\" class=\"button\" data-op=\"title\">Title screen</button></div>";
+                "<button id=\"export-game\" class=\"button\" data-op=\"export\">Export backup</button></div>"
+                "<div class=\"run-options\">" +
+                button("start", {}, "New game") + button("load", {}, "Load game") +
+                "</div><div class=\"run-options\">"
+                "<button id=\"title-game\" class=\"button\" data-op=\"title\">Title screen</button>";
+#if WAFFLE_DEV_CASES
+            html += button("dev-tools", {}, "Developer tools");
+#endif
+            html += "</div>";
             if (!loadingVisible_ && !openingTour_) {
                 html += "<div class=\"shell-secondary\" role=\"group\" aria-label=\"Field guide\">" +
                     button("opening-founder", {}, "Founder introduction") +
@@ -347,7 +362,9 @@ void View::drawShellGate()
         Rml::Vector2i size;
         shellGate_ = bridge_.LoadTexture(size, "/ui/folio-horizon.png");
     }
-    bridge_.DrawTextureCover(*shellGate_, bounds("safe-content"));
+    const auto area = bounds("safe-content");
+    bridge_.DrawTextureCover(*shellGate_, area);
+    bridge_.DrawReadingShade(area);
 }
 
 void View::scrollSlotBook(float delta)

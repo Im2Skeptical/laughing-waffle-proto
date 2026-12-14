@@ -31,9 +31,6 @@ struct FooterResource {
     std::string icon, value, tone;
 };
 
-constexpr std::array<std::string_view, 3> timeArt{"year", "moon", "phase"};
-
-
 }
 
 std::string View::costFooter(const ChoiceCardSpec& card, double y) const
@@ -66,25 +63,21 @@ std::string View::costFooter(const ChoiceCardSpec& card, double y) const
     html += "<div class=\"cost-hourglass\" style=\"" + box(13 - glass / 2, timeY + timeH / 2 - glass / 2, glass, glass) +
         "\">" + cardIcon("hourglass") + "</div>";
 
-    // addTimeCostTokens: one coin per unit, scaled together to fit the row.
-    std::vector<std::pair<std::string_view, double>> units;
-    for (std::size_t i = 0; i < 3; ++i) if (cost.time[i] > 0) units.emplace_back(timeArt[i], cost.time[i]);
-    if (units.empty()) units.emplace_back("phase", 0);
-    constexpr double coin = 52 * 1.25, spacing = 16;
-    const double rowWidth = static_cast<double>(units.size()) * (coin + spacing) - spacing;
-    const double scale = std::min({1., (width - 60) / rowWidth, timeH / coin});
-    double x = 30 + (width - 60 - rowWidth * scale) / 2;
-    const double top = timeY + (timeH - coin * scale) / 2;
-    for (std::size_t i = 0; i < units.size(); ++i) {
-        if (i) html += "<div class=\"cost-dot\" style=\"" + box(x - 10 * scale, top + coin * scale / 2 - 2, 4, 4) + "\"></div>";
-        const auto value = number(units[i].second);
-        const double type = std::min(34., coin * .64 / std::max(1., .6 * static_cast<double>(value.size()))) * scale;
-        html += "<div class=\"time-coin\" style=\"" + box(x, top, coin * scale, coin * scale) +
-            "decorator:image(/images/dark-fantasy/piece-frames-v1/time-" + std::string(units[i].first) +
-            ".png contain);line-height:" + u(coin * scale) + ";\"><span style=\"font-size:" + u(type) + ";\">" +
-            value + "</span></div>";
-        x += (coin + spacing) * scale;
+    // Keep all three units readable in the narrower crossroads column.
+    std::string duration = cost.duration;
+    if (duration.size() > 18 || width < 300) {
+        constexpr std::array suffix{"yr", "mo", "ph"};
+        duration.clear();
+        for (std::size_t i = 0; i < cost.time.size(); ++i) {
+            if (cost.time[i] <= 0) continue;
+            if (!duration.empty()) duration += "  ";
+            duration += number(cost.time[i]) + " " + suffix[i];
+        }
     }
+    if (duration.empty()) duration = "No time";
+    const auto type = std::min(26., (width - 56) / (.55 * static_cast<double>(duration.size())));
+    html += "<div class=\"cost-time\" style=\"" + box(26, timeY, width - 52, timeH) +
+        "font-size:" + u(type) + ";line-height:" + u(timeH) + ";\">" + escape(duration) + "</div>";
     const double inset = std::min(22., width * .055);
     for (std::size_t i = 0; i < resources.size(); ++i) {
         const double rowY = timeY + timeH + gap + static_cast<double>(i) * (rowH + gap);
@@ -95,7 +88,7 @@ std::string View::costFooter(const ChoiceCardSpec& card, double y) const
             ";\">" + cardIcon(resources[i].icon) + "</span><span style=\"font-size:" + u(40 * .82 * icon / (52 * .76)) +
             ";\">" + escape(resources[i].value) + "</span></div>";
     }
-    if (card.selected) html += "<div class=\"cost-mark cost-check\"></div>";
+    if (card.selected && card.op != "life-world-mode") html += "<div class=\"cost-mark cost-check\"></div>";
     else if (card.unaffordable) html += "<div class=\"cost-mark cost-alert\">!</div>";
     return html + "</button>";
 }
@@ -131,7 +124,7 @@ std::string View::actionCard(const ChoiceCardSpec& card) const
     return html + "</div>";
 }
 
-// outcomeCard: the title and each effect in green or red, no illustration.
+// Keep the complete effects legible over a dimmed field.
 std::string View::outcomeCard(const ChoiceCardSpec& card, const std::vector<std::string>& effects) const
 {
     const double w = card.width, h = card.height;
@@ -141,6 +134,8 @@ std::string View::outcomeCard(const ChoiceCardSpec& card, const std::vector<std:
     html += "<button class=\"choice-face\" data-op=\"" + card.op + "\" data-id=\"" + escape(card.id) + "\" aria-pressed=\"" +
         (card.selected ? "true" : "false") + "\"" + (card.help.empty() ? "" : " data-help=\"" + escape(card.help) + "\"") +
         " style=\"" + box(0, 0, w, h) + "\"" + (card.disabled ? " disabled=\"disabled\"" : "") + ">";
+    html += "<div class=\"outcome-art\" style=\"" + box(4, 4, w - 8, h - 8) +
+        "decorator:image(" + escape(card.art) + " cover);\"></div>";
     html += "<div class=\"outcome-title\" style=\"" + box(20, 20, w - 40, 80) + "\">" + escape(card.title) + "</div>";
     html += "<div class=\"outcome-effects\" style=\"" + box(20, 110, w - 40, h - 124) + "\">";
     for (const auto& effect : effects)

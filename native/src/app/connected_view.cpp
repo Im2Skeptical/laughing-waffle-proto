@@ -13,7 +13,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <set>
 #include <utility>
 
 namespace waffle::connected {
@@ -23,95 +22,22 @@ using Colour = std::array<Uint8, 4>;
 
 using namespace markup;
 
-bool fileExists(const std::string& path)
-{
-    SDL_PathInfo info{};
-    return SDL_GetPathInfo(path.c_str(), &info) && info.type == SDL_PATHTYPE_FILE && info.size > 0;
-}
-
-struct SystemFace {
-    std::string path;
-    Rml::Style::FontStyle style;
-    Rml::Style::FontWeight weight;
-};
-
-// The browser asks for Georgia. Windows draws Georgia, and Android aliases it
-// to the system serif (Noto Serif), so native reads the same installed files.
-std::vector<SystemFace> systemSerif()
-{
-    std::vector<SystemFace> faces;
-    using Style = Rml::Style::FontStyle;
-    using Weight = Rml::Style::FontWeight;
-#if defined(_WIN32)
-    const char* windows = SDL_getenv("WINDIR");
-    const auto dir = std::string(windows && *windows ? windows : "C:/Windows") + "/Fonts/";
-    faces = {{dir + "georgia.ttf", Style::Normal, Weight::Normal}, {dir + "georgiab.ttf", Style::Normal, Weight::Bold},
-        {dir + "georgiai.ttf", Style::Italic, Weight::Normal}, {dir + "georgiaz.ttf", Style::Italic, Weight::Bold}};
-#elif defined(__ANDROID__)
-    // Map Georgia to Android's configured serif at weights 400/700. The
-    // named Noto Serif files cover devices with no readable serif alias.
-    std::size_t size = 0;
-    const std::unique_ptr<void, decltype(&SDL_free)> data(SDL_LoadFile("/system/etc/fonts.xml", &size), SDL_free);
-    const std::string xml = data ? std::string(static_cast<const char*>(data.get()), size) : std::string{};
-    if (const auto start = xml.find("<family name=\"serif\""); start != std::string::npos) {
-        const auto end = xml.find("</family>", start);
-        for (auto at = xml.find("<font", start); at < end; at = xml.find("<font", at + 1)) {
-            const auto open = xml.find('>', at), close = xml.find('<', open);
-            if (open >= end || close > end) break;
-            auto file = xml.substr(open + 1, close - open - 1);
-            constexpr const char* blank = " \t\r\n";
-            file.erase(0, file.find_first_not_of(blank));
-            file.erase(file.find_last_not_of(blank) + 1);
-            const auto attributes = xml.substr(at, open - at);
-            const bool italic = attributes.find("style=\"italic\"") != std::string::npos;
-            const bool bold = attributes.find("weight=\"700\"") != std::string::npos;
-            if (file.empty() || (!bold && attributes.find("weight=\"400\"") == std::string::npos)) continue;
-            faces.push_back({"/system/fonts/" + file, italic ? Style::Italic : Style::Normal, bold ? Weight::Bold : Weight::Normal});
-        }
-    }
-    faces.insert(faces.end(), {{"/system/fonts/NotoSerif-Regular.ttf", Style::Normal, Weight::Normal},
-        {"/system/fonts/NotoSerif.ttf", Style::Normal, Weight::Normal},
-        {"/system/fonts/NotoSerif-Bold.ttf", Style::Normal, Weight::Bold},
-        {"/system/fonts/NotoSerif-Italic.ttf", Style::Italic, Weight::Normal},
-        {"/system/fonts/NotoSerif-BoldItalic.ttf", Style::Italic, Weight::Bold}});
-#endif
-    return faces;
-}
-
+// Bundle both cuts of the same family. A system-dependent serif changes
+// line breaks between desktop captures and Android. Lato supplies missing glyphs.
 void loadFonts()
 {
     using Style = Rml::Style::FontStyle;
     using Weight = Rml::Style::FontWeight;
-    const std::array lato{
-        SystemFace{"ui/LatoLatin-Regular.ttf", Style::Normal, Weight::Normal},
-        SystemFace{"ui/LatoLatin-Bold.ttf", Style::Normal, Weight::Bold},
+    const auto face = [](const char* file, const char* family, Weight weight, bool fallback = false) {
+        if (!Rml::LoadFontFace(gameAssetPath(file), family, Style::Normal, weight, fallback))
+            throw std::runtime_error(std::string("Could not load native UI font ") + file);
     };
-    for (const auto& face : lato)
-        if (!Rml::LoadFontFace(gameAssetPath(face.path), "Lato", face.style, face.weight, &face == &lato.front()))
-            throw std::runtime_error("Could not load native UI font " + face.path);
-    for (const auto* file : {"ui/WaffleTitlingSC-Regular.ttf", "ui/WaffleTitlingSC-Bold.ttf"})
-        if (!Rml::LoadFontFace(gameAssetPath(file), "Titling", Rml::Style::FontStyle::Normal))
-            throw std::runtime_error("Could not load the titling face");
-    std::set<std::string> paths;
-    std::set<std::pair<Style, Weight>> styles;
-    std::string serif;
-    for (const auto& face : systemSerif()) {
-        const auto style = std::pair(face.style, face.weight);
-        if (paths.contains(face.path) || styles.contains(style) || !fileExists(face.path)) continue;
-        if (!Rml::LoadFontFace(face.path, "Georgia", face.style, face.weight)) continue;
-        paths.insert(face.path);
-        styles.insert(style);
-        if (!serif.empty()) serif += ", ";
-        serif += face.path;
-    }
-    if (serif.empty()) {
-        // No system serif: Libron's plain faces stand in for Georgia.
-        for (const auto* file : {"ui/WaffleTitling-Regular.ttf", "ui/WaffleTitling-Bold.ttf"})
-            if (!Rml::LoadFontFace(gameAssetPath(file), "Georgia", Style::Normal))
-                throw std::runtime_error(std::string("Could not load narrative fallback ") + file);
-        serif = "bundled Waffle Titling Regular, Bold";
-    }
-    SDL_LogDebug(SDL_LOG_CATEGORY_APPLICATION, "Native narrative (Georgia): %s", serif.c_str());
+    face("ui/LatoLatin-Regular.ttf", "Lato", Weight::Normal, true);
+    face("ui/LatoLatin-Bold.ttf", "Lato", Weight::Bold);
+    face("ui/WaffleTitling-Regular.ttf", "Book", Weight::Normal);
+    face("ui/WaffleTitling-Bold.ttf", "Book", Weight::Bold);
+    face("ui/WaffleTitlingSC-Regular.ttf", "Titling", Weight::Normal);
+    face("ui/WaffleTitlingSC-Bold.ttf", "Titling", Weight::Bold);
 }
 
 bool contains(SDL_FRect rect, SDL_FPoint p)
@@ -152,8 +78,9 @@ std::string View::documentMarkup(const std::string& path, const std::string& atl
         replace("<!-- mount:" + std::string(slot) + " -->", waffle::readAsset((directory + std::string(file)).c_str()));
     std::string stylesheet = R"(<style>
         @spritesheet graphChrome {
-            src: /images/dark-fantasy/timegraph-chronicle-v1/timegraph-chronicle-assembly.png;
-            chronicle-scroll: 0px 108px 2172px 504px;
+            src: /ui/folio-observatory.png;
+            tablet-outer: 0px 0px 2172px 724px;
+            tablet-inner: 108px 108px 1956px 508px;
         }
     )";
     for (const auto file : layout::styles)
@@ -197,7 +124,6 @@ void View::updateTextEffects()
     effect(".fn", "outline", {.75f}, "#221b14");
     effect(".fn.f-allegiance", "outline", {1.f}, "#151a20");
     effect(".choice-face-label", "outline", {1.f}, "#111714");
-    effect(".time-coin span", "outline", {.75f}, "#101916");
     // Pixi shadows at the default 30-degree angle, distance 3u and 2u.
     effect(".tablet-after", "shadow", {1.299f, .75f}, "#000000b3");
     effect("#shell-intro h1, .menu-choice, #outcome-title, .rr-title, .life-reader-title h2, .founder-name", "shadow", {0, 1.5f}, "#04090bd9");
@@ -331,6 +257,7 @@ void View::setDockAction(DockActionSlot slot, std::string_view label, DockAction
     symbol.SetClass("dock-check", icon == DockActionIcon::check);
     symbol.SetClass("dock-enter", icon == DockActionIcon::enter);
     symbol.SetClass("dock-person", icon == DockActionIcon::person);
+    action.SetClass("awaiting-choice", !enabled);
     if (action.HasAttribute("disabled") == enabled) {
         if (enabled) action.RemoveAttribute("disabled");
         else action.SetAttribute("disabled", "disabled");
@@ -414,6 +341,7 @@ bool View::overMap(SDL_FPoint point) const
     if (!lifeModal_.empty()) return false;
     return !contains(bounds("coming-dark"), point) && !contains(bounds("chaos-collapse"), point) &&
         !contains(bounds("map-tools"), point) &&
+        (!element("atlas-growth").IsVisible(true) || !contains(bounds("atlas-growth"), point)) &&
         (!settlementScreen_ || garrisonChoosing_ || lifeOpen_) &&
         !(document_->IsClassSet("settlement-selected") && !lifeOpen_ && contains(bounds("panel"), point)) &&
         !(lifeAtlas_ && document_->IsClassSet("life-choosing") && contains(bounds("life-candidate-rail"), point)) &&
@@ -524,6 +452,7 @@ void View::positionMarkers()
     placed.push_back(bounds("map-tools"));
     placed.push_back(bounds("coming-dark"));
     placed.push_back(bounds("chaos-collapse"));
+    if (element("atlas-growth").IsVisible(true)) placed.push_back(bounds("atlas-growth"));
     float visibleRight = area.x + area.w;
     if (!lifeOpen_ && !selection_.region.empty() && (!settlementScreen_ || garrisonChoosing_)) {
         auto& reader = element("panel");
@@ -678,6 +607,7 @@ void View::refresh()
                 openStageAdvance(*control);
         }
         refreshComingDark(snapshot);
+        refreshAtlasGrowth(snapshot);
         refreshRealmBoard(snapshot);
         refreshMarkers(snapshot);
         refreshDock(snapshot);
@@ -869,9 +799,9 @@ void View::drawFrame()
         // The RmlUi dimmer and dialog composite over these drawing layers.
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
         const auto dock = bounds("layout-dock");
-        colour(renderer_, {31, 39, 37, 255});
+        colour(renderer_, {21, 17, 14, 255});
         SDL_RenderFillRect(renderer_, &dock);
-        bridge_.DrawTimegraphScroll(bounds("timegraph"));
+        bridge_.DrawTimegraphFrame(bounds("timegraph"));
         drawGraph();
         if (drawDockCalendar) drawCalendar();
     }

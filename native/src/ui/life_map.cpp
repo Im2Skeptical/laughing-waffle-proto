@@ -459,10 +459,12 @@ std::string structureTier(std::string_view minimum, double bonus)
 void readShopBoard(ShopReading& shop, const RuntimeState& state, const Vassal& actor,
                    const sim::browser::LifeMapNodeState& node)
 {
-    if (state.regionalStages) shop.stage = readRegionalStage(state, actor.locationRegionId.value).summary();
+    if (state.regionalStages) shop.stage = readRegionalStage(state, actor.locationRegionId.value);
     if (state.regionalStages && node.family == sim::regional::court_family) {
         shop.realm = readRealmBoard(state);
         shop.replacementPrice = decimal(sim::regional::replacement_price) + " Prestige";
+        shop.installation = decimal(sim::regional::mandate_price);
+        shop.replacement = decimal(sim::regional::mandate_price + sim::regional::replacement_price);
         shop.funds = decimal(prestigeAccount(state, actor)) + " Prestige";
     } else if (const auto* site = sim::settlement::detailed_site(state, actor.locationRegionId)) {
         const auto draft = structure_draft(state, *site, node);
@@ -515,7 +517,7 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
     shop.region = view.location;
     const auto phase = state.compiledContent->settings().phaseDurationSec;
     readShopBoard(shop, state, actor, node);
-    if (const auto* site = sim::settlement::detailed_site(state, actor.locationRegionId)) {
+    if (const auto* site = sim::settlement::detailed_site(state, actor.locationRegionId); site && !shop.realm) {
         shop.funds = decimal(state.hot.civilization.prestige.value_or(actor.prestige)) + " Prestige · " +
             decimal(std::floor(action_stock_total(state, site, state.practiceVocabulary.currency) * 10) / 10) + " Currency";
     }
@@ -529,7 +531,15 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
         item.piece = item.art;
         item.price = shopPrice(state, price.prestigeCost, price.currencyCost, price.monsterPressureCost, price.phaseCost * phase);
         item.cost = shopCost(item.price);
-        if (!quote.reason.empty()) item.reason = actionReason(quote.reason);
+        if (!quote.reason.empty()) {
+            item.reason = actionReason(quote.reason);
+            item.blockedLabel = quote.reason == "insufficientPrestige" ? "Low Prestige" :
+                quote.reason == "insufficientCurrency" ? "Low Currency" :
+                quote.reason == "mandateAlreadyPurchased" ? "Undo first" :
+                quote.reason == "practicePrefixFull" ? "Slots full" :
+                quote.reason == "noCompatibleSpan" ? "No space" :
+                quote.reason == "neutralStorefront" ? "Unheld" : "Unavailable";
+        }
         if (change.kind == "mandate") item.description = mandateRule(state, std::string_view(item.id).substr(6));
         else if (change.kind == "connection" && change.regionAId && change.regionBId) {
             item.label = change.mode == "add" ? "Build road" : "Remove road";
@@ -956,6 +966,16 @@ LifeReading readLifeMap(const RuntimeState& state, bool actionable, bool detail)
             ? "Choose Practices that produce " + *source.stockOutput + " Stock." : readingText(nodeDescriptions, family),
             source.position.x, source.position.y};
         node.signature = source.signatureNode.has_value();
+        if (view.nextChoicesOnly) {
+            if (source.signatureNode && source.signatureNode->groupId == "tagShop" && source.signatureNode->tag)
+                node.description = "Choose " + *source.signatureNode->tag + " Practices or Structures.";
+            else if (family == "foodShop") node.description = "Choose Food Practices or Structures.";
+            else if (family == "housingShop") node.description = "Choose Housing Practices or Structures.";
+            else if (family == "patronage") node.description = "Seek a patron to earn Prestige.";
+            else if (family == "practiceReform") node.description = "Change the Practices in this settlement.";
+            else if (family == "publicWorks") node.description = "Build or replace a Structure here.";
+            else if (family == "crossroads") node.description = "Travel, build a road or tour this region.";
+        }
         node.risky = icon == "crisis" || icon == "monsterHunt" || icon == "relic";
         const auto existing = std::ranges::find(states, source.id, &sim::browser::LifeMapNodeStates::value_type::first);
         if (source.id == view.current && !choosing) {

@@ -246,7 +246,7 @@ private:
     std::string shopArt(std::string_view id, std::string_view fit = "fill") const;
     std::string shopFace(std::string_view id, std::string_view tier) const;
     std::string shopPieceControl(std::string_view op, std::string id, std::string caption,
-        const ShopPiece* piece, bool locked, bool disabled) const;
+        const ShopPiece* piece, bool locked, bool disabled, const DevelopmentStep* unlock = nullptr) const;
     const ShopTarget* shopTarget(const ShopControl&) const;
     std::optional<ShopControl> shopControlAtPointer() const;
     std::vector<ShopTarget> shopDestinations(const ShopControl&, bool insert,
@@ -270,6 +270,7 @@ private:
     void refreshGraph(bool loading);
     void refreshRun();
     void refreshComingDark(const Snapshot* snapshot);
+    void refreshAtlasGrowth(const Snapshot* snapshot);
     void refreshRealmBoard(const Snapshot* snapshot);
     void showRealmBoard(bool open);
     void showComingDark(bool open);
@@ -341,6 +342,7 @@ private:
     void setSettlementScreen(bool open);
     void openStageAdvance(Rml::Element& control);
     bool stageAdvanceOpen_{}, realmOpen_{};
+    std::string atlasGrowthMarkup_;
     bool restoreStageAdvance_{};
     std::string stageAdvanceMarkup_, overviewAdvanceMarkup_, realmMarkup_, prestigeHelp_;
     void navigateMap(SDL_Keycode key);
@@ -498,7 +500,9 @@ private:
     Second graphLive_{}, graphOldLive_{};
     Uint64 graphChangedAt_{};
     std::optional<Second> graphPin_;
-    std::optional<Second> readoutSecond_;
+    std::optional<Second> readoutSecond_, keySecond_;
+    std::size_t keyScope_{};
+    timegraph::GenerationId keyGeneration_{};
     enum class GraphTab { chaos, resources, population };
     GraphTab graphTab_{GraphTab::population}, previousGraphTab_{GraphTab::population};
     std::vector<GraphLine> previousGraphSeries_;

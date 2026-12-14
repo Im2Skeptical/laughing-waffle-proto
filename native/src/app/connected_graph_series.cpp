@@ -151,28 +151,63 @@ void View::refreshSeries()
 
 void View::refreshSeriesKey()
 {
-    if (!seriesDirty_ && shownLine_ == readingLine_ && keyInitialised_) return;
+    const auto* snapshot = session_.displayed();
+    const auto& chart = graphPreviousContext_ ? session_.previousChart() : session_.chart();
+    const auto second = snapshot && chart.through && snapshot->second >= chart.start && snapshot->second <= *chart.through ?
+        std::optional(snapshot->second) : std::nullopt;
+    const bool rebuild = seriesDirty_ || shownLine_ != readingLine_ || !keyInitialised_ ||
+        keyScope_ != graphScope_ || keyGeneration_ != chart.generation;
+    if (!rebuild && second == keySecond_ && keyScope_ == graphScope_ && keyGeneration_ == chart.generation) return;
+    keySecond_ = second;
+    keyGeneration_ = chart.generation;
+    keyScope_ = graphScope_;
     keyInitialised_ = true;
     shownLine_ = readingLine_;
     auto& key = element("graph-label-one");
     if (!readingLine_) {
-        key.SetInnerRML("<span class='graph-key-name'>No held Stock</span>");
+        key.SetInnerRML("<span class='graph-key-name'>No Stock</span>");
         key.SetAttribute("disabled", "");
         key.RemoveAttribute("aria-label");
         return;
     }
-    const auto* snapshot = session_.displayed();
+
     const auto* catalog = snapshot ? snapshot->stockCatalog.get() : nullptr;
     const auto label = graphName(*readingLine_, catalog);
-    const auto ink = colour(graphInk(*readingLine_, catalog));
-    const auto shortLabel = readingLine_->series == Series::totalResidents ? "Total population" :
-        readingLine_->series == Series::crownResidents ? "Crown regions" :
-        readingLine_->series == Series::playerResidents ? "Player regions" : label;
-    key.RemoveAttribute("disabled");
-    key.SetAttribute("aria-label", label + " · Inspect series");
-    key.SetInnerRML("<span class='graph-key-name'>" + markup::escape(shortLabel) + "</span>" +
-        "<span class='graph-key-face'>" + cardIcon(graphIcon(*readingLine_, catalog)) +
-        "<span class='graph-key-ink' style='background-color:" + ink + "'></span></span>");
+    const bool census = std::ranges::equal(activeSeries_, population);
+    if (rebuild) {
+        key.RemoveAttribute("disabled");
+        if (census) {
+            constexpr std::array names{"All", "Crown", "Yours"};
+            std::string rows;
+            for (std::size_t i = 0; i < population.size(); ++i) {
+                const auto line = population[i];
+                const auto name = i == 0 && graphScope_ == civilizationScope ? "World" : names[i];
+                rows += "<span class=\"plot-cohort" + std::string(*readingLine_ == line ? " watching" : "") +
+                    "\"><span class=\"plot-cohort-name\" style=\"color:" + colour(graphInk(line, catalog)) + ";\">" +
+                    name + "</span><span class=\"plot-cohort-count\"></span></span>";
+            }
+            key.SetInnerRML(rows);
+        } else {
+            const auto ink = colour(graphInk(*readingLine_, catalog));
+            key.SetInnerRML("<span class='graph-key-name'>" + markup::escape(label) + "</span>" +
+                "<span class='graph-key-face'>" + cardIcon(graphIcon(*readingLine_, catalog)) +
+                "<span class='graph-key-ink' style='background-color:" + ink + "'></span></span>" +
+                "<span class='graph-key-value'></span>");
+        }
+    }
+    // Read one exact sample in the displayed scope. Never substitute a saved
+    // frontier value for an unavailable forecast sample.
+    PlotSample sample;
+    const bool ready = second && session_.readPlot(chart.generation, graphScope_, *second, std::span(&sample, 1));
+    const auto value = [&](GraphLine line) {
+        if (!ready) return std::string("–");
+        return markup::number(sample.value(line), line.series == Series::resistance || line.series == Series::pressure ? 2 : 0);
+    };
+    key.SetAttribute("aria-label", label + " " + value(*readingLine_) + " · Inspect series");
+    if (census) {
+        for (std::size_t i = 0; i < population.size(); ++i)
+            key.GetChild(static_cast<int>(i))->GetChild(1)->SetInnerRML(value(population[i]));
+    } else key.QuerySelector(".graph-key-value")->SetInnerRML(value(*readingLine_));
 }
 
 void View::showSeriesHelp(std::optional<GraphLine> series)

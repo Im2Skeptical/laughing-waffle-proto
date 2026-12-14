@@ -2,32 +2,42 @@
 
 ## Handoff
 
-**14 Dec 2026 · Illustrated Regional Stages · `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
+**14 Dec 2026 · Illustrated realm on `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
 
-- Twelve original image sheets in `assets/ui/folio-*.png` cover the opening,
-  controls, card frames, available paths, Mandates and settlement art. The
-  shared stylesheet is `assets/ui/connected-folio.rcss`. The existing card
-  paintings, terrain, crests and clock are still in use. No rules, RNG, save
-  format, forecast or replay changes. Regional Stages remains the default.
-- Open `artifacts/native-cases/regional/atlas-villages.waffle-case.json` in
-  Development. Scrub the Atlas from second 777 to 801. R18 in the southwest
-  replaces its windmill with a walled Town. Compare 1650 with 1696 when R19
-  enters unrest. Scrub back to verify the art follows the requested second.
-  Stage never demotes. Population affects footprint, unrest adds smoke,
-  ruins use damaged art and monster occupation uses the existing monster art.
-  Unclaimed Hamlets retain their local market buildings and the Crown keeps
-  its modular architecture.
-- Open `village-proving` at 777 to see the three completed proving moons,
-  `town-advancement` at 3100 to see supply shortages and `court-offers` at
-  1247 to compare a Mandate in court with installed art on the Realm board.
-  Use `--case FILE --case-check --fit-smoke --device phone20x9 --capture DIR`
-  with an existing capture directory. Also checked pixel6pro and 640×360.
-- Windows verification passed 100 checks in
-  `artifacts/verify-native/20261214T000140514Z-3944208c/summary.json`.
-  After the final map and decision changes the optimized quick suite passed
-  31 checks in `artifacts/verify-native/20261214T001026029Z-6c6a70a4/summary.json`.
-  Next playtest on hardware for small text, touch feedback, cold load and
-  memory pressure. The sheets add about 34 MiB of PNGs.
+- Native presentation experiment on the Regional Stages prototype. The
+  browser, rules, saves, RNG, simulation and replay are unchanged. This
+  branch intentionally explores new layouts. Keep it off main pending review.
+- The shared type, ink, stage emblems, card frames and menu treatments
+  are in `native/assets/ui/connected-folio.rcss` and the corresponding screen
+  styles. `native/docs/illustrated-realm.json` records the prompts and source
+  references for twelve new sheets. Four earlier sheets remain. The full
+  folio art is about 38 MiB of PNGs. Existing Practice paintings, terrain,
+  the compass and portrait art remain in use.
+- `native/src/ui/connected_model.cpp` projects the unlock sequence from the
+  regional settings for the Atlas, settlement and Practice Reform.
+  `native/src/app/connected_map.cpp` adds the hall, works, walls and spire
+  around a stable biome landmark. Scrubbing resolves the selected second
+  immediately. Stages never demote. Population, control, smoke and ruins
+  communicate decline. The graph reads the selected scope and second.
+- Open `artifacts/native-cases/regional/atlas-villages.waffle-case.json`
+  in Development at 777. Inspect the southwestern island. Tap the
+  objective for the supplier, four proving moons and reward. Scrub to 801
+  and back. The lighthouse stays, the walls change. Compare `village-board`
+  at 777 and `town-board` at 801 for the new fourth slot, capacity 500
+  and Gold offers. Compare `before-fall` at 1650 and `the-fall` at 1696
+  for unrest in the eastern holding. Also check `life-next-choices` at 361,
+  `practice-shop` at 0, `court-offers` at 1247 and `town-advancement` at 3100.
+- Reopen with `--case FILE --case-check --fit-smoke --device phone20x9 --capture DIR`
+  using an existing capture directory. The Atlas probe checks the projected
+  buildings, plot samples, return to live and Development touch path.
+  All 16 situations and the title passed at 640×360, 1280×720, Pixel 6 Pro
+  and 20:9 in Windows Development. See `artifacts/ux/regional/recast12/`.
+  All 100 Windows pre-integration checks passed. See
+  `artifacts/verify-native/20261214T074946487Z-6d6cb3d1/summary.json`.
+  `npm run verify` also passed.
+- Next, play on a physical phone. Check the smallest card yields, empty
+  slot targets, map contrast, memory pressure during scrubs and whether
+  the always-visible graph earns its space. No device or emulator result yet.
 
 **14 Dec 2026 · Regional Stages on `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
 The prototype tip `7f2beba5` and its squash merge `4ae98e31` have identical

@@ -2,10 +2,8 @@
   <div id="shell-shade"></div>
   <div id="shell-content">
     <div id="shell-intro">
-      <p class="title-eyebrow">A chronicle of lives &amp; lost futures</p>
-      <h1>Civilization<br />Survivor</h1>
+      <h1>Civilization<br /><span class="title-name">Survivor</span></h1>
       <p id="title-prototype" class="gold"></p>
-      <p class="title-motto">Guide a fragile realm. Turn back the years. Rewrite its fate.</p>
     </div>
     <div id="shell-panel"></div>
     <div id="opening" role="dialog" aria-labelledby="loading-title">

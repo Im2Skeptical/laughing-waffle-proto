@@ -37,19 +37,22 @@ MapPixels decode(std::string_view name)
 }
 
 // Filter each cell independently in premultiplied colour before packing mip levels.
-MapPixels decodeGrid(const std::string& path, int columns, int width, int height, int split = 0)
+MapPixels decodeGrid(const std::string& path, int columns, int width, int height, std::vector<int> cuts = {})
 {
     const auto source = readGameAsset(path);
     int sourceWidth{}, sourceHeight{};
     const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
         stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(source.data()), static_cast<int>(source.size()),
             &sourceWidth, &sourceHeight, nullptr, 4), stbi_image_free);
-    if (!split) split = sourceHeight / 2;
-    if (!pixels || sourceWidth < columns * width || split < height || sourceHeight - split < height)
+    if (cuts.empty()) cuts = {sourceHeight / 2};
+    cuts.push_back(sourceHeight);
+    if (!pixels || sourceWidth < columns * width)
         throw std::runtime_error("Could not decode atlas: " + path);
-    MapPixels result{columns * width, 2 * height, std::vector<std::uint8_t>(columns * width * height * 8)};
-    for (int row = 0; row < 2; ++row) for (int col = 0; col < columns; ++col) {
-        const int start = row ? split : 0, rows = row ? sourceHeight - split : split;
+    MapPixels result{columns * width, static_cast<int>(cuts.size()) * height,
+        std::vector<std::uint8_t>(columns * width * height * 4 * cuts.size())};
+    for (int row = 0; row < static_cast<int>(cuts.size()); ++row) for (int col = 0; col < columns; ++col) {
+        const int start = row ? cuts[row - 1] : 0, rows = cuts[row] - start;
+        if (rows < height || cuts[row] > sourceHeight) throw std::runtime_error("Invalid atlas row: " + path);
         for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
             const auto sx = (col * width + x) * sourceWidth / (columns * width);
             const auto sy = start + y * rows / height;
@@ -75,12 +78,30 @@ MapPixels decodeCloud(std::string_view name, int columns)
     return decodeGrid(std::string(directory) + std::string(name) + ".png", columns, 128, 128);
 }
 
-MapAtlas settlementsSheet(const std::string& kind, int split)
+MapAtlas districtSheet(bool rural)
+{
+    // Cut along the transparent gutters. Restore the drawing proportions in
+    // the site plan. No neighbouring roof can bleed into the next mip level.
+    constexpr int size = 160;
+    MapAtlas sheet{rural ? decodeGrid("ui/folio-steadings.png", 5, size, size) :
+        decodeGrid("ui/folio-districts.png", 5, size, size, {330, 550}), {}};
+    constexpr std::array cultures{"plains", "forest", "islands", "swamp", "mountains"};
+    constexpr std::array roles{"works", "rampart", "spire", "stead", "cottages"};
+    for (int row = 0; row < (rural ? 2 : 3); ++row) for (int col = 0; col < 5; ++col) {
+        const auto key = std::string(cultures[col]) + "/" + roles[row + (rural ? 3 : 0)];
+        sheet.frames.emplace(key, MapRect{size * col, size * row, size, size});
+    }
+    for (std::size_t i = 3; i < sheet.pixels.rgba.size(); i += 4)
+        if (sheet.pixels.rgba[i] < 70) sheet.pixels.rgba[i] = 0;
+    return sheet;
+}
+
+MapAtlas ruins()
 {
     constexpr int w = 288, h = 192;
-    MapAtlas sheet{decodeGrid("ui/folio-" + kind + ".png", 2, w, h, split), {}};
+    MapAtlas sheet{decodeGrid("ui/folio-ruins.png", 2, w, h), {}};
     for (int i = 0; i < 4; ++i)
-        sheet.frames.emplace(kind + std::to_string(i), MapRect{(i % 2) * w, (i / 2) * h, w, h});
+        sheet.frames.emplace("ruins" + std::to_string(i), MapRect{(i % 2) * w, (i / 2) * h, w, h});
     return sheet;
 }
 
@@ -245,8 +266,9 @@ std::shared_ptr<const MapArtwork> prepareMapArtwork()
         atlas("settlement-buildings-v1", artField(settlements, "frames"),
             [](const Value& row) { return key(row, "biome") + "/" + key(row, "role"); }),
         atlas("crown-modular-v1", artField(cities, "frames"), [](const Value& row) { return key(row, "role"); }),
-        settlementsSheet("sites", 472),
-        settlementsSheet("ruins", 0),
+        districtSheet(true),
+        districtSheet(false),
+        ruins(),
         {decodeGrid("ui/folio-unrest.png", 1, 192, 64), {{"unrest", {0, 0, 192, 128}}}},
         std::move(landmarkArt),
     }, art->relief, art->townLevels);

@@ -39,9 +39,29 @@ void SdlRmlRenderer::DrawCalendarRegion(const SDL_FRect& sprite, const SDL_FRect
 	if (!drawn) error_ = SDL_GetError();
 }
 
-void SdlRmlRenderer::DrawTimegraphScroll(const SDL_FRect& area) {
-	constexpr SDL_FRect sprite{0, 108, 2172, 504};
-	if (scroll_texture_ && !SDL_RenderTexture(renderer_, scroll_texture_, &sprite, &area)) error_ = SDL_GetError();
+void SdlRmlRenderer::DrawTimegraphFrame(const SDL_FRect& area) {
+	// Match the RmlUi nine-patch even when drawing below a dimmed dialog.
+	constexpr float corner = 108.f;
+	if (tablet_texture_ && !SDL_RenderTexture9Grid(renderer_, tablet_texture_, nullptr,
+		corner, corner, corner, corner, area.h * .16f / corner, &area)) error_ = SDL_GetError();
+}
+
+// Fixed focal point on the right, with an unbroken value field for the menu
+// even on 16:9 displays where the left arch of the painting is cropped away.
+void SdlRmlRenderer::DrawReadingShade(const SDL_FRect& area) {
+	const float x = area.x, y = area.y, w = area.w, h = area.h;
+	const SDL_FColor ink{.018f, .025f, .048f, .84f}, clear{.018f, .025f, .048f, 0};
+	const float edge = x + .29f * w, end = x + .59f * w;
+	const SDL_Vertex vertices[]{
+		{{x, y}, ink, {}}, {{x, y+h}, ink, {}}, {{edge, y}, ink, {}}, {{edge, y+h}, ink, {}},
+		{{end, y}, clear, {}}, {{end, y+h}, clear, {}}
+	};
+	const int indices[]{0,1,2, 1,3,2, 2,3,4, 3,5,4};
+	SDL_BlendMode saved{};
+	SDL_GetRenderDrawBlendMode(renderer_, &saved);
+	SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+	if (!SDL_RenderGeometry(renderer_, nullptr, vertices, 6, indices, 12)) error_ = SDL_GetError();
+	SDL_SetRenderDrawBlendMode(renderer_, saved);
 }
 
 void SdlRmlRenderer::DrawTextureCover(Rml::TextureHandle texture, const SDL_FRect& area) {
@@ -167,8 +187,8 @@ Rml::TextureHandle SdlRmlRenderer::LoadTexture(Rml::Vector2i& dimensions, const 
 		++art_count_;
 		std::string_view asset = source;
 		if (!asset.empty() && asset.front() == '/') asset.remove_prefix(1);
-		if (asset == "images/dark-fantasy/timegraph-chronicle-v1/timegraph-chronicle-assembly.png")
-			scroll_texture_ = reinterpret_cast<const Texture*>(texture)->handle;
+		if (asset == "ui/folio-observatory.png")
+			tablet_texture_ = reinterpret_cast<const Texture*>(texture)->handle;
 	}
 	return texture;
 }
@@ -194,7 +214,7 @@ void SdlRmlRenderer::ReleaseTexture(Rml::TextureHandle texture) {
 	const std::unique_ptr<Texture> image(reinterpret_cast<Texture*>(texture));
 	if (!image) return;
 	if (calendar_texture_ == image->handle) calendar_texture_ = nullptr;
-	if (scroll_texture_ == image->handle) scroll_texture_ = nullptr;
+	if (tablet_texture_ == image->handle) tablet_texture_ = nullptr;
 	texture_bytes_ -= image->bytes;
 	SDL_DestroyTexture(image->handle);
 }

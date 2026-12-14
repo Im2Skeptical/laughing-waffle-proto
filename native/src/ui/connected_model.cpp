@@ -7,19 +7,55 @@
 
 namespace waffle::connected {
 
+std::span<const DevelopmentStep> developmentSteps()
+{
+    // Share the projection across the map, board and Practice Reform. The
+    // regional settings own the unlock schedule, including the initial slots.
+    static const auto steps = [] {
+        namespace regional = sim::regional;
+        constexpr std::array tiers{"Bronze", "Silver", "Gold", "Diamond"};
+        std::array<DevelopmentStep, regional::settings.size()> result;
+        for (unsigned i = 0; i < result.size(); ++i) {
+            const auto& stage = regional::settings[i];
+            std::vector<std::string> needs;
+            for (auto need : stage.needs) {
+                needs.emplace_back(need == regional::Need::edible ? "Full meals" :
+                    std::to_string(stage.needAmount) + " " + std::string(regional::need_names[static_cast<unsigned>(need)]));
+            }
+            result[i] = {std::string(stage.name), tiers[i], std::move(needs), stage.cap, stage.slots,
+                i, stage.threshold, regional::advance_moons};
+        }
+        return result;
+    }();
+    return steps;
+}
+
+const DevelopmentStep* practiceUnlock(std::size_t slotIndex)
+{
+    for (const auto& step : developmentSteps())
+        if (slotIndex < step.slots) return &step;
+    return nullptr;
+}
+
 std::string RegionalStage::summary() const
 {
-    return name + ": " + std::to_string(slots) + " slots, " + tier;
+    return name + " · " + std::to_string(slots) + " slots · " + tier;
+}
+
+std::string RegionalStage::destination() const
+{
+    const auto steps = developmentSteps();
+    if (rank + 1 >= steps.size()) return name + " · Fully developed";
+    const auto& next = steps[rank + 1];
+    return name + " to " + next.name + " · " + std::to_string(streak) + "/" + std::to_string(next.moons) + " moons";
 }
 
 RegionalStage readRegionalStage(const sim::RuntimeState& state, std::size_t region)
 {
-    const auto stage = state.regionalStages->regions.at(region).stage;
-    const auto& settings = sim::regional::settings_for(stage);
+    const auto& regionState = state.regionalStages->regions.at(region);
+    const auto& step = developmentSteps()[static_cast<unsigned>(regionState.stage)];
     constexpr std::array glyphs{"I", "II", "III", "IV"};
-    constexpr std::array tiers{"Bronze", "Silver", "Gold", "Diamond"};
-    const auto rank = static_cast<unsigned>(stage);
-    return {std::string(settings.name), glyphs[rank], tiers[rank], settings.cap, settings.slots, rank};
+    return {step.name, glyphs[step.rank], step.tier, step.cap, step.slots, step.rank, regionState.needStreak};
 }
 
 std::string mandateRule(const sim::RuntimeState& state, std::string_view id)

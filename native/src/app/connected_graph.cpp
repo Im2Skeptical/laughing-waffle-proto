@@ -209,6 +209,7 @@ void View::resetGraph()
     hoverSecond_.reset();
     graphPin_.reset();
     readoutSecond_.reset();
+    keySecond_.reset();
     eventPins_.clear();
 }
 
@@ -446,26 +447,27 @@ void View::drawGraph()
     const auto body = area.y + rail;
     const auto bottom = area.y + area.h - 1.f;
     const auto lane = (bottom - body) / 2;
-    const auto bg = previewing_ ? Ink{226, 218, 188} : Ink{239, 219, 173};
+    const auto bg = previewing_ ? Ink{29, 34, 38} : Ink{32, 26, 22};
+    fill(area, bg);
     if (graphWindow_.first < graphLive_) {
         const auto past = std::min(graphLive_, stop);
         if (past >= graphWindow_.first)
-            fill({area.x, body, edge(past) - area.x, bottom - body}, {218, 195, 149});
+            fill({area.x, body, edge(past) - area.x, bottom - body}, {45, 38, 30});
     }
     if (!openingTour_ && chart.terminal && stop < graphWindow_.last) {
         const auto x = edge(stop);
-        fill({x, area.y, area.x + area.w - x, area.h}, {208, 169, 133});
+        fill({x, area.y, area.x + area.w - x, area.h}, {54, 30, 25});
         for (float hatch = x - area.h; hatch < area.x + area.w; hatch += 26.f) {
             const auto start = std::max(x, hatch);
-            line(start, bottom - (start - hatch), hatch + area.h, area.y, {190, 145, 112});
+            line(start, bottom - (start - hatch), hatch + area.h, area.y, {88, 48, 38});
         }
     }
-    fill({area.x, area.y, area.w, rail}, {199, 174, 126});
+    fill({area.x, area.y, area.w, rail}, {59, 48, 35});
     for (int i = 0; i <= 2; ++i)
-        line(area.x, body + i * lane, area.x + area.w, body + i * lane, {182, 150, 101});
+        line(area.x, body + i * lane, area.x + area.w, body + i * lane, {77, 62, 43});
     for (int i = 1; i < 8; ++i) {
         const auto x = area.x + area.w * i / 8.f;
-        line(x, body, x, bottom, {211, 184, 132});
+        line(x, body, x, bottom, {54, 45, 38});
     }
 
     const auto started = SDL_GetPerformanceCounter();
@@ -555,7 +557,7 @@ void View::drawGraph()
     const auto emphasised = seriesHelp_ ? seriesHelp_ :
         !touch_ && readingLine_ && element("graph-label-one").IsPseudoClassSet("hover") ? readingLine_ : std::nullopt;
     const auto strokeWidth = [&](const GraphLine& line) {
-        const auto units = !emphasised ? 2.8f : line == *emphasised ? 3.f : 1.5f;
+        const auto units = !emphasised ? (line == readingLine_ ? 3.8f : 2.8f) : line == *emphasised ? 4.f : 1.5f;
         return units * .5f * density_;
     };
     for (std::size_t i = 0; i < activeSeries_.size(); ++i) {
@@ -589,7 +591,7 @@ void View::drawGraph()
                 mix(bg, ink, .55), stroke);
             hitPath.assign(points.begin(), points.begin() + count);
         };
-        auto ink = mix({42, 29, 28}, graphInk(geometry.line, catalog), .66);
+        auto ink = mix({255, 238, 216}, graphInk(geometry.line, catalog), .83);
         if (emphasised && geometry.line != *emphasised) ink = mix(bg, ink, .22);
         if (prior) trace(graphColumns_[graphLineLimit + i], fork, mix(bg, ink, oldStrength * .43), .75, false, width, geometry.previous);
         auto& guide = outcomeGuidance_;
@@ -684,7 +686,7 @@ void View::drawGraph()
     const auto grip = [&](Second second, Ink ink, bool active) {
         if (!onScreen(second)) return;
         const auto x = edge(second);
-        fill({x - 1.f, body, 3.f, bottom - body}, {48, 38, 31});
+        fill({x - 1.f, body, 3.f, bottom - body}, {222, 193, 148});
         line(x, body, x, bottom, ink);
         const float size = active && drag_ == Drag::graph ? 15.f : 11.f;
         const auto left = std::clamp(x - size / 2, area.x, area.x + area.w - size);

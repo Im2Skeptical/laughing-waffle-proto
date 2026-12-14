@@ -85,7 +85,9 @@ void View::refreshHelp()
         while (target && !target->HasAttribute("data-help")) target = target->GetParentNode();
         if (target) text = target->HasAttribute("data-card") ? "card:" + target->GetAttribute<Rml::String>("data-card", "") :
             target->GetAttribute<Rml::String>("data-help", "");
-        if (target == &element("map") && !focusHelp && !hoveredRegion_.empty() && session_.displayed()) {
+        // The Crossroads reading already supplies the targeting instruction.
+        if (target == &element("map") && lifeModal_ == "world" && !focusHelp) text.clear();
+        else if (target == &element("map") && !focusHelp && !hoveredRegion_.empty() && session_.displayed()) {
             const auto& regions = session_.displayed()->regions;
             const auto region = std::ranges::find(regions, hoveredRegion_, &Region::id);
             if (region != regions.end()) {
@@ -95,7 +97,7 @@ void View::refreshHelp()
                 text += " · ";
                 text += labels[static_cast<std::size_t>(region->holder)];
                 if (region->hasSite) text += " · " + std::to_string(std::llround(region->population)) + " residents";
-                if (region->stage) text += " · " + region->stage->summary();
+                if (region->stage) text += " · " + region->stage->destination();
             }
         }
     }
@@ -299,7 +301,7 @@ void View::returnLive()
     if (!session_.previewing()) return;
     selection_.destination.reset();
     session_.live();
-    notify(session_.liveSnapshot()->terminal ? "Returned to the end." : "Returned to Present.");
+    // The persistent Present control and time state acknowledge the return.
 }
 
 bool View::back()
@@ -1049,6 +1051,12 @@ void View::activate(Rml::Element& control)
     }
     if (op == "realm-close" || op == "realm-toggle") {
         showRealmBoard(op == "realm-toggle" && !realmOpen_);
+    } else if (op == "atlas-growth") {
+        if (!lifeOpen_ && !id.empty() && !session_.opening()) {
+            selectRegion(id);
+            settlementTab_ = SettlementTab::overview;
+            settlementDirty_ = restoreStageAdvance_ = true;
+        }
     } else if (op == "coming-dark") {
         if (session_.displayed() && !session_.opening()) {
             if (element("coming-dark").IsClassSet("summary-collapsed")) toggleComingDarkSummary();
@@ -1076,6 +1084,12 @@ void View::activate(Rml::Element& control)
     else if (op == "title") returnToTitle();
     else if (op == "back-slots") shell_.backFromSlots();
     else if (op == "retry-save") shell_.retrySave();
+    else if (op == "title-setup" && shell_.screen() == Screen::title) {
+        auto& setup = element("title-setup");
+        const bool opened = !setup.IsClassSet("expanded");
+        setup.SetClass("expanded", opened);
+        control.SetAttribute("aria-expanded", opened ? "true" : "false");
+    }
     else if (op == "copy-diagnostics") shell_.copyDiagnostics();
     else if (op == "open-diagnostics") shell_.openDiagnosticsFolder();
     else if (op == "import" || op == "export") shell_.pickFile(SDL_GetRenderWindow(renderer_), op == "export");

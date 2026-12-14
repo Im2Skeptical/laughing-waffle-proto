@@ -29,7 +29,7 @@ void timeInspectionSmoke(Session& session, View& view, const SmokeFrame& frame);
 void checkScreenFit(View& view, std::string_view checkpoint);
 void regionalShellSmoke(Session&, View&, const SmokeFrame&, const SaveSlots&, bool fromTitle);
 #if WAFFLE_DEV_CASES
-void regionalLifeCaseSmoke(Session&, View&, const SmokeFrame&);
+void regionalCaseSmoke(Session&, View&, const SmokeFrame&);
 #endif
 void territorySmoke(Session& session, View& view, const SmokeFrame& frame, const SaveSlots& store,
                     const std::filesystem::path& fixture);

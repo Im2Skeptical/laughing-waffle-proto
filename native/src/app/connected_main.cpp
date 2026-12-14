@@ -846,8 +846,9 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
             check(surface && SDL_SavePNG(surface.get(), (options.capture + "/case.png").c_str()), SDL_GetError());
         }
         if (options.fitSmoke && !resumesDecision &&
-            (file.intent.panel == CasePanel::lifeDecision || file.intent.panel == CasePanel::lifeMap))
-            regionalLifeCaseSmoke(session, view, [&](const char* label) {
+            (file.intent.panel == CasePanel::lifeDecision || file.intent.panel == CasePanel::lifeMap ||
+                file.intent.panel == CasePanel::atlas))
+            regionalCaseSmoke(session, view, [&](const char* label) {
                 present();
                 if (!label) return;
                 checkScreenFit(view, label);

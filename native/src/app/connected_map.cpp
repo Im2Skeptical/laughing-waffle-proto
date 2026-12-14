@@ -319,8 +319,9 @@ RegionalMap::Territory RegionalMap::blend(const Territory& from, const Territory
         std::lerp(from.presence, to.presence, t), std::lerp(from.creep, to.creep, t), std::lerp(from.market, to.market, t)};
     // The viewed second owns milestones, even mid-transition or when scrubbing back.
     result.stage = to.stage;
-    result.ruined = to.ruined;
-    result.unrest = to.unrest;
+    result.development = std::lerp(from.development, to.development, t);
+    result.ruin = std::lerp(from.ruin, to.ruin, t);
+    result.unrest = std::lerp(from.unrest, to.unrest, t);
     for (std::size_t i = 0; i < result.ownership.size(); ++i)
         result.ownership[i] = std::lerp(from.ownership[i], to.ownership[i], t);
     return result;
@@ -357,13 +358,12 @@ void RegionalMap::updateInk(const Snapshot& snapshot, Display display)
             region.holder == Holder::neutral ? 0.f : creep ? .19f : .135f, footprint,
             region.hasSite || creep ? 1.f : 0.f, creep ? 1.f : 0.f, region.holder == Holder::neutral ? 1.f : 0.f});
         ink.ownership[holder] = 1;
-        // Unclaimed hamlets keep the local biome's market buildings. A claimed
-        // holding, advanced site or ruin carries its stage silhouette.
-        if (region.stage && region.hasSite && (region.ruin || (region.crown == CrownRank::none &&
-                (region.holder == Holder::player || region.stage->rank > 0 || region.unrestFraction > 0)))) {
+        if (region.stage && region.hasSite && (region.ruin || region.crown == CrownRank::none)) {
             ink.stage = static_cast<int>(region.stage->rank);
-            ink.ruined = region.ruin;
-            ink.unrest = !region.ruin && region.unrestFraction > 0;
+            ink.development = static_cast<float>(ink.stage);
+            ink.ruin = region.ruin ? 1.f : 0.f;
+            ink.unrest = region.ruin || region.unrestFraction <= 0 ? 0.f :
+                .65f + .35f * static_cast<float>(region.unrestFraction);
         }
     }
     incomingRoads_.clear();
@@ -488,22 +488,56 @@ void RegionalMap::sprite(const MapRect& source, SDL_FPoint lo, SDL_FPoint hi, fl
     buildings_.insert(buildings_.end(), {a, b, c, c, b, d});
 }
 
+// A settlement is planted once. The market, mill, new precinct and gate
+// share their feet across live play, jump previews and reverse scrubbing.
+// Population fills the outer plots without scaling the existing architecture.
+void RegionalMap::districts(SDL_FRect area, std::size_t index, Point anchor, const Territory& site)
+{
+    const auto& plan = baked_->sites[index];
+    auto centre = project(anchor, area);
+    const float unit = area.w * camera_.zoom * .00069f * (.89f + .11f * static_cast<float>(plan.unit));
+    centre.y -= unit * 7.f;
+    const float direction = plan.westBank ? -1.f : 1.f;
+    const float opacity = site.presence * (1.f - site.creep);
+    const auto fade = [](float x) { return std::clamp(x, 0.f, 1.f); };
+    const auto inhabited = 1.f - site.ruin;
+    const auto outer = fade((site.scale - 4.6f) / 1.5f);
+    const auto village = fade(site.development);
+    const auto town = fade(site.development - 1.f);
+    const auto city = fade(site.development - 2.f);
+    const auto plant = [&](MapRect frame, float x, float y, float w, float alpha, float ratio = 0.f) {
+        if (alpha <= 0 || !frame.w) return;
+        const float left = centre.x + (x * direction - w * .5f) * unit;
+        const float foot = centre.y + y * unit;
+        const float h = w * (ratio > 0 ? ratio : static_cast<float>(frame.h) / frame.w);
+        sprite(frame, {left, foot - h * unit}, {left + w * unit, foot}, alpha * opacity);
+    };
+    plant(plan.pair, -17, -4, 24, inhabited);
+    plant(plan.pair, 21, -6, 22, outer * inhabited);
+    plant(plan.spire, -18, -1, 52, city * inhabited, 1.30f);
+    plant(plan.pair, -26, 6, 27, village * inhabited);
+    plant(plan.works, 19, 1, 40, village * inhabited, 1.02f);
+    plant(plan.hall, -3, 5, 33, inhabited);
+    plant(plan.hall, -17, 10, 15, inhabited);
+    plant(plan.pair, 11, 11, 22, outer * inhabited);
+    plant(plan.pair, 27, 8, 19, village * outer * inhabited);
+    plant(plan.pair, -35, 12, 22, town * outer * inhabited);
+    plant(plan.rampart, -23, 12, 48, town * inhabited, .68f);
+    plant(plan.rampart, 22, 12, 48, town * inhabited, .68f);
+    plant(plan.rampart, -3, 22, 56, town * inhabited, .68f);
+    if (site.ruin > 0)
+        plant(art_->towns.frame("ruins" + std::to_string(site.stage)), 0, 13, 59.f + 8.f * site.stage, site.ruin);
+    if (site.unrest > 0)
+        plant(art_->towns.frame("unrest"), 3, -3, 68, site.unrest);
+}
+
 void RegionalMap::buildings(SDL_FRect area, std::size_t index, Point anchor,
     const Territory& territory)
 {
     if (!baked_) return;
     const auto& plan = baked_->sites[index];
     if (territory.stage >= 0 && territory.creep < 1.f) {
-        const auto& frame = art_->towns.frame((territory.ruined ? "ruins" : "sites") + std::to_string(territory.stage));
-        const auto p = project(anchor, area);
-        const float vitality = territory.ruined ? .86f : std::clamp(territory.scale / 7.f, .68f, 1.13f);
-        const float width = area.w * camera_.zoom * (.058f + .011f * territory.stage) * vitality;
-        const float height = width * frame.h / frame.w;
-        const float alpha = territory.presence * (1.f - territory.creep);
-        sprite(frame, {p.x - width / 2, p.y - .82f * height}, {p.x + width / 2, p.y + .18f * height}, alpha);
-        if (territory.unrest)
-            sprite(art_->towns.frame("unrest"), {p.x - .46f * width, p.y - 1.24f * height},
-                {p.x + .58f * width, p.y - .2f * height}, alpha);
+        districts(area, index, anchor, territory);
     } else if (territory.creep < 1.f && !plan.buildings.empty()) {
         const auto alpha = territory.presence * (1.f - territory.creep);
         for (const auto& piece : plan.buildings) {
@@ -819,7 +853,7 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
         if (baked_) {
             const auto& site = baked_->sites[i];
             const float alpha = region.presence * (1.f - region.creep);
-            if (region.stage < 0 && alpha > 0 && !site.buildings.empty()) {
+            if (alpha > 0 && !site.buildings.empty()) {
                 const auto wetland = snapshot.regions[i].biome == 5;
                 const SDL_FColor paving = wetland ? SDL_FColor{.53f, .46f, .40f, alpha * .56f}
                     : SDL_FColor{.68f, .60f, .46f, alpha * .56f};

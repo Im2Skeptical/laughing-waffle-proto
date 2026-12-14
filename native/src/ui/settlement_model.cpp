@@ -195,7 +195,12 @@ SettlementOverview overview(const RuntimeState& state, const Region& region, con
             overflow > 0, region.housing > 0 ? region.population / region.housing : (overflow > 0 ? 1. : 0.)});
     result.economy.push_back({"currency", "Currency", units(region.currency), ""});
 
-    struct StockGroup { std::string traits, sources; double local{}, linked{}; };
+    struct StockGroup {
+        std::string traits, sources;
+        double local{}, linked{};
+        std::optional<RegionId> supplier;
+        bool several{};
+    };
     std::vector<StockGroup> groups;
     const auto groupFor = [&](auto traits) -> StockGroup& {
         std::vector<std::string_view> tags;
@@ -241,7 +246,11 @@ SettlementOverview overview(const RuntimeState& state, const Region& region, con
         if (!source.practice) continue;
         auto& group = groupFor(source.traits);
         if (source.region == site.regionId) group.local += source.remaining;
-        else group.linked += source.remaining;
+        else if (source.remaining > 0) {
+            group.linked += source.remaining;
+            if (group.supplier && group.supplier != source.region) group.several = true;
+            group.supplier = source.region;
+        }
         addProvider(group, source.region, source.practice, source.remaining);
     }
     for (const auto index : local.practiceSlots.slots) {
@@ -254,7 +263,12 @@ SettlementOverview overview(const RuntimeState& state, const Region& region, con
     std::ranges::sort(groups, {}, &StockGroup::traits);
     for (auto& group : groups) {
         const auto available = group.local + group.linked;
-        const auto detail = units(group.local) + " local · " + units(group.linked) + " linked";
+        auto detail = units(group.local) + " local · " + units(group.linked) + " linked";
+        if (region.stage && !group.several) {
+            if (!group.supplier) detail = group.local ? "Stored here" : "No stock";
+            else if (!group.local) detail = units(group.linked) + " from " +
+                std::string(state.topology->region_name(*group.supplier));
+        }
         result.economy.push_back({"stock-" + group.traits, group.traits, units(available), detail, false, {},
             std::move(group.sources)});
     }
@@ -921,9 +935,9 @@ SettlementReading readSettlement(const RuntimeState& state, const Region& region
         auto& advance = result.advance.emplace();
         if (rank < regional::settings.size()) {
             const auto& next = regional::settings[rank];
-            constexpr std::array tiers{"Bronze", "Silver", "Gold", "Diamond"};
+            const auto& goal = developmentSteps()[rank];
             advance.next = next.name;
-            advance.benefits = units(next.cap) + " cap · " + units(next.slots) + " slots · " + tiers[rank];
+            advance.benefits = "Practice slot " + units(goal.slots) + " · " + goal.tier + " offers · Cap " + units(goal.cap);
             advance.threshold = next.threshold;
             advance.streak = stage.needStreak;
             advance.moons = regional::advance_moons;
@@ -945,8 +959,13 @@ SettlementReading readSettlement(const RuntimeState& state, const Region& region
                 const bool supplied = supply.required && supply.supplied >= amount;
                 const bool available = supplied || !suppliers.empty();
                 Reading reading{{}, std::string(regional::need_names[i]),
-                    supplied ? "Supplied" : available ? "Short" : "Unavailable", {}, !supplied};
-                if (!meal && available) reading.value += " " + demand(supply.supplied, amount);
+                    supplied ? "Met" : !supply.required ? "Not tested" : available ? "Short" : "Missing", {}, !supplied};
+                if (!meal) {
+                    if (supply.required) {
+                        reading.detail = demand(supply.supplied, amount);
+                        reading.value += " " + reading.detail;
+                    } else reading.value = "Needs " + units(amount) + " · untested";
+                }
                 for (const auto supplier : suppliers) {
                     if (!reading.sources.empty()) reading.sources += ", ";
                     reading.sources += state.topology->region_name(supplier);

@@ -1,16 +1,16 @@
 /* Browser text roles, mapped to native faces. Lato upright figures are tabular. */
 body {
   --text-display: Titling;
-  --text-narrative: Georgia;
-  --text-ui: Lato;
-  --text-numeric: Lato;
+  --text-narrative: Book;
+  --text-ui: Book;
+  --text-numeric: Book;
   --text-muted: #c7bda7;
   color: #f0e3c8; font-family: var(--text-narrative); font-size: 15dp;
 }
 div, h1, h2, p { display: block; margin: 0; }
-/* The browser sets headings, and any text from 16dp or bold short text from
-   13dp, in Libron small caps (text-style-policy.js). Titling is that face. */
-h1, h2, h3, .titling { font-family: var(--text-display); font-weight: bold; }
+/* Reserve small capitals for the largest headings. */
+h3 { font-family: var(--text-ui); font-weight: bold; }
+h1, h2, .titling { font-family: var(--text-display); font-weight: bold; }
 h1 { font-size: 26dp; color: #fae9c3; }
 h2 { font-size: 21dp; color: #fae9c3; }
 .quiet { color: var(--text-muted); font-size: 13dp; }

@@ -110,8 +110,8 @@ float eased(Uint64 now, Uint64 start)
 unsigned layoutFlags(const CrestReading& row, bool selected)
 {
     return static_cast<unsigned>(row.town) | (row.monster.has_value() << 1) | (row.held << 2) | (row.income << 3) |
-        (row.crown << 4) | (row.unrestYears.has_value() << 5) |
-        (selected && row.town ? static_cast<unsigned>(std::max(minimumStockSlots, row.stock.size())) << 6 : 0);
+        (row.crown << 4) | (row.unrestYears.has_value() << 5) | ((row.workers <= 1) << 6) |
+        (selected && row.town ? static_cast<unsigned>(std::max(minimumStockSlots, row.stock.size())) << 7 : 0);
 }
 
 }
@@ -158,7 +158,8 @@ void CrestLayer::position(const RegionalMap& map, SDL_FRect area, const Snapshot
     for (std::size_t i = 0; i < rows.size(); ++i) layout_[i] = layoutFlags(rows[i], i == chosen);
     const auto below = [&](std::size_t index, float width, float height, float padding = 0) {
         const auto point = map.project(shapes[index].label, area);
-        const auto y = point.y + std::max(9.f, area.h * .028f);
+        const float foot = snapshot.regions[index].stage ? area.w * map.camera_.zoom * .0085f : 0.f;
+        const auto y = point.y + std::max({9.f, area.h * .028f, foot});
         return SDL_FRect{point.x - (width / 2 + padding) * scale_, y,
             (width + 2 * padding) * scale_, (height + padding) * scale_};
     };
@@ -173,9 +174,15 @@ void CrestLayer::position(const RegionalMap& map, SDL_FRect area, const Snapshot
     const auto put = [&](std::size_t i, bool full, bool pinned) {
         const auto& row = rows[i];
         if (!row.monster && (economic || (unrestOverlay && row.unrestYears))) return;
+        // Reserve the wide atlas for decisions. A distant one-worker hamlet
+        // still has its painted roof and discloses its crest on focus or zoom.
+        if (snapshot.regions[i].stage && !full && !pinned && !row.income &&
+            !row.crown && !row.monster && !row.unrestYears && row.workers <= 1 &&
+            map.camera_.zoom < 1.25f && snapshot.regions[i].id != hovered) return;
         full = full || row.unrestYears.has_value();
         auto box = row.monster ? below(i, 84, 39) : full ? below(i, crestWidth, crestHeight) :
-            below(i, row.income ? 118.f : 56.f, row.crown ? 57.f : 39.f);
+            below(i, (row.income ? 118.f : 56.f) + (snapshot.regions[i].stage ? 32.f : 0.f),
+                row.crown ? 57.f : 39.f);
         if (pinned && box.w <= space.w && box.h <= space.h) {
             box.x = std::clamp(box.x, space.x, space.x + space.w - box.w);
             box.y = std::clamp(box.y, space.y, space.y + space.h - box.h);
@@ -233,8 +240,8 @@ void CrestLayer::addTargets(const Placement& placement, const CrestReading& row)
         add(69, 38, 81, 38, Part::prestige);
         if (row.crown) add(std::clamp(13.f + 124.f * static_cast<float>(row.minimumShare) - 17, 0.f, 116.f), 0, 34, 17, Part::crown);
     } else {
-        add(0, row.crown ? 16.f : 0.f, row.income ? 56.f : box.w / scale_, 39, Part::workers);
-        if (row.income) add(54, 0, 64, 39, Part::prestige);
+        add(0, row.crown ? 16.f : 0.f, box.w / scale_ - (row.income ? 62.f : 0.f), 39, Part::workers);
+        if (row.income) add(box.w / scale_ - 64, 0, 64, 39, Part::prestige);
         if (row.crown) add(0, 0, box.w / scale_, 18, Part::crown);
     }
 }
@@ -269,7 +276,7 @@ std::string CrestLayer::help(const Snapshot& snapshot, const Target& target) con
     const auto residents = std::accumulate(row.allegiance.begin(), row.allegiance.end(), 0.);
     switch (target.part) {
     case Part::workers:
-        return region.name + " · Workers. " + amount(residents) + " residents, " + amount(row.workers) +
+        return region.name + (region.stage ? " · " + region.stage->destination() : "") + " · Workers. " + amount(residents) + " residents, " + amount(row.workers) +
             " workers. " + amount(row.assigned) + " assigned, " + amount(row.workers - row.assigned) + " unused.";
     case Part::prestige:
         return (row.income ? std::string("Territorial Prestige. ") + amount(row.prestige) +
@@ -474,8 +481,17 @@ void CrestLayer::crest(const Placement& placement, const CrestReading& row, cons
     quad(rect(10, workerY - 8, 7, 7), paper);
     polygon(std::array{point(10, workerY + 1), point(17, workerY + 1), point(20, workerY + 10), point(7, workerY + 10)}, paper);
     number(amount(std::round(value.workers), 0), full ? 41.f : 35.f, workerY, 26, full ? 43.f : 30.f, paper);
+    if (region.stage) {
+        const auto x = full ? 9.f : 56.f;
+        const auto base = full ? 67.f : workerY + 10;
+        for (unsigned i = 0; i < 4; ++i) {
+            const float h = full ? 2.f + i * 1.6f : 7.f + i * 4.6f;
+            quad(rect(x + i * (full ? 12.f : 6.f), base - h, full ? 10.f : 4.f, h),
+                region.stage->rank >= i ? gold : tint(board, paper, .24f));
+        }
+    }
     if (full || row.income) {
-        const float x = full ? 70.f : 53.f;
+        const float x = full ? 70.f : width - 65.f;
         lower(x, width - x - 6, row.income ? tint(gold, paper, .1f) : tint(board, smoke, .14f));
         icon("prestige", rect(x + 2, workerY - 13, 26, 26), row.income ? ink : smoke);
         number((row.income ? "+" : "") + amount(std::round(value.prestige), 0), (x + width) / 2 + 8,

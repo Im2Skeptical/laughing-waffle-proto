@@ -21,7 +21,7 @@
 <div id="run-strip" role="group" aria-label="Civilization survival and viewed time">
   <div class="run-reading" id="run-calendar"><div id="run-year"></div><div id="run-season" class="quiet"></div></div>
   <button class="run-reading" id="run-outcome" data-op="run-outcome" aria-haspopup="dialog">
-    <span id="run-cause"></span><span id="run-loss-year" class="quiet"></span>
+    <span id="run-loss-year"></span><span id="run-cause" class="quiet"></span>
   </button>
   <button class="run-reading" id="run-tenures" data-op="graph-tenure" data-help="Focus the viewed Vassal tenure.">
     <div id="run-tenure-count"></div><div id="run-best" class="quiet"></div>
@@ -59,6 +59,7 @@
       <div id="chaos-details"></div>
     </div>
   </div>
+  <button id="atlas-growth" class="button" data-op="atlas-growth" aria-haspopup="dialog"></button>
   <div id="committed-feedback" role="status"></div>
 </div>
 <!-- mount:settlement -->
@@ -128,6 +129,7 @@
   <div id="run-controls" role="slider" aria-label="Time lever" aria-valuemin="-4" aria-valuemax="4" aria-valuenow="0"
     data-help="Push up to play, pull down to rewind. Release near the centre to hold. Arrow keys step the notches.">
     <div id="run-lever-slot"></div>
+    <span class="lever-word forward">Play</span><span class="lever-word backward">Back</span>
     <div class="run-lever-notch" style="top: 34.1%;"></div>
     <div class="run-lever-notch centre" style="top: 50%;"></div>
     <div class="run-lever-notch" style="top: 65.9%;"></div>

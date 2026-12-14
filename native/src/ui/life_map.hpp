@@ -117,6 +117,7 @@ struct ShopItem {
     std::string kind, mode, piece;
     std::string tier;
     ShopCost price;
+    std::string blockedLabel;
 };
 
 struct ShopPiece {
@@ -127,7 +128,8 @@ struct ShopPiece {
 };
 
 struct ShopReading {
-    std::string region, funds, total, stage;
+    std::string region, funds, total;
+    std::optional<RegionalStage> stage;
     std::vector<ShopItem> offers, staged;
     std::vector<std::string> cells;
     std::vector<ShopPiece> practices, discarded, structures, demolished;
@@ -135,7 +137,7 @@ struct ShopReading {
     bool changed{};
     std::optional<RealmBoard> realm;
     std::optional<std::size_t> stagedMandate;
-    std::string replacementPrice;
+    std::string replacementPrice, installation, replacement;
     ShopCost checkoutPrice;
 };
 

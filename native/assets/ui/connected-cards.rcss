@@ -63,7 +63,7 @@
 .rr-inactive { color: #e2ad8c; }
 .rr-cost-line { margin: 0 0 4dp; color: #ffb797; }
 .rr-icon { display: inline-block; vertical-align: middle; width: 1.25em; height: 1.25em; margin-right: 5dp; }
-.rr-flavour { padding: 8dp 12dp 9dp; font-family: var(--text-narrative); font-style: italic; font-size: .8em; line-height: 1.35em;
+.rr-flavour { padding: 8dp 12dp 9dp; font-family: var(--text-narrative); font-size: .8em; line-height: 1.35em;
     color: #c4b9a2; background-color: #131b1e; border-top: 1dp #454742; }
 .term-link { text-decoration: underline; cursor: pointer; tab-index: auto; }
 .term-link:hover, .term-link:focus-visible { color: #fbdda2; }

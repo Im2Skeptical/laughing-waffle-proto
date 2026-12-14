@@ -20,10 +20,6 @@
 #settlement-head { padding-right: 27dp; }
 .settlement-identity { display: flex; gap: 4dp; align-items: center; min-width: 0; }
 .settlement-selected:not(.settlement-screen) .settlement-identity { margin-right: 108dp; }
-.regional-stages.settlement-selected:not(.settlement-screen) .settlement-identity { margin-right: 138dp; }
-.stage-advance-button { position: absolute; top: 19dp; right: 29dp; height: 18dp; min-height: 0;
-  padding: 0 5dp; line-height: 16dp; font-size: 11dp; color: #f1cb87; }
-.settlement-screen .stage-advance-button { right: 6dp; top: 3dp; height: 23dp; line-height: 20dp; font-size: 12dp; }
 .stage-need { display: flex; gap: 7dp; padding: 3dp 0; border-top: 1dp #524936; }
 .stage-need > strong { width: 23%; }
 .stage-need > span { flex: 1; min-width: 0; color: #c8daa3; }
@@ -218,7 +214,9 @@
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) #map { visibility: hidden; }
 .settlement-screen:not(.life-open) #atlas-totals,
 .settlement-screen:not(.life-open) #research-hud { display: none; }
-.settlement-screen:not(.life-open) #run-strip { left: 9.8%; width: 33.4%; }
+.settlement-screen:not(.life-open) #run-strip { left: 9.8%; width: 41.6%; }
+/* The dedicated settlement clock shows the viewed second and mode. */
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) #time-state { visibility: hidden; }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) #panel {
   left: 2%; right: 2%; bottom: 25.2%; padding: 0; overflow: visible;
   background-color: #101619; border: 0;
@@ -237,13 +235,13 @@
   font-size: 14dp; line-height: 16dp;
 }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-location {
-  font-size: 9dp; line-height: 10dp;
+  font-size: 11dp; line-height: 12dp;
 }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-step {
   width: 11%; min-width: 22dp; height: 100%; line-height: 1; min-height: 0; box-sizing: border-box;
 }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-tabs {
-  position: absolute; left: 53.3%; width: 16.7%; top: 17%; height: 72%; margin: 0;
+  position: absolute; left: 60.5%; width: 19.4%; top: 11%; height: 84%; margin: 0;
 }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-tab {
   height: 100%; line-height: 1; box-sizing: border-box; font-size: 12dp;
