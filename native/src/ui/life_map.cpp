@@ -716,6 +716,40 @@ void readEvents(LifeReading& view, const RuntimeState& state, const Vassal& acto
     std::ranges::reverse(view.events);
 }
 
+// Compare the accepted inventory to the preceding one. A full-bag swap
+// changes three objects and only one of them is a new relic.
+void describeRelicChange(LifeResolution& recap, const RuntimeState& before, const Vassal& actor,
+    const RuntimeState& accepted, const Vassal& after)
+{
+    const auto& previous = read(before, actor.heirlooms);
+    const auto& current = read(accepted, after.heirlooms);
+    const auto contains = [](const auto& slots, const auto& item) {
+        return std::ranges::any_of(slots, [&](const auto& slot) { return slot && slot->instanceId == item.instanceId; });
+    };
+    std::string changes;
+    for (const auto& item : current.equipped) {
+        if (!item || contains(previous.equipped, *item)) continue;
+        recap.acquired = readHeirloom(accepted, item->definitionId, &*item);
+        recap.result = "Equipped " + relicLabel(accepted, item->definitionId);
+    }
+    for (const auto& item : current.carry) {
+        if (!item || contains(previous.carry, *item)) continue;
+        const auto name = relicLabel(accepted, item->definitionId);
+        if (contains(previous.equipped, *item)) changes = "Moved " + name + " to the bag";
+        else {
+            recap.acquired = readHeirloom(accepted, item->definitionId, &*item);
+            recap.acquired->effect = "Stored in the bag. Equip it to gain its effect.";
+            recap.result = "Added " + name + " to the bag";
+        }
+    }
+    for (const auto& item : previous.carry) {
+        if (!item || contains(current.carry, *item) || contains(current.equipped, *item)) continue;
+        if (!changes.empty()) changes += " · ";
+        changes += "Discarded " + relicLabel(before, item->definitionId);
+    }
+    if (!changes.empty()) recap.events.push_back(std::move(changes));
+}
+
 LifeMoment moment(const RuntimeState& state, const Vassal& actor)
 {
     const auto seasons = state.tables.view(state.hot.seasons);
@@ -806,6 +840,17 @@ LifeResolution readLifeResolution(const RuntimeState& before, const RuntimeState
         .region = settlementName(accepted, region),
         .before = moment(before, actor), .delve = delve, .resumed = resumed, .atlas = atlas,
         .start = static_cast<Second>(start), .node = std::string(before.name(*nodeId))};
+    if (command == "vassalConfirmLifeNode" && !after.endedReason && !resumed) {
+        if (active != nodes.end() && active->second.family == "relic")
+            describeRelicChange(resolution, before, actor, accepted, after);
+        if (resolution.result.empty() && active != nodes.end() && active->second.family == "relic") {
+            const auto& decision = active->second;
+            const auto option = std::ranges::find(decision.options, decision.selectedOptionId.value_or(""),
+                &sim::browser::LifeMapOption::id);
+            if (option != decision.options.end() && option->definitionId && !option->emptyRelic.value_or(false))
+                resolution.result = "Declined " + relicLabel(accepted, *option->definitionId);
+        }
+    }
     if (!pending && (after.endedReason || !after.lifeMap.currentNodeId || (accepted.hot.runStatus && accepted.hot.runStatus->complete)))
         finishLifeResolution(resolution, accepted);
     return resolution;

@@ -3661,6 +3661,13 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
             expect(name + "-expected", Value(journal));
             if (const auto* recap = session.lifeResolution(); recap && recap->ready) {
                 require(view.document_->QuerySelector(".vassal-recap") != nullptr, "Resolved decision has no recap");
+                if (name == "relic-comparison" || name == "relic-full-bag") {
+                    const auto receipt = control(".vassal-recap").GetInnerRML();
+                    require(receipt.find("Equipped Scholar") != std::string::npos &&
+                        receipt.find("Moved Fox Mask to the bag") != std::string::npos &&
+                        (name != "relic-full-bag" || receipt.find("Discarded Tutor") != std::string::npos),
+                        "Relic recap lost the installed, moved or discarded item");
+                }
                 require(view.recapPassage_ && view.recapPassage_->span.start == recap->start &&
                     view.recapPassage_->span.end == recap->after.second && !view.decisionClose_ &&
                     view.recapPassage_->pose.second == (reducedRecap ? recap->after.second : recap->start) &&

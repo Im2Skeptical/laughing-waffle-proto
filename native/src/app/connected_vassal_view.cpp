@@ -757,8 +757,17 @@ std::string lifeRecap(const LifeResolution& recap, const std::array<Second, 4>& 
     constexpr std::string_view arrow = "<span class=\"recap-arrow\"><span class=\"arrow-shaft\"></span><span class=\"arrow-head\"></span></span>";
     constexpr std::string_view studs = "<span class=\"left\"></span><span class=\"right\"></span></span>";
     constexpr std::array<std::array<std::string_view, 2>, 3> cells{{{"year", "Year"}, {"moon", "Moon"}, {"phase", "Phase"}}};
-    std::string html = "<div class=\"vassal-recap\"><div id=\"recap-clock-face\" class=\"recap-wheel\"></div>"
-        "<div id=\"recap-clock-readings\" class=\"recap-calendar\">";
+    const bool award = recap.acquired && !recap.ended;
+    std::string html = award ? "<div class=\"vassal-recap receipt\"><div class=\"recap-award\">" :
+        "<div class=\"vassal-recap\">";
+    html += "<div id=\"recap-clock-face\" class=\"recap-wheel\"></div>";
+    if (award) {
+        const auto& item = *recap.acquired;
+        html += relicArt(item.id, "relic-object") + "<div class=\"recap-award-copy\"><strong>" +
+            escape(recap.result) + "</strong><p>" + escape(item.rarity) + " · " +
+            escape(item.effect) + "</p></div></div>";
+    }
+    html += "<div id=\"recap-clock-readings\" class=\"recap-calendar\">";
     for (std::size_t i = 0; i < cells.size(); ++i) {
         html += "<div class=\"recap-tile" + std::string(before[i] != after[i] ? " changed" : "") + "\">" +
             "<span class=\"recap-rivets\">" + std::string(studs) + "<span class=\"recap-rivets lower\">" + std::string(studs) +
@@ -780,8 +789,9 @@ std::string lifeRecap(const LifeResolution& recap, const std::array<Second, 4>& 
     }
     std::string events;
     for (const auto& line : recap.events) events += "<p class=\"gold\">" + escape(line) + "</p>";
-    return html + "<p class=\"recap-result quiet\">" + (recap.delve ? "Delve time · " : "") + escape(recap.title) + " · " +
-        escape(recap.result) + "</p>" + events +
+    if (!award) html += "<p class=\"recap-result quiet\">" + std::string(recap.delve ? "Delve time · " : "") +
+        escape(recap.title) + " · " + escape(recap.result) + "</p>";
+    return html + events +
         (recap.resumed ? "<p class=\"quiet\">Changes since the saved resolution.</p>" : "") + "</div>";
 }
 

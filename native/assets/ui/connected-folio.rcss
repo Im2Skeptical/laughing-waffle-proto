@@ -673,6 +673,17 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
   background-color: #54321c; border-color: #efbf69; color: #fff1cb;
 }
 
+
+/* The elapsed clock and awarded relic share one ledge. The move or loss
+   below the readings is separate from the new item's permanent effect. */
+.recap-award { height: 86dp; display: flex; gap: 10dp; align-items: center; padding: 0 3dp; }
+.recap-award .recap-wheel { width: 83dp; height: 83dp; flex: none; margin: 0; }
+.recap-award .relic-object { width: 62dp; height: 62dp; flex: none; }
+.recap-award-copy { flex: 1; min-width: 0; color: #f2dba8; }
+.recap-award-copy strong { font-size: 17dp; color: #ffdd90; }
+.recap-award-copy p { font-size: 14dp; line-height: 1.12; color: #e3cfb1; }
+.vassal-recap.receipt p.gold { text-align: center; margin: 5dp 0 0; color: #f7d396; font-size: 14dp; }
+
 /* One counter for offers, worn relics and the bag. Reserve the entire
    portrait and nameplate silhouette above the first row on Pixel. */
 #layout-overlay #life-overlay.relic-decision #life-tableau,

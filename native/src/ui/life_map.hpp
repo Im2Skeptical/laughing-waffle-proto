@@ -82,6 +82,7 @@ struct LifeResolution {
     Second start{};
     std::string node;
     std::vector<std::string> events;
+    std::optional<HeirloomReading> acquired;
 };
 
 enum class NodeStatus { locked, available, current, completed };
