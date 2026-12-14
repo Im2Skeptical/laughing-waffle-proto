@@ -2,9 +2,24 @@
 
 ## Handoff
 
-**15 Dec 2026 · Overnight Pixel pass · 06:50 emulator pass complete, unclaimed on `t3/polish-native-strategy-ux`**
-Repair Atlas detail and scale, inspect relic decisions and iterate on landscape UI.
-The isolated Pixel 6 Pro emulator pass is complete. Full verification and release remain with the 08:00 pass.
+**15 Dec 2026 · Overnight Pixel pass · Regional Stages ready for local playtest, unclaimed on `t3/polish-native-strategy-ux`**
+
+- Windows full verification passed 100/100 with no skips on the overnight
+  game sources at `91f95a07`. Both compilers passed 71 CTests each,
+  153 step comparisons and 34 replay journals. Three forecasts matched
+  through second 32000. See
+  `artifacts/verify-native/20261214T210038589Z-55382b2a/summary.json`.
+  The release handoff changes this document only. Final revision, package
+  checks, LAN downloads and captures are indexed in
+  `artifacts/ux/night/STATUS.md` in the playtest checkout.
+- The Android 14 x86_64 Pixel 6 Pro emulator held the same detail in
+  all three reference patches across 39 painted samples of a cold launch.
+  Physical Pixel performance and the reported drop after the first frame
+  still need a hardware check. Install **Laughing Waffle Dev** from the
+  LAN page and use **Open on phone** beside `atlas-villages` and
+  `relic-comparison`. Compare the first painted map with the idle map,
+  then test zoom, the return from Town to Village and Brooch selection.
+  For a regular saved run, start a new game in the Player app.
 
 - Atlas test on a Pixel 6 Pro landscape viewport (3120×1440, 145 px inset).
   Open `atlas-villages` at 777 s, zoom and reset, then switch through
@@ -17,7 +32,7 @@ The isolated Pixel 6 Pro emulator pass is complete. Full verification and releas
   can request the dense map while retaining the existing one. The occupation
   layer only stores rows around the playable polygons. Each site gets a
   fixed, terrain-fitted plan for all stages. The two new sheets and prompts
-  are recorded in `docs/illustrated-realm.json`. Case captures read before
+  are recorded in `native/docs/illustrated-realm.json`. Case captures read before
   the buffer swap so rapid changes are visible on the right frame.
 - Five alternating 600-frame optimized Windows runs on the Pixel preset,
   Standard seed 42, vs ab56ab9e with shared assets. Median map texture
@@ -93,8 +108,8 @@ The isolated Pixel 6 Pro emulator pass is complete. Full verification and releas
   selects an installed card, discards and recovers it, and undoes both.
   See `artifacts/ux/regional/portrait14/pixel6pro/practice-shop/` for
   `market-discard.png` and `market-recover.png`. The same touch sequence
-  passed on 20:9 and 640×360. Android verification of these changes
-  belongs to the next device pass.
+  passed on 20:9 and 640×360. The Android emulator also exercised Undo
+  and placement in Practice Reform, then both prices in Court.
 - The 05:45 pass gives the ordinary Regional board a continuous skyline.
   The holding keeps its biome and landmarks as new buildings appear.
   Open `village-board` at 777 s, then `town-board` at 801 s. Compare the
@@ -125,8 +140,7 @@ The isolated Pixel 6 Pro emulator pass is complete. Full verification and releas
   All 15 Court checks in `domain13` passed. Test 32 Prestige against a
   30 Prestige installation and 40 Prestige replacement. At zero Prestige,
   tapping the price explains the shortfall and Leave Court stays enabled.
-  See `domain-funds14`. Device testing and release remain with the next
-  overnight passes.
+  See `domain-funds14`.
 - On the isolated Pixel 6 Pro emulator, a cold Atlas could show raw
   polygons before the map was painted. A second effect faded the ground
   in separately from the settlements. The illustrated opening now lasts
