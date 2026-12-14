@@ -29,7 +29,7 @@ struct LifeEffect {
 };
 
 struct HeirloomReading {
-    std::string id, label, rarity, effect, inheritance;
+    std::string id, label, rarity, effect, inheritance, condition;
 };
 
 struct LifeCost {
@@ -42,12 +42,14 @@ struct LifePreview {
     std::array<double, 3> time{};
     double prestigeCost{}, prestigeGain{};
     // The browser's card copy: a short reward line, or a stat's effect after the choice.
-    std::string summary, power;
+    std::string summary, power, monsterPressure, levelUpReward;
     // optionEffect's parts: the outcome lines of a simple personal choice.
     std::vector<std::string> outcomes;
     std::vector<LifeEffect> effects;
     std::vector<LifeCost> costs;
-    std::vector<std::string> risks, consequences;
+    struct Risk { std::string label; bool danger; };
+    std::vector<Risk> risks;
+    std::vector<std::string> consequences;
     std::optional<HeirloomReading> incoming, displaced;
 };
 
@@ -59,7 +61,8 @@ struct LifeChoice {
     std::optional<LifePreview> preview;
     struct RelicBagSwap {
         std::size_t equippedSlot;
-        HeirloomReading toCarry;
+        HeirloomReading equipped;
+        bool discardEquipped{};
     };
     std::optional<RelicBagSwap> relicBagSwap;
     enum class Destination { none, equip, carry, decline };

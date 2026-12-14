@@ -33,6 +33,31 @@ Repair Atlas detail and scale, inspect relic decisions and iterate on landscape 
   across three sizes, six additional worlds and four synthetic stage cases.
   Six further Pixel and compact checks passed after correcting the minimum
   physical gap between a pinned crest and its label.
+- Relics use a painted vault, one column each for offers, equipment and bag,
+  and a reversible destination before confirmation. A full bag now exposes
+  both legal discard paths. The displaced item can itself be discarded.
+  A carried item is inactive. A Crossroads reward uses the same view.
+  Age risk reads the simulator's fraction as a percentage. The search and
+  age rolls are separate. No changes to simulation, RNG, saves or replay.
+- Test on Pixel 6 Pro landscape. In the seed 11 Regional Stages Life
+  decision cases try the Hourglass at 207 s (prepared full inventory),
+  compare offers at 744 s, reopen the pending receipt at 777 s and look for
+  the equipped boots at 818 s. At 892 s the special offer quotes 35%
+  immediate risk and 2% at age 51. Minimize and return, change offers, use
+  Back, then confirm. Only the final action commits. The original two
+  second-zero relic fixtures were Standard and are archived separately.
+  In the Vassal smoke, try the twelve-item overflow and the out-of-order
+  successor picks. Confirm the visible slot labels and loss markers,
+  hold a row for its condition and use Return to vault before appointment.
+- Windows Quick passed all 31 checks, including 62 CTests, 153 step
+  comparisons and 34 replay journals. See
+  `artifacts/verify-native/20261214T172139312Z-f2a08363/summary.json`.
+  Then shortened the level-up wording. Repeated 82 Vassal and 32 Life
+  fit checks on Pixel, 20:9, desktop and compact. The two Life decisions
+  at 207 and 744 s replay to 355 and 818 s. The 892 s special search
+  can be fatal without advancing time. The separate 892 s Life Map case
+  starts at successor equipment. Android touch results are from the
+  isolated Pixel 6 Pro emulator. Physical hardware remains untested.
 
 **14 Dec 2026 · Illustrated realm on `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
 

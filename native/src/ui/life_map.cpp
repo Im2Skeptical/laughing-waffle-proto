@@ -132,10 +132,20 @@ HeirloomReading readHeirloom(const RuntimeState& state, std::string_view id, con
     if (item) {
         using enum sim::browser::InheritanceState;
         switch (item->inheritanceState) {
-        case sanctified: result.inheritance = "Sanctified · Survives this life and becomes Unmarked when inherited."; break;
-        case unmarked: result.inheritance = "Unmarked · Survives this life and becomes Fragile."; break;
-        case fragile: result.inheritance = "Fragile · 50% chance to break at the end of this life."; break;
+        case sanctified:
+            result.condition = "Sanctified";
+            result.inheritance = "Survives this life and becomes Unmarked when inherited.";
+            break;
+        case unmarked:
+            result.condition = "Unmarked";
+            result.inheritance = "Survives this life and becomes Fragile.";
+            break;
+        case fragile:
+            result.condition = "Fragile";
+            result.inheritance = "50% chance to break at the end of this life.";
+            break;
         }
+        result.inheritance = result.condition + " · " + result.inheritance;
         if (def->mandate && item->protectionSpent) result.effect = "Protection spent this life.";
     }
     return result;
@@ -276,10 +286,18 @@ LifePreview optionPreview(const RuntimeState& state, const Vassal& actor,
     if (option.foodCost.value_or(0)) preview.costs.push_back({"stock-food", decimal(*option.foodCost) + " Food"});
     if (option.classAction && option.classAction->currency.value_or(0))
         preview.costs.push_back({"stock-currency", decimal(*option.classAction->currency) + " Currency"});
-    if (option.risk) preview.risks.push_back("Encounter failure " + percent(*option.risk));
-    if (option.baseDanger || option.immediateDeathChance)
-        preview.risks.push_back("Immediate mortality " + percent(immediate_risk(state, actor, option) * 100));
-    preview.risks.push_back("Age roll at " + decimal(mortality.age) + " · " + percent(mortality.chance));
+    if (option.risk) preview.risks.push_back({"Encounter failure " + percent(*option.risk), *option.risk > 0});
+    if (option.baseDanger || option.immediateDeathChance) {
+        const auto risk = immediate_risk(state, actor, option);
+        preview.risks.push_back({"Immediate death risk " + percent(risk * 100), risk > 0});
+    }
+    preview.risks.push_back({"Age " + decimal(mortality.age) + " · " + percent(mortality.chance * 100) + " mortality", mortality.chance > 0});
+    if (option.effects) for (const auto& effect : *option.effects) {
+        const auto* pressure = std::get_if<sim::browser::PracticeEffectaddMonsterPressure>(&effect);
+        if (!pressure || pressure->amount == 0) continue;
+        preview.monsterPressure = "+" + decimal(pressure->amount);
+        preview.consequences.push_back(preview.monsterPressure + " Monster pressure");
+    }
     if (!selected) return preview;
     preview.effects.push_back({"Age", decimal(initialAge), decimal(mortality.age)});
 
@@ -313,8 +331,11 @@ LifePreview optionPreview(const RuntimeState& state, const Vassal& actor,
         decimal(std::max(0., account - price.prestige + delta) + gains.prestige)});
     preview.effects.push_back({"EXP", decimal(actor.developmentProgress) + "/10",
         decimal(std::fmod(exp, sim::vassal::development_threshold)) + "/10"});
-    if (exp >= sim::vassal::development_threshold)
-        preview.consequences.push_back(decimal(std::floor(exp / sim::vassal::development_threshold)) + " level-up choices on completion");
+    if (exp >= sim::vassal::development_threshold) {
+        const auto count = std::floor(exp / sim::vassal::development_threshold);
+        preview.levelUpReward = decimal(count) + (count == 1 ? " level-up choice" : " level-up choices");
+        preview.consequences.push_back(preview.levelUpReward + " on completion");
+    }
     preview.note = "Estimated on completion. Encounter rewards, Commission payouts and changes during elapsed time can affect the result.";
     if (encounter) preview.note = "Shows the time and spending for this encounter. Encounter rewards depend on the roll.";
     if (option.description) preview.consequences.push_back(*option.description);
@@ -359,9 +380,6 @@ LifePreview optionPreview(const RuntimeState& state, const Vassal& actor,
     }
     if (option.legacyStartingPrestigeBonus)
         preview.consequences.push_back("+" + decimal(*option.legacyStartingPrestigeBonus) + " successor Prestige");
-    if (option.effects) for (const auto& effect : *option.effects)
-        if (const auto* pressure = std::get_if<sim::browser::PracticeEffectaddMonsterPressure>(&effect))
-            preview.consequences.push_back("+" + decimal(pressure->amount) + " Monster pressure");
     return preview;
 }
 
@@ -407,6 +425,10 @@ void confirmChoice(LifeReading& view, const RuntimeState& state, const Vassal& a
             commands("Discard " + relicLabel(state, carried.definitionId), Destination::equip, std::move(swap), &carried,
                 LifeChoice::RelicBagSwap{i, readHeirloom(state, equipped.definitionId, &equipped)});
         }
+        // A full bag also permits giving up the displaced item itself.
+        acquire.emplace_back("discard", Value(Value::Object{{"location", Value("equipped")}, {"index", Value(double(i))}}));
+        commands("Discard " + relicLabel(state, equipped.definitionId), Destination::equip, std::move(acquire), &equipped,
+            LifeChoice::RelicBagSwap{i, readHeirloom(state, equipped.definitionId, &equipped), true});
     }
     if (roomToCarry) commands("Carry " + option.label, Destination::carry);
     else for (std::size_t i = 0; i < inventory.carry.size(); ++i)
@@ -669,6 +691,9 @@ void activeChoices(LifeReading& view, const RuntimeState& state, const Vassal& a
     view.atlasDecision = node.family == "crossroads" || node.campaign.has_value();
     if (node.campaign && node.campaign->lastResult) view.decisionDetail = node.campaign->lastResult->text;
     if (node.rewardAcquisition) {
+        // The encounter is over. Its reward uses the normal acquisition
+        // controls even when the original choice was made on the Atlas.
+        view.atlasDecision = false;
         view.decisionDetail = "Claim your reward: " + node.rewardAcquisition->label;
         confirmChoice(view, state, actor, node, *node.rewardAcquisition, actionable);
         return;
@@ -741,6 +766,10 @@ void describeRelicChange(LifeResolution& recap, const RuntimeState& before, cons
             recap.acquired->effect = "Stored in the bag. Equip it to gain its effect.";
             recap.result = "Added " + name + " to the bag";
         }
+    }
+    for (const auto& item : previous.equipped) {
+        if (!item || contains(current.equipped, *item) || contains(current.carry, *item)) continue;
+        changes = "Discarded " + relicLabel(before, item->definitionId);
     }
     for (const auto& item : previous.carry) {
         if (!item || contains(current.carry, *item) || contains(current.equipped, *item)) continue;
@@ -841,14 +870,42 @@ LifeResolution readLifeResolution(const RuntimeState& before, const RuntimeState
         .before = moment(before, actor), .delve = delve, .resumed = resumed, .atlas = atlas,
         .start = static_cast<Second>(start), .node = std::string(before.name(*nodeId))};
     if (command == "vassalConfirmLifeNode" && !after.endedReason && !resumed) {
-        if (active != nodes.end() && active->second.family == "relic")
+        // Accepting the reward clears rewardAcquisition on the node.
+        const auto& priorNodes = read(before, actor.lifeMap.nodeStates);
+        const auto prior = std::ranges::find(priorNodes, before.name(*nodeId), &sim::browser::LifeMapNodeStates::value_type::first);
+        if (prior != priorNodes.end() && (prior->second.family == "relic" || prior->second.rewardAcquisition)) {
             describeRelicChange(resolution, before, actor, accepted, after);
+            const auto& reward = prior->second.rewardAcquisition;
+            if (resolution.result.empty() && reward && reward->definitionId)
+                resolution.result = "Declined " + relicLabel(before, *reward->definitionId);
+        }
         if (resolution.result.empty() && active != nodes.end() && active->second.family == "relic") {
             const auto& decision = active->second;
             const auto option = std::ranges::find(decision.options, decision.selectedOptionId.value_or(""),
                 &sim::browser::LifeMapOption::id);
             if (option != decision.options.end() && option->definitionId && !option->emptyRelic.value_or(false))
                 resolution.result = "Declined " + relicLabel(accepted, *option->definitionId);
+        }
+    }
+    if (resumed && active != nodes.end() && active->second.family == "relic" && !after.endedReason) {
+        // A saved resolution may only carry the post-choice inventory.
+        // Identify what it contains without inventing a displacement.
+        const auto& decision = active->second;
+        const auto option = std::ranges::find(decision.options, decision.selectedOptionId.value_or(""),
+            &sim::browser::LifeMapOption::id);
+        if (option != decision.options.end() && option->definitionId) {
+            const auto& gear = read(accepted, after.heirlooms);
+            const auto identify = [&](const auto& items, bool equipped) {
+                for (const auto& item : items) {
+                    if (!item || item->definitionId != *option->definitionId) continue;
+                    resolution.acquired = readHeirloom(accepted, item->definitionId, &*item);
+                    resolution.result = resolution.acquired->label + (equipped ? " · Equipped" : " · In the bag");
+                    if (!equipped) resolution.acquired->effect = "Stored in the bag. Equip it to gain its effect.";
+                    break;
+                }
+            };
+            identify(gear.equipped, true);
+            if (!resolution.acquired) identify(gear.carry, false);
         }
     }
     if (!pending && (after.endedReason || !after.lifeMap.currentNodeId || (accepted.hot.runStatus && accepted.hot.runStatus->complete)))

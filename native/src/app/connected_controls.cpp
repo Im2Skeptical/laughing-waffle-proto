@@ -103,6 +103,8 @@ void View::refreshHelp()
     }
     auto& node = element("help");
     if (node.IsClassSet("crest-help") != crestHelp) node.SetClass("crest-help", crestHelp);
+    const bool relicHelp = target && target->IsClassSet("relic-row") && !text.empty();
+    if (node.IsClassSet("relic-help") != relicHelp) node.SetClass("relic-help", relicHelp);
     const bool cardHelp = text.starts_with("card:");
     const auto counters = cardHelp && target ? target->GetAttribute<Rml::String>("data-counters", "") : "";
     if (currentHelp_ != text || node.GetAttribute<Rml::String>("data-counters", "") != counters) {
@@ -112,6 +114,10 @@ void View::refreshHelp()
         node.SetClass("with-counters", !counters.empty());
         node.RemoveProperty("font-size");
         auto markup = cardHelp ? cardQuickRead(std::string_view(text).substr(5)) : Rml::StringUtilities::EncodeRml(text);
+        if (relicHelp) {
+            for (auto line = markup.find('\n'); line != std::string::npos; line = markup.find('\n', line + 5))
+                markup.replace(line, 1, "<br/>");
+        }
         if (cardHelp && markup.empty()) {
             // A card without a rules reading keeps its plain help line.
             node.SetClass("card-quick", false);
@@ -126,11 +132,11 @@ void View::refreshHelp()
         const auto op = target ? target->GetAttribute<Rml::String>("data-op", "") : "";
         const bool settlementHint = op == "settlement-practice" || op == "settlement-building" ||
             op == "settlement-stock" || op == "settlement-measure";
-        const bool cardQuick = target && target->HasAttribute("data-card-quick");
+        const bool cardQuick = relicHelp || (target && target->HasAttribute("data-card-quick"));
         const auto at = crestAnchor ? Rml::Vector2f(crestAnchor->x, crestAnchor->y) :
             (focusHelp || cardQuick) && target ? target->GetAbsoluteOffset(Rml::BoxArea::Border) : Rml::Vector2f(pointer_.x, pointer_.y);
         const auto width = cardHelp ? (counters.empty() ? 340.f : 296.f) * density_ :
-            (crestHelp ? 330.f : 254.f) * density_;
+            (crestHelp || relicHelp ? 330.f : 254.f) * density_;
         const auto origin = at.x - safe.x;
         auto left = origin + 8.f;
         if (cardQuick) {
@@ -159,7 +165,7 @@ void View::refreshHelp()
             x = useLeft ? leftSpace - width - gap : std::min(right, safe.w - width);
             y = std::min(box.y - safe.y, safe.h * .765f - height);
         } else if (crestHelp) y = std::min(y, safe.h - 140.f * density_);
-        else if (cardHelp) {
+        else if (cardHelp || relicHelp) {
             y = std::clamp(y, 3.f, std::max(3.f, safe.h - height - 3.f));
         }
         else if (contains(bounds("timegraph"), {at.x, at.y}))
@@ -342,7 +348,7 @@ bool View::back()
         else if (prestigeLedger_ || !inspectedHeirloom_.empty()) activateLife("life-close-inspection", {});
         else if (life_.choosingFounder && (candidateAtlas_ || founderDossier_)) activateLife("life-candidate-back", {});
         else if (shopOpen_) activateLife("life-route", {});
-        else if (lifeModal_ == "decision" && relicEquipSlot_) activateLife("life-relic-back", {});
+        else if (lifeModal_ == "decision" && (relicEquipSlot_ || relicDestination_)) activateLife("life-relic-back", {});
         else if (lifeModal_ == "decision" && lifeReadingChoice_) activateLife("life-close-choice-reading", {});
         else if (!lifeModal_.empty()) activateLife("life-tableau-close", {});
         else setLifeOpen(false);
@@ -388,10 +394,12 @@ bool View::key(SDL_Event event)
             if (lifeTableau && lifeModal_ == "world") controls.push_back(&element("map"));
             if ((lifeTableau || (shopOpen_ && helpPage_ == HelpPage::closed && !cardOverlayOpen())) && dockActionSlot_)
                 controls.push_back(&element("dock-action"));
-            std::erase_if(controls, [](auto* control) { return control->HasAttribute("disabled"); });
+            std::erase_if(controls, [](auto* control) {
+                return control->HasAttribute("disabled") || !control->IsVisible(true);
+            });
             if (!controls.empty()) {
                 const auto found = std::ranges::find(controls, focus);
-                const auto index = found == controls.end() ? controls.size() - 1 :
+                const auto index = found == controls.end() ? (event.key.mod & SDL_KMOD_SHIFT ? 0 : controls.size() - 1) :
                     static_cast<std::size_t>(found - controls.begin());
                 const auto step = event.key.mod & SDL_KMOD_SHIFT ? controls.size() - 1 : 1;
                 auto* next = controls[(index + step) % controls.size()];

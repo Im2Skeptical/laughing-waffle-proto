@@ -92,6 +92,7 @@ struct InteractionProbe {
     void regionalShell(Session& session, const SaveSlots& store, bool fromTitle);
 #if WAFFLE_DEV_CASES
     void nextChoices(Session& session);
+    void regionalRelics(Session& session);
     void regionalAtlas(Session& session);
     void courtPlacement(Session& session);
 #endif
@@ -457,6 +458,64 @@ void InteractionProbe::courtPlacement(Session& session)
     std::puts("Court touch passed: staged installation and replacement, then undid both");
 }
 
+void InteractionProbe::regionalRelics(Session& session)
+{
+    if (!view.life_.nextChoicesOnly || !control("#life-overlay").IsClassSet("relic-decision")) return;
+    const auto live = session.liveDigest();
+    const auto journal = session.journalDigest();
+    auto& body = control("#life-tableau-body");
+    const auto tap = [&](const char* selector) {
+        const auto at = center(control(selector));
+        const auto box = view.bounds("life-tableau-body");
+        require(at.y > box.y && at.y < box.y + box.h && at.x > box.x && at.x < box.x + box.w,
+            "A relic control required scrolling");
+        finger(SDL_EVENT_FINGER_DOWN, 1, at);
+        finger(SDL_EVENT_FINGER_UP, 1, at);
+        present(nullptr);
+    };
+    constexpr auto offer = "button.relic-row.offer:not(.blocked):not(.chosen)";
+    if (body.QuerySelector(offer)) tap(offer);
+    if (!body.QuerySelector(".relic-decline")) return;
+    present("relic-selected");
+    const auto plan = [&](const char* selector, const char* frame) {
+        if (!body.QuerySelector(selector)) return;
+        tap(selector);
+        if (view.relicEquipSlot_ && !view.relicDestination_) {
+            present("relic-displaced");
+            tap("button.relic-row.discard:not(.worn)");
+        }
+        require(view.relicDestination_ && body.QuerySelector(".relic-commit"), "Relic preview committed on touch");
+        present(frame);
+        const auto marked = view.relicDestination_;
+        click("#life-tableau-close", true);
+        require(!view.document_->QuerySelector(".life-node") && view.document_->QuerySelector(".relic-return"),
+            "Minimized relic lost the regional return control");
+        present("relic-return");
+        click(".relic-return", true);
+        require(view.relicDestination_ == marked && body.QuerySelector(".relic-commit"),
+            "Returning lost the quoted relic transaction");
+        key(SDLK_ESCAPE);
+        present(nullptr);
+        require(!view.relicDestination_ && !body.QuerySelector(".relic-commit"), "Back committed a relic");
+        if (view.relicEquipSlot_) {
+            key(SDLK_ESCAPE);
+            present(nullptr);
+        }
+        require(!view.relicEquipSlot_ && session.liveDigest() == live && session.journalDigest() == journal,
+            "Relic comparison changed the run");
+    };
+    plan("button.relic-row.install:not(.blocked)", "relic-slot");
+    plan("button.relic-row.move:not(.blocked)", "relic-swap");
+    if (body.QuerySelector(offer)) {
+        tap(".relic-decline");
+        tap(offer);
+        require(!view.relicDestination_ && !body.QuerySelector(".relic-commit") && session.liveDigest() == live,
+            "Switching offers retained an old relic destination");
+        present("relic-changed");
+    }
+    std::puts("Regional relic touch passed");
+}
+
 void InteractionProbe::nextChoices(Session& session)
 {
     if (!view.life_.nextChoicesOnly || !view.life_.decision.empty() || !view.lifeModal_.empty()) return;
@@ -656,6 +715,7 @@ void regionalCaseSmoke(Session& session, View& view, const SmokeFrame& frame)
     InteractionProbe probe{view, frame};
     if (view.caseIntent().panel != CasePanel::atlas) {
         probe.nextChoices(session);
+        probe.regionalRelics(session);
         probe.courtPlacement(session);
     } else probe.regionalAtlas(session);
 }
@@ -3434,6 +3494,20 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
         }
         click(("[data-op=life-choice][data-id='" + std::to_string(index) + "']").c_str(), true);
     };
+    const auto holdRelic = [&](const char* selector, const char* frame) {
+        const auto journal = session.journalDigest();
+        const auto at = center(control(selector));
+        finger(SDL_EVENT_FINGER_DOWN, 1, at);
+        SDL_Delay(460);
+        present(frame);
+        require(view.longPress_ && !view.currentHelp_.empty(), "Relic long press lost its reading");
+        const auto row = view.bounds(control(selector)), help = view.bounds("help");
+        require(!SDL_HasRectIntersectionFloat(&row, &help), "Relic hold obscured its own row");
+        finger(SDL_EVENT_FINGER_UP, 1, at);
+        present(nullptr);
+        require(!view.relicDestination_ && session.journalDigest() == journal,
+            "Releasing a relic reading also selected or committed a destination");
+    };
     const auto expect = [&](const std::string& exhibit, const Value& journal) {
         const auto expected = readBrowserSave(json(exhibit));
         const auto second = session.liveSnapshot()->second;
@@ -3591,6 +3665,20 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                     const auto index = choiceIndex(kind, payload);
                     const auto choice = view.life_.choices[index];
                     const auto count = session.actionCount(), digest = session.liveDigest();
+                    if (name == "special-relic") {
+                        require(control(".relic-danger").GetInnerRML().find("35%") != std::string::npos,
+                            "Special Relic hid the risk until after selection");
+                        present("relic-unselected");
+                        holdRelic("button.relic-row.offer", "relic-hold");
+                        require(!view.document_->QuerySelector("button.relic-row.chosen"), "Reading an offer also chose it");
+                        control("#life-tableau-close").Focus(true);
+                        key(SDLK_TAB);
+                        require(view.context_.GetFocusElement() == &control("button.relic-row.offer"),
+                            "Tab skipped the first available relic");
+                        key(SDLK_TAB, SDL_KMOD_SHIFT);
+                        require(view.context_.GetFocusElement() == &control("#life-tableau-close"),
+                            "Shift Tab escaped the relic decision");
+                    }
                     if (view.life_.decision == "Crossroads" && view.lifeWorldFilter_ != crossroadsMode(choice))
                         click(("[data-op=life-world-mode][data-id='" + std::string(crossroadsMode(choice)) + "']").c_str());
                     if (view.lifeAtlas_ && !choice.target.empty()) {
@@ -3639,6 +3727,11 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                     if (!view.lifeAtlas_ && view.lifeModal_ != "decision")
                         preview->ScrollIntoView(Rml::ScrollAlignment::Nearest);
                     present((name + "-preview").c_str());
+                    if (name == "relic-age-40" || name == "relic-age-46") {
+                        const auto risk = name == "relic-age-40" ? "0.5% mortality" : "2% mortality";
+                        require(control(".relic-danger").GetInnerRML().find(risk) != std::string::npos,
+                            "Age mortality fraction was displayed as a percentage");
+                    }
                     if (name == "relic-comparison" || name == "relic-full-bag") {
                         auto& body = control("#life-tableau-body");
                         auto& portrait = control(".crest-portrait");
@@ -3656,9 +3749,40 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                     }
                 } else if (kind == "vassalConfirmHeirloomLoadout" || kind == "vassalResolveVaultOverflow") {
                     const auto ids = payload.as_object().front().value.as_array();
+                    if (control("#notice").IsVisible(true)) {
+                        const auto notice = view.bounds("notice"), action = view.bounds("life-tableau-actions");
+                        require(!SDL_HasRectIntersectionFloat(&notice, &action),
+                            "Life notification covered the loadout action");
+                    }
+                    if (name == "vault-twelve") {
+                        require(control("[data-op=life-inheritance]").HasAttribute("disabled"), "Vault allowed an incomplete selection");
+                        holdRelic("button.relic-row", "vault-hold");
+                        require(view.heirloomPicks_.empty(), "Heirloom hold changed the selection");
+                    }
                     for (const auto& id : ids) pick(choiceIndex(kind, Value(Value::Object{{"instanceId", id}})));
-                    if (kind == "vassalResolveVaultOverflow") present("heirloom-overflow");
-                    click("[data-op=life-inheritance]");
+                    if (kind == "vassalResolveVaultOverflow") present(name == "vault-twelve" ? "vault-twelve" : "heirloom-overflow");
+                    else present(name == "successor-gear" ? "successor-loadout" : "heirloom-loadout");
+                    if (name == "vault-twelve" || name == "successor-gear") {
+                        auto& body = control("#life-tableau-body");
+                        require(body.GetScrollHeight() <= body.GetClientHeight() + 1, "Inheritance choices extended below the body");
+                        const auto kept = view.heirloomPicks_;
+                        const auto journalBefore = session.journalDigest();
+                        require(kept.size() == ids.size() && !control("[data-op=life-inheritance]").HasAttribute("disabled"),
+                            "Inheritance selection was incomplete");
+                        click("button.relic-row:not(.chosen)", true);
+                        require(view.heirloomPicks_ == kept, "A full loadout silently replaced a selection");
+                        pick(kept.back());
+                        if (name == "vault-twelve")
+                            require(control("[data-op=life-inheritance]").HasAttribute("disabled"),
+                                "Removing a vault item left Confirm enabled");
+                        pick(kept.back());
+                        click("#life-tableau-close", true);
+                        present((name + "-minimized").c_str());
+                        click("[data-op=life-open-decision]", true);
+                        require(view.lifeModal_ == "inventory" && kept == view.heirloomPicks_ &&
+                            session.journalDigest() == journalBefore, "Reopening lost the inheritance order");
+                    }
+                    click("[data-op=life-inheritance]", true);
                     require(!view.dialog_, "Heirloom loadout asked for a second confirmation");
                     idle();
                 } else if (kind == "vassalChooseCommission") {
@@ -3697,7 +3821,7 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                         require(session.actionCount() == count, "Heirloom inspection changed the journal");
                     }
                     if (name == "relic-comparison") present("relic-comparison");
-                    if (name == "relic-full-bag") {
+                    if (name == "relic-full-bag" || name == "relic-discard-worn") {
                         const auto live = session.liveDigest();
                         const auto journal = session.journalDigest();
                         const auto initial = std::ranges::find_if(view.life_.choices, [](const LifeChoice& choice) {
@@ -3712,11 +3836,35 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                         click("[data-op=life-relic-back]");
                         require(!view.relicEquipSlot_ && session.journalDigest() == journal, "Relic Back committed the selection");
                         pick(toBag);
+                        require(view.document_->QuerySelector(".relic-row.discard.worn"),
+                            "The full bag did not offer to discard the displaced equipment");
                         present("relic-bag-discard");
                     }
                     const bool normalDecision = view.lifeModal_ == "decision" && !view.life_.shop && !view.life_.shopSpecialty;
                     const auto countBeforeConfirm = session.actionCount();
+                    const bool relic = control("#life-overlay").IsClassSet("relic-decision");
+                    const auto liveBefore = session.liveDigest();
+                    const auto journalBefore = session.journalDigest();
                     pick(index);
+                    if (relic) {
+                        require(view.relicDestination_ == index && session.liveDigest() == liveBefore &&
+                            session.journalDigest() == journalBefore && !session.busy(),
+                            "Picking a relic destination committed the decision");
+                        auto& body = control("#life-tableau-body");
+                        const auto quote = view.bounds(control(".relic-summary"));
+                        const auto terms = view.bounds(control(".relic-terms"));
+                        require(body.GetScrollHeight() <= body.GetClientHeight() + 1 && quote.y + quote.h <= terms.y + terms.h + 1,
+                            "Relic commitment extends below the controls");
+                        present((name + "-commit").c_str());
+                        if (name == "relic-reward") {
+                            key(SDLK_ESCAPE);
+                            present(nullptr);
+                        } else click("[data-op=life-relic-back]", true);
+                        require(!view.relicDestination_ && !view.document_->QuerySelector("[data-op=life-relic-confirm]") &&
+                            session.journalDigest() == journalBefore, "Undo kept a relic destination or changed the journal");
+                        pick(index);
+                        click("[data-op=life-relic-confirm]", true);
+                    }
                     require(!view.dialog_, "Node confirmation asked a second time");
                     if (normalDecision) {
                         require(view.lifeModal_.empty() && session.actionCount() == countBeforeConfirm &&
@@ -3744,6 +3892,12 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
             expect(name + "-expected", Value(journal));
             if (const auto* recap = session.lifeResolution(); recap && recap->ready) {
                 require(view.document_->QuerySelector(".vassal-recap") != nullptr, "Resolved decision has no recap");
+                if (name == "relic-reward")
+                    require(recap->acquired && recap->acquired->id == "signetRing" && recap->result.find("bag") != std::string::npos,
+                        "Crossroads reward was lost on its receipt");
+                if (name == "relic-discard-worn")
+                    require(control(".vassal-recap").GetInnerRML().find("Discarded Fox Mask") != std::string::npos,
+                        "Discarding equipment went unreported");
                 if (name == "relic-comparison" || name == "relic-full-bag") {
                     const auto receipt = control(".vassal-recap").GetInnerRML();
                     require(receipt.find("Equipped Scholar") != std::string::npos &&
@@ -3766,16 +3920,24 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                 require(panel.y + panel.h <= dock.y + 1.f, "Resolution recap extends over the dock");
                 auto& body = control("#life-tableau-body");
                 const auto content = view.bounds(control(".vassal-recap"));
+                const auto wheel = view.bounds("recap-clock-face"), counters = view.bounds("recap-clock-readings");
+                require(wheel.y + wheel.h <= counters.y && body.GetScrollHeight() <= body.GetClientHeight() + 1,
+                    "Recap clipped the clock or hid events below the fold");
                 std::printf("Recap %s resolved=%llu ended=%d queued=%d content=%.1fpx lane=%.1fpx dock-gap=%.1fpx\n",
                     name.c_str(), static_cast<unsigned long long>(recap->after.second), recap->ended,
                     !view.life_.decision.empty(), content.h, body.GetClientHeight(), dock.y - panel.y - panel.h);
                 if (choosesVassal) {
                     require(view.dockActionSlot_ == View::DockActionSlot::lowerLeft &&
+                        !control("#dock-atlas").IsVisible(true) &&
                         control("#dock-action").GetAttribute<Rml::String>("aria-label", "") == "Choose Vassal",
                         "Tenure recap did not offer Choose Vassal in the left dock slot");
                 } else {
                     const auto next = view.bounds("life-tableau-actions");
                     require(next.y + next.h <= panel.y + panel.h - 1.f, "Recap continuation extends beyond the panel");
+                }
+                if (name.starts_with("relic") || name == "special-relic") {
+                    view.smokeAnimationTime_ = *view.recapPassage_->started + 2200;
+                    require(view.lifeModal_ == "recap", "Relic result did not open its receipt");
                 }
                 present((name + "-recap").c_str());
                 if (name == "founding") {

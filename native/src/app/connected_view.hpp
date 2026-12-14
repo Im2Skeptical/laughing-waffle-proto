@@ -606,7 +606,9 @@ private:
     std::string candidateId_, inspectedHeirloom_, lifePinActor_;
     std::optional<Uint64> candidateTap_;
     std::optional<Uint64> lifeNodeTap_;
-    std::optional<std::size_t> relicEquipSlot_;
+    // These refer to the current quoted choices only. Neither changes the
+    // inventory or journal until the player accepts the transaction.
+    std::optional<std::size_t> relicEquipSlot_, relicDestination_;
     std::vector<std::string> lifePins_;
     std::vector<std::size_t> lifePlan_;
     bool founderDossier_{}, candidateAtlas_{}, prestigeLedger_{};

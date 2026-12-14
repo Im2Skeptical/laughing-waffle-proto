@@ -59,6 +59,28 @@ exhibit("training", training, [
 ]);
 
 const relic = stateFor("action-relic");
+for (const name of ["relic", "special-relic", "relic-mandate"]) {
+  const { state, journal } = stateFor("action-" + name);
+  exhibit(name, state, journal);
+}
+// The simulator stores age risk as a fraction, unlike campaign failure.
+for (const age of [40, 46]) {
+  const { state, journal } = stateFor("action-relic");
+  current(state).initialAge = age;
+  exhibit("relic-age-" + age, state, journal);
+}
+const decline = stateFor("action-relic");
+const [enter, select, finish] = decline.journal;
+exhibit("relic-decline", decline.state, [enter, select, {
+  ...finish, payload: { ...finish.payload, acquire: { destination: "decline" } },
+}]);
+
+// A reward acquired after a world choice has no offer-selection step of
+// its own. Start at the claim so its confirmation is tested independently.
+const reward = stateFor("action-crossroads-reward");
+applyActions(reward.state, reward.journal.slice(0, -1).map(action => ({ ...action, tSec: 0 })), 0, "reward");
+exhibit("relic-reward", reward.state, [reward.journal.at(-1)]);
+
 current(relic.state).heirlooms.equipped = ["abacus", "foxMask", "minorSeal"].map((definitionId, index) => ({
   definitionId, instanceId: "heirloom-" + (index + 1), inheritanceState: "sanctified", protectionSpent: false,
 }));
@@ -67,16 +89,26 @@ const [enterRelic, selectRelic, confirmRelic] = relic.journal;
 exhibit("relic-comparison", relic.state, [enterRelic, selectRelic, {
   ...confirmRelic, payload: { ...confirmRelic.payload, acquire: { destination: "equip", replaceEquippedIndex: 1 } },
 }]);
-const fullBag = stateFor("action-relic").state;
-const heirlooms = current(fullBag).heirlooms;
-heirlooms.equipped = ["abacus", "foxMask", "minorSeal"].map((definitionId, index) => ({
-  definitionId, instanceId: "heirloom-" + (index + 1), inheritanceState: "sanctified", protectionSpent: false,
-}));
-heirlooms.carry = ["signetRing", "travellersBoots", "tutorsNotebook"].map((definitionId, index) => ({
-  definitionId, instanceId: "heirloom-" + (index + 4), inheritanceState: "sanctified", protectionSpent: false,
-}));
-fullBag.civilization.vassalLineage.nextHeirloomInstanceId = 7;
-exhibit("relic-full-bag", fullBag, [enterRelic, selectRelic, {
+function filledPack() {
+  const { state } = stateFor("action-relic");
+  const heirlooms = current(state).heirlooms;
+  const item = (definitionId, index) => ({
+    definitionId, instanceId: "heirloom-" + (index + 1), inheritanceState: "sanctified", protectionSpent: false,
+  });
+  heirlooms.equipped = ["abacus", "foxMask", "minorSeal"].map(item);
+  heirlooms.carry = ["signetRing", "travellersBoots", "tutorsNotebook"].map((id, i) => item(id, i + 3));
+  state.civilization.vassalLineage.nextHeirloomInstanceId = 7;
+  return state;
+}
+exhibit("relic-replace", filledPack(), [enterRelic, selectRelic, {
+  ...confirmRelic, payload: { ...confirmRelic.payload, acquire: { destination: "carry", replaceCarryIndex: 1 } },
+}]);
+exhibit("relic-discard-worn", filledPack(), [enterRelic, selectRelic, {
+  ...confirmRelic, payload: { ...confirmRelic.payload, acquire: {
+    destination: "equip", replaceEquippedIndex: 1, discard: { location: "equipped", index: 1 },
+  } },
+}]);
+exhibit("relic-full-bag", filledPack(), [enterRelic, selectRelic, {
   ...confirmRelic, payload: { ...confirmRelic.payload, acquire: {
     destination: "equip", replaceEquippedIndex: 1, discard: { location: "carry", index: 2 },
   } },
@@ -99,5 +131,24 @@ exhibit("final-tenure", final.state);
 const overflow = stateFor("action-vault-overflow");
 const keep = [...new Set(overflow.journal[0].payload.keepInstanceIds)];
 exhibit("vault-overflow", overflow.state, [{ ...overflow.journal[0], payload: { keepInstanceIds: keep } }]);
+
+// Six in the vault, three equipped and three carried. Include identical
+// definitions with distinct instances to exercise selection by identity.
+const twelve = stateFor("action-vault-overflow");
+const lineage = twelve.state.civilization.vassalLineage;
+const all = lineage.pendingVaultOverflow;
+for (const item of all.slice(0, 5)) {
+  all.push({ ...item, instanceId: "heirloom-" + (all.length + 1), inheritanceState: "fragile" });
+}
+lineage.nextHeirloomInstanceId = all.length + 1;
+exhibit("vault-twelve", twelve.state, [{ ...twelve.journal[0], payload: {
+  keepInstanceIds: all.slice(6).map(item => item.instanceId),
+} }]);
+const successor = stateFor("action-scholar-shop");
+successor.state.civilization.heirloomVault = all.slice(0, 6);
+successor.state.civilization.vassalLineage.nextHeirloomInstanceId = 7;
+exhibit("successor-gear", successor.state, [{ ...successor.journal[0], payload: {
+  equippedInstanceIds: ["heirloom-6", "heirloom-3", "heirloom-1"],
+} }]);
 
 save("cases", cases);

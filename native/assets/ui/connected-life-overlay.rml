@@ -1,4 +1,5 @@
 <div id="life-overlay">
+  <div id="life-shade" aria-hidden="true"></div>
   <div id="life-scrim"></div>
   <div id="life-close-outline" aria-hidden="true"></div>
   <div id="life-tableau" role="dialog" aria-labelledby="life-tableau-title">

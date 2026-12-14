@@ -148,8 +148,12 @@ button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
 #layout-overlay #life-overlay { display: none; position: absolute; left: 0; right: 0; top: 0; bottom: 0;
   pointer-events: none; }
 #layout-overlay #life-overlay.shown { display: block; }
-#life-scrim { position: absolute; left: 0; right: 0; top: 13.4%; bottom: 22%;
-  background-color: #0b0d0b9e; pointer-events: auto; }
+/* Keep the input shield above the graph. The visual shade continues
+   behind the raised portrait and Present control without catching taps. */
+#life-scrim, #life-shade { position: absolute; left: 0; right: 0; top: 13.4%; bottom: 22%; pointer-events: auto; }
+#life-shade { bottom: 0; pointer-events: none; background-color: #0b0d0b8c; }
+#life-overlay.world #life-shade, #life-overlay.closing #life-shade { display: none; }
+#life-overlay.founder #life-shade, #life-overlay.dossier #life-shade { top: 0; }
 #life-overlay.founder #life-scrim, #life-overlay.dossier #life-scrim { top: 0; }
 #life-tableau { position: absolute; left: 1.8%; right: 1.8%; top: 12.4%; bottom: 22%;
   box-sizing: border-box; border: 4dp transparent; background-color: transparent;
@@ -224,18 +228,11 @@ button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
 #map.life-world #coming-dark, #map.life-world #region-return { display: none; }
 #life-overlay.founder #life-tableau-body,
 #life-overlay.ledger #life-tableau-body { bottom: 8dp; }
-/* vassal-resolution-recap-pixi.js is 1200 units wide from below the crest and
-   runs over the graph strip. Native docks draw above the Life overlay, so the
-   recap stops at the dock and its clock overlaps the counters as the browser's
-   does (counters at 308 of a 342-unit mechanism). */
-#life-overlay.recap #life-tableau { left: 25.25%; right: 25.25%; top: 20.6%; bottom: 23.4%;
-  decorator: stone-recap border-box; image-color: #242928; }
-#life-overlay.recap #life-tableau-title {
-  left: 8%; right: 8%; top: 3dp; padding: 1dp 3dp; text-align: center; background-color: transparent; border: 0; decorator: none; }
-/* The optional Commission or Retinue ribbon hangs over the right half. */
-#life-overlay.recap.recap-hanging-task #life-tableau-title { left: 2%; text-align: left; }
-#life-overlay.recap #life-tableau-close { display: none; }
-#life-overlay.recap #life-tableau-body { top: 25dp; bottom: 41dp; }
+/* Keep the receipt above the dock, with space for the crest. */
+#life-overlay.recap #life-tableau { left: 20%; right: 20%; top: 26.5%; bottom: 23.4%;
+  decorator: stone-recap border-box; image-color: #242928; border: 1dp #89663d; }
+#life-overlay.recap #life-tableau-title, #life-overlay.recap #life-tableau-close { display: none; }
+#life-overlay.recap #life-tableau-body { top: 4dp; bottom: 41dp; left: 2.5%; right: 2.5%; }
 #life-overlay.recap #life-tableau-actions { bottom: 6dp; height: 34dp; }
 #life-overlay.recap #life-tableau-actions button { width: 193dp; padding: 1dp 10dp;
   border: 1dp #819366; border-radius: 5dp; line-height: 29dp; background-color: #405a3c; }
@@ -430,7 +427,7 @@ button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
 .vassal-preview { background-color: #132428; border: 1dp #837256; }
 .vassal-preview p { margin: 3dp 0; }
 .vassal-recap p { margin: 1dp 0; }
-.recap-wheel { width: 104dp; height: 104dp; margin: 0 auto -17dp; }
+.recap-wheel { width: 62dp; height: 62dp; margin: 0 6dp; flex: none; }
 /* consequential-time-pixi.js plates: 358 x 120 units, rivets, icon and label
    on the left, the previous count, an arrow and the new count. */
 .recap-calendar { display: flex; gap: 9dp; margin: 2dp 0 5dp; }
@@ -443,10 +440,10 @@ button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
 .recap-rivets .right { right: -2dp; }
 .recap-rivets.lower { top: auto; bottom: 5dp; background-color: transparent; }
 .recap-tile-icon { position: absolute; left: 7dp; top: 6dp; width: 38dp; height: 38dp; }
-.recap-tile-name { position: absolute; left: 0; width: 52dp; top: 43dp; text-align: center; font-size: 15dp; color: #c7bda7; }
-.recap-before { position: absolute; left: 54dp; top: 26dp; font-size: 17dp; color: #c3a469; }
-.recap-tile .recap-arrow { position: absolute; left: 70dp; top: 34dp; }
-.recap-after { display: block; position: absolute; left: 96dp; right: 8dp; top: 9dp; font-family: var(--text-display);
+.recap-tile-name { position: absolute; left: 0; width: 55dp; top: 42dp; text-align: center; font-size: 13dp; color: #c7bda7; }
+.recap-before { position: absolute; left: 60dp; top: 23dp; font-size: 17dp; color: #c3a469; }
+.recap-tile .recap-arrow { position: absolute; left: 89dp; top: 29dp; }
+.recap-after { display: block; position: absolute; left: 116dp; right: 8dp; top: 9dp; font-family: var(--text-display);
   font-size: 41dp; line-height: 44dp; white-space: nowrap; color: #f0e3c8; }
 .clock-locked .recap-after { color: #ffe3a1; }
 .recap-arrow { display: inline-block; position: relative; width: 20dp; height: 10dp; margin: 0 7dp; }
@@ -458,7 +455,7 @@ button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
 .recap-change > span { display: block; color: #c7bda7; font-size: 12dp; }
 .recap-change strong { display: block; font-size: 17dp; color: #e6dcc4; white-space: nowrap; }
 .recap-change.changed strong { color: #e5c58c; }
-.recap-result { text-align: center; }
+
 .vassal-risk { color: #f0c6ab; }
 .vassal-effect { display: flex; justify-content: space-between; gap: 5dp; border-top: 1dp #544d38; padding: 3dp 0; }
 .heirloom-grid { display: flex; flex-wrap: wrap; gap: 5dp; margin-top: 5dp; }

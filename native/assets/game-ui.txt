@@ -9,6 +9,7 @@ folio-terraces.png
 folio-steadings.png
 folio-districts.png
 folio-quarters.png
+folio-vault.png
 folio-paint.png
 folio-builders.png
 folio-ruins.png

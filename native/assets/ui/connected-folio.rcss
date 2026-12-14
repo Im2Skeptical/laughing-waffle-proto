@@ -682,6 +682,10 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #timegraph .plot-cohort.watching { background-color: #916a3138; border-color: #e0b86a; }
 #timegraph .plot-cohort-name { text-align: left; flex: 1; }
 #timegraph .plot-cohort-count { color: #ffe1a4; font-size: 14dp; font-weight: bold; text-align: right; }
+/* The dock action replaces both left controls. Atlas otherwise wins
+   on selector specificity and shows through a disabled action. */
+.has-left-dock-action #layout-frame #screen-dock .dock-pad { display: none; }
+.life-dock-covered #layout-overlay #notice { bottom: 10%; right: 21%; }
 #layout-overlay #dock-action.dock-action-open.awaiting-choice {
   background-color: #1b160ecc; color: #b8a68b; border: 1dp #524632; decorator: none;
 }
@@ -715,15 +719,18 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 }
 
 
-/* The elapsed clock and awarded relic share one ledge. The move or loss
-   below the readings is separate from the new item's permanent effect. */
-.recap-award { height: 86dp; display: flex; gap: 10dp; align-items: center; padding: 0 3dp; }
-.recap-award .recap-wheel { width: 83dp; height: 83dp; flex: none; margin: 0; }
-.recap-award .relic-object { width: 62dp; height: 62dp; flex: none; }
+/* Reserve the whole clock silhouette. A saved resolution may include
+   both a pending level and several inheritance results. */
+.recap-award { height: 72dp; display: flex; gap: 12dp; align-items: center; padding: 0 3dp; }
+.recap-award .relic-object { width: 60dp; height: 60dp; flex: none; }
 .recap-award-copy { flex: 1; min-width: 0; color: #f2dba8; }
-.recap-award-copy strong { font-size: 17dp; color: #ffdd90; }
-.recap-award-copy p { font-size: 14dp; line-height: 1.12; color: #e3cfb1; }
-.vassal-recap.receipt p.gold { text-align: center; margin: 5dp 0 0; color: #f7d396; font-size: 14dp; }
+#recap-headline { font-family: var(--text-narrative); font-size: 19dp; line-height: 22dp; margin: 0; color: #ffdd90; }
+.recap-award-copy p { font-size: 15dp; line-height: 1.12; color: #e3cfb1; }
+.recap-events { display: flex; flex-wrap: wrap; gap: 2dp 20dp; margin: 5dp 0 0; color: #f7d396; font-size: 14dp; line-height: 17dp; }
+.recap-events.inheritance span { flex: 0 0 46%; }
+.vassal-recap .quiet { color: #ccbea7; margin: 2dp 0 0; }
+#life-overlay.recap .recap-change { padding-left: 5dp; }
+#life-overlay.recap .recap-change > span { font-size: 14dp; }
 
 /* One counter for offers, worn relics and the bag. Reserve the entire
    portrait and nameplate silhouette above the first row on Pixel. */
@@ -731,18 +738,22 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #layout-overlay #life-overlay.heirlooms #life-tableau,
 #layout-overlay #life-overlay.inventory #life-tableau {
   top: 12%; bottom: 26.5%; left: 1.5%; right: 1.5%;
+  decorator: image(/ui/folio-vault.png cover center center); border: 1dp #8a643a; image-color: #fff;
 }
 #life-overlay.relic-decision #life-tableau-body, #life-overlay.heirlooms #life-tableau-body {
   top: 68dp; bottom: 8dp; left: 1.6%; right: 1.6%;
 }
-#life-overlay.inventory #life-tableau-body { top: 63dp; }
+#life-overlay.inventory #life-tableau-body { top: 72dp; }
 #life-overlay.heirlooms #life-tableau-title { font-size: 17dp; }
 #life-overlay.relic-decision #life-tableau-actions { display: none; }
 
 #life-overlay.heirlooms .heirloom-tabs { background-color: transparent; padding: 0; gap: 9dp; }
+#layout-overlay #life-overlay.inventory #life-tableau-close,
+#layout-overlay #life-overlay.heirlooms #life-tableau-close,
+#layout-overlay #life-overlay.relic-decision #life-tableau-close { line-height: 34dp; padding: 0 12dp; height: 36dp; }
 #life-overlay.heirlooms .heirloom-tab {
   background-color: #20170f; border: 1dp #664d31; border-radius: 0; decorator: none;
-  font-size: 15dp; min-width: 64dp; height: 32dp; padding: 3dp 11dp; }
+  font-size: 15dp; min-width: 64dp; height: 34dp; padding: 0 11dp; line-height: 32dp; }
 #life-overlay.heirlooms .heirloom-tab.chosen { color: #ffd181; border-color: #dba65a; background-color: #49301b; }
 #life-overlay.heirlooms .heirloom-tab:hover, #life-overlay.heirlooms .heirloom-tab:focus-visible {
   border-color: #eed397; background-color: #5b3920; }
@@ -752,18 +763,31 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #life-overlay.heirlooms .heirloom-face .quiet { color: #c8b79e; font-size: 12dp; margin-top: 4dp; }
 #life-overlay.heirlooms .heirloom-face-art { height: 50dp; margin-bottom: 2dp; }
 #life-overlay.heirlooms .heirloom-face strong { font-size: 17dp; color: #ffe9be; }
-.relic-layout { display: flex; gap: 12dp; position: absolute; top: 0; left: 0; right: 0; bottom: 40dp; }
-.relic-column { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4dp; }
+.next-choices-page .relic-return { display: inline-block; width: 285dp; padding: 12dp 10dp;
+  border: 1dp #bc8a50; background-color: #130d09e8; decorator: none; border-radius: 0;
+  font-family: var(--text-narrative); font-size: 18dp; line-height: 22dp; color: #ffe1aa; }
+.relic-tray { display: flex; gap: 9dp; justify-content: center; margin-bottom: 7dp; }
+.relic-tray .relic-object { width: 66dp; height: 66dp; }
+.relic-return span { display: block; font-size: 16dp; line-height: 34dp; color: #ffedc2;
+  margin-top: 10dp; background-color: #74291b; border: 1dp #ae743f; }
+.next-choices-page .relic-return:hover, .next-choices-page .relic-return:focus-visible { border-color: #ffda85; }
+.relic-return:hover span, .relic-return:focus-visible span { background-color: #983e23; }
+.relic-return:active span, .relic-return.key-down span { background-color: #481c12; }
+.relic-layout { display: flex; gap: 14dp; position: absolute; top: 0; left: 0; right: 0; bottom: 54dp; }
+.relic-column { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3dp; }
 .relic-column h3 { font-family: var(--text-narrative); font-size: 17dp; line-height: 22dp;
-  height: 23dp; flex: none; color: #f3d496; margin: 0 0 1dp; border-bottom: 1dp #725330; }
+  height: 23dp; flex: none; color: #ffe2a8; margin: 0 0 1dp; border-bottom: 1dp #896740;
+  background-color: #0e0b09af; padding-left: 6dp; }
 #life-overlay .relic-row { display: flex; flex-direction: row; box-sizing: border-box; height: 28%;
   min-height: 0; flex: 0 1 auto; width: 100%; min-width: 0;
   font-family: var(--text-narrative); align-items: center; text-align: left;
-  color: #ffedcf; background-color: #1a120eeb; border: 1dp #765938; padding: 2dp 6dp;
+  color: #ffedcf; background-color: #171411e8; border: 1dp #856542; padding: 2dp 7dp;
   margin: 0; gap: 7dp; decorator: none; border-radius: 0; }
-#life-overlay .relic-row.offer { background-color: #2c2015; }
-#life-overlay .relic-row.chosen { border-color: #ffc872; background-color: #513718; }
-#life-overlay .relic-row.reserved { border-color: #483825; background-color: #140f0bba; }
+#life-overlay .relic-row.install { border-color: #c09657; background-color: #302213df; }
+#life-overlay .relic-row.offer { background-color: #261a10ed; border-color: #a77745; }
+#life-overlay .relic-row.chosen, #life-overlay .relic-decline.chosen { border-color: #ffd884; background-color: #553816f4; }
+#life-overlay .relic-row.reserved { border-color: #4c4130; background-color: #110f0ddd; }
+#life-overlay .relic-row.discard.chosen { border-color: #fa9e75; background-color: #562218f5; }
 #life-overlay button.relic-row:hover, #life-overlay button.relic-row:focus-visible {
   background-color: #4c3422; border-color: #f4c879; }
 #life-overlay button.relic-row:active, #life-overlay button.relic-row.key-down {
@@ -771,28 +795,43 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #life-overlay .relic-row.blocked, #life-overlay .relic-row:disabled { opacity: .68; }
 #life-overlay.inventory.vault-overflow #life-tableau-body { top: 43dp; }
 #life-overlay.inventory #life-tableau-title { font-size: 16dp; }
-#life-overlay.inventory .life-state { font-size: 15dp; margin: 0 0 7dp; }
+#life-overlay.inventory .life-state { font-size: 15dp; line-height: 21dp; background-color: #100c08c4; padding-left: 6dp; margin: 0 0 5dp; }
+#life-overlay.inventory .relic-row.discard { border-color: #a25637; background-color: #27130dec; }
+#life-overlay.inventory .relic-verb { font-size: 13dp; }
+#life-overlay.inventory .relic-rarity.Fragile { color: #ffa08b; }
+#life-overlay.inventory .relic-rarity.Sanctified { color: #ffda79; }
+#life-overlay.inventory .relic-rarity.Unmarked { color: #d3c7ad; }
+#life-overlay.inventory .relic-row .relic-object { width: 36dp; height: 39dp; }
 #life-overlay.inventory .life-choice-grid { gap: 7dp; }
 #life-overlay.inventory .life-choice-grid .relic-row { flex: 0 0 32.8%; height: 58dp; }
 #life-overlay.inventory .life-choice-grid.many .relic-row { flex-basis: 24.4%; }
-#life-overlay.inventory #life-tableau-actions button.primary { font-size: 15dp; padding: 4dp 14dp; }
+#life-overlay.inventory #life-tableau-actions button.primary { font-size: 15dp; line-height: 32dp; height: 34dp; padding: 0 14dp; }
 .relic-row .relic-object { flex: none; width: 43dp; height: 44dp; }
 .relic-copy { flex: 1; min-width: 0; font-size: 14dp; line-height: 1.1; }
 .relic-copy strong { color: #ffe1a4; }
 .relic-copy .relic-rarity { font-size: 12dp; margin-left: 4dp; }
 .relic-effect { color: #e2d1b9; font-size: 12dp; line-height: 1.14; }
-.relic-verb { flex: none; font-size: 13dp; color: #f2c47d; }
+.relic-verb { flex: none; font-size: 13dp; color: #f2c47d; text-align: right; }
+.relic-toll { font-size: 12dp; color: #ffb292; }
 .discard .relic-verb { color: #ffa088; }
 .chosen .relic-verb { color: #fff0be; }
-.relic-hint { font-size: 15dp; line-height: 1.25; margin: 8dp 0; color: #e9d2ae; }
-#life-overlay .relic-terms { position: absolute; left: 0; right: 0; bottom: 0; padding: 3dp 0 0;
-  height: 33dp; margin: 0; background-color: transparent; border: 0; border-top: 1dp #805b37;
-  display: flex; align-items: center; gap: 14dp; font-size: 13dp; }
+#help.relic-help { width: 302dp; font-family: var(--text-narrative); font-size: 15dp; line-height: 1.2;
+  background-color: #180f09fa; border: 1dp #c39956; padding: 7dp 9dp; color: #ffedcc; }
+.relic-hint { font-size: 14dp; line-height: 1.22; padding: 7dp; margin: 0; color: #e9d2ae; background-color: #0c0b09c4; }
+#life-overlay .relic-terms { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 6dp;
+  height: 48dp; margin: 0; background-color: #100d0aef; border: 0; border-top: 1dp #805b37;
+  display: flex; align-items: center; gap: 10dp; font-size: 14dp; color: #ffdfac; }
+#life-overlay .relic-quote { flex: 1; min-width: 0; }
+#life-overlay .relic-costs { display: flex; flex-direction: row; align-items: center; gap: 12dp; font-size: 13dp; line-height: 16dp; }
+#life-overlay .relic-danger { background-color: #5a2319; color: #ffce9a; padding: 1dp 6dp; font-weight: bold; }
 #life-overlay .relic-terms .card-cost { margin: 0; flex: none; }
-#life-overlay .relic-decline, #life-overlay .relic-back {
-  height: 31dp; min-height: 0; color: #f8deae; font-size: 14dp; padding: 2dp 11dp;
-  background-color: #28190f; border: 1dp #8a603a; decorator: none; border-radius: 0; }
-#life-overlay .relic-decline { margin-left: auto; flex: none; white-space: nowrap; }
+#life-overlay .relic-summary { font-size: 15dp; line-height: 19dp; color: #ffe9bd; }
+#life-overlay .relic-decline, #life-overlay .relic-back, #life-overlay .relic-commit {
+  height: 37dp; min-height: 0; font-size: 15dp; line-height: 35dp; padding: 0 12dp; margin: 0; flex: none;
+  background-color: #241911; border: 1dp #986e40; color: #eedcb6; decorator: none; border-radius: 0; }
+#life-overlay .relic-commit { background-color: #74291b; color: #ffe7bd; border-color: #d49452; }
+#life-overlay .relic-commit:hover, #life-overlay .relic-commit:focus-visible { background-color: #9a3821; border-color: #ffdb83; }
+#life-overlay .relic-commit:active, #life-overlay .relic-commit.key-down { background-color: #481c12; }
 #life-overlay .relic-decline:hover, #life-overlay .relic-back:hover,
 #life-overlay .relic-decline:focus-visible, #life-overlay .relic-back:focus-visible {
   border-color: #f4c779; background-color: #50311c; }

@@ -81,6 +81,7 @@ void View::setLifeOpen(bool open)
     candidateTap_.reset();
     inspectedHeirloom_.clear();
     relicEquipSlot_.reset();
+    relicDestination_.reset();
     founderDossier_ = candidateAtlas_ = prestigeLedger_ = false;
     heirloomNextPage_ = false;
     resetShopSelection();
@@ -308,6 +309,7 @@ void View::refreshLife(const Snapshot& snapshot)
         }
         if (actor != life_.actor || current != life_.current || decision != life_.decision || wasShop != life_.shop.has_value()) {
             relicEquipSlot_.reset();
+            relicDestination_.reset();
             lifeReadingChoice_.reset();
             lifeWorldFilter_.clear();
             resetShopSelection();
@@ -365,7 +367,10 @@ void View::refreshLife(const Snapshot& snapshot)
         };
         lifeWorldFilter_ = eligible("move") ? "move" : eligible("build") ? "build" : "tour";
     }
-    syncLifeAtlas(choosing || world);
+    // The vault can precede the first appointment, with no Life Map to
+    // return to. Keep its selections live while the Atlas is visible.
+    const bool minimizedVault = lifeChartOverview_ && !showRecap && life_.decision == "Heirloom vault overflow";
+    syncLifeAtlas(choosing || world || minimizedVault);
     refreshLifeTargets(snapshot);
     document_->SetClass("life-choosing", choosing);
 
@@ -397,7 +402,7 @@ void View::refreshLife(const Snapshot& snapshot)
     updateMarkup(element("life-hud"), lifeHudMarkup_, hud);
 
     const auto node = std::ranges::find(life_.nodes, lifeNode_, &LifeNode::id);
-    const bool showGraph = !choosing;
+    const bool showGraph = !choosing && !minimizedVault;
     screen.SetClass("with-route", showGraph);
     screen.SetClass("next-choices", life_.nextChoicesOnly);
     std::string graph;
@@ -424,10 +429,12 @@ void View::refreshLife(const Snapshot& snapshot)
             graph += "</button>";
         }
         if (count) graph += "</div>";
-        if (!life_.decision.empty() && !life_.progress && !showDecision && !showShop && !inspecting && !showRecap)
-            graph += button("life-open-decision", {}, life_.shop ? "Return to shop" : "Open " + life_.decision,
-                "decision", {}, disabled);
-        else if (readOnly) graph += "<p class=\"quiet\">Return to Present to enter a node.</p>";
+        if (!life_.decision.empty() && !life_.progress && !showDecision && !showShop && !inspecting && !showRecap) {
+            const auto resume = lifeChartOverview_ && !life_.shop && !count ?
+                pausedRelic(life_, heirloomPicks_, relicDestination_.has_value(), disabled) : std::string{};
+            graph += resume.empty() ? button("life-open-decision", {}, life_.shop ? "Return to shop" : "Open " + life_.decision,
+                "decision", {}, disabled) : resume;
+        } else if (readOnly) graph += "<p class=\"quiet\">Return to Present to enter a node.</p>";
         graph += "</div>";
     } else if (showGraph) {
         for (const auto& entry : life_.nodes) {
@@ -507,7 +514,6 @@ void View::refreshLife(const Snapshot& snapshot)
     bool showConfirm = false, canConfirm = false;
     if (showRecap) {
         mode = "recap";
-        title = recap->ended ? "Tenure ended" : recap->delve ? "Delve resolved" : "Turning point resolved";
         if (enteringRecap) html = lifeRecap(*recap, session_.calendarSteps());
         if (!recapChoosesVassal)
             actions = button("life-continue", {}, snapshot.terminal ? "View run outcome" : "Continue", "decision primary");
@@ -530,7 +536,9 @@ void View::refreshLife(const Snapshot& snapshot)
         html = shopSpecialties(snapshot, disabled);
     } else if (relicDecision) {
         mode = "decision";
-        title = "Relics";
+        title = life_.decision == "Crossroads" || !std::ranges::any_of(life_.choices, [](const auto& choice) {
+            return choice.command.kind == "vassalSelectLifeOption";
+        }) ? "Relic reward" : life_.decision;
         family = "relic";
         html = relicChoices(disabled);
     } else if (showDecision) {
@@ -548,10 +556,17 @@ void View::refreshLife(const Snapshot& snapshot)
         const bool crossroads = world && life_.decision == "Crossroads";
         if (inventory) {
             const bool overflow = life_.decision == "Heirloom vault overflow";
-            title = overflow ? "Keep six heirlooms" : "Equip your successor";
-            html += "<p class=\"gold life-state\">" + std::to_string(heirloomPicks_.size()) +
-                (overflow ? " / 6 kept · Unselected heirlooms will be lost when you confirm." :
-                    " / 3 equipped · Leave the rest in the vault.") + "</p>";
+            title = overflow ? "Keep six heirlooms" : "Heirlooms";
+            const auto count = std::to_string(heirloomPicks_.size());
+            const auto free = (overflow ? 6u : 3u) - heirloomPicks_.size();
+            const auto remaining = life_.choices.size() - heirloomPicks_.size();
+            const auto text = overflow ? count + " / 6 kept · " +
+                (free ? "Choose " + std::to_string(free) + " more. The rest will be lost." :
+                 std::to_string(remaining) + (remaining == 1 ? " heirloom will" : " heirlooms will") +
+                    " be lost forever. Remove a selection to swap.") :
+                count + " / 3 equipped · " + (free ? "Choose in slot order. Unused heirlooms stay in the vault." :
+                    "All slots filled. Remove a selection to swap.");
+            html += "<p class=\"gold life-state\">" + text + "</p>";
         } else if (!life_.decisionDetail.empty() && mode != "development")
             html += "<p class=\"quiet life-state\">" + escape(life_.decisionDetail) + "</p>";
         if (!life_.succession.empty()) html += "<p class=\"gold life-state\">" + escape(life_.succession) + "</p>";
@@ -731,7 +746,10 @@ void View::refreshLife(const Snapshot& snapshot)
         }
         if (inventory) {
             const bool overflow = life_.decision == "Heirloom vault overflow";
-            actions += button("life-inheritance", {}, overflow ? "Confirm vault" : "Confirm loadout",
+            const auto label = overflow ? "Keep six & discard " + std::to_string(life_.choices.size() - 6) :
+                heirloomPicks_.empty() ? "Continue unequipped" : "Equip " + std::to_string(heirloomPicks_.size()) +
+                    (heirloomPicks_.size() == 1 ? " heirloom" : " heirlooms");
+            actions += button("life-inheritance", {}, label,
                 "decision primary", {}, disabled || (overflow && heirloomPicks_.size() != 6));
         }
     }
@@ -749,6 +767,8 @@ void View::refreshLife(const Snapshot& snapshot)
     } else if (showConfirm) {
         setDockAction(DockActionSlot::lowerRight, canConfirm ? "Confirm" : world ? "Pick target" : "Choose first",
             canConfirm ? DockActionIcon::check : DockActionIcon::enter, "life-confirm-choice", canConfirm);
+    } else if (minimizedVault) {
+        setDockAction(DockActionSlot::lowerLeft, "Return to vault", DockActionIcon::enter, "life-open-decision", !disabled);
     } else if (showRouteAction) {
         const auto label = armed ? "Enter" : life_.shop ? "Return to Shop" : "Open decision";
         setDockAction(DockActionSlot::lowerRight, label, DockActionIcon::enter,
@@ -758,6 +778,7 @@ void View::refreshLife(const Snapshot& snapshot)
         element("map").SetClass("life-world", world);
         overlay.SetClassNames(preserveClosingContents ? "shown decision closing" : mode.empty() ? "" : "shown " + mode);
         element("life-tableau").SetAttribute("aria-modal", mode == "world" ? "false" : "true");
+        element("life-tableau").SetAttribute("aria-labelledby", mode == "recap" ? "recap-headline" : "life-tableau-title");
         auto& close = element("life-tableau-close");
         close.SetInnerRML(showDecision ? "Minimize" : "Close");
         if (mode == "recap") close.SetAttribute("disabled", "");
@@ -794,17 +815,18 @@ void View::refreshLife(const Snapshot& snapshot)
         updateMarkup(element("life-tableau-actions"), lifeActionsMarkup_, std::move(actions));
     }
     overlay.SetClass("recap-dock-next", recapChoosesVassal);
-    overlay.SetClass("recap-hanging-task", showRecap && life_.status &&
-        (!life_.status->commission.empty() || !life_.status->retinue.empty()));
     if (!dialog_) {
         if (enteringRecap) {
             if (recapChoosesVassal) dockAction.Focus(keyboard);
             else if (auto* next = element("life-tableau-actions").QuerySelector("button")) next->Focus(keyboard);
         } else if (opened) {
             lifeModalOpener_ = opener;
-            element("life-tableau-close").Focus(keyboard);
+            auto* first = relicDecision || lifeModal_ == "inventory" ?
+                overlay.QuerySelector("button.relic-row:not([disabled])") : nullptr;
+            (first ? *first : element("life-tableau-close")).Focus(keyboard);
         } else if (closed) {
             if (dockActionSlot_ && !dockAction.HasAttribute("disabled")) dockAction.Focus(keyboard);
+            else if (auto* resume = screen.QuerySelector("[data-op=life-open-decision]")) resume->Focus(keyboard);
             else if (auto* opener = lifeModalOpener_.get()) opener->Focus(keyboard);
             lifeModalOpener_.reset();
         } else if (keyboard && focusOp.starts_with("life-") && !hadDockFocus) {
@@ -812,6 +834,12 @@ void View::refreshLife(const Snapshot& snapshot)
                 (focusId.empty() ? "" : "[data-id=\"" + escape(focusId) + "\"]");
             auto& root = showShop ? element("shop-decision") : lifeModal_.empty() ? screen : overlay;
             auto* next = root.QuerySelector(selector);
+            if (relicDecision && !next) {
+                // Discard replaces the three columns. Keep the keyboard in
+                // the choices when Back or Undo removes its focused button.
+                next = root.QuerySelector("button.relic-row.move:not([disabled])");
+                if (!next) next = root.QuerySelector("button.relic-row:not([disabled])");
+            }
             if (showShop && focusOp == "life-shop-page" && (!next || next->HasAttribute("disabled")))
                 next = element("shop-composer").QuerySelector("[data-op=life-shop-page]:not([disabled])");
             if (next && !next->HasAttribute("disabled") && context_.GetFocusElement() != next) next->Focus(true);
@@ -1033,10 +1061,9 @@ void View::activateLife(std::string_view op, const std::string& id)
         return;
     }
     if (op == "life-tableau-close") {
-        relicEquipSlot_.reset();
         if (lifeModal_ == "recap") continueLife();
         else if (prestigeLedger_ || !inspectedHeirloom_.empty()) activateLife("life-close-inspection", {});
-        else if (life_.choosingFounder && !life_.candidates.empty()) setLifeOpen(false);
+        else if (lifeModal_ != "inventory" && life_.choosingFounder && !life_.candidates.empty()) setLifeOpen(false);
         else {
             lifeChartOverview_ = true;
             lifeDirty_ = true;
@@ -1162,6 +1189,7 @@ void View::activateLife(std::string_view op, const std::string& id)
         return;
     }
     if (op == "life-clear-choice") {
+        relicDestination_.reset();
         relicEquipSlot_.reset();
         lifeDraft_ = session_.shopDraft();
         life_ = session_.lifeMap(true);
@@ -1178,8 +1206,19 @@ void View::activateLife(std::string_view op, const std::string& id)
         return;
     }
     if (op == "life-relic-back") {
-        relicEquipSlot_.reset();
+        if (relicDestination_) relicDestination_.reset();
+        else relicEquipSlot_.reset();
         lifeDirty_ = true;
+        return;
+    }
+    if (op == "life-relic-confirm") {
+        if (lifeModal_ != "decision" || !relicDestination_ || *relicDestination_ >= life_.choices.size() ||
+            !element("life-overlay").IsClassSet("relic-decision") || session_.busy() || session_.previewing()) return;
+        const auto& choice = life_.choices[*relicDestination_];
+        if (choice.command.kind != "vassalConfirmLifeNode" || !choice.reason.empty()) return;
+        if (choice.relicBagSwap && choice.relicBagSwap->equippedSlot != relicEquipSlot_) return;
+        const auto command = choice.command;
+        submitLife(command);
         return;
     }
     if (op == "life-node") {
@@ -1235,8 +1274,13 @@ void View::activateLife(std::string_view op, const std::string& id)
             node->risky ? "Some choices here can kill this Vassal. · " + life_.location : life_.location, "Enter node");
     } else if (op == "life-inheritance") {
         const bool overflow = life_.decision == "Heirloom vault overflow";
+        if (lifeModal_ != "inventory" || session_.busy() || session_.previewing() ||
+            (overflow ? heirloomPicks_.size() != 6 : heirloomPicks_.size() > 3)) return;
         Value::Array ids;
-        for (const auto index : heirloomPicks_) ids.push_back(life_.choices.at(index).command.payload.front().value);
+        for (const auto index : heirloomPicks_) {
+            if (index >= life_.choices.size() || !inventoryChoice(life_.choices[index])) return;
+            ids.push_back(life_.choices[index].command.payload.front().value);
+        }
         submitLife(LifeCommand{overflow ? "vassalResolveVaultOverflow" : "vassalConfirmHeirloomLoadout",
             {{overflow ? "keepInstanceIds" : "equippedInstanceIds", Value(std::move(ids))}}, "Inheritance recorded"});
     } else if (op == "life-choice") {
@@ -1266,12 +1310,13 @@ void View::activateLife(std::string_view op, const std::string& id)
             if (found != heirloomPicks_.end()) heirloomPicks_.erase(found);
             else if (heirloomPicks_.size() < (life_.decision == "Heirloom vault overflow" ? 6 : 3))
                 heirloomPicks_.push_back(index);
-            else notify("The selection is full. Deselect an Heirloom to make room.", true);
+            else return; // The full-row instruction explains how to swap.
             lifeDirty_ = true;
         } else if (choice.command.kind == "vassalConfirmLifeNode" || choice.command.kind == "vassalRerollShop") {
             if (choice.relicBagSwap) {
                 const auto slot = choice.relicBagSwap->equippedSlot;
                 if (!relicEquipSlot_) {
+                    relicDestination_.reset();
                     relicEquipSlot_ = slot;
                     element("life-tableau-body").SetScrollTop(0);
                     lifeDirty_ = true;
@@ -1279,11 +1324,18 @@ void View::activateLife(std::string_view op, const std::string& id)
                 }
                 if (*relicEquipSlot_ != slot) return;
             }
+            if (lifeModal_ == "decision" && element("life-overlay").IsClassSet("relic-decision")) {
+                if (relicDestination_ == index) relicDestination_.reset();
+                else relicDestination_ = index;
+                lifeDirty_ = true;
+                return;
+            }
             const auto command = choice.command;
             submitLife(command);
         } else if (choice.command.kind == "vassalSelectLifeOption") {
             const auto command = choice.command;
             if (choice.selected) return;
+            relicDestination_.reset();
             relicEquipSlot_.reset();
             if (choice.target.empty()) lifeTarget_.clear();
             else if (lifeAtlas_) {
