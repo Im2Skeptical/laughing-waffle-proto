@@ -542,7 +542,8 @@ void View::developmentSmoke(const fs::path& temporary)
         return element("header").GetProperty("background-color")->Get<Rml::Colourb>() == expected;
     };
     require(!applied(), "Reload test stylesheet was already active");
-    std::ofstream(css, std::ios::app) << "\n#header { background-color: #0c2238; }\n";
+    // The folio theme sets #layout-frame #header later in the cascade.
+    std::ofstream(css, std::ios::app) << "\n#layout-frame #header.layout-hud { background-color: #0c2238; }\n";
     const auto cssMs = awaitReload(applied, "Edited RCSS never reached the live document");
 
     const auto rml = fixture / "connected.rml";

@@ -9,8 +9,12 @@
   153 step comparisons and 34 replay journals. Three forecasts matched
   through second 32000. See
   `artifacts/verify-native/20261214T210038589Z-55382b2a/summary.json`.
-  The release handoff changes this document only. Final revision, package
-  checks, LAN downloads and captures are indexed in
+  The additional Development reload check revealed that the folio header
+  style took precedence over the test edit. The temporary test rule now
+  targets the HUD header in the layout frame. With seed 42, stylesheet,
+  markup, glossary and art reload passed at second 8 on the Pixel preset,
+  1120×640 and 640×360, preserving the open panel and run state.
+  Final revision, package checks, LAN downloads and captures are indexed in
   `artifacts/ux/night/STATUS.md` in the playtest checkout.
 - The Android 14 x86_64 Pixel 6 Pro emulator held the same detail in
   all three reference patches across 39 painted samples of a cold launch.
