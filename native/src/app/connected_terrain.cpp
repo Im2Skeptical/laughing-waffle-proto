@@ -797,7 +797,7 @@ ReliefChoice chooseRelief(const std::vector<Piece>& pieces, const MapTerrain& te
         ++count;
     }
     std::ranges::sort(ranked.begin(), ranked.begin() + count);
-    const auto scales = bone ? std::array{1.3, 1., .72, .5} : std::array{1., .72, .5, 0.};
+    const auto scales = bone ? std::array{.50, .38, .28, .2} : std::array{1., .72, .5, 0.};
     const auto repeat = family == "forest" ? 36. : bone ? 64. : family == "plains" ? 64. : 116.;
     std::vector<const Piece*> nearby;
     for (const auto& p : pieces)
@@ -892,7 +892,7 @@ void joinRelief(std::vector<Piece>& pieces, const MapTerrain& terrain, const Map
                 pieces.push_back(*piece);
                 const auto box = footprint(*piece);
                 const auto projected = std::abs(dx / length) * box.w + std::abs(dy / length) * box.h;
-                next += projected * (bone ? .48 + random(salt + 5) * .36 : .4 + random(salt + 5) * .16);
+                next += projected * (bone ? .78 + random(salt + 5) * .48 : .4 + random(salt + 5) * .16);
             } else next += bone ? 6 + random(salt + 7) * 8 : 14 + random(salt + 7) * 14;
         }
         travelled += length;
@@ -1021,6 +1021,39 @@ void placeInteriors(std::vector<Piece>& pieces, const MapTerrain& terrain, const
             if (!pick.piece || (forest && !canopy && pick.overlap < .05 && random(c.salt + 8) > .16)) continue;
             pieces.push_back(*pick.piece);
             ++placed;
+        }
+    }
+}
+
+// Preserve the world lattice used by rivers, roads, collisions and weather.
+// At phone density sample the original material and relief atlases again at
+// twice the linear resolution. Never move a site or reroll a placement.
+void detailGround(MapTerrain& terrain, const MapArtwork& art, const Snapshot& snapshot,
+    const std::vector<int>& regions, const TileFrames& tiles, std::uint32_t seed, int layer)
+{
+    const int width = terrain.full.width, height = terrain.full.height / 2;
+    const int start = layer * height;
+    for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+        const int i = y * width + x;
+        const auto wx = x + static_cast<int>(terrain.origin[0]), wy = y + static_cast<int>(terrain.origin[1]);
+        const auto* base = terrain.full.at(x, start + y);
+        const auto* tile = regions[i] >= 0 && terrain.surfaces[i] == ground ?
+            &tiles[layer ? 6 : std::min<std::size_t>(5, snapshot.regions[regions[i]].biome)][groundVariant(seed, wx, wy)] :
+            nullptr;
+        const auto& atlas = layer ? art.monster : art.ground;
+        for (int dy : {0, 1}) {
+            const auto sy = start + std::clamp(y + 2 * dy - 1, 0, height - 1);
+            const auto* vertical = terrain.full.at(x, sy);
+            for (int dx : {0, 1}) {
+                const auto sx = std::clamp(x + 2 * dx - 1, 0, width - 1);
+                const auto* horizontal = terrain.full.at(sx, start + y);
+                const auto* corner = terrain.full.at(sx, sy);
+                auto* out = terrain.detail.at(2 * x + dx, 2 * (start + y) + dy);
+                for (int c = 0; c < 3; ++c)
+                    out[c] = static_cast<std::uint8_t>((9 * base[c] + 3 * (horizontal[c] + vertical[c]) + corner[c] + 8) / 16);
+                out[3] = 255;
+                if (tile) paint(out, mix(rgb(out), sample(atlas, *tile, 2 * wx + dx, 2 * wy + dy), .32));
+            }
         }
     }
 }
@@ -1163,14 +1196,19 @@ void relief(MapTerrain& terrain, const MapArtwork& art, const Snapshot& snapshot
             }
         }
         std::ranges::stable_sort(pieces, {}, [](const Piece& p) { const auto box = footprint(p); return box.y + box.h; });
+        const bool detailed = !terrain.detail.rgba.empty();
+        if (detailed) detailGround(terrain, art, snapshot, regions, tiles, geography.seed, occupied);
+        auto& layer = detailed ? terrain.detail : terrain.full;
+        const int scale = detailed ? 2 : 1;
         for (const auto& p : pieces) {
             const auto box = footprint(p);
-            for (int y = 0; y < box.h; ++y) for (int x = 0; x < box.w; ++x) {
-                const auto dx = box.x + x, dy = box.y + y;
-                const auto* source = reliefTexel(art.relief, p, box, x, y);
-                if (!solidRelief(p, source, 65) || (occupied && regions[dy * width + dx] != p.region)) continue;
-                auto* pixel = terrain.full.at(dx, dy + height * occupied);
-                const auto foot = std::min(1., (box.h - y) / std::max(3., box.h * .22));
+            const MapRect target{box.x * scale, box.y * scale, box.w * scale, box.h * scale};
+            for (int y = 0; y < target.h; ++y) for (int x = 0; x < target.w; ++x) {
+                const auto dx = target.x + x, dy = target.y + y;
+                const auto* source = reliefTexel(art.relief, p, target, x, y);
+                if (!solidRelief(p, source, 65) || (occupied && regions[(dy / scale) * width + dx / scale] != p.region)) continue;
+                auto* pixel = layer.at(dx, dy + height * occupied * scale);
+                const auto foot = std::min(1., (target.h - y) / std::max(3. * scale, target.h * .22));
                 paint(pixel, mix(rgb(pixel), gradeRelief(source, p.family), foot * source[3] / 255.));
             }
         }
@@ -1198,7 +1236,7 @@ void reduceTerrain(const MapPixels& from, MapPixels& to)
 
 void prepareWeather(MapTerrain& terrain, const std::vector<int>& regions, const std::vector<int>& seaDistance, std::uint32_t seed)
 {
-    constexpr int step = 8;
+    const int step = terrain.detail.rgba.empty() ? 8 : 4;
     const auto width = terrain.full.width, height = terrain.full.height / 2;
     const auto w = (width + step - 1) / step, h = (height + step - 1) / step;
     terrain.weatherWidth = w;
@@ -1217,7 +1255,7 @@ void prepareWeather(MapTerrain& terrain, const std::vector<int>& regions, const 
         cell.edge = static_cast<float>(std::min(1., std::min({x, y, w - 1 - x, h - 1 - y}) * step / 64.));
         if (cell.surface == sea) {
             const auto wx = px + terrain.origin[0], wy = py + terrain.origin[1], distance = seaDistance[index] / 3.;
-            cell.water = static_cast<float>(smooth(step * .5, step * 2, distance) * .85);
+            cell.water = static_cast<float>(smooth(4., 16., distance) * .85);
             const auto ink = oceanInk(seed, wx, wy, distance);
             cell.waterIndex = ink.index;
             cell.waterStrength = ink.strength;
@@ -1255,7 +1293,7 @@ MapTerrain::Surface MapTerrain::surfaceAt(Point px) const
     return surfaces[static_cast<int>(px[1]) * full.width + static_cast<int>(px[0])];
 }
 
-MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, const Snapshot& snapshot)
+MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, const Snapshot& snapshot, int detailLimit)
 {
     const auto start = std::chrono::steady_clock::now();
     const auto raw = [&](Point p) -> Point {
@@ -1275,6 +1313,8 @@ MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, 
     terrain.max = normalized(x1, y1);
     terrain.origin = {x0, y0};
     terrain.full = {width, height * 2, std::vector<std::uint8_t>(static_cast<std::size_t>(width) * height * 8)};
+    if (2 * width <= detailLimit && 4 * height <= detailLimit)
+        terrain.detail = {width * 2, height * 4, std::vector<std::uint8_t>(terrain.full.rgba.size() * 4)};
     terrain.surfaces.resize(static_cast<std::size_t>(width) * height);
 
     std::vector<int> regions(terrain.surfaces.size(), -1);
@@ -1407,6 +1447,7 @@ MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, 
     planMapSites(terrain, art, geography, snapshot, regions);
     const auto exclusions = siteExclusions(terrain);
     relief(terrain, art, snapshot, geography, outlines, regions, exclusions, tiles);
+    if (!terrain.detail.rgba.empty()) reduceTerrain(terrain.detail, terrain.full);
     planBones(terrain, art, geography, regions);
     planMapRoads(terrain, art, geography, snapshot, regions);
     prepareWeather(terrain, regions, seaDistance, geography.seed);

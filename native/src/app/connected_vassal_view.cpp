@@ -39,6 +39,14 @@ std::string portrait(std::string_view path, std::string_view style)
     return "<div class=\"" + std::string(style) + "\" style=\"decorator:image(" + escape(path) + " contain);\"></div>";
 }
 
+std::string relicFace(const HeirloomReading& item, std::string_view verb)
+{
+    return relicArt(item.id, "relic-object") + "<div class=\"relic-copy\"><div><strong>" +
+        escape(item.label) + "</strong> <span class=\"relic-rarity " + escape(item.rarity) + "\">" +
+        escape(item.rarity) + "</span></div><div class=\"relic-effect\">" + escape(item.effect) +
+        "</div></div>" + (verb.empty() ? "" : "<span class=\"relic-verb\">" + escape(verb) + "</span>");
+}
+
 std::string heirloomFace(const HeirloomReading& item, std::string_view context)
 {
     auto html = "<div class=\"heirloom-face\"><p class=\"gold\">" + escape(context) + "</p>";
@@ -535,6 +543,112 @@ std::string View::lifeCostMarkup(const LifePreview& preview, bool blocked) const
     return html + "</p>";
 }
 
+std::string View::relicChoices(bool disabled) const
+{
+    using Destination = LifeChoice::Destination;
+    // Offers stage a choice. Each destination still uses the corresponding
+    // quoted command, including its exact slot and optional discard index.
+    std::string offers, equipped, bag, decline;
+    const LifePreview* reading = nullptr;
+    const HeirloomReading* moving = nullptr;
+    std::optional<std::size_t> lastSlot;
+    for (std::size_t i = 0; i < life_.choices.size(); ++i) {
+        const auto& choice = life_.choices[i];
+        const auto* preview = choice.preview ? &*choice.preview : nullptr;
+        const auto* item = preview && preview->incoming ? &*preview->incoming : nullptr;
+        const auto id = std::to_string(i);
+        const bool offer = choice.command.kind == "vassalSelectLifeOption";
+        if (offer && choice.selected) reading = preview;
+        if (!offer && !reading) reading = preview;
+        const auto entry = [&](const HeirloomReading* shown, std::string_view verb, std::string_view style) {
+            const auto help = !choice.reason.empty() ? choice.reason : shown ?
+                shown->effect + (shown->inheritance.empty() ? "" : " " + shown->inheritance) : choice.label;
+            const auto body = shown ? relicFace(*shown, verb) : "<strong>" + escape(choice.label) + "</strong>";
+            const auto label = shown ? std::string(verb) + " " + shown->label + " · " + shown->effect : choice.label;
+            return "<button class=\"button life-choice relic-row " + std::string(style) +
+                (choice.selected ? " chosen" : "") + (choice.reason.empty() ? "" : " blocked") +
+                "\" data-op=\"life-choice\" data-id=\"" + id + "\" data-help=\"" + escape(help) +
+                "\" aria-label=\"" + escape(label) + "\" aria-pressed=\"" + (choice.selected ? "true" : "false") +
+                (disabled ? "\" disabled=\"disabled" : "") + "\">" + body + "</button>";
+        };
+        if (offer) {
+            if (!relicEquipSlot_) offers += entry(item, choice.selected ? "Selected" : "Choose", "offer");
+            continue;
+        }
+        if (choice.relicBagSwap) {
+            const auto& swap = *choice.relicBagSwap;
+            if (relicEquipSlot_) {
+                if (*relicEquipSlot_ != swap.equippedSlot) continue;
+                moving = &swap.toCarry;
+                bag += entry(preview && preview->displaced ? &*preview->displaced : nullptr, "Discard", "discard");
+            } else if (lastSlot != swap.equippedSlot) {
+                equipped += entry(&swap.toCarry, "Move ›", "move");
+                lastSlot = swap.equippedSlot;
+            }
+            continue;
+        }
+        if (relicEquipSlot_) continue;
+        const auto* displaced = preview && preview->displaced ? &*preview->displaced : nullptr;
+        switch (choice.destination) {
+        case Destination::equip:
+            equipped += displaced ? entry(displaced, "To bag", "move") : entry(item, "Equip", "install");
+            break;
+        case Destination::carry:
+            bag += displaced ? entry(displaced, "Replace", "discard") : entry(item, "Carry", "install");
+            break;
+        case Destination::decline:
+        case Destination::none:
+            decline += button("life-choice", id, choice.label, "decision relic-decline", choice.reason, disabled);
+            break;
+        }
+    }
+
+    const auto column = [](std::string_view heading, const std::string& cards) {
+        return "<div class=\"relic-column\"><h3>" + escape(heading) + "</h3>" + cards + "</div>";
+    };
+    std::string html = "<div class=\"relic-layout\">";
+    if (moving && reading && reading->incoming) {
+        const auto plaque = [&](const HeirloomReading& relic) {
+            return "<div class=\"relic-row reserved\">" + relicFace(relic, {}) + "</div>";
+        };
+        html += column("Equip", plaque(*reading->incoming)) + column("Move to bag", plaque(*moving) +
+            "<p class=\"relic-hint\">Choose a carried Heirloom to discard so " + escape(moving->label) +
+            " can move to the bag.</p>" + button("life-relic-back", {}, "Back", "decision relic-back",
+                "Choose a different equipped Relic.", disabled)) + column("Discard permanently", bag);
+    } else {
+        if (offers.empty() && reading && reading->incoming)
+            offers = "<div class=\"relic-row reserved\">" + relicFace(*reading->incoming, {}) + "</div>";
+        html += column("Choose a relic", offers);
+        if (!equipped.empty() || !bag.empty()) {
+            const bool replace = std::ranges::any_of(life_.choices, [](const auto& choice) {
+                return choice.destination == Destination::carry && choice.preview && choice.preview->displaced;
+            });
+            const bool swap = std::ranges::any_of(life_.choices, [](const auto& choice) {
+                return choice.destination == Destination::equip && choice.preview && choice.preview->displaced;
+            });
+            html += column(swap ? "Equip · move one to bag" : "Equip now", equipped) +
+                column(replace ? "Carry · replace one" : "Keep in bag", bag);
+        } else if (life_.status) {
+            const auto inventory = [&](const auto& slots) {
+                std::string list;
+                for (const auto& held : slots) if (!held.id.empty())
+                    list += "<div class=\"relic-row reserved\">" + relicFace(held, {}) + "</div>";
+                return list.empty() ? std::string("<p class=\"relic-hint\">No relics</p>") : list;
+            };
+            html += column("Equipped", inventory(life_.status->equipped)) + column("In the bag", inventory(life_.status->carry));
+        }
+    }
+    html += "</div><div class=\"vassal-preview relic-terms\">";
+    if (reading) {
+        html += lifeCostMarkup(*reading, false);
+        for (const auto& risk : reading->risks) html += "<span class=\"vassal-risk\">" + escape(risk) + "</span>";
+        for (const auto& line : reading->consequences)
+            html += "<span data-help=\"" + escape(reading->note) + "\">" + escape(line) + "</span>";
+
+    } else html += "<span>Choose a relic to compare it with your equipment and bag.</span>";
+    return html + decline + "</div>";
+}
+
 std::string View::decisionCard(std::size_t index, const LifeChoice& choice, bool selected, bool disabled) const
 {
     const bool confirm = choice.command.kind == "vassalConfirmLifeNode";
@@ -584,6 +698,15 @@ std::string View::decisionCard(std::size_t index, const LifeChoice& choice, bool
         for (std::size_t i = 1; i < preview->consequences.size(); ++i)
             extra += "<p class=\"gold\">" + escape(preview->consequences[i]) + "</p>";
         extra += "<p class=\"commission-accept\">Accept</p>";
+    }
+    if (preview && preview->incoming && (choice.command.kind == "vassalResolveVaultOverflow" ||
+        choice.command.kind == "vassalConfirmHeirloomLoadout")) {
+        const auto& item = *preview->incoming;
+        const auto mark = selected ? "Kept" : life_.decision == "Heirloom vault overflow" ? "Keep" : "Equip";
+        return "<button class=\"button life-choice relic-row" + std::string(selected ? " chosen" : "") +
+            "\" data-op=\"life-choice\" data-id=\"" + std::to_string(index) + "\" data-help=\"" +
+            escape(item.inheritance) + "\" aria-pressed=\"" + (selected ? "true" : "false") +
+            (disabled ? "\" disabled=\"disabled" : "") + "\">" + relicFace(item, mark) + "</button>";
     }
     const bool campaignMode = life_.atlasDecision && !preview && choice.target.empty() &&
         choice.command.kind == "vassalSelectLifeOption";

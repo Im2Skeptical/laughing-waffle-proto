@@ -70,9 +70,9 @@ struct MapTerrain {
         std::vector<SitePiece> pieces;
     };
     using Road = std::pair<std::size_t, std::size_t>;
-    MapPixels full, compact; // Natural and occupied layers stacked vertically.
+    MapPixels detail, full, compact; // Natural and occupied layers stacked vertically.
     std::array<MapPixels, 3> coarse;
-    const MapPixels& level(int index) const { return index == 0 ? full : index == 1 ? compact : coarse[index - 2]; }
+    const MapPixels& level(int index) const { return index == -1 ? detail : index == 0 ? full : index == 1 ? compact : coarse[index - 2]; }
     struct WeatherCell {
         float fog{}, distance{}, edge{}, water{};
         Surface surface{};
@@ -97,7 +97,7 @@ struct MapTerrain {
 };
 
 std::shared_ptr<const MapArtwork> prepareMapArtwork();
-MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, const Snapshot& opening);
+MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, const Snapshot& opening, int detailLimit);
 void planMapSites(MapTerrain& terrain, const MapArtwork& art, const MapGeography& geography,
     const Snapshot& snapshot, const std::vector<int>& regions);
 void planMapRoads(MapTerrain& terrain, const MapArtwork& art, const MapGeography& geography, const Snapshot& snapshot,

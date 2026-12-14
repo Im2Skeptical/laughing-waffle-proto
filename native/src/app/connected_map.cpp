@@ -51,7 +51,7 @@ SDL_FPoint direction(SDL_FPoint from, SDL_FPoint to, float scale)
 
 }
 
-void RegionalMap::prepare(std::shared_ptr<const MapGeography> geography, const Snapshot& opening)
+void RegionalMap::prepare(SDL_Renderer* renderer, std::shared_ptr<const MapGeography> geography, const Snapshot& opening)
 {
     if (!geography || geography == geography_) return;
     if (pendingTerrain_.valid()) {
@@ -62,9 +62,14 @@ void RegionalMap::prepare(std::shared_ptr<const MapGeography> geography, const S
     geography_ = std::move(geography);
     baked_.reset();
     invalidateTerrain();
-    pendingTerrain_ = std::async(std::launch::async, [art = art_, geography = geography_, opening] {
+    // Query the output once on the renderer thread. The worker only sees a size limit.
+    int width = 0;
+    SDL_GetRenderOutputSize(renderer, &width, nullptr);
+    const auto limit = SDL_GetNumberProperty(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0);
+    const auto detailLimit = width >= 1500 ? static_cast<int>(std::min<Sint64>(limit, 4096)) : 0;
+    pendingTerrain_ = std::async(std::launch::async, [art = art_, geography = geography_, opening, detailLimit] {
         auto artwork = art ? art : prepareMapArtwork();
-        auto terrain = bakeMapTerrain(*artwork, *geography, opening);
+        auto terrain = bakeMapTerrain(*artwork, *geography, opening, detailLimit);
         return std::pair(std::move(artwork), std::move(terrain));
     });
 }
@@ -79,24 +84,14 @@ void RegionalMap::prepareTextures(SDL_Renderer* renderer, SDL_FRect area)
         dirty_ = true;
     }
     if (!baked_) return;
-    if (terrainReady() && area.w == lodWidth_ && area.h == lodHeight_ && camera_.zoom == lodZoom_) {
-        prepareTerrainComposite(renderer);
-        return;
-    }
-    terrainComposite_.reset();
-    compositeAttempted_ = false;
+    // Match the more demanding screen axis. Settling a gesture must never
+    // substitute a prefiltered render target for the texture used in motion.
     const auto x = area.w * camera_.zoom * .94 * (baked_->max[0] - baked_->min[0]) / baked_->full.width;
     const auto y = area.h * camera_.zoom * .84 * (baked_->max[1] - baked_->min[1]) / (baked_->full.height / 2);
-    const auto lod = std::clamp(-std::log2(std::min(x, y)), 0., 4.);
-    const auto level = static_cast<int>(lod);
-    lodWidth_ = area.w;
-    lodHeight_ = area.h;
-    lodZoom_ = camera_.zoom;
-    lodBlend_ = static_cast<float>(lod - level);
-    if (terrain_ && terrainLod_ == level && (lodBlend_ == 0 || terrainCoarse_)) {
-        prepareTerrainComposite(renderer);
-        return;
-    }
+    const auto footprint = std::max(x, y);
+    const auto level = footprint > 1. && !baked_->detail.rgba.empty() ? -1 :
+        static_cast<int>(std::clamp(-std::log2(footprint), 0., 4.));
+    if (terrainReady() && terrainLod_ == level) return;
     const auto start = SDL_GetTicksNS();
     const auto upload = [&](const MapPixels& image) {
         auto* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
@@ -110,47 +105,12 @@ void RegionalMap::prepareTextures(SDL_Renderer* renderer, SDL_FRect area)
         SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
         return texture;
     };
-    if (level != terrainLod_) {
-        if (level == terrainLod_ + 1 && terrainCoarse_) terrain_ = std::move(terrainCoarse_);
-        else if (level + 1 == terrainLod_) terrainCoarse_ = std::move(terrain_);
-        else { terrain_.reset(); terrainCoarse_.reset(); }
-    }
-    if (!terrain_) terrain_.reset(upload(baked_->level(level)));
-    if (lodBlend_ > 0 && !terrainCoarse_) terrainCoarse_.reset(upload(baked_->level(level + 1)));
+    terrain_.reset();
+    terrain_.reset(upload(baked_->level(level)));
     if (!towns_) towns_.reset(upload(art_->towns.pixels));
     terrainLod_ = level;
     textureBytes_ = baked_->level(level).rgba.size() + art_->towns.pixels.rgba.size();
-    if (terrainCoarse_) textureBytes_ += baked_->level(level + 1).rgba.size();
-    prepareTerrainComposite(renderer);
     uploadMs_ = static_cast<double>(SDL_GetTicksNS() - start) / 1e6;
-    dirty_ = true;
-}
-
-void RegionalMap::prepareTerrainComposite(SDL_Renderer* renderer)
-{
-    if (compositeAttempted_ || !terrainCoarse_ || lodBlend_ == 0 || camera_.zoom != target_.zoom) return;
-    compositeAttempted_ = true;
-    const auto& fine = baked_->level(terrainLod_);
-    const auto& coarse = baked_->level(terrainLod_ + 1);
-    auto* previous = SDL_GetRenderTarget(renderer);
-    decltype(terrainComposite_) composed(SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
-        SDL_TEXTUREACCESS_TARGET, fine.width, fine.height), SDL_DestroyTexture);
-    if (!composed || !SDL_SetRenderTarget(renderer, composed.get())) return;
-    SDL_SetTextureAlphaModFloat(terrain_.get(), 1);
-    SDL_SetTextureAlphaModFloat(terrainCoarse_.get(), lodBlend_);
-    for (const int layer : {0, 1}) {
-        const SDL_FRect fineRect{0, layer * fine.height * .5f, static_cast<float>(fine.width), fine.height * .5f};
-        const SDL_FRect coarseRect{0, layer * coarse.height * .5f, static_cast<float>(coarse.width), coarse.height * .5f};
-        SDL_RenderTexture(renderer, terrain_.get(), &fineRect, &fineRect);
-        SDL_RenderTexture(renderer, terrainCoarse_.get(), &coarseRect, &fineRect);
-    }
-    SDL_SetRenderTarget(renderer, previous);
-    SDL_SetTextureScaleMode(composed.get(), SDL_SCALEMODE_LINEAR);
-    SDL_SetTextureBlendMode(composed.get(), SDL_BLENDMODE_BLEND);
-    terrainComposite_ = std::move(composed);
-    terrain_.reset();
-    terrainCoarse_.reset();
-    textureBytes_ = fine.rgba.size() + art_->towns.pixels.rgba.size();
     dirty_ = true;
 }
 
@@ -172,10 +132,6 @@ void RegionalMap::reset()
 void RegionalMap::invalidateTerrain()
 {
     terrain_.reset();
-    terrainCoarse_.reset();
-    terrainComposite_.reset();
-    compositeAttempted_ = false;
-    terrainLod_ = -1;
     towns_.reset();
     atmosphere_.release();
     textureBytes_ = 0;
@@ -476,8 +432,8 @@ void RegionalMap::settlement(SDL_FPoint p, float size, const Territory& territor
 void RegionalMap::sprite(const MapRect& source, SDL_FPoint lo, SDL_FPoint hi, float alpha, bool mirror)
 {
     const auto& atlas = art_->towns.pixels;
-    const auto footprint = std::max(.001f, std::min((hi.x - lo.x) / source.w, (hi.y - lo.y) / source.h));
-    const auto level = std::clamp(static_cast<int>(std::lround(-std::log2(footprint))), 0, 4);
+    const auto footprint = std::max(.001f, std::max((hi.x - lo.x) / source.w, (hi.y - lo.y) / source.h));
+    const auto level = std::clamp(static_cast<int>(std::floor(-std::log2(footprint))), 0, 4);
     const auto& frame = art_->townLevels.at({source.x, source.y})[level];
     auto u = static_cast<float>(frame.x) / atlas.width, ur = static_cast<float>(frame.x + frame.w) / atlas.width;
     const auto v = static_cast<float>(frame.y) / atlas.height, vb = static_cast<float>(frame.y + frame.h) / atlas.height;
@@ -495,8 +451,12 @@ void RegionalMap::districts(SDL_FRect area, std::size_t index, Point anchor, con
 {
     const auto& plan = baked_->sites[index];
     auto centre = project(anchor, area);
-    const float unit = area.w * camera_.zoom * .00069f * (.89f + .11f * static_cast<float>(plan.unit));
-    centre.y -= unit * 7.f;
+    // Districts and Crown modules share the map's physical scale. A wider
+    // viewport must not inflate the roofs or move the gate off its island.
+    const auto nw = project(baked_->min, area), se = project(baked_->max, area);
+    const auto texel = std::min((se.x - nw.x) / baked_->full.width, (se.y - nw.y) / (baked_->full.height / 2));
+    const float unit = texel * .76f * (.76f + .24f * static_cast<float>(plan.unit));
+    centre.y -= unit * 4.f;
     const float direction = plan.westBank ? -1.f : 1.f;
     const float opacity = site.presence * (1.f - site.creep);
     const auto fade = [](float x) { return std::clamp(x, 0.f, 1.f); };
@@ -514,17 +474,16 @@ void RegionalMap::districts(SDL_FRect area, std::size_t index, Point anchor, con
     };
     plant(plan.pair, -17, -4, 24, inhabited);
     plant(plan.pair, 21, -6, 22, outer * inhabited);
-    plant(plan.spire, -18, -1, 52, city * inhabited, 1.30f);
+    plant(plan.spire, -14, 0, 48, city * inhabited, 1.30f);
     plant(plan.pair, -26, 6, 27, village * inhabited);
     plant(plan.works, 19, 1, 40, village * inhabited, 1.02f);
     plant(plan.hall, -3, 5, 33, inhabited);
-    plant(plan.hall, -17, 10, 15, inhabited);
+    plant(plan.pair, -13, 10, 18, inhabited);
     plant(plan.pair, 11, 11, 22, outer * inhabited);
     plant(plan.pair, 27, 8, 19, village * outer * inhabited);
-    plant(plan.pair, -35, 12, 22, town * outer * inhabited);
-    plant(plan.rampart, -23, 12, 48, town * inhabited, .68f);
-    plant(plan.rampart, 22, 12, 48, town * inhabited, .68f);
-    plant(plan.rampart, -3, 22, 56, town * inhabited, .68f);
+    plant(plan.pair, -31, 12, 26, town * inhabited);
+    plant(plan.pair, 33, 10, 24, town * inhabited);
+    plant(plan.rampart, 0, 20, 69, town * inhabited, .68f);
     if (site.ruin > 0)
         plant(art_->towns.frame("ruins" + std::to_string(site.stage)), 0, 13, 59.f + 8.f * site.stage, site.ruin);
     if (site.unrest > 0)
@@ -556,9 +515,9 @@ void RegionalMap::buildings(SDL_FRect area, std::size_t index, Point anchor,
     if (territory.creep > 0.f || (territory.stage < 0 && plan.buildings.empty() && territory.presence > 0.f)) {
         const auto radius = std::max(plan.radiusX, .017);
         const auto height = std::max(plan.radiusY, .031);
-        const auto lod = camera_.zoom < 1.55f ? "/2" : camera_.zoom < 2.6f ? "/1" : "/0";
         const auto kind = territory.creep > 0.f ? "monster" : territory.market > .5f ? "neutral" : "player";
-        const auto& frame = art_->towns.frame(std::string(kind) + lod);
+        // sprite() selects the mip from the projected footprint, just as for districts.
+        const auto& frame = art_->towns.frame(std::string(kind) + "/0");
         const auto lo = project({anchor[0] - radius, anchor[1] - height}, area);
         const auto hi = project({anchor[0] + radius, anchor[1] + height * .35}, area);
         if (territory.creep > 0.f)
@@ -634,7 +593,6 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
 {
     mesh_.clear();
     occupation_.clear();
-    occupationCoarse_.clear();
     buildings_.clear();
     monsterSprites_.clear();
     monsterPhase_ = 0;
@@ -661,10 +619,8 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
         const auto tint = chosen || hot ? withAlpha(gold, hot && pressed ? .30f : chosen ? .18f : .11f)
                                         : withAlpha(faction, region.control * .45f);
         if (baked_ && region.creep > 0.f) {
-            const auto coarse = terrainComposite_ ? 0.f : region.creep * lodBlend_;
-            const auto fine = coarse < 1 ? (region.creep - coarse) / (1 - coarse) : 0.f;
             const auto vertex = [&](Point p) {
-                return SDL_Vertex{at(p), {1, 1, 1, fine},
+                return SDL_Vertex{at(p), {1, 1, 1, region.creep},
                     {static_cast<float>((p[0] - baked_->min[0]) / (baked_->max[0] - baked_->min[0])),
                     .5f + .5f * static_cast<float>((p[1] - baked_->min[1]) / (baked_->max[1] - baked_->min[1]))}};
             };
@@ -673,12 +629,6 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
             for (const auto& point : shapes[i].outline) {
                 const auto next = vertex(point);
                 occupation_.insert(occupation_.end(), {hub, previous, next});
-                if (coarse > 0) {
-                    for (auto v : {hub, previous, next}) {
-                        v.color.a = coarse;
-                        occupationCoarse_.push_back(v);
-                    }
-                }
                 previous = next;
             }
         }
@@ -802,26 +752,48 @@ void RegionalMap::buildOverlay(SDL_FRect area, const Snapshot& snapshot, const s
             } else separation = 1.f;
             const auto held = shared ? 1.f - std::min(owner.market, neighbour.market) : 1.f - owner.market;
             const auto strength = separation * held;
+            // All bands share the same bevel-limited joins. Drawing an outline
+            // around each little segment leaves dark teeth through the bright line.
+            if (edge.points.size() < 2) continue;
+            const auto normal = [&](std::size_t p) {
+                const auto tangent = direction(at(edge.points[p - 1]), at(edge.points[p]), 1.f);
+                return SDL_FPoint{-tangent.y, tangent.x};
+            };
+            auto left = at(edge.points.front());
+            auto join = normal(1);
+            const auto sign = std::copysign(1.f, join.x * (center.x - left.x) + join.y * (center.y - left.y));
             for (std::size_t p = 1; p < edge.points.size(); ++p) {
-                const auto a = at(edge.points[p - 1]), b = at(edge.points[p]);
-                const auto length = std::hypot(b.x - a.x, b.y - a.y);
-                if (length < .01f) continue;
-                stroke(a, b, std::lerp(4.f, 13.f, strength) * borderScale, borderShadow);
-                if (strength < 1.f) stroke(a, b, 1.75f * borderScale, withAlpha(borderInk[neutral], .9f * (1.f - strength)));
+                const auto right = at(edge.points[p]);
+                const auto n = normal(p);
+                const auto next = p + 1 < edge.points.size() ? normal(p + 1) : n;
+                const float divisor = std::max(.55f, 1.f + n.x * next.x + n.y * next.y);
+                const SDL_FPoint endJoin{(n.x + next.x) / divisor, (n.y + next.y) / divisor};
+                const auto band = [&](float offset, float width, SDL_FColor color) {
+                    const auto side = [](SDL_FPoint point, SDL_FPoint axis, float amount) {
+                        return SDL_FPoint{point.x + amount * axis.x, point.y + amount * axis.y};
+                    };
+                    const auto inner = (offset - width * .5f) * borderScale;
+                    const auto outer = (offset + width * .5f) * borderScale;
+                    const auto a = side(left, join, inner), b = side(left, join, outer);
+                    const auto c = side(right, endJoin, inner), d = side(right, endJoin, outer);
+                    triangle(a, b, c, color);
+                    triangle(b, d, c, color);
+                };
+                band(0.f, std::lerp(3.1f, 9.5f, strength), borderShadow);
+                if (strength < 1.f) band(0.f, 1.5f, withAlpha(borderInk[neutral], .9f * (1.f - strength)));
                 const auto stripe = [&](const Territory& side, float offset) {
-                    const SDL_FPoint shift{(a.y - b.y) * offset / length, (b.x - a.x) * offset / length};
-                    const SDL_FPoint from{a.x + shift.x, a.y + shift.y}, to{b.x + shift.x, b.y + shift.y};
                     for (std::size_t ink = 0; ink < side.ownership.size(); ++ink) {
                         const auto alpha = side.ownership[ink] * separation;
                         if (ink == neutral || alpha <= 0) continue;
-                        stroke(from, to, (shared ? 4.f : 8.f) * borderScale, withAlpha(borderInk[ink], alpha));
-                        stroke(from, to, 1.75f * borderScale, withAlpha(borderLight[ink], alpha));
+                        band(offset, shared ? 3.f : 5.5f, withAlpha(borderInk[ink], alpha));
+                        band(offset, 1.2f, withAlpha(borderLight[ink], .74f * alpha));
                     }
                 };
-                const auto inward = (b.x - a.x) * (center.y - a.y) - (b.y - a.y) * (center.x - a.x);
-                const auto offset = shared ? std::copysign(2.f * borderScale, inward) : 0.f;
+                const auto offset = shared ? 1.55f * sign : 0.f;
                 stripe(owner, offset);
                 if (shared) stripe(neighbour, -offset);
+                left = right;
+                join = endJoin;
             }
         }
     }
@@ -909,7 +881,7 @@ void RegionalMap::draw(SDL_Renderer* renderer, SDL_FRect area, const Snapshot& s
     SDL_RenderFillRect(renderer, &area);
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
     SDL_FRect destination{};
-    auto* terrain = terrainComposite_ ? terrainComposite_.get() : terrain_.get();
+    auto* terrain = terrain_.get();
     if (terrain) {
         const auto origin = project(baked_->min, area), end = project(baked_->max, area);
         destination = {origin.x, origin.y, end.x - origin.x, end.y - origin.y};
@@ -917,12 +889,6 @@ void RegionalMap::draw(SDL_Renderer* renderer, SDL_FRect area, const Snapshot& s
         const SDL_FRect source{0, 0, static_cast<float>(pixels.width), pixels.height * .5f};
         SDL_SetTextureAlphaModFloat(terrain, reveal);
         SDL_RenderTexture(renderer, terrain, &source, &destination);
-        if (!terrainComposite_ && terrainCoarse_ && lodBlend_ > 0) {
-            const auto& coarse = baked_->level(terrainLod_ + 1);
-            const SDL_FRect crop{0, 0, static_cast<float>(coarse.width), coarse.height * .5f};
-            SDL_SetTextureAlphaModFloat(terrainCoarse_.get(), lodBlend_ * reveal);
-            SDL_RenderTexture(renderer, terrainCoarse_.get(), &crop, &destination);
-        }
         atmosphere_.update(renderer, art_, baked_, geography_->seed, snapshot.second, display.now,
             display.graphics, display.reduced);
         atmosphere_.drawWater(renderer, destination);
@@ -942,8 +908,6 @@ void RegionalMap::draw(SDL_Renderer* renderer, SDL_FRect area, const Snapshot& s
     }
     if (terrain && !occupation_.empty())
         SDL_RenderGeometry(renderer, terrain, occupation_.data(), static_cast<int>(occupation_.size()), nullptr, 0);
-    if (terrainCoarse_ && !occupationCoarse_.empty())
-        SDL_RenderGeometry(renderer, terrainCoarse_.get(), occupationCoarse_.data(), static_cast<int>(occupationCoarse_.size()), nullptr, 0);
     if (!ferries_.empty() && ferrySecond_ != ferrySecond) moveFerries(area, ferrySecond);
     const auto* vertices = &mesh_;
     if (reveal < 1.f) {

@@ -319,10 +319,8 @@ void InteractionProbe::fit(std::string_view checkpoint)
             if (!fits(rect(node, BoxArea::Border), rect(view.element(host), BoxArea::Padding), rounding))
                 fail(node, "extends outside the Shop board area");
         }
-        const bool relicDestinations = node.GetId() == "life-tableau-body" && view.life_.decision == "Relic" &&
-            view.lifeReadingChoice_ && view.life_.choices.size() > 5;
         const bool stageReading = view.stageAdvanceOpen_ && node.GetId() == "settlement-reading-scroll";
-        if ((named(scrollCollections, node.GetId()) && !stageReading) || relicDestinations) return;
+        if (named(scrollCollections, node.GetId()) && !stageReading) return;
         const auto& style = node.GetComputedValues();
         const bool fixedReading = node.IsClassSet("settlement-population-panel") || node.IsClassSet("census-population");
         if ((fixedReading || style.overflow_y() == Overflow::Auto || style.overflow_y() == Overflow::Scroll) &&
@@ -484,9 +482,42 @@ void InteractionProbe::nextChoices(Session& session)
     std::printf("Regional Life Map passed: %zu cards, %zu entry confirmations\n", cards.size(), enabled.size());
 }
 
+namespace { std::vector<std::uint8_t> atlasPixels(SDL_Renderer* renderer, SDL_FRect area); }
+
 void InteractionProbe::regionalAtlas(Session& session)
 {
     if (!session.displayed()->realm || !view.selection_.region.empty()) return;
+    // Use the regional camera and a compact viewport which previously
+    // switched texture pipelines on the first idle frame after a pinch.
+    auto& atlas = view.map_;
+    const auto viewport = view.bounds("map");
+    const auto saved = atlas.camera_, target = atlas.target_;
+    const auto draw = [&](SDL_FRect area) {
+        SDL_SetRenderClipRect(view.renderer_, nullptr);
+        SDL_RenderClear(view.renderer_);
+        atlas.draw(view.renderer_, area, *session.displayed(), session.shapes(), {}, {}, false,
+            {1000, session.viewRevision(), true, false, stillMap});
+        return atlasPixels(view.renderer_, area);
+    };
+    const auto first = draw(viewport);
+    require(first == draw(viewport), "Atlas lost detail after the first frame");
+    require(atlas.terrainReady() && atlas.baked_, "Regional case has no painted terrain");
+    const auto& terrain = *atlas.baked_;
+    const auto& source = terrain.level(atlas.terrainLod_);
+    const auto nw = atlas.project(terrain.min, viewport), se = atlas.project(terrain.max, viewport);
+    require((&source == &terrain.detail || terrain.detail.rgba.empty()) ||
+        (source.width >= se.x - nw.x && source.height / 2 >= se.y - nw.y),
+        "Atlas is magnifying a coarse level while finer terrain is available");
+    const float scale = std::min(1.f, 630.f / viewport.w);
+    const SDL_FRect compact{viewport.x, viewport.y, viewport.w * scale, viewport.h * scale};
+    atlas.camera_.zoom = 1.3f;
+    atlas.target_.zoom = 1.5f;
+    const auto moving = draw(compact);
+    atlas.target_ = atlas.camera_;
+    require(moving == draw(compact), "Settling a pinch changed the Atlas at the same scale");
+    atlas.camera_ = saved;
+    atlas.target_ = target;
+    require(first == draw(viewport), "Reset zoom did not restore the original Atlas detail");
     const auto origin = session.liveSnapshot()->second;
     const auto initial = session.liveDigest();
     const auto verify = [&] {
@@ -677,7 +708,7 @@ void InteractionProbe::mapTransition(Session& session)
 
     RegionalMap map(view.map_.art_);
     const auto area = view.bounds("map");
-    map.prepare(session.mapGeography(), exact);
+    map.prepare(view.renderer_, session.mapGeography(), exact);
     waitFor(session, [&] { return map.terrainReady(); }, [&](const char*) {
         map.draw(view.renderer_, area, exact, session.shapes(), {}, {}, false, {1000, 1, false, true});
     });
@@ -3525,6 +3556,21 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                     if (!view.lifeAtlas_ && view.lifeModal_ != "decision")
                         preview->ScrollIntoView(Rml::ScrollAlignment::Nearest);
                     present((name + "-preview").c_str());
+                    if (name == "relic-comparison" || name == "relic-full-bag") {
+                        auto& body = control("#life-tableau-body");
+                        auto& portrait = control(".crest-portrait");
+                        const auto bottom = portrait.GetAbsoluteOffset(Rml::BoxArea::Border).y +
+                            portrait.GetBox().GetSize(Rml::BoxArea::Border).y;
+                        require(body.GetAbsoluteOffset(Rml::BoxArea::Border).y >= bottom &&
+                            body.GetScrollHeight() <= body.GetClientHeight() + 1 &&
+                            body.QuerySelector(".relic-decline") && body.QuerySelector(".relic-row.chosen") &&
+                            body.QuerySelector(".relic-row.move") && body.QuerySelector(".relic-terms"),
+                            "Relic costs, gear or decline were obscured by the crest or off screen");
+                        Rml::ElementList offers;
+                        body.QuerySelectorAll(offers, ".relic-row.offer");
+                        require(offers.size() == 3 && body.QuerySelector(".relic-row.move")->GetInnerRML().find("Abacus") != std::string::npos,
+                            "Relic destinations lost the displaced relic or mixed with offers");
+                    }
                 } else if (kind == "vassalConfirmHeirloomLoadout" || kind == "vassalResolveVaultOverflow") {
                     const auto ids = payload.as_object().front().value.as_array();
                     for (const auto& id : ids) pick(choiceIndex(kind, Value(Value::Object{{"instanceId", id}})));

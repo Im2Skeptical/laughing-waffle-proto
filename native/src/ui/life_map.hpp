@@ -62,6 +62,8 @@ struct LifeChoice {
         HeirloomReading toCarry;
     };
     std::optional<RelicBagSwap> relicBagSwap;
+    enum class Destination { none, equip, carry, decline };
+    Destination destination{Destination::none};
 };
 
 struct VassalStatus {

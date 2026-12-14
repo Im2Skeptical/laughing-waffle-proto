@@ -197,6 +197,7 @@ private:
     void refreshLife(const Snapshot& snapshot);
     void positionLifeReader();
     void syncLifeRouteCamera();
+    std::string relicChoices(bool disabled) const;
     std::string decisionCard(std::size_t index, const LifeChoice&, bool selected, bool disabled) const;
     std::string decisionPreview(const LifePreview&) const;
     std::string lifeCostMarkup(const LifePreview&, bool blocked) const;

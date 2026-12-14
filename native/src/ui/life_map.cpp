@@ -369,15 +369,21 @@ void confirmChoice(LifeReading& view, const RuntimeState& state, const Vassal& a
                    const sim::browser::LifeMapNodeState& node, const sim::browser::LifeMapOption& option,
                    bool actionable)
 {
-    const auto commands = [&](std::string label, Value::Object payload = {}, const sim::browser::Heirloom* displaced = nullptr,
+    using Destination = LifeChoice::Destination;
+    const auto commands = [&](std::string label, Destination destination = Destination::none, Value::Object payload = {},
+                              const sim::browser::Heirloom* displaced = nullptr,
                               std::optional<LifeChoice::RelicBagSwap> bagSwap = {}) {
         auto command = nodeCommand("vassalConfirmLifeNode", node.nodeId, "Choice committed");
-        if (!payload.empty()) command.payload.emplace_back("acquire", Value(std::move(payload)));
+        if (destination != Destination::none) {
+            const auto target = destination == Destination::equip ? "equip" : destination == Destination::carry ? "carry" : "decline";
+            payload.emplace(payload.begin(), "destination", Value(target));
+            command.payload.emplace_back("acquire", Value(std::move(payload)));
+        }
         auto preview = optionPreview(state, actor, node, option);
         if (option.definitionId) preview.incoming = readHeirloom(state, *option.definitionId);
         if (displaced) preview.displaced = readHeirloom(state, displaced->definitionId, displaced);
         addChoice(view, state, {std::move(label), {}, {}, option.definitionId.value_or(""), std::move(command),
-            false, {}, {}, std::move(preview), std::move(bagSwap)}, actionable);
+            false, {}, {}, std::move(preview), std::move(bagSwap), destination}, actionable);
     };
     if ((node.family != "relic" && !node.rewardAcquisition) || option.emptyRelic.value_or(false)) {
         commands("Confirm " + option.label);
@@ -386,27 +392,27 @@ void confirmChoice(LifeReading& view, const RuntimeState& state, const Vassal& a
     const auto& inventory = read(state, actor.heirlooms);
     const bool roomToEquip = std::ranges::any_of(inventory.equipped, [](const auto& item) { return !item; });
     const bool roomToCarry = std::ranges::any_of(inventory.carry, [](const auto& item) { return !item; });
-    if (roomToEquip) commands("Equip " + option.label, {{"destination", Value("equip")}});
+    if (roomToEquip) commands("Equip " + option.label, Destination::equip);
     else for (std::size_t i = 0; i < inventory.equipped.size(); ++i) {
         const auto& equipped = *inventory.equipped[i];
-        Value::Object acquire{{"destination", Value("equip")}, {"replaceEquippedIndex", Value(double(i))}};
+        Value::Object acquire{{"replaceEquippedIndex", Value(double(i))}};
         if (roomToCarry) {
-            commands("Move to carry: " + relicLabel(state, equipped.definitionId), std::move(acquire), &equipped);
+            commands("Move to carry: " + relicLabel(state, equipped.definitionId), Destination::equip, std::move(acquire), &equipped);
             continue;
         }
         for (std::size_t j = 0; j < inventory.carry.size(); ++j) {
             const auto& carried = *inventory.carry[j];
             auto swap = acquire;
             swap.emplace_back("discard", Value(Value::Object{{"location", Value("carry")}, {"index", Value(double(j))}}));
-            commands("Discard " + relicLabel(state, carried.definitionId), std::move(swap), &carried,
+            commands("Discard " + relicLabel(state, carried.definitionId), Destination::equip, std::move(swap), &carried,
                 LifeChoice::RelicBagSwap{i, readHeirloom(state, equipped.definitionId, &equipped)});
         }
     }
-    if (roomToCarry) commands("Carry " + option.label, {{"destination", Value("carry")}});
+    if (roomToCarry) commands("Carry " + option.label, Destination::carry);
     else for (std::size_t i = 0; i < inventory.carry.size(); ++i)
         commands("Replace carried " + relicLabel(state, inventory.carry[i]->definitionId),
-            {{"destination", Value("carry")}, {"replaceCarryIndex", Value(double(i))}}, &*inventory.carry[i]);
-    commands("Decline relic", {{"destination", Value("decline")}});
+            Destination::carry, {{"replaceCarryIndex", Value(double(i))}}, &*inventory.carry[i]);
+    commands("Decline relic", Destination::decline);
 }
 
 ShopCost shopPrice(const RuntimeState& state, double prestige, double currency, double pressure, double seconds)

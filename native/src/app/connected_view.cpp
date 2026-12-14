@@ -543,7 +543,7 @@ void View::refresh()
         return;
     }
     if (!session_.previewing()) refreshLifeFlow();
-    if (const auto* live = session_.liveSnapshot()) map_.prepare(session_.mapGeography(), *live);
+    if (const auto* live = session_.liveSnapshot()) map_.prepare(renderer_, session_.mapGeography(), *live);
     const auto* snapshot = session_.opening() || shell_.openingFailed() ? nullptr : session_.displayed();
     if (const auto* live = session_.liveSnapshot(); snapshot && live &&
         (!committedReading_ || committedReading_->generation != session_.generation() || committedReading_->second != live->second))

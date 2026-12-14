@@ -672,3 +672,75 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #shop-layer .shop-tabs button:hover, #shop-layer .shop-tabs button.chosen {
   background-color: #54321c; border-color: #efbf69; color: #fff1cb;
 }
+
+/* One counter for offers, worn relics and the bag. Reserve the entire
+   portrait and nameplate silhouette above the first row on Pixel. */
+#layout-overlay #life-overlay.relic-decision #life-tableau,
+#layout-overlay #life-overlay.heirlooms #life-tableau,
+#layout-overlay #life-overlay.inventory #life-tableau {
+  top: 12%; bottom: 26.5%; left: 1.5%; right: 1.5%;
+}
+#life-overlay.relic-decision #life-tableau-body, #life-overlay.heirlooms #life-tableau-body {
+  top: 68dp; bottom: 8dp; left: 1.6%; right: 1.6%;
+}
+#life-overlay.inventory #life-tableau-body { top: 63dp; }
+#life-overlay.heirlooms #life-tableau-title { font-size: 17dp; }
+#life-overlay.relic-decision #life-tableau-actions { display: none; }
+
+#life-overlay.heirlooms .heirloom-tabs { background-color: transparent; padding: 0; gap: 9dp; }
+#life-overlay.heirlooms .heirloom-tab {
+  background-color: #20170f; border: 1dp #664d31; border-radius: 0; decorator: none;
+  font-size: 15dp; min-width: 64dp; height: 32dp; padding: 3dp 11dp; }
+#life-overlay.heirlooms .heirloom-tab.chosen { color: #ffd181; border-color: #dba65a; background-color: #49301b; }
+#life-overlay.heirlooms .heirloom-tab:hover, #life-overlay.heirlooms .heirloom-tab:focus-visible {
+  border-color: #eed397; background-color: #5b3920; }
+#life-overlay.heirlooms .heirloom-grid { gap: 12dp; margin-top: 9dp; }
+#life-overlay.heirlooms .heirloom-face { background-color: #180f09c8; border: 1dp #704e2c; padding: 7dp 10dp;
+  text-align: center; font-size: 14dp; line-height: 1.13; }
+#life-overlay.heirlooms .heirloom-face .quiet { color: #c8b79e; font-size: 12dp; margin-top: 4dp; }
+#life-overlay.heirlooms .heirloom-face-art { height: 50dp; margin-bottom: 2dp; }
+#life-overlay.heirlooms .heirloom-face strong { font-size: 17dp; color: #ffe9be; }
+.relic-layout { display: flex; gap: 12dp; position: absolute; top: 0; left: 0; right: 0; bottom: 40dp; }
+.relic-column { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4dp; }
+.relic-column h3 { font-family: var(--text-narrative); font-size: 17dp; line-height: 22dp;
+  height: 23dp; flex: none; color: #f3d496; margin: 0 0 1dp; border-bottom: 1dp #725330; }
+#life-overlay .relic-row { display: flex; flex-direction: row; box-sizing: border-box; height: 28%;
+  min-height: 0; flex: 0 1 auto; width: 100%; min-width: 0;
+  font-family: var(--text-narrative); align-items: center; text-align: left;
+  color: #ffedcf; background-color: #1a120eeb; border: 1dp #765938; padding: 2dp 6dp;
+  margin: 0; gap: 7dp; decorator: none; border-radius: 0; }
+#life-overlay .relic-row.offer { background-color: #2c2015; }
+#life-overlay .relic-row.chosen { border-color: #ffc872; background-color: #513718; }
+#life-overlay .relic-row.reserved { border-color: #483825; background-color: #140f0bba; }
+#life-overlay button.relic-row:hover, #life-overlay button.relic-row:focus-visible {
+  background-color: #4c3422; border-color: #f4c879; }
+#life-overlay button.relic-row:active, #life-overlay button.relic-row.key-down {
+  background-color: #765124; border-color: #ffdfa7; }
+#life-overlay .relic-row.blocked, #life-overlay .relic-row:disabled { opacity: .68; }
+#life-overlay.inventory.vault-overflow #life-tableau-body { top: 43dp; }
+#life-overlay.inventory #life-tableau-title { font-size: 16dp; }
+#life-overlay.inventory .life-state { font-size: 15dp; margin: 0 0 7dp; }
+#life-overlay.inventory .life-choice-grid { gap: 7dp; }
+#life-overlay.inventory .life-choice-grid .relic-row { flex: 0 0 32.8%; height: 58dp; }
+#life-overlay.inventory .life-choice-grid.many .relic-row { flex-basis: 24.4%; }
+#life-overlay.inventory #life-tableau-actions button.primary { font-size: 15dp; padding: 4dp 14dp; }
+.relic-row .relic-object { flex: none; width: 43dp; height: 44dp; }
+.relic-copy { flex: 1; min-width: 0; font-size: 14dp; line-height: 1.1; }
+.relic-copy strong { color: #ffe1a4; }
+.relic-copy .relic-rarity { font-size: 12dp; margin-left: 4dp; }
+.relic-effect { color: #e2d1b9; font-size: 12dp; line-height: 1.14; }
+.relic-verb { flex: none; font-size: 13dp; color: #f2c47d; }
+.discard .relic-verb { color: #ffa088; }
+.chosen .relic-verb { color: #fff0be; }
+.relic-hint { font-size: 15dp; line-height: 1.25; margin: 8dp 0; color: #e9d2ae; }
+#life-overlay .relic-terms { position: absolute; left: 0; right: 0; bottom: 0; padding: 3dp 0 0;
+  height: 33dp; margin: 0; background-color: transparent; border: 0; border-top: 1dp #805b37;
+  display: flex; align-items: center; gap: 14dp; font-size: 13dp; }
+#life-overlay .relic-terms .card-cost { margin: 0; flex: none; }
+#life-overlay .relic-decline, #life-overlay .relic-back {
+  height: 31dp; min-height: 0; color: #f8deae; font-size: 14dp; padding: 2dp 11dp;
+  background-color: #28190f; border: 1dp #8a603a; decorator: none; border-radius: 0; }
+#life-overlay .relic-decline { margin-left: auto; flex: none; white-space: nowrap; }
+#life-overlay .relic-decline:hover, #life-overlay .relic-back:hover,
+#life-overlay .relic-decline:focus-visible, #life-overlay .relic-back:focus-visible {
+  border-color: #f4c779; background-color: #50311c; }

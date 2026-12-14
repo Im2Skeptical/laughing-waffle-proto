@@ -2,6 +2,9 @@
 
 ## Handoff
 
+**15 Dec 2026 · Overnight Pixel pass · claimed on `t3/polish-native-strategy-ux`**
+Repair Atlas detail and scale, inspect relic decisions and iterate on landscape UI. Native views and rendering only.
+
 **14 Dec 2026 · Illustrated realm on `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
 
 - Native presentation experiment on the Regional Stages prototype. The

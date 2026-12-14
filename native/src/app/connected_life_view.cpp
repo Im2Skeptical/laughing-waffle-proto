@@ -498,6 +498,11 @@ void View::refreshLife(const Snapshot& snapshot)
     updateMarkup(inspector, lifeInspectorMarkup_, std::move(reading));
 
     std::string mode, title, html, actions, worldReading, optionReading, family;
+    const bool relicDecision = showDecision && !world && !life_.shopSpecialty &&
+        std::ranges::any_of(life_.choices, [](const LifeChoice& choice) {
+            return choice.destination != LifeChoice::Destination::none ||
+                (choice.command.kind == "vassalSelectLifeOption" && choice.preview && choice.preview->incoming);
+        });
     const bool recapChoosesVassal = showRecap && recap->ended && !snapshot.terminal;
     bool showConfirm = false, canConfirm = false;
     if (showRecap) {
@@ -523,6 +528,11 @@ void View::refreshLife(const Snapshot& snapshot)
         const auto node = std::ranges::find(life_.nodes, life_.current, &LifeNode::id);
         if (node != life_.nodes.end()) family = node->icon;
         html = shopSpecialties(snapshot, disabled);
+    } else if (relicDecision) {
+        mode = "decision";
+        title = "Relics";
+        family = "relic";
+        html = relicChoices(disabled);
     } else if (showDecision) {
         const bool inventory = life_.decision == "Successor's Heirlooms" || life_.decision == "Heirloom vault overflow";
         const auto hasChoice = [&](std::string_view command) {
@@ -536,7 +546,13 @@ void View::refreshLife(const Snapshot& snapshot)
         if (mode == "development") title = "LEVEL UP";
         const bool illustrated = mode == "decision";
         const bool crossroads = world && life_.decision == "Crossroads";
-        if (!life_.decisionDetail.empty() && mode != "development")
+        if (inventory) {
+            const bool overflow = life_.decision == "Heirloom vault overflow";
+            title = overflow ? "Keep six heirlooms" : "Equip your successor";
+            html += "<p class=\"gold life-state\">" + std::to_string(heirloomPicks_.size()) +
+                (overflow ? " / 6 kept · Unselected heirlooms will be lost when you confirm." :
+                    " / 3 equipped · Leave the rest in the vault.") + "</p>";
+        } else if (!life_.decisionDetail.empty() && mode != "development")
             html += "<p class=\"quiet life-state\">" + escape(life_.decisionDetail) + "</p>";
         if (!life_.succession.empty()) html += "<p class=\"gold life-state\">" + escape(life_.succession) + "</p>";
         if (busy || life_.progress) html += "<p class=\"quiet\">" + std::string(
@@ -642,16 +658,8 @@ void View::refreshLife(const Snapshot& snapshot)
         showConfirm = confirmationCount == 1 || (confirmationCount == 0 &&
             (world || (illustrated && hasChoice("vassalSelectLifeOption"))));
         const LifePreview* preview = nullptr;
-        if (relicEquipSlot_) {
-            const auto swap = std::ranges::find_if(life_.choices, [&](const LifeChoice& choice) {
-                return choice.relicBagSwap && choice.relicBagSwap->equippedSlot == *relicEquipSlot_;
-            });
-            if (swap != life_.choices.end())
-                html += "<p class=\"quiet\">Choose a carried Heirloom to discard so " +
-                    escape(swap->relicBagSwap->toCarry.label) + " can move to the bag.</p>";
-        }
-        std::optional<std::size_t> shownEquipSlot;
         html += std::string("<div class=\"life-choice-grid") + (illustrated ? " illustrated" : "") +
+            (inventory && life_.choices.size() > 9 ? " many" : "") +
             (illustrated && lifeReadingChoice_ ? " with-reading" : "") + "\">";
         for (std::size_t i = 0; i < life_.choices.size(); ++i) {
             const auto& choice = life_.choices[i];
@@ -662,24 +670,11 @@ void View::refreshLife(const Snapshot& snapshot)
                 if (crossroads && std::ranges::none_of(life_.choices, [&](const LifeChoice& option) {
                     return option.selected && crossroadsMode(option) == lifeWorldFilter_;
                 })) continue;
-                if (choice.relicBagSwap) {
-                    const auto& swap = *choice.relicBagSwap;
-                    if (relicEquipSlot_) {
-                        if (swap.equippedSlot == *relicEquipSlot_) html += decisionCard(i, choice, false, disabled);
-                    } else if (shownEquipSlot != swap.equippedSlot) {
-                        auto equip = choice;
-                        equip.label = "Move to bag: " + swap.toCarry.label;
-                        equip.preview->displaced = swap.toCarry;
-                        html += decisionCard(i, equip, false, disabled);
-                        shownEquipSlot = swap.equippedSlot;
-                    }
-                } else if (relicEquipSlot_) continue;
-                else if (confirmationCount > 1) html += decisionCard(i, choice, false, disabled);
+                if (confirmationCount > 1) html += decisionCard(i, choice, false, disabled);
                 else canConfirm = choice.reason.empty() && !disabled;
                 if (!preview && choice.preview) preview = &*choice.preview;
                 continue;
             }
-            if (relicEquipSlot_) continue;
             if (world && !choice.target.empty() && lifeTarget_.empty() && !selected) continue;
             // Crossroads targets are picked on the map; the reading names them.
             if (crossroads && choice.command.kind == "vassalSelectLifeOption") {
@@ -712,8 +707,6 @@ void View::refreshLife(const Snapshot& snapshot)
             if (selected && choice.preview) preview = &*choice.preview;
         }
         html += "</div>";
-        if (relicEquipSlot_)
-            html += button("life-relic-back", {}, "Back", "decision", "Choose a different Heirloom to move.", disabled);
         if (illustrated && lifeReadingChoice_ && *lifeReadingChoice_ < life_.choices.size()) {
             const auto& choice = life_.choices[*lifeReadingChoice_];
             optionReading = "<div class=\"life-reader-title\"><h3>" +
@@ -786,6 +779,8 @@ void View::refreshLife(const Snapshot& snapshot)
         const auto identity = lifeModal_ == "dossier" && selectedCandidate != life_.candidates.end() ?
             std::string_view(selectedCandidate->identity) :
             lifeModal_ == "development" && life_.status ? std::string_view(life_.status->identity) : "";
+        overlay.SetClass("vault-overflow", lifeModal_ == "inventory" && life_.decision == "Heirloom vault overflow");
+        overlay.SetClass("relic-decision", relicDecision && lifeModal_ == "decision");
         overlay.SetClass("class-warrior", identity == "warrior");
         overlay.SetClass("class-scholar", identity == "scholar");
         overlay.SetClass("beside-crest", !hud.empty() &&
@@ -1248,7 +1243,8 @@ void View::activateLife(std::string_view op, const std::string& id)
         const auto index = std::stoul(id);
         if (index >= life_.choices.size()) return;
         const auto& choice = life_.choices[index];
-        if (lifeModal_ == "decision" && !life_.shopSpecialty && choice.command.kind == "vassalSelectLifeOption") {
+        if (lifeModal_ == "decision" && !life_.shopSpecialty && choice.command.kind == "vassalSelectLifeOption" &&
+            !element("life-overlay").IsClassSet("relic-decision")) {
             lifeReadingChoice_ = index;
             lifeDirty_ = true;
         }

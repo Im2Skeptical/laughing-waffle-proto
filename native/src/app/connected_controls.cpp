@@ -342,6 +342,7 @@ bool View::back()
         else if (prestigeLedger_ || !inspectedHeirloom_.empty()) activateLife("life-close-inspection", {});
         else if (life_.choosingFounder && (candidateAtlas_ || founderDossier_)) activateLife("life-candidate-back", {});
         else if (shopOpen_) activateLife("life-route", {});
+        else if (lifeModal_ == "decision" && relicEquipSlot_) activateLife("life-relic-back", {});
         else if (lifeModal_ == "decision" && lifeReadingChoice_) activateLife("life-close-choice-reading", {});
         else if (!lifeModal_.empty()) activateLife("life-tableau-close", {});
         else setLifeOpen(false);
