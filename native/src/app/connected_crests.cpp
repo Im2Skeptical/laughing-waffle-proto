@@ -158,8 +158,9 @@ void CrestLayer::position(const RegionalMap& map, SDL_FRect area, const Snapshot
     for (std::size_t i = 0; i < rows.size(); ++i) layout_[i] = layoutFlags(rows[i], i == chosen);
     const auto below = [&](std::size_t index, float width, float height, float padding = 0) {
         const auto point = map.project(shapes[index].label, area);
-        const float foot = snapshot.regions[index].stage ? area.w * map.camera_.zoom * .0085f : 0.f;
-        const auto y = point.y + std::max({9.f, area.h * .028f, foot});
+        const auto roof = map.landmark(area, index, snapshot.regions[index]);
+        const auto gap = rows[index].crown ? 7.f : 4.f;
+        const auto y = std::max(point.y + std::max(9.f, area.h * .028f), roof.y + roof.h + gap * scale_);
         return SDL_FRect{point.x - (width / 2 + padding) * scale_, y,
             (width + 2 * padding) * scale_, (height + padding) * scale_};
     };
@@ -171,6 +172,8 @@ void CrestLayer::position(const RegionalMap& map, SDL_FRect area, const Snapshot
             fitsRegion(map, shapes[i], area, below(i, crestWidth, crestHeight, expanded_[i] ? 0.f : 3.f));
     }
     const auto space = enlarged(SDL_FRect{area.x, area.y, visibleRight - area.x, area.h}, -2.f);
+    const auto roof = chosen < rows.size() ? map.landmark(area, chosen, snapshot.regions[chosen]) : SDL_FRect{};
+    if (roof.w > 0) occupied.push_back(roof);
     const auto put = [&](std::size_t i, bool full, bool pinned) {
         const auto& row = rows[i];
         if (!row.monster && (economic || (unrestOverlay && row.unrestYears))) return;
@@ -186,7 +189,21 @@ void CrestLayer::position(const RegionalMap& map, SDL_FRect area, const Snapshot
         if (pinned && box.w <= space.w && box.h <= space.h) {
             box.x = std::clamp(box.x, space.x, space.x + space.w - box.w);
             box.y = std::clamp(box.y, space.y, space.y + space.h - box.h);
-            if (conflicts(box, occupied)) box.y = space.y + space.h - box.h;
+            // At close zoom a pan can put the foot of the gate against the
+            // screen edge. Carry the pinned crest over the skyline then.
+            if (roof.w > 0 && conflicts(box, occupied)) {
+                const auto gap = 5.f * scale_;
+                const auto centreY = std::clamp(roof.y + (roof.h - box.h) / 2, space.y, space.y + space.h - box.h);
+                for (const auto pos : {SDL_FPoint{box.x, roof.y - gap - box.h},
+                        SDL_FPoint{roof.x - box.w - gap, centreY}, SDL_FPoint{roof.x + roof.w + gap, centreY},
+                        SDL_FPoint{box.x, space.y + space.h - box.h}, SDL_FPoint{box.x, space.y}}) {
+                    const SDL_FRect alternate{pos.x, pos.y, box.w, box.h};
+                    if (inside(alternate, space) && !conflicts(alternate, occupied)) {
+                        box = alternate;
+                        break;
+                    }
+                }
+            } else if (conflicts(box, occupied)) box.y = space.y + space.h - box.h;
         }
         if (!inside(box, space) || (!pinned && conflicts(enlarged(box, 1), occupied))) return;
         placements_.push_back({box, i, full, pinned});
@@ -196,6 +213,18 @@ void CrestLayer::position(const RegionalMap& map, SDL_FRect area, const Snapshot
     if (chosen < rows.size() && (rows[chosen].town || rows[chosen].monster)) put(chosen, true, true);
     if (chosen < rows.size() && rows[chosen].town && !economic && !rows[chosen].unrestYears) {
         const auto anchor = map.project(shapes[chosen].label, area);
+        auto top = anchor.y - 22 * scale_, bottom = anchor.y + 22 * scale_;
+        if (roof.w > 0) {
+            top = std::min(top, roof.y - 2 * scale_);
+            bottom = roof.y + roof.h + 2 * scale_;
+            if (const auto emblem = bounds(chosen)) {
+                // The crest reserves two physical pixels of clearance, even
+                // on the small preview where a dp is less than a pixel.
+                const auto gap = std::max(3.f, 3 * scale_);
+                top = std::min(top, emblem->y - gap);
+                bottom = std::max(bottom, emblem->y + emblem->h + gap);
+            }
+        }
         const auto size = stockStep * scale_;
         // Keep the first few badge slots in the obstacle layout so routine
         // coverage changes do not reflow region names during a fast scrub.
@@ -203,12 +232,16 @@ void CrestLayer::position(const RegionalMap& map, SDL_FRect area, const Snapshot
         const auto cols = std::min(static_cast<int>(slots), std::max(1, static_cast<int>(space.w / size)));
         const auto left = std::clamp(anchor.x - size * cols / 2, space.x, space.x + space.w - size * cols);
         for (std::size_t i = 0; i < slots; ++i) {
-            SDL_FRect box{left + size * (i % cols), anchor.y - size * (1 + i / cols) - 22 * scale_, size - 2, size - 2};
+            SDL_FRect box{left + size * (i % cols), top - size * (1 + i / cols), size - 2, size - 2};
             box.y = std::max(box.y, space.y);
             // Fixed chrome can cover the ordinary readout anchor. Try the
             // closest free row above it so a selected site's badges stay visible.
             for (int row = 0; row < 4 && box.y - size >= space.y && conflicts(box, occupied); ++row)
                 box.y -= size;
+            if (roof.w > 0 && conflicts(box, occupied)) {
+                box.y = bottom + size * (i / cols);
+                for (int row = 0; row < 4 && conflicts(box, occupied); ++row) box.y += size;
+            }
             if (inside(box, space) && !conflicts(box, occupied)) {
                 targets_.push_back({box, chosen, Part::stock, i});
                 occupied.push_back(box);
@@ -251,6 +284,21 @@ std::optional<SDL_FRect> CrestLayer::bounds(std::size_t region) const
     const auto at = std::ranges::find(placements_, region, &Placement::region);
     if (at != placements_.end()) return at->box;
     return {};
+}
+
+SDL_FRect CrestLayer::captionBounds(std::size_t region, SDL_FRect site) const
+{
+    // Account for the stock row moving from above the roof to below the
+    // crest when a settlement is panned up to the edge of the field.
+    const auto include = [&](SDL_FRect other) {
+        const auto bottom = std::max(site.y + site.h, other.y + other.h);
+        site.y = std::min(site.y, other.y);
+        site.h = bottom - site.y;
+    };
+    if (const auto box = bounds(region)) include(*box);
+    for (const auto& target : targets_)
+        if (target.region == region && target.part == Part::stock) include(target.box);
+    return site;
 }
 
 const CrestLayer::Target* CrestLayer::hit(SDL_FPoint point) const
@@ -395,9 +443,9 @@ void CrestLayer::text(std::string_view value, SDL_FPoint center, float size, flo
     int width = 0;
     for (unsigned char ch : value) width += letters[ch].advance;
     if (!width) return;
-    const auto scale = std::min(size / 26.f, maxWidth / width);
+    const auto scale = std::min(size / CrestArtwork::em, maxWidth / width);
     auto x = center.x - width * scale / 2;
-    const auto baseline = center.y + 9.f * scale;
+    const auto baseline = center.y + letters['0'].top * .5f * scale;
     for (unsigned char ch : value) {
         const auto& glyph = letters[ch];
         const auto& b = glyph.bitmap;
@@ -436,13 +484,20 @@ void CrestLayer::crest(const Placement& placement, const CrestReading& row, cons
     if (row.unrestYears || row.control == CrestControl::contested) edge = brick;
     if (focused && selected) edge = paper;
     else if (hovered || selected) edge = tint(edge, paper, .56f);
-    auto board = row.monster ? SDL_FColor{.21f, .102f, .13f, 1} : SDL_FColor{.115f, .155f, .13f, 1};
+    auto board = row.monster ? SDL_FColor{.21f, .085f, .085f, 1} :
+        row.income ? SDL_FColor{.10f, .125f, .09f, 1} : SDL_FColor{.105f, .085f, .073f, .96f};
     if (pressed) board = tint(board, edge, .32f);
     const auto frame = [&](float w, float y, float bottom, float bevel) {
-        polygon(std::array{point(0, y), point(w, y), point(w - 3, bottom - bevel),
-            point(w / 2, bottom), point(3, bottom - bevel)}, edge);
-        polygon(std::array{point(2, y + 2), point(w - 2, y + 2), point(w - 5, bottom - bevel - 1),
-            point(w / 2, bottom - 2), point(5, bottom - bevel - 1)}, board);
+        const auto plate = [&](float inset, SDL_FColor material) {
+            polygon(std::array{point(4 + inset, y + inset), point(w - 4 - inset, y + inset),
+                point(w - inset, y + 4 + inset), point(w - 3 - inset, bottom - bevel - inset),
+                point(w / 2, bottom - inset), point(3 + inset, bottom - bevel - inset),
+                point(inset, y + 4 + inset)}, material);
+        };
+        plate(0, tint(edge, ink, .55f));
+        plate(1.f, edge);
+        plate(2.5f, board);
+        quad(rect(6, y + 1, w - 12, 1), tint(edge, paper, .35f));
     };
     if (row.monster) {
         frame(84, 0, 39, 4);
@@ -475,27 +530,24 @@ void CrestLayer::crest(const Placement& placement, const CrestReading& row, cons
         return;
     }
     frame(width, frameTop, box.h / scale, full ? 16.f : 6.f);
-    const auto owner = tint(board, row.income ? gold : region.holder == Holder::crown ? copper : slate, .21f);
+    const auto owner = tint(board, row.income ? gold : region.holder == Holder::crown ? copper : slate, .10f);
     const auto lower = [&](float x, float w, SDL_FColor color) { quad(rect(x, workerY - 12, w, 23), color); };
     lower(6, full ? 61.f : 45.f, owner);
     quad(rect(10, workerY - 8, 7, 7), paper);
     polygon(std::array{point(10, workerY + 1), point(17, workerY + 1), point(20, workerY + 10), point(7, workerY + 10)}, paper);
     number(amount(std::round(value.workers), 0), full ? 41.f : 35.f, workerY, 26, full ? 43.f : 30.f, paper);
-    if (region.stage) {
-        const auto x = full ? 9.f : 56.f;
-        const auto base = full ? 67.f : workerY + 10;
-        for (unsigned i = 0; i < 4; ++i) {
-            const float h = full ? 2.f + i * 1.6f : 7.f + i * 4.6f;
-            quad(rect(x + i * (full ? 12.f : 6.f), base - h, full ? 10.f : 4.f, h),
-                region.stage->rank >= i ? gold : tint(board, paper, .24f));
-        }
+    // The same numeral appears on the region label and its development
+    // ledger. Bars at this size looked like a strength or reception meter.
+    if (region.stage && !full) {
+        quad(rect(52, workerY - 10, 1.5f, 21), tint(board, edge, .65f));
+        number(region.stage->glyph, 68, workerY, 21, 27, row.income ? gold : tint(paper, edge, .38f));
     }
     if (full || row.income) {
         const float x = full ? 70.f : width - 65.f;
-        lower(x, width - x - 6, row.income ? tint(gold, paper, .1f) : tint(board, smoke, .14f));
-        icon("prestige", rect(x + 2, workerY - 13, 26, 26), row.income ? ink : smoke);
+        lower(x, width - x - 6, row.income ? tint(board, gold, .25f) : tint(board, smoke, .14f));
+        icon("prestige", rect(x + 2, workerY - 13, 26, 26), row.income ? gold : smoke);
         number((row.income ? "+" : "") + amount(std::round(value.prestige), 0), (x + width) / 2 + 8,
-            workerY, 23, width - x - 27, row.income ? ink : smoke);
+            workerY, 23, width - x - 27, row.income ? paper : smoke);
     }
     if (!full) {
         if (row.crown) sigil(width / 2, 4);

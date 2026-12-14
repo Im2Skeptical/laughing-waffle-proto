@@ -906,9 +906,13 @@ void View::positionVassalLocation(const Snapshot& snapshot, SDL_FRect area, std:
     if (id.empty()) return;
     const auto region = std::ranges::find(snapshot.regions, id, &Region::id);
     if (region == snapshot.regions.end()) return;
-    const auto anchor = map_.project(session_.shapes()[region - snapshot.regions.begin()].label, area);
+    const auto index = static_cast<std::size_t>(region - snapshot.regions.begin());
+    const auto anchor = map_.project(session_.shapes()[index].label, area);
+    const auto roof = map_.landmark(area, index, *region);
     const auto size = 9 * density_;
-    constexpr SDL_FPoint offsets[]{{19,-17}, {-19,-17}, {21,12}, {-21,12}, {0,-31}, {0,29}, {34,-19}, {-34,-19}};
+    const auto right = roof.w > 0 ? (roof.x + roof.w - anchor.x) / density_ + 10 : 19.f;
+    const auto left = roof.w > 0 ? (roof.x - anchor.x) / density_ - 10 : -19.f;
+    const SDL_FPoint offsets[]{{right,-17}, {left,-17}, {right,0}, {left,0}, {0,-31}, {0,29}, {34,-19}, {-34,-19}};
     for (const auto offset : offsets) {
         const SDL_FPoint p{anchor.x + offset.x * density_, anchor.y + offset.y * density_};
         const SDL_FRect box{p.x - size, p.y - size, size * 2, size * 2};

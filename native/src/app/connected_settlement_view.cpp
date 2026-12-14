@@ -53,9 +53,11 @@ std::string panorama(const RegionalStage& stage)
 {
     std::string parts;
     if (stage.rank >= 3) parts += "<span class=\"citadel\"></span>";
+    if (stage.rank >= 2) parts += "<span class=\"street\"></span>";
     parts += "<span class=\"stead\"></span>";
     if (stage.rank >= 1) parts += "<span class=\"works\"></span>";
     parts += "<span class=\"hall\"></span>";
+    if (stage.rank >= 1) parts += "<span class=\"yard\"></span>";
     if (stage.rank >= 2) parts += "<span class=\"wall\"></span>";
     return parts;
 }
@@ -740,7 +742,7 @@ void View::refreshAtlasGrowth(const Snapshot* world)
     }
     auto next = scene + "<div class=\"atlas-growth-text\"><strong>" +
         escape(home->name) + "</strong><div class=\"atlas-earned\">" +
-        escape(stage.name) + " · " + qty(stage.slots) + " slots · " + escape(stage.tier) +
+        escape(stage.glyph) + " " + escape(stage.name) + " · " + qty(stage.slots) + " slots · " + escape(stage.tier) +
         "</div><div>" + escape(text) + "   ›</div></div>";
     if (atlasGrowthMarkup_ == next) return;
     flag.SetInnerRML(atlasGrowthMarkup_ = std::move(next));

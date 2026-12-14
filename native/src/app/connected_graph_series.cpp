@@ -428,7 +428,10 @@ void View::positionRegionalOverlay()
             if (!badge.compact.empty() && SDL_PointInRectFloat(&anchor, &area)) {
                 const auto emblem = crests_.bounds(i);
                 if (emblem) anchor = {emblem->x + emblem->w * .5f, emblem->y + emblem->h + 3.f};
-                else anchor.y += std::max(9.f, area.h * .028f);
+                else {
+                    const auto roof = map_.landmark(area, i, snapshot->regions[i]);
+                    anchor.y = std::max(anchor.y + std::max(9.f, area.h * .028f), roof.y + roof.h + 2 * density_);
+                }
                 constexpr float expandedWidth = 124.f;
                 const auto fullWidth = expandedWidth * density_;
                 const auto fullHeight = (badge.height + badge.detailHeight) * density_;

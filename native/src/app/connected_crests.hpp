@@ -7,6 +7,7 @@
 namespace waffle::connected {
 
 struct CrestArtwork {
+    static constexpr int em = 40;
     struct Glyph { MapRect bitmap; int left{}, top{}, advance{}; };
     MapAtlas atlas;
     std::array<Glyph, 128> glyphs;
@@ -41,6 +42,7 @@ public:
     const Target* hit(SDL_FPoint point) const;
     const Target* focus() const;
     std::optional<SDL_FRect> bounds(std::size_t region) const;
+    SDL_FRect captionBounds(std::size_t region, SDL_FRect site) const;
     std::string help(const Snapshot& snapshot, const Target& target) const;
 
 private:

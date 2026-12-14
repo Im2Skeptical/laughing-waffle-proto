@@ -44,8 +44,11 @@ struct MapTerrain {
     struct SitePlan {
         std::vector<SitePiece> buildings;
         // Buildings share one local coordinate system across all times.
-        MapRect hall{}, pair{}, works{}, rampart{}, spire{};
+        MapRect hall{}, pair{}, works{}, rampart{}, spire{}, yard{}, street{};
         bool westBank{};
+        Point districtOrigin{};
+        double districtScale{}, spireWidth{48};
+        Point keepMin{}, keepMax{}; // Fitted Crown landmark, excluding the surrounding wards.
         Point entrance{}, court{}, apron{};
         double radiusX{}, radiusY{}, angle{}, unit{.15};
         std::vector<std::array<Point, 2>> lanes;
@@ -71,8 +74,13 @@ struct MapTerrain {
     };
     using Road = std::pair<std::size_t, std::size_t>;
     MapPixels detail, full, compact; // Natural and occupied layers stacked vertically.
+    // The second detail layer is only sampled by playable region polygons.
+    // Leave out the off-map sky and sea above and below them.
+    int occupiedInset{}; // Rows per edge in the base lattice.
     std::array<MapPixels, 3> coarse;
     const MapPixels& level(int index) const { return index == -1 ? detail : index == 0 ? full : index == 1 ? compact : coarse[index - 2]; }
+    int naturalHeight(int index) const { return index == -1 ? full.height : level(index).height / 2; }
+    int occupiedOrigin(int index) const { return naturalHeight(index) - (index == -1 ? 2 * occupiedInset : 0); }
     struct WeatherCell {
         float fog{}, distance{}, edge{}, water{};
         Surface surface{};

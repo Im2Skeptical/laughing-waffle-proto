@@ -506,20 +506,56 @@ void InteractionProbe::regionalAtlas(Session& session)
     const auto& source = terrain.level(atlas.terrainLod_);
     const auto nw = atlas.project(terrain.min, viewport), se = atlas.project(terrain.max, viewport);
     require((&source == &terrain.detail || terrain.detail.rgba.empty()) ||
-        (source.width >= se.x - nw.x && source.height / 2 >= se.y - nw.y),
+        (source.width >= se.x - nw.x && terrain.naturalHeight(atlas.terrainLod_) >= se.y - nw.y),
         "Atlas is magnifying a coarse level while finer terrain is available");
+    const auto checkMesh = [&] {
+        const auto& texture = terrain.level(atlas.terrainLod_);
+        const auto top = static_cast<float>(terrain.naturalHeight(atlas.terrainLod_)) / texture.height;
+        for (const auto& vertex : atlas.occupation_) {
+            const auto uv = vertex.tex_coord;
+            require(uv.x >= 0 && uv.x <= 1 && uv.y > top && uv.y < 1,
+                "A monster region sampled outside its terrain layer");
+        }
+    };
+    checkMesh();
     const float scale = std::min(1.f, 630.f / viewport.w);
     const SDL_FRect compact{viewport.x, viewport.y, viewport.w * scale, viewport.h * scale};
-    atlas.camera_.zoom = 1.3f;
-    atlas.target_.zoom = 1.5f;
-    const auto moving = draw(compact);
-    atlas.target_ = atlas.camera_;
-    require(moving == draw(compact), "Settling a pinch changed the Atlas at the same scale");
+    for (const auto& [area, zoom] : {std::pair{compact, 1.3f}, std::pair{viewport, 1.3f},
+            std::pair{viewport, 3.5f}}) {
+        atlas.camera_.zoom = zoom;
+        atlas.target_.zoom = zoom + (zoom < 3 ? .2f : -.2f);
+        const auto moving = draw(area);
+        atlas.target_ = atlas.camera_;
+        checkMesh();
+        require(moving == draw(area), "Settling a pinch changed the Atlas at the same scale");
+    }
     atlas.camera_ = saved;
     atlas.target_ = target;
     require(first == draw(viewport), "Reset zoom did not restore the original Atlas detail");
     const auto origin = session.liveSnapshot()->second;
     const auto initial = session.liveDigest();
+    const auto cameraRail = view.bounds("map-tools");
+    const auto calendar = view.bounds("graph-calendar");
+    require(!SDL_HasRectIntersectionFloat(&cameraRail, &calendar), "Atlas controls overlap the calendar");
+    const auto originalMotion = view.reduced_;
+    view.reduced_ = true;
+    click("#map-tools [data-op=zoom-in]", true);
+    require(atlas.camera_.zoom > 1.f, "The Atlas zoom control did not work with reduced motion");
+    present("atlas-zoom");
+    click("#map-tools [data-op=zoom-out]", true);
+    require(atlas.camera_.zoom < 1.01f, "Zoom out did not return to overview");
+    click("#map-tools [data-op=zoom-in]", true);
+    click("#map-tools [data-op=zoom-reset]", true);
+    require(atlas.camera_ == saved, "Reset left the Atlas displaced");
+    click("#graph-stock", true);
+    require(view.overlayVisible_ && view.overlayTab_ == View::GraphTab::resources, "Missing regional stock overlay");
+    present("atlas-stock");
+    click("#graph-chaos", true);
+    require(view.overlayVisible_ && view.overlayTab_ == View::GraphTab::chaos, "Missing regional Chaos overlay");
+    present("atlas-chaos");
+    click("#graph-people", true);
+    view.reduced_ = originalMotion;
+    present(nullptr);
     const auto verify = [&] {
         const auto& map = view.map_;
         const auto& regions = session.displayed()->regions;
@@ -576,6 +612,39 @@ void InteractionProbe::regionalAtlas(Session& session)
     require(view.stageAdvanceOpen_ && view.selection_.region == id, "Atlas goal did not disclose the featured holding");
     present("atlas-ledger");
     click("#settlement-reading-close", true);
+    waitFor(session, [&] { return atlas.camera_ == atlas.target_; }, present);
+    present("atlas-selected");
+    const auto found = std::ranges::find(session.displayed()->regions, id, &Region::id);
+    const auto i = static_cast<std::size_t>(found - session.displayed()->regions.begin());
+    require(i < session.shapes().size(), "Atlas development selection lost its region");
+    const auto field = view.bounds("map");
+    const auto skyline = [&] { return atlas.landmark(field, i, session.displayed()->regions[i]); };
+    const auto verifySite = [&] {
+        const auto site = skyline();
+        if (site.w == 0) return;
+        for (const auto& badge : view.crests_.targets_)
+            if (badge.region == i && badge.part == CrestLayer::Part::stock)
+                require(!SDL_HasRectIntersectionFloat(&site, &badge.box), "Regional stock obscures the selected skyline");
+        if (const auto emblem = view.crests_.bounds(i))
+            require(!SDL_HasRectIntersectionFloat(&site, &*emblem), "The pinned crest obscures its own settlement");
+    };
+    verifySite();
+    if (skyline().w > 0) {
+        const auto camera = atlas.camera_;
+        const auto anchor = atlas.project(session.shapes()[i].label, field);
+        atlas.pinch(3.5f, anchor, {field.x + field.w * .26f, field.y + field.h / 2}, field);
+        for (const bool north : {true, false}) {
+            const auto site = skyline();
+            const float dy = north ? field.y + 4 - site.y : field.y + field.h - 4 - site.y - site.h;
+            atlas.pan({0, dy}, field);
+            view.markersDirty_ = true;
+            present(north ? "atlas-north" : "atlas-south");
+            verifySite();
+        }
+        atlas.target_ = atlas.camera_ = camera;
+        view.markersDirty_ = true;
+        present(nullptr);
+    }
     click("#region-return", true);
     require(!view.stageAdvanceOpen_ && view.selection_.region.empty() && initial == session.liveDigest(),
         "Closing the development ledger changed the saved run or left a region selected");
@@ -708,10 +777,24 @@ void InteractionProbe::mapTransition(Session& session)
 
     RegionalMap map(view.map_.art_);
     const auto area = view.bounds("map");
-    map.prepare(view.renderer_, session.mapGeography(), exact);
-    waitFor(session, [&] { return map.terrainReady(); }, [&](const char*) {
+    // A compact opening can be followed by a dense surface in either
+    // orientation. An in-flight upgrade must never blank the old map.
+    const auto render = [&](const char*) {
         map.draw(view.renderer_, area, exact, session.shapes(), {}, {}, false, {1000, 1, false, true});
-    });
+    };
+    map.setOutputSize(640, 360);
+    map.prepare(view.renderer_, session.mapGeography(), exact);
+    waitFor(session, [&] { return map.terrainReady(); }, render);
+    if (view.map_.baked_ && !view.map_.baked_->detail.rgba.empty()) {
+        map.setOutputSize(1440, 3120);
+        map.prepare(view.renderer_, session.mapGeography(), exact);
+        require(map.terrainReady() && map.pendingTerrain_.valid(), "Portrait startup failed to upgrade terrain in place");
+        waitFor(session, [&] { return !map.pendingTerrain_.valid(); }, render);
+        require(map.terrainReady() && !map.baked_->detail.rgba.empty(), "Dense output retained the compact Atlas");
+        map.setOutputSize(3120, 1440);
+        map.prepare(view.renderer_, session.mapGeography(), exact);
+        require(!map.pendingTerrain_.valid(), "Orientation change restarted the same terrain bake");
+    }
     const auto crown = std::ranges::find(exact.regions, CrownRank::capital, &Region::crown);
     require(crown != exact.regions.end(), "Opening map has no Crown art identity");
     const auto& crownPlan = map.baked_->sites[static_cast<std::size_t>(crown - exact.regions.begin())];

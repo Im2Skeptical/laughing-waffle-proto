@@ -56,6 +56,43 @@ void line(SDL_Renderer* renderer, SDL_FPoint a, SDL_FPoint b, Colour ink)
     SDL_RenderLine(renderer, a.x, a.y, b.x, b.y);
 }
 
+// Pick a quiet margin on this world's overview, independent of time, zoom
+// and current ownership. Scrubbing or dragging must not move a touch target.
+SDL_FPoint growthPosition(SDL_FRect area, SDL_FRect card, float density, std::span<const RegionShape> shapes)
+{
+    const RegionalMap overview;
+    const auto margin = 8.f * density;
+    const auto right = area.w - card.w - 156.f * density;
+    const auto bottom = area.h - card.h - 17 * density; // Clear the raised Present control.
+    SDL_FPoint best{right, bottom};
+    float bestCost = 1e9f;
+    // Prefer the usual lower-right slot. Leave the camera and threat summary
+    // their own space, and penalize obscuring a single roof more than a border.
+    for (const bool upper : {false, true}) {
+        const auto minX = upper ? 243 * density : margin;
+        const auto maxX = upper ? area.w - card.w - margin : right;
+        for (int step = 0; step <= 12; ++step) {
+            const float x = std::lerp(maxX, minX, step / 12.f);
+            const float y = upper ? margin : bottom;
+            float cost = (upper ? 1.f : 0.f) + step * .025f;
+            const SDL_FRect box{area.x + x, area.y + y, card.w, card.h};
+            for (const auto& shape : shapes) {
+                const auto p = overview.project(shape.label, area);
+                const SDL_FRect site{p.x - 40 * density, p.y - 38 * density, 80 * density, 76 * density};
+                SDL_FRect intersection;
+                if (SDL_GetRectIntersectionFloat(&box, &site, &intersection))
+                    cost += 12 * intersection.w * intersection.h / (site.w * site.h);
+            }
+            if (cost < bestCost) {
+                bestCost = cost;
+                best = {x, y};
+            }
+            if (cost == 0) return best;
+        }
+    }
+    return best;
+}
+
 constexpr std::array<const char*, 4> holderClass{"player", "crown", "neutral", "monster"};
 
 void show(Rml::Element& element, bool visible)
@@ -287,6 +324,7 @@ void View::syncWindow()
     int width = 0, height = 0;
     SDL_GetRenderOutputSize(renderer_, &width, &height);
     if (width <= 0 || height <= 0) return;
+    map_.setOutputSize(width, height);
     context_.SetDimensions({width, height});
     const auto window = SDL_GetRenderWindow(renderer_);
     SDL_Rect safe{};
@@ -328,6 +366,7 @@ void View::syncWindow()
     const auto diameter = number(std::round(frameWidth * .11f)) + "px";
     compass.SetProperty("width", diameter);
     compass.SetProperty("height", diameter);
+    element("map-tools").SetProperty("bottom", number(std::round(frameWidth * .11f + 30 * density_)) + "px");
     markersDirty_ = markerSizesDirty_ = pieceFacesDirty_ = true;
     updateLayout();
 }
@@ -452,7 +491,18 @@ void View::positionMarkers()
     placed.push_back(bounds("map-tools"));
     placed.push_back(bounds("coming-dark"));
     placed.push_back(bounds("chaos-collapse"));
-    if (element("atlas-growth").IsVisible(true)) placed.push_back(bounds("atlas-growth"));
+    if (auto& growth = element("atlas-growth"); growth.IsVisible(true)) {
+        const auto card = bounds("atlas-growth");
+        if (card.w > 0 && card.h > 0) {
+            const auto at = growthPosition(area, card, density_, shapes);
+            if (std::abs(card.x - area.x - at.x) > 1 || std::abs(card.y - area.y - at.y) > 1) {
+                growth.SetProperty(Rml::PropertyId::Left, Rml::Property(at.x, Rml::Unit::PX));
+                growth.SetProperty(Rml::PropertyId::Top, Rml::Property(at.y, Rml::Unit::PX));
+                updateLayout();
+            }
+        }
+        placed.push_back(bounds("atlas-growth"));
+    }
     float visibleRight = area.x + area.w;
     if (!lifeOpen_ && !selection_.region.empty() && (!settlementScreen_ || garrisonChoosing_)) {
         auto& reader = element("panel");
@@ -491,7 +541,7 @@ void View::positionMarkers()
                 const float anchorX = std::clamp(point.x - area.x, 2.f, area.w - 2);
                 const float anchorY = std::clamp(point.y - area.y, 2.f, area.h - 2);
                 const float gap = 7.f * density_;
-                const auto place = [&](float offsetX, float offsetY) {
+                const auto place = [&](float offsetX, float offsetY, bool attached = false) {
                     const float x = std::clamp(anchorX - size.x / 2 + offsetX, 2.f, area.w - size.x - 2);
                     const float y = std::clamp(anchorY + offsetY, 2.f, area.h - size.y - 2);
                     const float padding = tier < 2 ? 2.f : 4.f * density_;
@@ -507,12 +557,23 @@ void View::positionMarkers()
                     const SDL_FPoint from{area.x + anchorX, area.y + anchorY};
                     const SDL_FPoint to{area.x + std::clamp(anchorX, x, x + size.x),
                         area.y + std::clamp(anchorY, y, y + size.y)};
-                    if (pinned && (!inside || std::hypot(from.x - to.x, from.y - to.y) > gap + 2))
+                    if (pinned && (!inside || (!attached && std::hypot(from.x - to.x, from.y - to.y) > gap + 2)))
                         markerLeaders_.emplace_back(from, to);
                     return true;
                 };
                 const float above = -size.y - gap;
-                visible = place(0, gap) || place(0, above);
+                const auto silhouette = map_.landmark(area, index, region);
+                if (silhouette.w > 0) {
+                    const auto stack = crests_.captionBounds(index, silhouette);
+                    // Leave room for both the crest and caption padding
+                    // when the fitted frame is smaller than one pixel per dp.
+                    const auto below = stack.y + stack.h - point.y + std::max(5.f, 3 * density_);
+                    const auto upper = stack.y - point.y - size.y - std::max(5.f, gap);
+                    visible = place(0, below, true) || place(0, upper, true) ||
+                        place(silhouette.w * .5f + size.x * .5f + gap, above) ||
+                        place(-silhouette.w * .5f - size.x * .5f - gap, above);
+                }
+                if (!visible) visible = place(0, gap) || place(0, above);
                 if (pinned && !visible)
                     visible = place(size.x * .45f, gap) || place(-size.x * .45f, gap) ||
                         place(size.x * .45f, above) || place(-size.x * .45f, above);
@@ -778,7 +839,9 @@ void View::drawFrame()
         const bool worldDecision = lifeModal_ == "world";
         const auto& selected = worldDecision ? lifeTarget_ : selection_.region;
         const auto viewport = bounds("map");
+        const bool awaitingLayout = !map_.baked_;
         map_.draw(renderer_, viewport, *snapshot, session_.shapes(), selected, hoveredRegion_, pressed, display);
+        markersDirty_ |= awaitingLayout && map_.baked_;
         if (worldDecision) {
             const SDL_Rect clip{static_cast<int>(viewport.x), static_cast<int>(viewport.y),
                 static_cast<int>(viewport.w), static_cast<int>(viewport.h)};

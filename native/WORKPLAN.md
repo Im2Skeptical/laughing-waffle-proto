@@ -5,6 +5,35 @@
 **15 Dec 2026 · Overnight Pixel pass · claimed on `t3/polish-native-strategy-ux`**
 Repair Atlas detail and scale, inspect relic decisions and iterate on landscape UI. Native views and rendering only.
 
+- Atlas test on a Pixel 6 Pro landscape viewport (3120×1440, 145 px inset).
+  Open `atlas-villages` at 777 s, zoom and reset, then switch through
+  Resources, Chaos and Population. Scrub past 801 s and return to Present.
+  The same island gains a gate, a street and a fourth Practice slot, then
+  returns to the Village. Select Development, close its detail and pan at
+  maximum zoom to check the stock icons, crest and settlement name.
+- The camera clears the calendar. Weather now shifts the underlying ocean
+  colour without replacing its texture. A portrait startup or window resize
+  can request the dense map while retaining the existing one. The occupation
+  layer only stores rows around the playable polygons. Each site gets a
+  fixed, terrain-fitted plan for all stages. The two new sheets and prompts
+  are recorded in `docs/illustrated-realm.json`. Case captures read before
+  the buffer swap so rapid changes are visible on the right frame.
+- Five alternating 600-frame optimized Windows runs on the Pixel preset,
+  Standard seed 42, vs ab56ab9e with shared assets. Median map texture
+  bytes 46,838,912 → 39,145,600 and upload 8.75 → 7.01 ms. Median bake
+  815 → 841 ms, steady draw p95 0.224 → 0.228 ms. A browser renderer
+  using a low-resolution animated layer should keep its source colour
+  detail and measure the first settled frame after a pinch. Browser frozen.
+  Repeated Android x86_64 emulator captures matched on the island after
+  idle, zoom reset, a forecast round trip and a cold reopen. The original
+  first-frame report on physical hardware remains unverified.
+- Windows quick verification passed twice. Latest 31/31 including 62 CTest
+  tests and replay parity in `artifacts/verify-native/20261214T162215775Z-e9dbedae/summary.json`.
+  See `artifacts/ux/night/atlas-group-matrix.json` for 29 fit/replay checks
+  across three sizes, six additional worlds and four synthetic stage cases.
+  Six further Pixel and compact checks passed after correcting the minimum
+  physical gap between a pinned crest and its label.
+
 **14 Dec 2026 · Illustrated realm on `t3/polish-native-strategy-ux` · ready for playtest, unclaimed.**
 
 - Native presentation experiment on the Regional Stages prototype. The

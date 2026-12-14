@@ -236,7 +236,11 @@ void paintBanks(std::vector<Colour>& pixels, const MapArtwork& art, const MapTer
             const auto luminance = source[0] * .299f + source[1] * .587f + source[2] * .114f;
             const auto resistance = .25f * source[3] + .25f * luminance + .25f + .125f * (a + fine);
             const auto erosion = smooth(bank.threshold - .065f, bank.threshold + .065f, resistance);
-            over(pixels[i], source, erosion * p.alpha);
+            // Keep the pearl edge of the painted cloud but compress its
+            // values into the blue-grey distance behind the warmer land.
+            const Colour mist{.075f + .49f * source[0], .115f + .47f * source[1],
+                .14f + .45f * source[2], source[3]};
+            over(pixels[i], mist, erosion * p.alpha);
         }
     }
     for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
@@ -245,7 +249,9 @@ void paintBanks(std::vector<Colour>& pixels, const MapArtwork& art, const MapTer
         if (!alpha) continue;
         const auto dissolve = time.dissolve(alpha, terrain.weather[i].distance, x0 + x * dx, y0 + y * dy);
         for (int ch = 0; ch < 3; ++ch) pixels[i][ch] /= alpha;
-        pixels[i][3] *= dissolve;
+        // The cloud layer sits above landmarks. Hold it offshore, even
+        // at the coarsest weather sample spacing and during a fast scrub.
+        pixels[i][3] *= dissolve * .76f * smooth(3.f, 26.f, terrain.weather[i].distance);
     }
 }
 
@@ -335,10 +341,21 @@ void paintWater(MapPixels& image, const MapTerrain& terrain, std::uint32_t seed,
             const auto phase = (wy + wx * .22f + std::sin(wx / 83) * 6) / 17 * turn;
             difference.fill((std::sin(phase - time.time * .11f) - std::sin(phase)) * 4);
         }
+        // Encode only the change in colour, never a coarse copy of the sea.
+        // With premultiplied blending, src + (1 - a) * base = base + delta.
+        // Pick the least opacity that keeps every src channel in [0, a].
+        float opacity = 0;
+        for (int ch = 0; ch < 3; ++ch) {
+            const float base = cell.colour[ch];
+            const float delta = std::clamp(drift[ch] - still[ch] + difference[ch], -base, 255.f - base) * cell.water;
+            difference[ch] = delta;
+            if (delta > 0) opacity = std::max(opacity, delta / (255.f - base));
+            if (delta < 0) opacity = std::max(opacity, -delta / base);
+        }
+        pixel[3] = static_cast<std::uint8_t>(std::ceil(unit(opacity) * 255.f));
         for (int ch = 0; ch < 3; ++ch)
-            pixel[ch] = static_cast<std::uint8_t>(std::clamp(cell.colour[ch] + drift[ch] - still[ch] + difference[ch], 0.f, 255.f) *
-                cell.water + .5f);
-        pixel[3] = static_cast<std::uint8_t>(cell.water * 255 + .5f);
+            pixel[ch] = static_cast<std::uint8_t>(std::clamp(cell.colour[ch] * (pixel[3] / 255.f) +
+                difference[ch], 0.f, static_cast<float>(pixel[3])) + .5f);
     }
 }
 

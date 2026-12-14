@@ -25,6 +25,7 @@ public:
         bool settlement{};
     };
     explicit RegionalMap(std::shared_ptr<const MapArtwork> art = {}) : art_(std::move(art)) {}
+    void setOutputSize(int width, int height);
     void prepare(SDL_Renderer* renderer, std::shared_ptr<const MapGeography> geography, const Snapshot& opening);
     void reset();
     void overview();
@@ -94,7 +95,9 @@ private:
     void stroke(SDL_FPoint a, SDL_FPoint b, float width, SDL_FColor ink);
     void settlement(SDL_FPoint point, float size, const Territory& territory, bool capital, bool selected,
         bool hovered, bool pressed);
-    void districts(SDL_FRect area, std::size_t index, Point anchor, const Territory& territory);
+    float districtUnit(SDL_FRect area, std::size_t index) const;
+    SDL_FRect landmark(SDL_FRect area, std::size_t index, const Region& region) const;
+    void districts(SDL_FRect area, std::size_t index, const Territory& territory);
     void buildings(SDL_FRect area, std::size_t index, Point anchor, const Territory& territory);
     void moveMonsterSprites(Uint64 phase);
     void ferry(SDL_FRect area, const std::vector<MapTerrain::FerryStop>& stops, float scale, float alpha);
@@ -137,6 +140,7 @@ private:
     MapAtmosphere atmosphere_;
     std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> terrain_{nullptr, SDL_DestroyTexture};
     std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> towns_{nullptr, SDL_DestroyTexture};
+    bool denseOutput_{}, requestedDetail_{};
     int terrainLod_{};
     double uploadMs_{};
     std::size_t textureBytes_{};

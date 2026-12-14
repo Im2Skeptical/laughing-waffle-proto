@@ -1033,7 +1033,8 @@ void detailGround(MapTerrain& terrain, const MapArtwork& art, const Snapshot& sn
 {
     const int width = terrain.full.width, height = terrain.full.height / 2;
     const int start = layer * height;
-    for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+    const int inset = layer * terrain.occupiedInset;
+    for (int y = inset; y < height - inset; ++y) for (int x = 0; x < width; ++x) {
         const int i = y * width + x;
         const auto wx = x + static_cast<int>(terrain.origin[0]), wy = y + static_cast<int>(terrain.origin[1]);
         const auto* base = terrain.full.at(x, start + y);
@@ -1048,7 +1049,7 @@ void detailGround(MapTerrain& terrain, const MapArtwork& art, const Snapshot& sn
                 const auto sx = std::clamp(x + 2 * dx - 1, 0, width - 1);
                 const auto* horizontal = terrain.full.at(sx, start + y);
                 const auto* corner = terrain.full.at(sx, sy);
-                auto* out = terrain.detail.at(2 * x + dx, 2 * (start + y) + dy);
+                auto* out = terrain.detail.at(2 * x + dx, 2 * (start + y - inset) + dy);
                 for (int c = 0; c < 3; ++c)
                     out[c] = static_cast<std::uint8_t>((9 * base[c] + 3 * (horizontal[c] + vertical[c]) + corner[c] + 8) / 16);
                 out[3] = 255;
@@ -1207,7 +1208,7 @@ void relief(MapTerrain& terrain, const MapArtwork& art, const Snapshot& snapshot
                 const auto dx = target.x + x, dy = target.y + y;
                 const auto* source = reliefTexel(art.relief, p, target, x, y);
                 if (!solidRelief(p, source, 65) || (occupied && regions[(dy / scale) * width + dx / scale] != p.region)) continue;
-                auto* pixel = layer.at(dx, dy + height * occupied * scale);
+                auto* pixel = layer.at(dx, dy + (height - terrain.occupiedInset) * occupied * scale);
                 const auto foot = std::min(1., (target.h - y) / std::max(3. * scale, target.h * .22));
                 paint(pixel, mix(rgb(pixel), gradeRelief(source, p.family), foot * source[3] / 255.));
             }
@@ -1215,16 +1216,18 @@ void relief(MapTerrain& terrain, const MapArtwork& art, const Snapshot& snapshot
     }
 }
 
-void reduceTerrain(const MapPixels& from, MapPixels& to)
+void reduceTerrain(const MapPixels& from, MapPixels& to, int occupiedInset = 0)
 {
-    const auto sourceHeight = from.height / 2, destHeight = (sourceHeight + 1) / 2;
+    const auto sourceHeight = from.height / 2 + 2 * occupiedInset, destHeight = (sourceHeight + 1) / 2;
     to.width = (from.width + 1) / 2;
     to.height = destHeight * 2;
     to.rgba.resize(static_cast<std::size_t>(to.width) * to.height * 4);
-    for (int layer : {0, 1})
-        for (int y = 0; y < destHeight; ++y) for (int x = 0; x < to.width; ++x) {
-            const auto sx = x * 2, sy = layer * sourceHeight + y * 2;
-            const auto x1 = std::min(sx + 1, from.width - 1), y1 = layer * sourceHeight + std::min(y * 2 + 1, sourceHeight - 1);
+    for (int layer : {0, 1}) {
+        const int inset = layer * occupiedInset;
+        const int origin = layer * sourceHeight - 2 * inset;
+        for (int y = inset; y < destHeight - inset; ++y) for (int x = 0; x < to.width; ++x) {
+            const auto sx = x * 2, sy = origin + y * 2;
+            const auto x1 = std::min(sx + 1, from.width - 1), y1 = origin + std::min(y * 2 + 1, sourceHeight - 1);
             const auto* a = from.at(sx, sy);
             const auto* b = from.at(x1, sy);
             const auto* c = from.at(sx, y1);
@@ -1232,6 +1235,7 @@ void reduceTerrain(const MapPixels& from, MapPixels& to)
             auto* p = to.at(x, y + layer * destHeight);
             for (int ch = 0; ch < 4; ++ch) p[ch] = (a[ch] + b[ch] + c[ch] + d[ch] + 2) / 4;
         }
+    }
 }
 
 void prepareWeather(MapTerrain& terrain, const std::vector<int>& regions, const std::vector<int>& seaDistance, std::uint32_t seed)
@@ -1313,8 +1317,25 @@ MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, 
     terrain.max = normalized(x1, y1);
     terrain.origin = {x0, y0};
     terrain.full = {width, height * 2, std::vector<std::uint8_t>(static_cast<std::size_t>(width) * height * 8)};
-    if (2 * width <= detailLimit && 4 * height <= detailLimit)
-        terrain.detail = {width * 2, height * 4, std::vector<std::uint8_t>(terrain.full.rgba.size() * 4)};
+    // Infer the crop from the actual sampling geometry. Leave two rows for
+    // bilinear filtering and the terrain reducer on either side of the mesh.
+    if (2 * width <= detailLimit) {
+        int inset = height / 2;
+        const auto include = [&](Point p) {
+            const auto y = terrain.pixel(p)[1];
+            inset = std::min(inset, static_cast<int>(std::min(y, height - y)) - 2);
+        };
+        for (const auto& shape : geography.shapes) {
+            include(shape.label);
+            for (const auto& point : shape.outline) include(point);
+        }
+        inset = std::max(0, inset);
+        const int rows = 4 * (height - inset);
+        if (rows <= detailLimit) {
+            terrain.occupiedInset = inset;
+            terrain.detail = {width * 2, rows, std::vector<std::uint8_t>(static_cast<std::size_t>(width) * rows * 8)};
+        }
+    }
     terrain.surfaces.resize(static_cast<std::size_t>(width) * height);
 
     std::vector<int> regions(terrain.surfaces.size(), -1);
@@ -1368,7 +1389,19 @@ MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, 
     std::vector<int> seaDistance(regions.size()), dryDistance(regions.size());
     for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
         const auto i = y * width + x, id = regions[i];
-        bool land = id >= 0 ? true : hinterland(x, y, 0) < .5;
+        bool land = true;
+        if (id < 0) {
+            // The ocean and mountain fields meet beyond the playable edge.
+            // Break their straight seam into headlands, skerries and inlets.
+            auto ocean = hinterland(x, y, 0);
+            if (std::abs(ocean - .5) < .09) {
+                const double wx = x + x0, wy = y + y0;
+                ocean += .095 * (noise(geography.seed ^ 5823u, wx, wy, 21) - .5) +
+                    .042 * (noise(geography.seed ^ 413u, wx, wy, 7) - .5) +
+                    .017 * (noise(geography.seed ^ 241u, wx, wy, 2.8) - .5);
+            }
+            land = ocean < .5;
+        }
         if (id >= 0 && snapshot.regions[id].biome == 4) {
             const Point p{(x0 + x + .5) / worldWidth, (y0 + y + .5) / worldHeight};
             const auto center = terrain.pixel(geography.shapes[id].label);
@@ -1408,6 +1441,17 @@ MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, 
             const auto high = hinterland(x, y, 1), marsh = hinterland(x, y, 2), scrub = hinterland(x, y, 3);
             natural = mix(0x252527, 0x4b5159, high * .8 + scrub * .17);
             natural = mix(natural, 0x3b4044, marsh * .7 + noise(seed ^ 138u, wx, wy, 19) * .21);
+            const auto rock = sample(art.ground, tiles[1][variant], wx, wy);
+            natural = mix(natural, rock, .17);
+            if (dryDistance[i] < 120) {
+                // Carry the mountain stone into the tide line. Light the
+                // northwest face and leave an ink shadow at the water.
+                const double depth = dryDistance[i] / 3.;
+                const auto slope = x && y ? (dryDistance[i] - dryDistance[i - width - 1]) / 4. : 0.;
+                const auto face = mix(rock, slope > 0 ? 0xbaad90 : 0x1a2329, .55 * std::abs(slope));
+                const auto bank = mix(0x20292e, face, smooth(0, 3, depth));
+                natural = mix(natural, bank, .69 * (1. - smooth(5, 40, depth)));
+            }
             occupied = natural;
         } else {
             const auto b = std::min<std::size_t>(snapshot.regions[id].biome, 5);
@@ -1447,7 +1491,7 @@ MapTerrain bakeMapTerrain(const MapArtwork& art, const MapGeography& geography, 
     planMapSites(terrain, art, geography, snapshot, regions);
     const auto exclusions = siteExclusions(terrain);
     relief(terrain, art, snapshot, geography, outlines, regions, exclusions, tiles);
-    if (!terrain.detail.rgba.empty()) reduceTerrain(terrain.detail, terrain.full);
+    if (!terrain.detail.rgba.empty()) reduceTerrain(terrain.detail, terrain.full, terrain.occupiedInset);
     planBones(terrain, art, geography, regions);
     planMapRoads(terrain, art, geography, snapshot, regions);
     prepareWeather(terrain, regions, seaDistance, geography.seed);

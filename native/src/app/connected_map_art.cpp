@@ -78,18 +78,20 @@ MapPixels decodeCloud(std::string_view name, int columns)
     return decodeGrid(std::string(directory) + std::string(name) + ".png", columns, 128, 128);
 }
 
-MapAtlas districtSheet(bool rural)
+MapAtlas districtSheet(const std::string& path, std::initializer_list<std::string_view> roles,
+    int size = 160, std::vector<int> cuts = {})
 {
     // Cut along the transparent gutters. Restore the drawing proportions in
     // the site plan. No neighbouring roof can bleed into the next mip level.
-    constexpr int size = 160;
-    MapAtlas sheet{rural ? decodeGrid("ui/folio-steadings.png", 5, size, size) :
-        decodeGrid("ui/folio-districts.png", 5, size, size, {330, 550}), {}};
+    MapAtlas sheet{decodeGrid(path, 5, size, size, std::move(cuts)), {}};
     constexpr std::array cultures{"plains", "forest", "islands", "swamp", "mountains"};
-    constexpr std::array roles{"works", "rampart", "spire", "stead", "cottages"};
-    for (int row = 0; row < (rural ? 2 : 3); ++row) for (int col = 0; col < 5; ++col) {
-        const auto key = std::string(cultures[col]) + "/" + roles[row + (rural ? 3 : 0)];
-        sheet.frames.emplace(key, MapRect{size * col, size * row, size, size});
+    int row = 0;
+    for (const auto role : roles) {
+        for (int col = 0; col < 5; ++col) {
+            const auto key = std::string(cultures[col]) + "/" + std::string(role);
+            sheet.frames.emplace(key, MapRect{size * col, size * row, size, size});
+        }
+        ++row;
     }
     for (std::size_t i = 3; i < sheet.pixels.rgba.size(); i += 4)
         if (sheet.pixels.rgba[i] < 70) sheet.pixels.rgba[i] = 0;
@@ -266,8 +268,9 @@ std::shared_ptr<const MapArtwork> prepareMapArtwork()
         atlas("settlement-buildings-v1", artField(settlements, "frames"),
             [](const Value& row) { return key(row, "biome") + "/" + key(row, "role"); }),
         atlas("crown-modular-v1", artField(cities, "frames"), [](const Value& row) { return key(row, "role"); }),
-        districtSheet(true),
-        districtSheet(false),
+        districtSheet("ui/folio-steadings.png", {"stead", "cottages"}),
+        districtSheet("ui/folio-districts.png", {"works", "rampart", "spire"}, 160, {330, 550}),
+        districtSheet("ui/folio-quarters.png", {"yard", "street"}, 112),
         ruins(),
         {decodeGrid("ui/folio-unrest.png", 1, 192, 64), {{"unrest", {0, 0, 192, 128}}}},
         std::move(landmarkArt),

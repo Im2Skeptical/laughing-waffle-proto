@@ -289,13 +289,15 @@
 
 #transport { position: absolute; left: 84.7%; right: -.25%; top: -15%; bottom: 0; pointer-events: none; }
 #transport button { pointer-events: auto; }
-#map-tools { position: absolute; right: 5%; left: 26%; top: -18%; height: 19%;
+/* The camera rail sits above the compass, including its circular hit target. */
+#map-tools { position: absolute; right: 3dp; width: 136dp; height: 36dp;
   display: flex; justify-content: flex-end; gap: 2dp; pointer-events: none; }
 .life-open #map-tools { display: none; }
 .life-open #map.life-atlas ~ #layout-dock #map-tools { display: flex; }
 .settlement-screen:not(.life-open) #map-tools { display: none; }
-#map-tools button { decorator: bevel; box-sizing: border-box; min-height: 0; padding: 0 3dp; min-width: 18dp;
-  text-align: center; font-size: 11dp; white-space: nowrap; }
+#map-tools button { box-sizing: border-box; padding: 0; min-width: 36dp; min-height: 36dp;
+  text-align: center; font-size: 19dp; line-height: 32dp; white-space: nowrap; }
+#map-tools button[data-op=zoom-reset] { width: 56dp; font-size: 14dp; }
 /* Hold lever (browser time-lever-pixi): up plays, down rewinds, centre holds.
    Handle travel is 2%..82% of the track; notches sit at -1, 0 and +1 on the
    lever's 1.5 power curve over -4..4. */

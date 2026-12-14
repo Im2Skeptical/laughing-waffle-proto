@@ -19,6 +19,14 @@
   marsh-land: 2px 842px 1118px 275px;
   mountain-land: 2px 1123px 1118px 274px;
 }
+@spritesheet terraces {
+  src: /ui/folio-terraces.png;
+  plain-bank: 2px 3px 1118px 274px;
+  forest-bank: 2px 283px 1118px 274px;
+  island-bank: 2px 563px 1118px 274px;
+  marsh-bank: 2px 843px 1118px 274px;
+  mountain-bank: 2px 1123px 1118px 274px;
+}
 @spritesheet regional-steadings {
   src: /ui/folio-steadings.png;
   hall-plain: 1px 0px 395px 395px;
@@ -50,8 +58,33 @@
   citadel-marsh: 972px 550px 322px 420px;
   citadel-mountain: 1296px 550px 322px 420px;
 }
+@spritesheet regional-quarters {
+  src: /ui/folio-quarters.png;
+  yard-plain: 1px 0px 395px 395px;
+  yard-forest: 397px 0px 388px 395px;
+  yard-island: 786px 0px 401px 395px;
+  yard-marsh: 1188px 0px 397px 395px;
+  yard-mountain: 1586px 0px 395px 395px;
+  street-plain: 1px 397px 395px 395px;
+  street-forest: 397px 397px 388px 395px;
+  street-island: 786px 397px 401px 395px;
+  street-marsh: 1188px 397px 397px 395px;
+  street-mountain: 1586px 397px 395px 395px;
+}
+.country-plain .yard { decorator: image(yard-plain contain center bottom); }
+.country-forest .yard { decorator: image(yard-forest contain center bottom); }
+.country-island .yard { decorator: image(yard-island contain center bottom); }
+.country-marsh .yard { decorator: image(yard-marsh contain center bottom); }
+.country-mountain .yard { decorator: image(yard-mountain contain center bottom); }
+.country-plain .street { decorator: image(street-plain contain center bottom); }
+.country-forest .street { decorator: image(street-forest contain center bottom); }
+.country-island .street { decorator: image(street-island contain center bottom); }
+.country-marsh .street { decorator: image(street-marsh contain center bottom); }
+.country-mountain .street { decorator: image(street-mountain contain center bottom); }
 .vista > span { display: block; position: absolute; width: 50%; bottom: 9%; }
 .vista .stead { left: 7%; height: 44%; }
+.vista .yard { left: 0; width: 33%; height: 49%; bottom: 3%; }
+.vista .street { left: 62%; width: 38%; height: 56%; }
 .vista .hall { left: 20%; height: 63%; }
 .vista .works { left: 44%; height: 80%; }
 .vista .wall { left: 18%; height: 55%; width: 65%; bottom: 1%; }
@@ -82,7 +115,7 @@
 .country-mountain .wall { decorator: image(wall-mountain contain center bottom); }
 .country-mountain .citadel { decorator: image(citadel-mountain contain center bottom); }
 #atlas-growth {
-  display: none; position: absolute; bottom: 3%; right: 14%; width: 330dp; height: 72dp;
+  display: none; position: absolute; top: 75%; left: 57%; width: 330dp; height: 72dp;
   padding: 4dp 8dp; align-items: center; background-color: #100f0def; border: 1dp #9d804e;
   color: #ffe0a7; text-align: left; gap: 9dp;
 }
@@ -105,6 +138,11 @@
 .next-choices #life-route[data-land=country-marsh] { decorator: image(marsh-land cover); }
 .country-mountain, #panel-content[data-land=country-mountain], #shop-composer[data-land=country-mountain],
 .next-choices #life-route[data-land=country-mountain] { decorator: image(mountain-land cover); }
+.vista.country-plain { decorator: image(plain-bank cover center bottom); }
+.vista.country-forest { decorator: image(forest-bank cover center bottom); }
+.vista.country-island { decorator: image(island-bank cover center bottom); }
+.vista.country-marsh { decorator: image(marsh-bank cover center bottom); }
+.vista.country-mountain { decorator: image(mountain-bank cover center bottom); }
 #regional-vista.vista { position: relative; width: 100%; margin: 0 0 7dp; border-bottom: 1dp #996b3d; }
 @spritesheet honours {
   src: /ui/folio-honours.png;
@@ -185,6 +223,9 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #overview-boards button, #settlement-labour, .settlement-population-links button, #map-graphics button {
   decorator: none; background-color: #171e23; border-radius: 0; border-color: #4f473b; image-color: #e0d5c4; color: #f2dbb4; }
 #header { background-color: #150e0b; }
+#transport #map-tools button { background-color: #1a1612f2; border: 1dp #8f7346; color: #f5deac; }
+#transport #map-tools button:hover, #transport #map-tools button:focus-visible { border-color: #f7d88f; background-color: #44321e; }
+#transport #map-tools button:active { background-color: #67411e; color: #fff1c6; }
 #header #run-outcome.foreseen, #header #run-outcome.ended, #chaos-control,
 #life-tableau-actions button.primary, #shop-checkout button.primary { decorator: none; background-color: #6c2520;
   image-color: #fff; border-color: transparent; color: #ffdfac; }
@@ -568,9 +609,9 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #panel .settlement-stock-panel, #panel .settlement-population-panel { decorator: iron border-box; }
 #panel .settlement-caption { position: absolute; left: 0; bottom: 0; right: 0; text-align: center;
   background-color: #170e08e8; color: #f3d496; font-size: 13dp; line-height: 21dp; }
-#panel #regional-vista > span { bottom: 20%; height: 48%; }
+#panel #regional-vista > span { bottom: 17%; height: 52%; }
 #panel #regional-vista .citadel { height: 80%; }
-#panel #regional-vista .works { height: 68%; }
+#panel #regional-vista .works { height: 70%; }
 #panel #regional-vista .wall { height: 45%; bottom: 15%; }
 #panel #overview-stock .stock-disclosure { padding: 2dp 3dp 2dp 36dp; line-height: 16dp; }
 #panel #overview-stock .stock-emblem { top: 3dp; }

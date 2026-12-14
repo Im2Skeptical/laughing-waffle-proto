@@ -30,6 +30,12 @@ struct Ground {
     const MapTerrain& terrain;
     const std::vector<int>& regions;
 
+    bool aboveRegion(int x, int y, int index) const
+    {
+        return x >= 0 && x < terrain.full.width && y >= 0 && y < terrain.full.height / 2 &&
+            regions[y * terrain.full.width + x] == index;
+    }
+
     int region(Point p) const
     {
         if (terrain.surfaceAt(p) != MapTerrain::Surface::ground) return -1;
@@ -80,6 +86,56 @@ void addPiece(MapTerrain::SitePlan& site, const MapTerrain& terrain, Point p, do
     const auto h = (terrain.max[1] - terrain.min[1]) / (terrain.full.height / 2);
     site.buildings.push_back({exactWorld(terrain, {p[0], p[1] + foot}), width * w, width * frame.h / frame.w * h,
         frame, market});
+}
+
+// Fit the final gate, outlying roofs and tower now. The same plot is used for
+// every age, including the return from a forecast and rebuilding after ruin.
+void fitDistrict(MapTerrain::SitePlan& site, const Ground& ground, Point centre, int index)
+{
+    // Contacts in the local coordinates used by RegionalMap::districts.
+    constexpr Point feet[]{{-39, 2}, {-31, -7}, {-14, -10}, {0, -11}, {22, -9},
+        {38, -5}, {41, 3}, {26, 8}, {14, 11}, {0, 12}, {-15, 11}, {-27, 9}};
+    const auto& terrain = ground.terrain;
+    const double side = site.westBank ? -1 : 1;
+    double best = std::numeric_limits<double>::max();
+    // A small shift inland is preferable to shrinking a whole island town.
+    // Do not move its heart far enough to disconnect the planned roads.
+    for (double dy : {0., 3., 6., -3., -6.}) for (double dx : {0., 3., -3., 6., -6.}) {
+        const Point base{centre[0] + dx, centre[1] + dy};
+        if (ground.region(base) != index && (dx || dy)) continue;
+        for (double scale : {.76, .72, .68, .64, .60}) {
+            double score = (.76 - scale) * 70 + .54 * std::abs(dx) + .4 * std::abs(dy);
+            if (score >= best) continue;
+            for (const auto p : feet)
+                if (ground.region({base[0] + side * p[0] * scale, base[1] + p[1] * scale}) != index)
+                    score += 3;
+            // The silhouette may rise above water, but should not read as
+            // another region's spire across the northern border.
+            for (double x : {-22., -8.}) {
+                const int px = static_cast<int>(base[0] + side * x * scale);
+                const int py = static_cast<int>(base[1] - 60 * scale);
+                if (!ground.aboveRegion(px, py, index)) score += 5;
+            }
+            if (score >= best) continue;
+            site.districtOrigin = exactWorld(terrain, base);
+            site.districtScale = scale;
+            if (score == 0) return;
+            best = score;
+        }
+    }
+    // On narrow headlands tuck the tower into the inner court without
+    // shrinking the village that was already on screen.
+    const auto origin = terrain.pixel(site.districtOrigin);
+    for (double w : {48., 44., 40., 36., 32.}) {
+        site.spireWidth = w;
+        const int y = static_cast<int>(origin[1] - (8 + 1.24 * w) * site.districtScale);
+        bool clear = true;
+        for (double x : {-22., -14., -6.}) {
+            const int px = static_cast<int>(origin[0] + x * side * site.districtScale);
+            if (!ground.aboveRegion(px, y, index)) clear = false;
+        }
+        if (clear) break;
+    }
 }
 
 void village(MapTerrain::SitePlan& site, const MapTerrain& terrain, const MapArtwork& art, const Ground& ground,
@@ -145,14 +201,17 @@ void village(MapTerrain::SitePlan& site, const MapTerrain& terrain, const MapArt
     }
 
     const auto prefix = std::string(biomes[biome]) + "/";
-    if (snapshot.regions[index].stage) {
-        site.hall = art.towns.frame(prefix + "stead");
-        site.pair = art.towns.frame(prefix + "cottages");
-        site.works = art.towns.frame(prefix + "works");
-        site.rampart = art.towns.frame(prefix + "rampart");
-        site.spire = art.towns.frame(prefix + "spire");
-        site.westBank = gate[0] < centre[0];
-    }
+    // Plan the artwork for uninhabited and occupied sites as well. Their
+    // first visible frame can precede settlement by many years.
+    site.hall = art.towns.frame(prefix + "stead");
+    site.pair = art.towns.frame(prefix + "cottages");
+    site.works = art.towns.frame(prefix + "works");
+    site.rampart = art.towns.frame(prefix + "rampart");
+    site.spire = art.towns.frame(prefix + "spire");
+    site.yard = art.towns.frame(prefix + "yard");
+    site.street = art.towns.frame(prefix + "street");
+    site.westBank = gate[0] < centre[0];
+    fitDistrict(site, ground, centre, index);
     const auto add = [&](Point p, double w, double h, std::string_view role) {
         for (double dx : {-.5, 0., .5}) for (double dy : {-.5, 0., .5})
             if (!dry({p[0] + dx * w, p[1] + dy * h})) return;
@@ -278,6 +337,8 @@ void city(MapTerrain::SitePlan& site, const MapTerrain& terrain, const MapArtwor
         };
         if (!compact(.75) && !compact(.5) && !compact(.3)) { occupied.resize(first); return; }
     }
+    plan.keepMin = exactWorld(terrain, monumentLo);
+    plan.keepMax = exactWorld(terrain, monumentHi);
     const auto landmarkCount = plan.buildings.size();
     const auto gate = terrain.pixel(plan.entrance);
     const auto nearFoundation = [&](Point p) {
@@ -304,20 +365,32 @@ void city(MapTerrain::SitePlan& site, const MapTerrain& terrain, const MapArtwor
             hi[axis] = std::max(hi[axis], p[axis]);
         }
     }
+    // Read the Crown as a keep surrounded by a few distinct residential
+    // quarters. Leave bare ground between them instead of paving the region.
+    const bool regional = region.stage.has_value();
+    const double module = regional ? 1.34 : 1.;
+    std::vector<Point> wards;
     unsigned ward = 0;
-    for (auto y = lo[1] + 15; y < hi[1]; y += 25) for (auto x = lo[0] + 12; x < hi[0]; x += 30) {
+    for (auto y = lo[1] + 15; y < hi[1]; y += 25 * module) for (auto x = lo[0] + 12; x < hi[0]; x += 30 * module) {
         const Point p{x + (random(7000 + ward) - .5) * 7, y + (random(8000 + ward) - .5) * 5};
         const auto group = (index + 1u) * 1000u + ++ward;
-        if (!add(p, "court", 15, group, false)) continue;
-        add({p[0] - 11, p[1] - 4}, "galleryNW", 12, group, false);
-        add({p[0] + 12, p[1] - 4}, random(9000 + ward) > .65 ? "ruinedGalleryNE" : "galleryNE", 14, group, false);
+        if (regional && std::hypot(p[0] - centre[0], (p[1] - centre[1]) * 1.3) > (capital ? 72 : 57)) continue;
+        if (!add(p, "court", 15 * module, group, false)) continue;
+        wards.push_back(p);
+        add({p[0] - 11 * module, p[1] - 4 * module}, "galleryNW", 12 * module, group, false);
+        add({p[0] + 12 * module, p[1] - 4 * module}, random(9000 + ward) > .65 ? "ruinedGalleryNE" : "galleryNE", 14 * module, group, false);
     }
     const auto radius = std::max(hi[0] - lo[0], hi[1] - lo[1]);
     const double pad = capital ? 4 : 0;
     unsigned salt = 0;
-    for (auto y = lo[1] - pad; y <= hi[1] + pad; y += 6) for (auto x = lo[0] - pad; x <= hi[0] + pad; x += 7) {
+    for (auto y = lo[1] - pad; y <= hi[1] + pad; y += 6 * module) for (auto x = lo[0] - pad; x <= hi[0] + pad; x += 7 * module) {
         const Point p{x + (random(salt++) - .5) * 3 + std::sin((y - centre[1]) / 19) * 2,
             y + (random(salt++) - .5) * 2};
+        if (regional) {
+            const auto near = [&](Point q) { return std::hypot(p[0] - q[0], (p[1] - q[1]) * 1.45); };
+            if (near(centre) > (capital ? 59 : 46) && !std::ranges::any_of(wards, [&](Point q) { return near(q) < 25; }))
+                continue;
+        }
         const auto edge = !own({p[0] - 9, p[1]}) || !own({p[0] + 9, p[1]}) ||
             !own({p[0], p[1] - 8}) || !own({p[0], p[1] + 8});
         const auto ruined = edge ? random(salt++) > .45 :
@@ -331,12 +404,12 @@ void city(MapTerrain::SitePlan& site, const MapTerrain& terrain, const MapArtwor
             houses[static_cast<std::size_t>(variant * houses.size())];
         if (edge && random(salt++) > .65)
             plot = random(salt++) > .5 ? Plot{0, 0, "rampartNE", 14} : Plot{0, 0, "rampartNW", 11};
-        add(p, plot.role, plot.size, 0, false);
+        add(p, plot.role, plot.size * module, 0, false);
     }
 
     // Lanes follow dry ground between neighbouring plots. Draw each pair once.
     for (std::size_t a = first; a < occupied.size(); ++a) {
-        auto best = 16.;
+        auto best = 16. * module;
         auto nearest = a;
         for (std::size_t b = first; b < occupied.size(); ++b) {
             if (a == b) continue;

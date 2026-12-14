@@ -799,10 +799,13 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
     View view(*context, graphics.renderer, session, selection, shell, std::move(art), *graphics.bridge,
         options.phonePreset, testWindowHidden);
     if (options.frames) view.setBenchmarkDisplay(options.noMapEffects ? stillMap : MapGraphics{}, options.benchmarkReduced);
-    const auto present = [&] {
+    const auto paintChecked = [&] {
         paint(view, system.clock, start);
         check(graphics.bridge->error().empty() && system.clock.last_error.empty(),
             graphics.bridge->error() + system.clock.last_error);
+    };
+    const auto present = [&] {
+        paintChecked();
         check(SDL_RenderPresent(graphics.renderer), SDL_GetError());
     };
     diagnostics.phase("Presenting first frame");
@@ -849,13 +852,15 @@ int run(Options options, Uint64 start, Diagnostics& diagnostics)
             (file.intent.panel == CasePanel::lifeDecision || file.intent.panel == CasePanel::lifeMap ||
                 file.intent.panel == CasePanel::atlas))
             regionalCaseSmoke(session, view, [&](const char* label) {
-                present();
-                if (!label) return;
-                checkScreenFit(view, label);
-                if (options.capture.empty()) return;
-                const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
-                    SDL_RenderReadPixels(graphics.renderer, nullptr), SDL_DestroySurface);
-                check(surface && SDL_SavePNG(surface.get(), (options.capture + "/" + label + ".png").c_str()), SDL_GetError());
+                paintChecked();
+                if (label) checkScreenFit(view, label);
+                // Read the current frame before presenting swaps the backbuffer.
+                if (label && !options.capture.empty()) {
+                    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
+                        SDL_RenderReadPixels(graphics.renderer, nullptr), SDL_DestroySurface);
+                    check(surface && SDL_SavePNG(surface.get(), (options.capture + "/" + label + ".png").c_str()), SDL_GetError());
+                }
+                check(SDL_RenderPresent(graphics.renderer), SDL_GetError());
             });
         if (resumesDecision) {
             const auto second = session.displayed()->second;

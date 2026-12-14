@@ -14,7 +14,7 @@
 namespace waffle::connected {
 namespace {
 
-constexpr int cell = 32, columns = 16;
+constexpr int cell = CrestArtwork::em + 8, columns = 16;
 
 MapRect tile(int index)
 {
@@ -57,7 +57,7 @@ void prepareSymbols(CrestArtwork& art, int& index)
 
 void prepareGlyphs(CrestArtwork& art, int& index)
 {
-    const auto font = readGameAsset("ui/LatoLatin-Regular.ttf");
+    const auto font = readGameAsset("ui/WaffleTitling-Bold.ttf");
     FT_Library library{};
     if (FT_Init_FreeType(&library)) throw std::runtime_error("Could not prepare atlas lettering");
     const std::unique_ptr<std::remove_pointer_t<FT_Library>, decltype(&FT_Done_FreeType)> libraryGuard(library, FT_Done_FreeType);
@@ -65,8 +65,8 @@ void prepareGlyphs(CrestArtwork& art, int& index)
     if (FT_New_Memory_Face(library, reinterpret_cast<const FT_Byte*>(font.data()),
         static_cast<FT_Long>(font.size()), 0, &face)) throw std::runtime_error("Could not open the atlas typeface");
     const std::unique_ptr<std::remove_pointer_t<FT_Face>, decltype(&FT_Done_Face)> faceGuard(face, FT_Done_Face);
-    if (FT_Set_Pixel_Sizes(face, 0, 26)) throw std::runtime_error("Could not size atlas lettering");
-    for (unsigned char ch : std::string_view("0123456789+- UnrestyRpld")) {
+    if (FT_Set_Pixel_Sizes(face, 0, CrestArtwork::em)) throw std::runtime_error("Could not size atlas lettering");
+    for (unsigned char ch : std::string_view("0123456789+- UnrestyRpldIV")) {
         if (art.glyphs[ch].advance) continue;
         if (FT_Load_Char(face, ch, FT_LOAD_RENDER)) throw std::runtime_error("Could not rasterize atlas lettering");
         const auto& glyph = *face->glyph;
@@ -75,6 +75,7 @@ void prepareGlyphs(CrestArtwork& art, int& index)
         ++dst.x; ++dst.y;
         dst.w = static_cast<int>(bitmap.width);
         dst.h = static_cast<int>(bitmap.rows);
+        if (dst.w > cell - 2 || dst.h > cell - 2) throw std::runtime_error("Atlas label exceeds its glyph cell");
         art.glyphs[ch] = {dst, glyph.bitmap_left, glyph.bitmap_top, static_cast<int>(glyph.advance.x / 64)};
         for (int y = 0; y < dst.h; ++y) for (int x = 0; x < dst.w; ++x) {
             auto* pixel = art.atlas.pixels.at(dst.x + x, dst.y + y);
