@@ -299,10 +299,10 @@ std::string candidateDossier(const LifeReading& life, const LifeCandidate& candi
     }
     html += "</div>" + dossierHelp("dossier-feature class-panel", featured, founderStatTip(featured)) +
         "<div class=\"dossier-halo\"></div>" + paintedPanel() +
-        "<div class=\"dossier-feature-title\">CLASS ATTRIBUTE · " +
+        "<div class=\"dossier-feature-title\">PER POINT OF " +
         (warrior ? "PROWESS" : "INGENUITY") + "</div><div class=\"dossier-effects\">" +
-        (warrior ? "<div><span></span>+1 Martial Force per point</div><div><span></span>15% increased RISK success chance per point</div>" :
-            "<div><span></span>+5% shop-quality chance per point</div><div><span></span>+1 Research on DISCOVERY per point</div>") +
+        (warrior ? "<div><span></span>+1 Martial Force</div><div><span></span>+15% of base RISK success chance</div>" :
+            "<div><span></span>+5% shop-quality chance</div><div><span></span>+1 Research on DISCOVERY</div>") +
         "</div><div class=\"dossier-chevron\">›</div></button>";
     html += "<div class=\"dossier-label dossier-ability-label\">CLASS ABILITIES</div><div class=\"dossier-abilities\">";
     for (const auto& ability : warrior ? warriorAbilities : scholarAbilities) {

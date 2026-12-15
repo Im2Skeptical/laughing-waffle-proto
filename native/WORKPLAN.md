@@ -44,6 +44,11 @@
   left inset. See `artifacts/ux/day/PIXEL.md` for touch sequences and
   limitations. No physical ARM test. Day28 passed the 16 Regional checks
   across Pixel and compact, Pixel reload and all 31 native Quick checks.
+- The release emulator run found a line crossing the Prowess frame.
+  Both founders now state the per-point unit once in their heading.
+  The Pixel Vassal check reproduced the overflow and now checks both
+  attribute descriptions against their frames. In a new run choose
+  Warlord and compare with Philosopher before appointing.
 - Release preflight passed `npm run verify` and the full native verifier
   with `-Dev -Package` (123 passed, no skips). See
   `artifacts/verify-native/20261215T021538885Z-b0070b9b/summary.json`.

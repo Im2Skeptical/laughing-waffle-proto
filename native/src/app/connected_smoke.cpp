@@ -4223,7 +4223,16 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                     require(control("#help-pin-scroll").GetInnerRML().find("57.5%") != std::string::npos,
                         "Tapping a dossier attribute did not show its rules");
                     click("#help-pin-close");
+                    const auto checkAttributeFit = [&] {
+                        const auto bottom = [](Rml::Element& node) {
+                            return node.GetAbsoluteOffset(Rml::BoxArea::Border).y +
+                                node.GetBox().GetSize(Rml::BoxArea::Border).y;
+                        };
+                        require(bottom(control(".dossier-effects")) <= bottom(control(".dossier-feature")),
+                            "Founder attribute effects run over the bottom frame");
+                    };
                     present("founder-dossier-warrior");
+                    checkAttributeFit();
                     click("[data-op=life-candidate-focus]");
                     require(view.candidateAtlas_, "The dossier banner did not preview the birthplace");
                     click("[data-op=life-candidate-back]");
@@ -4236,6 +4245,7 @@ void InteractionProbe::vassalDecisions(Session& session, const SaveSlots& store,
                     require(view.founderDossier_ && control("#life-tableau-body").GetInnerRML().find("Ingenuity") != std::string::npos,
                         "Founder class comparison did not show Ingenuity");
                     present("founder-dossier");
+                    checkAttributeFit();
                     require(session.actionCount() == count && session.displayedDigest() == digest, "Founder dossier changed the journal or state");
                     click("#dock-action[data-op=life-appoint]");
                     require(view.dialog_, "Founder appointment did not open its confirmation");
