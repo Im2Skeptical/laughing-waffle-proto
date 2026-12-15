@@ -72,6 +72,12 @@ void routeEdge(SDL_Renderer* renderer, SDL_FPoint a, SDL_FPoint b, Colour ink, f
 
 }
 
+bool View::choosingVassal() const
+{
+    return lifeOpen_ && document_->IsClassSet("life-choosing") &&
+        (lifeModal_.empty() || lifeModal_ == "founder" || lifeModal_ == "dossier");
+}
+
 void View::setLifeOpen(bool open)
 {
     recapPassage_.reset();
@@ -152,7 +158,10 @@ void View::refreshDock(const Snapshot* snapshot)
     update("dock-atlas", !lifeOpen_ && !settlement, snapshot);
     update("life-toggle", lifeOpen_, snapshot);
     update("dock-settlement", !lifeOpen_ && settlement, snapshot);
-    const bool choseVassal = snapshot && !snapshot->vassalRegion.empty();
+    // Preview snapshots omit live decisions and the Vassal location. The
+    // route's label must describe the appointment available at Present.
+    const auto* live = session_.liveSnapshot();
+    const bool choseVassal = live && !live->vassalRegion.empty();
     auto& route = element("life-toggle");
     if (route.IsClassSet("life-route") != choseVassal) {
         route.SetClass("life-route", choseVassal);
@@ -167,8 +176,9 @@ void View::refreshDock(const Snapshot* snapshot)
     const auto portrait = available ? std::string_view(snapshot->vassalPortrait) : std::string_view{};
     if (portrait != dockPortrait_) {
         dockPortrait_ = portrait;
-        if (portrait.empty()) locate.RemoveProperty("decorator");
-        else locate.SetProperty("decorator", "image(" + dockPortrait_ + " cover)");
+        auto& face = element("dock-portrait");
+        if (portrait.empty()) face.RemoveProperty("decorator");
+        else face.SetProperty("decorator", "image(" + dockPortrait_ + " cover)");
     }
     if (locate.HasAttribute("disabled") == available) {
         locate.SetClass("available", available);
@@ -357,6 +367,7 @@ void View::refreshLife(const Snapshot& snapshot)
     const bool choosing = !life_.candidates.empty() && !showRecap && life_.decision != "Heirloom vault overflow";
     const auto selectedCandidate = std::ranges::find(life_.candidates, candidateId_, &LifeCandidate::id);
     if (!choosing || selectedCandidate == life_.candidates.end()) {
+        candidateId_.clear();
         candidateAtlas_ = founderDossier_ = false;
         candidateTap_.reset();
     }
@@ -381,6 +392,7 @@ void View::refreshLife(const Snapshot& snapshot)
     const bool minimizedVault = lifeChartOverview_ && !showRecap && life_.decision == "Heirloom vault overflow";
     syncLifeAtlas(choosing || world || minimizedVault);
     refreshLifeTargets(snapshot);
+    const bool enteringChooser = choosing && !document_->IsClassSet("life-choosing");
     document_->SetClass("life-choosing", choosing);
 
     auto& screen = element("life-screen");
@@ -771,9 +783,12 @@ void View::refreshLife(const Snapshot& snapshot)
 
     const bool opened = lifeModal_.empty() && !mode.empty();
     const bool closed = mode.empty() && !lifeModal_.empty();
+    const bool chooserChanged = choosing && (enteringChooser || mode != lifeModal_);
     if (!mode.empty() || readOnly || !session_.error().empty()) stopDecisionClose();
     const bool preserveClosingContents = decisionClose_ && mode.empty();
-    document_->SetClass("life-dock-covered", !mode.empty() && mode != "recap");
+    // Appointments render the calendar below their scrim. Other decisions
+    // may take over the wheel's space for an action or a target preview.
+    document_->SetClass("life-dock-covered", !choosing && !mode.empty() && mode != "recap");
     // Keep the graph geometry intact for Minimize. While a decision covers
     // it, both SDL and RmlUi must treat the lower band as part of the dialog.
     document_->SetClass("full-decision", showShop || (mode == "decision" && relicDecision) || mode == "inventory");
@@ -837,6 +852,13 @@ void View::refreshLife(const Snapshot& snapshot)
         if (enteringRecap) {
             if (recapChoosesVassal) dockAction.Focus(keyboard);
             else if (auto* next = element("life-tableau-actions").QuerySelector("button")) next->Focus(keyboard);
+        } else if (chooserChanged) {
+            // Start keyboard navigation on a real choice, including after
+            // the birthplace preview.
+            auto& panel = element(lifeModal_.empty() ? "life-candidate-rail" : "life-tableau");
+            auto* first = panel.QuerySelector(candidateAtlas_ && founder ? "[data-op=life-candidate-back]" :
+                founderDossier_ ? "[data-op=life-candidate-focus]" : "[data-op=life-candidate]");
+            if (first) first->Focus(keyboard);
         } else if (opened) {
             lifeModalOpener_ = opener;
             auto* first = relicDecision || lifeModal_ == "inventory" ?
@@ -1043,6 +1065,12 @@ void View::updateDecisionClose()
 void View::activateLife(std::string_view op, const std::string& id)
 {
     if (op == "life-toggle") {
+        // Appointments use indices into the current pool. Resolve Present
+        // before reading any candidates, including a pending scrub request.
+        const auto* live = session_.liveSnapshot();
+        if (!lifeOpen_ && session_.previewing() && live && !live->terminal &&
+            (live->vassalRegion.empty() || !session_.previewReady() || !session_.lifeMap(false).candidates.empty()))
+            returnLive();
         setLifeOpen(!lifeOpen_);
         return;
     }
@@ -1135,6 +1163,9 @@ void View::activateLife(std::string_view op, const std::string& id)
         lifeDirty_ = true;
         return;
     }
+    if ((op == "life-candidate" || op == "life-candidate-focus" || op == "life-reroll" || op == "life-appoint") &&
+        (!choosingVassal() || session_.busy() || session_.previewing() || lifeReadOnly_ ||
+            lifeRevision_ != session_.viewRevision())) return;
     if (op == "life-candidate" || op == "life-candidate-focus" || op == "life-candidate-back") {
         if (op == "life-candidate-back") {
             candidateTap_.reset();
@@ -1270,10 +1301,13 @@ void View::activateLife(std::string_view op, const std::string& id)
         if (const auto* view = session_.liveSnapshot(); view && !view->vassalRegion.empty()) selectRegion(view->vassalRegion);
         setLifeOpen(false);
     } else if (op == "life-reroll") {
+        if (!life_.canReroll) return;
+        candidateId_.clear();
         candidateTap_.reset();
+        candidateAtlas_ = false;
+        lifeDirty_ = true;
         submitLife(LifeCommand{"settlementRerollVassals", {}, "New candidates have arrived"});
     } else if (op == "life-appoint") {
-        if (session_.busy() || session_.previewing()) return;
         const auto candidate = std::ranges::find(life_.candidates, candidateId_, &LifeCandidate::id);
         if (candidate == life_.candidates.end()) return;
         if (!life_.choosingFounder) {

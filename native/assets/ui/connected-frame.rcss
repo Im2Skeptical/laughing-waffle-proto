@@ -6,10 +6,55 @@
 #layout-overlay #notice, #layout-overlay #help { pointer-events: none; }
 .layout-map-body { position: absolute; top: 7.2%; bottom: 23.5%; }
 
-#header { position: absolute; left: .7%; right: .7%; top: .7%; height: 5.7%;
+/* Tap to read, then choose explicitly whether to leave the board for details. */
+#card-glance-dismiss { display: none; position: absolute; top: 0; bottom: 0; left: 0; right: 0;
+  background-color: #0b07032b; }
+#card-glance-dismiss.card-open { display: block; }
+#card-glance { display: none; position: absolute; top: 8%; bottom: 8%;
+  flex-direction: column; justify-content: center; pointer-events: none; }
+#card-glance.card-open { display: flex; }
+#card-glance-panel { display: flex; flex-direction: column; pointer-events: auto; min-height: 0;
+  max-height: 100%; box-sizing: border-box;
+  background-color: #1a1009; border: 1dp #d1a962; padding: 5dp; color: #fce5ad; }
+#card-glance-rules { min-height: 0; overflow-y: auto; font-size: 16dp; }
+#card-glance-rules .rr { font-size: 1em; }
+#card-glance-rules .rr-flavour { display: none; }
+#card-glance-rules .rr-chips { margin: 0 0 4dp; }
+#card-glance-rules .rr-chip { font-size: .78em; }
+#card-glance-rules .rr-counters { font-size: 14dp; color: #f8d797; background-color: #332013; }
+/* On long readings reclaim the space between groups before the rule text
+   needs to scroll. The type and both touch targets keep their normal size. */
+#card-glance.long-reading { top: 4%; bottom: 4%; }
+#card-glance.long-reading .rr-line { line-height: 1.2em; margin-bottom: 3dp; }
+#card-glance.long-reading .rr-title { padding: 5dp 12dp; }
+#card-glance.long-reading .rr-conditions { padding: 5dp 12dp 0; }
+#card-glance.long-reading .rr-conditions p { margin-bottom: 4dp; }
+#card-glance-actions { display: flex; flex-shrink: 0; margin-top: 5dp; gap: 5dp; }
+#card-glance-actions button { flex: 1; box-sizing: border-box; padding: 0; height: 41dp;
+  line-height: 39dp; text-align: center; font-size: 16dp; }
+#card-glance-actions #card-expand { flex: 1.8; background-color: #702813; border-color: #cc944f; color: #fff1c1; }
+#card-glance-actions #card-expand:hover, #card-glance-actions #card-expand:focus-visible { background-color: #893714; border-color: #ffe4a2; }
+#card-glance-actions #card-expand:active { background-color: #481709; }
+#card-glance #card-move { display: none; }
+#card-glance.movable #card-move { display: block; background-color: #493317; border-color: #c89956; color: #ffe8aa; }
+#card-glance.movable #card-move:hover, #card-glance.movable #card-move:focus-visible {
+  background-color: #69471d; border-color: #ffe3a8; }
+#card-glance.movable #card-move:active { background-color: #302010; }
+
+#header { position: absolute; left: .7%; right: .7%; top: .7%; height: 6.1%;
   background-color: #101c20; border: 1dp #66573f; border-bottom-color: #ae8b55; decorator: bevel; }
 #header-controls { position: absolute; left: 15.8%; right: 0; top: 0; bottom: 0; }
-#header button { box-sizing: border-box; height: 100%; padding: 0 3dp; min-height: 0; line-height: 26dp; }
+/* Size the control and its text separately. Button baselines do not centre
+   anonymous text, nested captions and icons in the same way in RmlUi. */
+#header button { box-sizing: border-box; height: 100%; padding: 0 3dp; min-height: 0; line-height: 14dp; }
+#header #research-hud, #header #run-strip .run-reading, #header #utility-rail button {
+  display: flex; flex-direction: column; justify-content: center; align-items: center; }
+#header #run-strip .run-reading { height: 100%; padding: 0; }
+#header #run-strip #realm-prestige { display: none; }
+.regional-stages #header #run-strip #realm-prestige { display: flex; flex-direction: row; gap: 4dp; }
+#header #run-strip #realm-prestige .prestige-value { font-weight: bold; font-size: 15dp; }
+#header #run-strip #realm-prestige .prestige-label { font-size: 13dp; }
+.settlement-screen:not(.life-open) #header #research-hud { display: none; }
 #atlas-totals, #run-strip, #header #research-hud { font-family: var(--text-ui); }
 #atlas-totals { position: absolute; left: .3%; top: 0; width: 15%; color: #f5d599;
   white-space: nowrap; text-align: center; background-color: transparent; border-color: transparent; }
@@ -56,23 +101,43 @@
 #run-outcome:focus-visible, #run-outcome:hover { border-color: #ffe195; }
 #utility-rail { position: absolute; top: 0; bottom: 0; right: 0; width: 22%;
   display: flex; align-items: stretch; justify-content: flex-end; gap: 3dp; }
-#game-menu { width: 63%; line-height: 1; white-space: nowrap; text-align: center; }
-#game-menu.has-save-time { line-height: 13dp; }
+#game-menu { width: 61%; white-space: nowrap; text-align: center; }
 #game-menu .save-time { display: block; font-size: 9dp; }
 #game-menu .card-icon { width: 12dp; height: 12dp; }
-#utility-rail #graphics, #utility-rail #graph-audio { width: 16%; }
-#utility-rail .card-icon { width: 13dp; height: 13dp; }
-#sound-symbol { display: inline-block; width: 7dp; height: 8dp; position: relative; border-left: 1dp #efce9b; }
-#sound-symbol span { position: absolute; left: -3dp; top: 6dp; width: 5dp; height: 3dp;
-  border-radius: 2dp; background-color: #efce9b; }
-#sound-symbol .sound-flag { left: 0; top: 0; width: 4dp; height: 1dp; transform: rotate(28deg); }
+#utility-rail #graphics, #utility-rail #graph-audio { width: 18%; }
+#utility-rail .card-icon { width: 19dp; height: 19dp; margin-right: 0; }
+#sound-symbol { display: block; width: 8dp; height: 12dp; position: relative; border-left: 2dp #efce9b; }
+#sound-symbol span { position: absolute; left: -7dp; top: 9dp; width: 7dp; height: 5dp;
+  border-radius: 3dp; background-color: #efce9b; }
+#sound-symbol .sound-flag { left: 0; top: 1dp; width: 7dp; height: 2dp; transform: rotate(28deg); }
 #graph-audio.on #sound-symbol { border-color: #fbebbc; }
 #clock { position: relative; color: #dfc798; padding: 3dp 0; }
-#realm-prestige { display: none; }
-.regional-stages #realm-prestige { display: block; color: #f5d599; background-color: #343022; }
-.regional-stages.settlement-screen:not(.life-open) #run-strip #run-calendar { flex: .72; }
-.regional-stages.settlement-screen:not(.life-open) #run-strip #run-outcome { flex: 1.36; }
-.regional-stages.settlement-screen:not(.life-open) #run-strip #realm-prestige { flex: .8; }
+/* One baseline for routine readings. Reserve the stacked space for a forecast. */
+.regional-stages #header #atlas-totals { display: flex; justify-content: space-around; align-items: center; }
+.regional-stages.settlement-screen:not(.life-open) #header #atlas-totals { display: none; }
+.regional-stages #atlas-totals .atlas-reading { display: flex; align-items: center; justify-content: center;
+  padding: 0; gap: 6dp; font-size: 16dp; line-height: 19dp; width: auto; }
+.regional-stages #atlas-totals .atlas-reading .quiet { display: none; }
+.regional-stages #atlas-totals .atlas-reading .hud-glyph { position: relative; top: 0; width: 21dp; height: 21dp; }
+.regional-stages #header #research-hud {
+  flex-direction: row; gap: 3dp; padding: 0 1dp; width: 12.7%; font-size: 13dp; line-height: 16dp; }
+.regional-stages #header #research-hud .library-stud { width: 15dp; height: 15dp; }
+.regional-stages #header #research-hud strong { font-weight: bold; color: #ffeab7; }
+.regional-stages #header #research-hud .card-icon { width: 18dp; height: 18dp; margin: 0; }
+.regional-stages #header #run-strip #run-calendar { flex-direction: row; gap: 7dp; flex: 1.13; }
+.regional-stages #header #run-calendar #run-season { font-size: 13dp; }
+.regional-stages #header #run-strip #run-outcome { flex: 1.24; }
+.regional-stages #header #run-strip #run-cause { font-size: 13dp; line-height: 14dp; }
+.regional-stages #header #run-strip #run-tenures { flex: .84; font-size: 14dp; }
+.regional-stages #header #run-strip #realm-prestige { flex: .9; }
+.regional-stages #header #run-strip #run-best, .regional-stages #game-menu .save-time { display: none; }
+.regional-stages #time-state { font-size: 13dp; }
+.regional-stages.settlement-screen:not(.life-open) #header #run-strip #run-calendar {
+  flex-direction: column; gap: 0; flex: .8; }
+.regional-stages.settlement-screen:not(.life-open) #header #run-calendar #run-season { font-size: 11dp; line-height: 12dp; }
+.regional-stages.settlement-screen:not(.life-open) #header #run-strip #run-tenures { font-size: 12dp; flex: .86; }
+.regional-stages.settlement-screen:not(.life-open) #header #run-strip #realm-prestige { flex-direction: column; gap: 0; flex: .71; }
+.regional-stages.settlement-screen:not(.life-open) #header #run-strip #realm-prestige .prestige-label { font-size: 11dp; }
 .regional-stages #realm-prestige:hover, .regional-stages #realm-prestige:focus-visible { border-color: #ffe195; }
 .stage-glyph { color: #f0ca81; font-weight: bold; font-size: 10dp; }
 #realm-shade { display: none; position: absolute; left: 0; right: 0; top: 0; bottom: 0;
@@ -146,58 +211,44 @@
   background-color: transparent; border: 1dp transparent; pointer-events: none;
   decorator: stone-studs border-box; image-color: #242928; }
 #layout-dock.timeline-backdrop { decorator: none; border-color: #8b7450; border-radius: 4dp; }
-#screen-dock { position: absolute; left: .65%; width: 12.8%; top: -5%; bottom: 4%; pointer-events: none; }
+/* The active journey occupies the broad thumb pad. Atlas stays on the short
+   return leaf when either destination is open. Keep the button boxes fixed on
+   press: only the inlaid seal and its lettering travel. */
+#screen-dock { position: absolute; left: .4%; width: 16%; top: -3%; bottom: 1%; pointer-events: none; }
 #screen-dock button { box-sizing: border-box; pointer-events: auto; padding: 0; white-space: nowrap; }
-#screen-dock .dock-pad { position: absolute; bottom: 0; width: 48%; height: 74%; min-height: 0;
+#screen-dock .dock-pad { position: absolute; bottom: 0; width: 56%; height: 66%; min-height: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font-family: var(--text-display); font-weight: bold; font-size: 13dp; line-height: 14dp; text-align: center; color: #f1d398;
-  background-color: transparent; border: 1dp transparent; }
-.pad-caption { display: block; width: 100%; white-space: normal; text-align: center; }
-/* The half-width destination follows the browser's bounded caption fit. */
-#screen-dock #dock-settlement .pad-caption { font-size: 12dp; letter-spacing: -.65dp; }
-#screen-dock .pad-left { left: 0; }
-#screen-dock .pad-right { right: 0; }
-#screen-dock #life-toggle { decorator: stone-surface(dock-left #c3a469) border-box; image-color: #26534e; }
-#screen-dock #life-toggle.life-route { color: #c4d5b0; image-color: #3d5049;
-  decorator: stone-surface(dock-left #8faaa0) border-box; }
-#screen-dock #dock-atlas { display: none; color: #b9c6c6; image-color: #30393c;
-  decorator: stone-surface(dock-left #73898c) border-box; }
-#screen-dock #dock-settlement { image-color: #413729; decorator: stone-surface(dock-right #b59a69) border-box; }
+  font-family: var(--text-ui); font-size: 12.5dp; line-height: 16dp; text-align: center;
+  padding-bottom: 10dp; color: #ffdfa0; background-color: transparent; border: 0; }
+#screen-dock .pad-caption { display: block; width: 100%; white-space: nowrap; text-align: center; pointer-events: none; }
+#screen-dock .pad-left { left: 0; padding: 0 0 5dp 8dp; decorator: stone-surface(dock-left #cf9d56) border-box; }
+#screen-dock .pad-right { right: 0; width: 42%; padding-right: 5dp; decorator: stone-surface(dock-right #98714a) border-box; }
+#screen-dock #life-toggle { image-color: #883827; }
+#screen-dock #life-toggle:not(.life-route) { padding-bottom: 2dp; }
+#screen-dock #life-toggle:not(.life-route) .dock-symbol { margin-bottom: 0; }
+#screen-dock #life-toggle:not(.life-route) .pad-caption { width: 68dp; line-height: 14dp; white-space: normal; }
+#screen-dock #life-toggle.life-route { image-color: #42372a; font-size: 14dp; }
+#screen-dock #dock-atlas { display: none; image-color: #3b3832; color: #ead4ac; font-size: 14dp; }
+#screen-dock #dock-settlement { image-color: #354638; font-size: 12dp; padding-right: 8dp; }
+#screen-dock #dock-settlement .dock-symbol { margin-bottom: 2dp; }
 .life-open #screen-dock #dock-atlas, .settlement-screen #screen-dock #dock-atlas { display: flex; }
-.life-open #screen-dock #life-toggle { display: none; }
-.settlement-screen:not(.life-open) #screen-dock #life-toggle { left: 52%;
-  decorator: stone-surface(dock-right #c3a469) border-box; }
-.settlement-screen:not(.life-open) #screen-dock #life-toggle.life-route {
-  decorator: stone-surface(dock-right #8faaa0) border-box; }
-.settlement-screen:not(.life-open) #screen-dock #dock-settlement { display: none; }
-#screen-dock #life-toggle:hover, #screen-dock #life-toggle:focus-visible {
-  decorator: stone-surface(dock-left #fff0be) border-box; }
-#screen-dock #life-toggle.life-route:hover, #screen-dock #life-toggle.life-route:focus-visible {
-  decorator: stone-surface(dock-left #dce8c5) border-box; }
-.settlement-screen:not(.life-open) #screen-dock #life-toggle:hover,
-.settlement-screen:not(.life-open) #screen-dock #life-toggle:focus-visible {
-  decorator: stone-surface(dock-right #fff0be) border-box; }
-.settlement-screen:not(.life-open) #screen-dock #life-toggle.life-route:hover,
-.settlement-screen:not(.life-open) #screen-dock #life-toggle.life-route:focus-visible {
-  decorator: stone-surface(dock-right #dce8c5) border-box; }
-#screen-dock #dock-atlas:hover, #screen-dock #dock-atlas:focus-visible {
-  decorator: stone-surface(dock-left #d4e5e3) border-box; }
-#screen-dock #dock-settlement:hover, #screen-dock #dock-settlement:focus-visible {
-  decorator: stone-surface(dock-right #fff0be) border-box; }
-#screen-dock #life-toggle:active, #screen-dock #life-toggle.key-down,
-#screen-dock #life-toggle.life-route:active, #screen-dock #life-toggle.life-route.key-down,
-#screen-dock #dock-atlas:active, #screen-dock #dock-atlas.key-down,
-#screen-dock #dock-settlement:active, #screen-dock #dock-settlement.key-down { image-color: #242928; }
-#screen-dock #life-toggle:disabled, #screen-dock #life-toggle.life-route:disabled,
-#screen-dock #dock-atlas:disabled, #screen-dock #dock-settlement:disabled { opacity: .6; }
-#screen-dock .dock-pad .dock-symbol { transform: translateY(-2dp) scale(1.85); }
-#screen-dock #dock-atlas .dock-symbol span { border-color: #b9c6c6; }
-#screen-dock #life-toggle.life-route .dock-symbol span { border-color: #c4d5b0; }
+.life-open #screen-dock #life-toggle, .settlement-screen:not(.life-open) #screen-dock #dock-settlement { display: none; }
+.life-open #screen-dock #dock-settlement { left: 0; right: auto; width: 56%; padding: 0 0 5dp 8dp; font-size: 14dp;
+  decorator: stone-surface(dock-left #cf9d56) border-box; }
+#screen-dock .pad-left:hover, #screen-dock .pad-left:focus-visible,
+.life-open #screen-dock #dock-settlement:hover, .life-open #screen-dock #dock-settlement:focus-visible {
+  decorator: stone-surface(dock-left #fff0be) border-box; color: #fff3cb; }
+#screen-dock .pad-right:hover, #screen-dock .pad-right:focus-visible {
+  decorator: stone-surface(dock-right #fff0be) border-box; color: #fff3cb; }
+#layout-dock #screen-dock button.dock-pad:active, #layout-dock #screen-dock button.dock-pad.key-down { image-color: #271b14; }
+#screen-dock .dock-pad:active .pad-caption, #screen-dock .dock-pad.key-down .pad-caption {
+  transform: translateY(1dp); color: #fff4cf; }
+#screen-dock .dock-pad:disabled { opacity: .6; }
 #dock-action { display: none; position: absolute; z-index: 4; bottom: 1.85%; width: 12.7%; height: 15.75%;
   box-sizing: border-box; min-height: 0; border: 0; padding: 0; color: #eff1c7; background-color: transparent;
   font-family: var(--text-display); font-size: 16dp; font-weight: bold; text-align: center; align-items: center; justify-content: center; flex-direction: column; }
 #dock-action.dock-action-open { display: flex; }
-#dock-action.dock-left { left: 1.16%; }
+#dock-action.dock-left { left: 1.16%; bottom: 1%; height: 15%; }
 #dock-action.dock-right { right: 1.16%; }
 #dock-action { decorator: stone-surface(dock-whole #dab574) border-box; image-color: #18574e; }
 #dock-action:hover, #dock-action:focus-visible { color: #ffffe5;
@@ -233,17 +284,30 @@
 .branch-symbol .symbol-link {
   display: block; width: 7dp; height: 1dp; left: 7dp; top: 10dp; transform: rotate(-48deg);
 }
-#screen-dock .auxiliary { position: absolute; top: -4%; height: 29%; width: 30%; min-height: 0;
-  border-radius: 12dp; font-size: 9dp; line-height: 10dp; text-align: center; }
-#screen-dock #dock-vassal { left: 0; display: none; }
+/* Leave a clear gap above the lower-left decision action, which temporarily
+   replaces the two leaves. The portrait corners sit under the metal socket
+   because the renderer clips only to rectangles. */
+#screen-dock .auxiliary { position: absolute; top: 1dp; height: 38dp; min-height: 0; border-radius: 20dp;
+  border: 1.5dp #c69b61; color: #efd5a0; background-color: #211710; text-align: center; }
+#screen-dock #dock-vassal { left: 8dp; top: 0; width: 40dp; height: 40dp; display: none; border: 0; }
 #screen-dock #dock-vassal.available { display: inline-block; }
-#screen-dock #live { right: 0; width: 48%; }
-.present-dial { display: block; position: relative; width: 8dp; height: 8dp; margin: 1dp auto;
-  border: 1dp #dfbe79; border-radius: 6dp; }
-.present-hand { display: block; position: absolute; left: 3dp; top: 1dp;
-  width: 3dp; height: 3dp; border-left: 1dp #dfbe79; border-bottom: 1dp #dfbe79; }
+#dock-vassal #dock-portrait, #dock-vassal .crest-socket-ring { position: absolute; pointer-events: none; }
+#dock-vassal #dock-portrait { left: 15%; top: 15%; width: 70%; height: 70%; }
+#dock-vassal:hover .crest-socket-ring, #dock-vassal:focus-visible .crest-socket-ring { border: 1dp #ffe5a7; border-radius: 21dp; }
+#screen-dock #live { right: 5dp; width: 116dp; display: flex; align-items: center; justify-content: center; gap: 6dp;
+  font-family: var(--text-ui); font-size: 14dp; line-height: 17dp; border-color: #9f7a48; }
+#screen-dock #live:not(.on) { background-color: #812f1c; border-color: #ffc972; color: #ffe7b9; font-size: 13dp; }
+#screen-dock .auxiliary:hover, #screen-dock .auxiliary:focus-visible,
+#screen-dock #live:hover, #screen-dock #live:focus-visible { border-color: #ffe6a4; background-color: #603e23; color: #fff0c9; }
+#screen-dock .auxiliary:active, #screen-dock .auxiliary.key-down,
+#screen-dock #live:active, #screen-dock #live.key-down { background-color: #34170e; border-color: #f4c878; opacity: .75; }
+#screen-dock #outcome-present-rim { border-radius: 21dp; }
+.present-dial { display: block; position: relative; width: 13dp; height: 13dp;
+  border: 1.4dp #dfbe79; border-radius: 9dp; }
+.present-hand { display: block; position: absolute; left: 5.5dp; top: 2dp;
+  width: 4dp; height: 4dp; border-left: 1.4dp #dfbe79; border-bottom: 1.4dp #dfbe79; }
 
-#timegraph { position: absolute; left: 14.6%; right: 14.6%; top: -4%; bottom: -1%;
+#timegraph { position: absolute; left: 16.8%; right: 18.65%; top: -4%; bottom: -1%;
   decorator: ninepatch(tablet-outer, tablet-inner, 21dp); pointer-events: auto; }
 #timegraph.timeline-backdrop { decorator: none; }
 #graph-control-row { position: absolute; top: 0; left: 13%; right: 3%; height: 25%;
@@ -287,7 +351,7 @@
 #readout, #graph-series-help { position: absolute; display: none; bottom: 102%; width: 238dp; }
 #graph-series-help { left: 0; z-index: 2; }
 
-#transport { position: absolute; left: 84.7%; right: -.25%; top: -15%; bottom: 0; pointer-events: none; }
+#transport { position: absolute; left: 81.65%; right: .3%; top: -15%; bottom: 0; pointer-events: none; }
 #transport button { pointer-events: auto; }
 /* The camera rail sits above the compass, including its circular hit target. */
 #map-tools { position: absolute; right: 3dp; width: 136dp; height: 36dp;
@@ -301,53 +365,80 @@
 /* Hold lever (browser time-lever-pixi): up plays, down rewinds, centre holds.
    Handle travel is 2%..82% of the track; notches sit at -1, 0 and +1 on the
    lever's 1.5 power curve over -4..4. */
-#run-controls { position: absolute; left: 0; top: 14%; bottom: 16%; width: 22%; box-sizing: border-box;
-  border: 1dp #9a7a45; border-radius: 4dp; background-color: #232822; pointer-events: auto; cursor: move; tab-index: auto; }
+#run-controls { position: absolute; left: 2.5%; top: 15%; bottom: 16%; width: 42dp; box-sizing: border-box;
+  border: 1.4dp #997144; border-radius: 10dp; background-color: #291e16; pointer-events: auto; cursor: move; tab-index: auto; }
 #run-controls:hover, #run-controls:focus-visible { border-color: #ebc578; }
-#run-controls.dragging { border-color: #ffe195; }
+#run-controls.dragging { border-color: #ffe195; background-color: #40311e; }
 #run-controls.disabled { cursor: default; tab-index: none; border-color: #5a4c34; opacity: .6; }
-#run-lever-slot { position: absolute; left: 40%; width: 20%; top: 4%; bottom: 4%; background-color: #101311; }
-.run-lever-notch { position: absolute; left: 14%; right: 14%; height: 1dp; margin-top: -.5dp;
-  background-color: #c4baa1; opacity: .78; }
-.run-lever-notch.centre { left: 9%; right: 9%; background-color: #e4dcc5; opacity: .9; }
-#run-lever-handle { decorator: bevel; position: absolute; left: 9%; right: 9%; top: 42%; height: 16%; box-sizing: border-box;
-  border: 1dp #d8b46a; border-radius: 2dp; background-color: #3a3a30; }
-#run-controls.dragging #run-lever-handle { background-color: #4a4636; }
-#run-lever-handle.hold { border-color: #efcb83; background-color: #624626; }
-#run-lever-handle.reverse { border-color: #d66a55; }
-#run-lever-handle.fast { border-color: #6cc2c2; }
-#run-lever-handle .hourglass { position: absolute; left: 36%; right: 36%; top: 18%; bottom: 18%; }
-#run-lever-handle .cap { position: absolute; left: 0; right: 0; height: 1.5dp; background-color: #d8b46a; }
-#run-lever-handle .cap.top { top: 0; }
-#run-lever-handle .cap.bottom { bottom: 0; }
-#run-lever-handle .glass { position: absolute; left: 47%; width: 1.5dp; top: -8%; bottom: -8%; background-color: #d8b46a; }
-#run-lever-handle .glass.left { transform: rotate(-38deg); }
-#run-lever-handle .glass.right { transform: rotate(38deg); }
-#run-lever-handle.hold .cap, #run-lever-handle.hold .glass { background-color: #e8dcc0; }
-#run-lever-handle.reverse .cap, #run-lever-handle.reverse .glass { background-color: #d66a55; }
-#run-lever-handle.fast .cap, #run-lever-handle.fast .glass { background-color: #6cc2c2; }
-#run-lever-label { position: absolute; left: -4%; width: 30%; bottom: 6%; height: 9%; text-align: center;
-  font-size: 9dp; line-height: 10dp; font-weight: bold; color: #f2e7d0; white-space: nowrap; pointer-events: none; }
-#graph-calendar { position: absolute; right: 0; bottom: 24dp; }
+#run-lever-slot { position: absolute; left: 37%; right: 37%; top: 6%; bottom: 6%; background-color: #0b0705;
+  border-radius: 6dp; border: 1dp #624525; }
+/* Play and rewind are filled half-diamonds. Both native book faces lack
+   the media glyphs, so their rendering must not depend on a system font. */
+#run-controls .lever-direction { position: absolute; left: 50%; height: 16dp; display: flex; gap: 1dp; pointer-events: none; }
+#run-controls .forward { top: 7%; margin-left: -3dp; width: 8dp; }
+#run-controls .backward { bottom: 7%; margin-left: -9dp; width: 17dp; }
+#run-controls .lever-direction span { display: block; position: relative; width: 8dp; height: 16dp;
+  overflow: hidden; clip: always; }
+#run-controls .lever-direction i { display: block; position: absolute; top: 2.4dp; width: 11.2dp; height: 11.2dp;
+  background-color: #e7bf7f; transform: rotate(45deg); }
+#run-controls .forward i { left: -5.6dp; }
+#run-controls .backward i { right: -5.6dp; }
+#run-controls.playing .forward i { background-color: #d5ef9f; }
+#run-controls.rewinding .backward i { background-color: #ffa07c; }
+.run-lever-notch { position: absolute; left: 13%; right: 13%; height: 1.5dp; margin-top: -.75dp;
+  background-color: #b58a50; }
+.run-lever-notch.centre { left: 5%; right: 5%; background-color: #ffe5a7; }
+/* The input curve works with a 16% handle. Grow the visible grip about its
+   centre (5/26), keeping the press and detent coordinates identical. */
+#run-lever-handle { decorator: bevel; position: absolute; left: -2dp; right: -2dp; top: 42%; height: 26%; box-sizing: border-box;
+  transform: translateY(-19.23%); border: 1.5dp #d8b46a; border-radius: 5dp; background-color: #43452c; }
+#run-lever-handle.hold { border-color: #efcb83; background-color: #67401f; }
+#run-lever-handle.reverse { border-color: #f68761; background-color: #77291b; }
+#run-lever-handle.fast { border-color: #e9ef9b; background-color: #426146; }
+#run-controls.dragging #run-lever-handle { border-color: #fff3b6; background-color: #92602e; }
+#run-lever-handle .hourglass { position: absolute; left: 19%; right: 19%; top: -17%; bottom: -17%;
+  decorator: image(time-glass contain); }
+#run-lever-handle .grip { position: absolute; top: 26%; bottom: 26%; width: 2dp;
+  border-left: 1dp #dbab60; border-right: 1dp #dbab60; }
+#run-lever-handle .left { left: 9%; }
+#run-lever-handle .right { right: 9%; }
+#run-lever-label { position: absolute; left: 0; width: 53dp; bottom: 2%; height: 12%; text-align: center;
+  font-family: var(--text-ui); font-size: 11dp; line-height: 15dp; font-weight: bold; color: #f6da9e; white-space: nowrap; pointer-events: none; }
+#run-controls.playing ~ #run-lever-label { color: #d5ef9f; }
+#run-controls.rewinding ~ #run-lever-label { color: #ffa07c; }
+#graph-calendar { position: absolute; right: 0; bottom: 2dp; }
+/* The Atlas side panel ends behind the upper arc of the wheel. Reserve
+   that arc only on its row of plots. The full board has its own columns. */
+#panel .regional-overview .construction-board { right: 139dp; }
 .calendar-face { position: absolute; left: 0; right: 0; top: 0; bottom: 0; text-align: center; }
 .calendar-face.moon-face { left: 15%; right: 15%; top: 15%; bottom: 15%; }
 #graph-calendar .calendar-wheel { position: absolute; left: 0; right: 0; top: 0; bottom: 0;
   width: 100%; height: 100%; box-sizing: border-box; min-height: 0;
   padding: 0; border-radius: 100dp; border: 1dp transparent; background-color: transparent; cursor: move; }
 #graph-calendar .calendar-wheel:hover, #graph-calendar .calendar-wheel:focus-visible { border-color: #f1ce84; }
-#graph-calendar .calendar-wheel.dragging { border-color: #b5e6ef; }
+#graph-calendar .calendar-wheel.dragging { border-color: #ffe9a9; }
 #graph-calendar .calendar-wheel:disabled { cursor: default; }
-.wheel-needle { position: absolute; left: 48%; top: 1%; width: 4%; height: 4%;
-  background-color: #ffe5ac; pointer-events: none; }
+.wheel-needle { position: absolute; left: 47.5%; top: -.5%; width: 5%; height: 5%;
+  box-sizing: border-box; border: 1dp #815327; transform: rotate(45deg);
+  background-color: #efc16d; pointer-events: none; }
+.calendar-wheel.dragging .wheel-needle { background-color: #fff3c8; }
 .calendar-face .quiet { display: none; }
-#graph-moon-reference { position: absolute; left: 42%; right: 14%; bottom: 2%; min-height: 20dp; z-index: 1;
-  padding: 0; text-align: center; font-size: 11dp; line-height: 18dp; }
-.graph-inspector { display: none; position: absolute; z-index: 2; bottom: 105%; right: 2%; width: 370dp;
-  padding: 8dp; background-color: #242923; border-top: 2dp #c19a55; pointer-events: auto; }
-.graph-inspector-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4dp; }
-.graph-inspector-head h3 { color: #f0d4a2; font-size: 16dp; margin: 0; }
+/* The painted centre already opens the phase report. Put the keyboard /
+   accessible button on that hub too, keeping the two drag rings clear. */
+#graph-calendar #graph-moon-reference { position: absolute; left: 35%; top: 35%; width: 30%; height: 30%;
+  box-sizing: border-box; min-height: 0; z-index: 1; padding: 0; border: 1dp transparent;
+  border-radius: 32dp; decorator: none; background-color: transparent; }
+#graph-calendar #graph-moon-reference:focus-visible, #graph-calendar #graph-moon-reference:hover,
+#graph-calendar #graph-moon-reference.on { border-color: #ffeeb5; }
+.graph-inspector { display: none; position: absolute; z-index: 2; bottom: 118%; right: 2%; width: 430dp;
+  padding: 12dp; background-color: #242923; border-top: 2dp #c19a55; pointer-events: auto; }
+.graph-inspector-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6dp; }
+.graph-inspector-head h3 { color: #f0d4a2; font-size: 18dp; margin: 0; }
 #graph-moon-tabs { display: flex; flex-wrap: wrap; gap: 3dp; }
-#graph-moon-tabs button, .graph-inspector-head button { padding: 3dp 5dp; min-height: 19dp; }
-#graph-moon-reading { margin-top: 5dp; }
-#graph-moon-totals { display: flex; gap: 4dp; justify-content: space-between; margin-top: 4dp; font-size: 12dp; }
-#graph-moon-totals strong { display: block; color: #f4ce84; }
+#graph-moon-tabs button, .graph-inspector-head button { box-sizing: border-box; padding: 0 5dp; min-height: 35dp;
+  line-height: 33dp; text-align: center; }
+#graph-moon-tabs button { flex-grow: 1; }
+.graph-inspector-head button { min-width: 60dp; }
+#graph-moon-reading { margin-top: 8dp; }
+#graph-moon-totals { display: flex; gap: 6dp; justify-content: space-between; margin-top: 6dp; font-size: 13dp; }
+#graph-moon-totals strong { display: block; color: #f4ce84; font-size: 16dp; }

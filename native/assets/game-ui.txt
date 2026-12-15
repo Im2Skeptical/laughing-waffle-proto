@@ -1,6 +1,7 @@
 connected.rml
 presentation.json
 folio-badges.png
+folio-inlays.png
 folio-observatory.png
 folio-honours.png
 folio-horizon.png
@@ -40,7 +41,8 @@ connected-graph.rcss
 connected-opening.rml
 connected-settlement-overlay.rml
 connected-life-overlay.rml
-face-icons.png
+folio-marks.png
+folio-tickets.png
 LatoLatin-Bold.ttf
 WaffleTitlingSC-Regular.ttf
 WaffleTitlingSC-Bold.ttf

@@ -17,6 +17,10 @@ namespace waffle::connected {
 struct RuleLine {
     std::string timing, text;
     bool passive{};
+    // Keep a shared condition distinct for grouped reading. A line exported
+    // on its own must still state when its modifier applies.
+    std::string condition{};
+    std::string fullText() const { return condition.empty() ? text : text + "; " + condition; }
 };
 
 struct CardMechanic {

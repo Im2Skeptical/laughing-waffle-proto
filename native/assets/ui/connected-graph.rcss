@@ -28,11 +28,8 @@
 #timegraph .legend-key:focus-visible .graph-key-face { border-color: #ffefbe; }
 #timegraph .legend-key:active .graph-key-face, #timegraph .legend-key.key-down .graph-key-face { background-color: #654d28; }
 #timegraph .legend-key:disabled { color: #bfaf92; cursor: default; }
-#timegraph .legend-key .card-icon, #timegraph .legend-key .allegiance-symbol {
+#timegraph .legend-key .card-icon {
   display: block; margin: 0; width: 14dp; height: 12dp; }
-#timegraph .legend-key .allegiance-symbol span { top: 72%; }
-#timegraph .legend-key .crown-symbol span:nth-child(2) { top: 20%; }
-#timegraph .legend-key .free-symbol span { width: 70%; height: 55%; left: 15%; top: 16%; }
 .graph-key-name { position: absolute; top: -20dp; left: 1dp; width: 51dp; display: block;
   font-size: 9dp; line-height: 10dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .graph-key-ink { display: block; width: 70%; height: 1dp; }

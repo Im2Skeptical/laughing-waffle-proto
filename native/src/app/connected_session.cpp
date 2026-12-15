@@ -99,8 +99,9 @@ Card card(const RuntimeState& state, Index<PracticeSlot> index)
         result.name = result.id;
         return result;
     }
-    constexpr std::array quality{"Bronze", "Silver", "Gold", "Diamond"};
-    result.quality = quality[static_cast<std::size_t>(slot.tier)];
+    // This is a content key, not a display label. The same key selects the
+    // frame, stock limit and sockets on an offer and its installed copy.
+    result.quality = sim::vassal::detail::qualityIds[static_cast<std::size_t>(slot.tier)];
     result.name = def->second.label;
     result.rule = def->second.ui.rule;
     result.mode = def->second.mode == "charge" ? "Charge" : "Scheduled";
@@ -979,6 +980,15 @@ SettlementReading Session::settlement(const Region& region, SettlementTab tab,
 sim::vassal::ResearchProgression Session::research() const
 {
     return sim::vassal::research_progression(previewState_ ? *previewState_ : *run_->live);
+}
+
+std::string Session::viewedVassalRegion() const
+{
+    // Preview snapshots omit decisions. Read the same state as the offer
+    // odds without populating Live-only choices or enabling map actions.
+    const auto& state = previewState_ ? *previewState_ : *run_->live;
+    if (const auto* actor = currentVassal(state)) return std::string(state.name(actor->locationRegionId));
+    return {};
 }
 
 ResearchLibrary Session::researchLibrary() const

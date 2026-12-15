@@ -50,7 +50,7 @@
 .shop-tabs .chosen { color: #fff2c8; border-color: #efcd83; background-color: #26524a; }
 .shop-placement-mode { margin-top: 4dp; }
 .shop-strip { display: flex; width: 100%; }
-.shop-practices { height: 139dp; gap: 7dp; }
+.shop-practices { height: 139dp; gap: 7dp; margin-bottom: 24dp; }
 .shop-slot { position: relative; min-width: 0; flex: 1; }
 .shop-cell { box-sizing: border-box; padding: 0; min-height: 0; min-width: 0; background-color: #1c2422;
     border: 1dp #85734f; white-space: normal; overflow: hidden; }
@@ -67,6 +67,7 @@
     color: #fff2ad; background-color: #3f553de8; pointer-events: none; }
 .shop-construction { width: 92%; height: 64dp; margin-top: 13dp;
     border: 1dp #827251; box-sizing: border-box; background-color: #1b211f; }
+.shop-construction.has-markers { margin-bottom: 22dp; }
 .shop-footprint { position: relative; display: flex; min-width: 0; flex-basis: 0; border-right: 1dp #675d42; }
 .shop-footprint .shop-cell { width: 0; height: 100%; flex: 1; color: #e5cf99;
     border-color: transparent; background-color: transparent; }
@@ -133,18 +134,23 @@
 
 #shop-candidate-layer, #shop-drag-ghost { position: absolute; left: 0; top: 0; pointer-events: none; }
 #shop-candidate-layer { right: 0; bottom: 0; z-index: 1; }
-#shop-drag-ghost { z-index: 2; display: none; opacity: .55; }
+#shop-drag-ghost { z-index: 2; display: none; opacity: .9; }
+/* Keep the controls and fitting boxes in place through pickup and snap.
+   The print leaves a faint impression, with the attached quote still lit. */
+.shop-lifted .piece-fit { background-color: #100b07; }
+.shop-lifted .piece-face, .shop-lifted .shop-art, .shop-lifted .shop-pending-mark { opacity: .09; }
+#shop-drag-ghost.shop-snapped { opacity: 0; }
 #shop-candidate-layer *, #shop-drag-ghost * { pointer-events: none; }
 #shop-drag-ghost > .shop-art, .shop-projected-card > .shop-art, .shop-practice-pose > .shop-art {
     position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 .shop-ghost-wash { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
-    border: 2dp #90cbbb; border-radius: 4dp; background-color: #3b897b47; }
+    border: 2dp #ffda87; }
 .shop-projected-card, .shop-projected-strip, .shop-projected-pile, .shop-drop-guide {
     position: absolute; box-sizing: border-box; }
-.shop-projected-card, .shop-projected-strip { border: 1dp #85734f; background-color: #1c2422; }
-.shop-projected-card.staged { border-color: #7fb6a2; }
+.shop-projected-card, .shop-projected-strip { border: 1dp #85734f; background-color: #19100a; }
+.shop-projected-card.staged { border-color: #ffcf77; }
 .shop-projected-card .shop-slot-mark { text-align: center; padding-top: 50%; }
 .shop-projected-pile { padding: 5dp; overflow: hidden; border: 1dp #ab7460; background-color: #2d241e; }
 .shop-projected-label { color: #eac69d; text-align: center; font-size: 11dp; margin-bottom: 3dp; }
-.shop-drop-guide { border: 2dp #b7e3d7; border-radius: 3dp; background-color: #b7e3d71e; }
+.shop-drop-guide { border: 2dp #ffda87; background-color: #ffda871e; }
 .shop-drop-guide.rejected { border-color: #d97d68; background-color: transparent; }

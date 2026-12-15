@@ -683,6 +683,7 @@ std::array<PracticeFace, 5> practiceFaces(const RuntimeState& state, const Site&
         }
         if (auto piece = readPieceFace(state, region.cards[i].id, region.cards[i].quality)) {
             const auto index = slots[i];
+            piece->installed = true;
             piece->stock = state.practiceStock[index.value].value_or(0);
             if (piece->stockCapacity > 0)
                 piece->stockCapacity = stock::stock_capacity(state, site, index, workers[i].scholar);

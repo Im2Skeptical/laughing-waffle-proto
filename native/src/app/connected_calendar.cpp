@@ -49,6 +49,41 @@ void visible(Rml::Element& node, bool show, const char* display = "block")
     node.SetProperty("display", show ? display : "none");
 }
 
+// Draw the small information stud on top of the moving calendar texture.
+// It shares the hub's hit area and stays upright as both wheels turn.
+void drawPhaseHint(SDL_Renderer* renderer, SDL_FPoint at, float radius, bool highlighted)
+{
+    constexpr int sides = 16;
+    constexpr SDL_FColor ink{.12f, .07f, .03f, 1.f};
+    const SDL_FColor brass = highlighted ? SDL_FColor{1.f, .95f, .72f, 1.f} : SDL_FColor{1.f, .8f, .43f, 1.f};
+    std::array<SDL_Vertex, sides * 6 + 18> mesh{};
+    int count = 0;
+    const auto point = [&](float x, float y, SDL_FColor colour) {
+        return SDL_Vertex{{at.x + x * radius, at.y + y * radius}, colour, {}};
+    };
+    const auto disc = [&](float r, SDL_FColor colour) {
+        auto last = point(r, 0, colour);
+        for (int i = 1; i <= sides; ++i) {
+            const auto theta = turn * i / sides;
+            mesh[count++] = point(0, 0, colour);
+            mesh[count++] = last;
+            last = point(r * static_cast<float>(std::cos(theta)), r * static_cast<float>(std::sin(theta)), colour);
+            mesh[count++] = last;
+        }
+    };
+    const auto stroke = [&](float halfWidth, float top, float bottom) {
+        const auto a = point(-halfWidth, top, ink), b = point(halfWidth, top, ink);
+        const auto c = point(halfWidth, bottom, ink), d = point(-halfWidth, bottom, ink);
+        for (const auto& vertex : {a, b, c, a, c, d}) mesh[count++] = vertex;
+    };
+    disc(1.f, ink);
+    disc(.86f, brass);
+    stroke(.14f, -.59f, -.33f);
+    stroke(.13f, -.16f, .40f);
+    stroke(.30f, .38f, .54f);
+    SDL_RenderGeometry(renderer, nullptr, mesh.data(), count, nullptr, 0);
+}
+
 void drawRecapTicks(SDL_Renderer* renderer, SDL_FRect face)
 {
     constexpr int count = 48;
@@ -290,9 +325,17 @@ void View::drawCalendar()
                 bridge_.DrawCalendarRegion(glyph(i), phase);
             }
             const SDL_FRect bezel{centre.x - face.w * .23f, centre.y - face.h * .23f, face.w * .46f, face.h * .46f};
-            const SDL_FRect icon{centre.x - size * .65f, centre.y - size * .65f, size * 1.3f, size * 1.3f};
+            // The rendered bezel covers the RmlUi button. Reflect its state
+            // in the actual emblem without changing the hub's touch bounds.
+            const auto& hub = element("graph-moon-reference");
+            const bool pressed = hub.IsPseudoClassSet("active") || hub.IsClassSet("key-down");
+            const bool raised = moonReport_ || hub.IsPseudoClassSet("hover") || hub.IsPseudoClassSet("focus-visible");
+            const auto half = size * (pressed ? .53f : raised ? .76f : .65f);
+            const SDL_FRect icon{centre.x - half, centre.y - half, half * 2, half * 2};
             bridge_.DrawCalendarRegion(calendarBezel_, bezel);
             bridge_.DrawCalendarRegion(glyph(activePhase_), icon);
+            drawPhaseHint(renderer_, {centre.x + face.w * .122f, centre.y + face.h * .122f},
+                face.w * (pressed ? .069f : .079f), raised);
         }
     }
 }

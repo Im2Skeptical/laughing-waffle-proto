@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+namespace waffle::sim::browser { struct PracticeEffectgenerateStock; }
+
 namespace waffle::connected {
 
 struct CardFigure {
@@ -32,7 +34,11 @@ struct FaceInput {
 struct FaceYield {
     std::string icon, season;
     double value{};
+    bool variable{};
 };
+
+// Non-empty when a printed base zero stands for a conditional yield.
+std::string variableStockFormula(const sim::browser::PracticeEffectgenerateStock&, std::string_view activation);
 
 struct FaceBonus {
     std::string kind, unit;
@@ -45,7 +51,7 @@ struct FaceTrigger {
 };
 
 struct PieceFace {
-    std::string id, kind, tier, category, lane, source, nextSeason, allegiance, politicalIcon;
+    std::string id, name, kind, tier, category, lane, source, nextSeason, allegiance, politicalIcon;
     std::vector<std::string> stockTraits;
     std::vector<FaceYield> production;
     std::vector<FaceInput> inputs;
@@ -56,7 +62,9 @@ struct PieceFace {
     double fill{}, charge{}, chargeThreshold{}, footprint{1};
     std::optional<double> completedCycles;
     double requiredCycles{};
-    bool producesStock{}, inactive{};
+    // Catalogue and draft pieces advertise capacity. Only an installed
+    // Practice has a current Stock balance and assigned workers to report.
+    bool producesStock{}, inactive{}, installed{};
 };
 
 std::optional<PieceFace> readPieceFace(const sim::RuntimeState&, std::string_view id, std::string_view tier = {},

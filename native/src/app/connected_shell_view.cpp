@@ -314,9 +314,11 @@ void View::refreshUtility(const Snapshot* snapshot)
         menuBusy_ = busy;
         auto& menu = element("game-menu");
         const bool showTime = savedAt.size() > 15;
-        menu.SetInnerRML((busy ? cardIcon("hourglass") : "") + escape(label) +
+        menu.SetInnerRML("<span class=\"menu-label\">" + (busy ? cardIcon("hourglass") : "") + escape(label) + "</span>" +
             (showTime ? "<span class=\"save-time quiet\">Saved " + escape(savedAt.substr(11, 5)) + "</span>" : ""));
         menu.SetAttribute("aria-label", showTime ? std::string(label) + ". Last saved " + menuSavedAt_ : std::string(label));
+        menu.SetAttribute("data-help", (showTime ? "Last saved " + escape(savedAt.substr(11, 5)) + ". " : "") +
+            std::string("Pause here, manage saves and change device preferences."));
         menu.SetClass("has-save-time", showTime);
         menu.SetClass("save-error", failed);
         menu.SetClass("busy-save", busy);

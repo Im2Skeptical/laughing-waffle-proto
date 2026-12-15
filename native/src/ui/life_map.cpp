@@ -668,6 +668,35 @@ void offerReading(const RuntimeState& state, ShopItem& item, double qualityBonus
     item.benefit = def.tags.empty() ? title(def.pool) : def.tags.front();
 }
 
+// A full Practice prefix is rejected before discounts are calculated.
+// When one Undo would reopen the slot, price the alternatives in that
+// draft. Eligibility and placement always come from the current draft.
+void pricePracticeAlternatives(const RuntimeState& state, const sim::browser::LifeMapNodeState& node,
+                               std::vector<sim::vassal::ShopQuote>& quotes)
+{
+    if (std::ranges::none_of(quotes, [](const auto& quote) { return quote.reason == "practicePrefixFull"; }))
+        return;
+    const auto learn = [](const auto& row) {
+        return row.intervention.kind == "practice" && row.intervention.mode == "learn";
+    };
+    if (std::ranges::count_if(node.purchasedOffers, learn) != 1) return;
+    const auto& receipt = *std::ranges::find_if(node.purchasedOffers, learn);
+    const auto undo = nodeCommand("vassalUndoShopPurchase", node.nodeId, {}, {{"offerId", Value(receipt.offerId)}});
+    auto trial = state;
+    if (!sim::apply_action(trial, {state.hot.tSec, undo.kind, Value(undo.payload), {}}) ||
+        !trial.indexes.currentVassal) return;
+    const auto& prior = trial.tables.at(trial.indexes.currentVassal).value;
+    const auto& nodes = read(trial, prior.lifeMap.nodeStates);
+    const auto before = std::ranges::find(nodes, node.nodeId, &sim::browser::LifeMapNodeStates::value_type::first);
+    if (before == nodes.end()) return;
+    for (const auto& alternative : sim::vassal::quote_shop(trial, prior, before->second, true)) {
+        auto found = std::ranges::find_if(quotes, [&](const auto& quote) {
+            return quote.reason == "practicePrefixFull" && quote.offer.offerId == alternative.offer.offerId;
+        });
+        if (found != quotes.end()) found->price = alternative.price;
+    }
+}
+
 void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
               const sim::browser::LifeMapNodeState& node, bool actionable)
 {
@@ -679,7 +708,9 @@ void readShop(LifeReading& view, const RuntimeState& state, const Vassal& actor,
         shop.funds = decimal(state.hot.civilization.prestige.value_or(actor.prestige)) + " Prestige · " +
             decimal(std::floor(action_stock_total(state, site, state.practiceVocabulary.currency) * 10) / 10) + " Currency";
     }
-    for (const auto& quote : sim::vassal::quote_shop(state, actor, node, actionable)) {
+    auto quotes = sim::vassal::quote_shop(state, actor, node, actionable);
+    if (state.regionalStages && actionable) pricePracticeAlternatives(state, node, quotes);
+    for (const auto& quote : quotes) {
         const auto& offer = quote.offer;
         const auto& change = offer.intervention;
         const auto& price = quote.price;
@@ -1095,7 +1126,7 @@ void finishLifeResolution(LifeResolution& recap, const RuntimeState& state)
 std::string actionReason(std::string_view code)
 {
     constexpr std::pair<std::string_view, std::string_view> messages[]{
-        {"insufficientPrestige", "You have insufficient Prestige."},
+        {"insufficientPrestige", "Not enough Prestige."},
         {"insufficientCurrency", "This settlement has insufficient available Currency."},
         {"practiceUnlockUnavailable", "This slot is unavailable or you have insufficient Prestige."},
         {"offerUnavailable", "That offer is no longer in this shop."},

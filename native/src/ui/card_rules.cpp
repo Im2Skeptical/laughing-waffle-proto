@@ -321,20 +321,21 @@ CardRules practiceRules(const PracticeDefinition& def, bool workerGates)
     CardRules rules;
     const bool charge = def.mode == "charge";
     const auto& activation = def.activation;
-    std::vector<std::string> times;
-    if (charge) times.emplace_back();
+    struct Timing { std::string activation, label; };
+    std::vector<Timing> times;
+    if (charge) times.push_back({"charge", {}});
     else {
         std::vector<std::string> types{activation.type};
         if (activation.also) types.insert(types.end(), activation.also->begin(), activation.also->end());
         for (const auto& type : types) {
             if (type == "season") {
                 if (activation.seasonKeys && !activation.seasonKeys->empty())
-                    for (const auto& key : *activation.seasonKeys) times.push_back(title(key));
-                else for (const auto* key : {"spring", "summer", "autumn", "winter"}) times.push_back(title(key));
-            } else if (type == "passive") times.emplace_back("While active");
-            else if (type == "crisis") times.emplace_back("During a Crisis");
-            else times.push_back(title(type) + " phase" + (type == activation.type && activation.stage.value_or("") == "preRouting" ?
-                ", before meals" : type == activation.type && activation.stage.value_or("") == "afterMeals" ? ", after meals" : ""));
+                    for (const auto& key : *activation.seasonKeys) times.push_back({type, title(key)});
+                else for (const auto* key : {"spring", "summer", "autumn", "winter"}) times.push_back({type, title(key)});
+            } else if (type == "passive") times.push_back({type, "While active"});
+            else if (type == "crisis") times.push_back({type, "During a Crisis"});
+            else times.push_back({type, title(type) + " phase" + (type == activation.type && activation.stage.value_or("") == "preRouting" ?
+                ", before meals" : type == activation.type && activation.stage.value_or("") == "afterMeals" ? ", after meals" : "")});
         }
     }
     const bool hunt = def.externalAction.value_or("") == "hunt";
@@ -345,11 +346,15 @@ CardRules practiceRules(const PracticeDefinition& def, bool workerGates)
                 if constexpr (std::is_same_v<Entry, PracticeEffectaddChaos> || std::is_same_v<Entry, PracticeEffectaddMonsterPressure>) return;
                 else {
                     double amount = entry.amount;
-                    if constexpr (requires { entry.seasonAmounts; }) amount = seasonAmount(entry.seasonAmounts, timing, entry.amount);
+                    if constexpr (requires { entry.seasonAmounts; }) amount = seasonAmount(entry.seasonAmounts, timing.label, entry.amount);
                     auto text = describeEffect(entry, amount);
+                    if constexpr (std::is_same_v<Entry, PracticeEffectgenerateStock>) {
+                        const auto formula = variableStockFormula(entry, timing.activation);
+                        if (!formula.empty()) text = "Produce X Stock. X is " + formula + ".";
+                    }
                     if (hunt && std::is_same_v<Entry, PracticeEffectgenerateStock>)
                         text += ", plus Stock equal to the defeated Monster's Strength (added after Output Multiplier and worker bonuses)";
-                    rules.effects.push_back({timing, std::move(text), false});
+                    rules.effects.push_back({timing.label, std::move(text), false});
                 }
             }, effect);
     if (def.stockMultipliers)
@@ -369,7 +374,7 @@ CardRules practiceRules(const PracticeDefinition& def, bool workerGates)
         for (const auto& timing : times) {
             std::vector<std::string> losses;
             for (const auto& input : def.consume) losses.push_back("Lose " + decimal(input.amount) + " " + traitsStock(input.traits));
-            rules.effects.push_back({timing, join(losses, "; "), false});
+            rules.effects.push_back({timing.label, join(losses, "; "), false});
         }
     for (const auto& input : def.consume)
         rules.requirements.push_back("Consume " + decimal(input.amount) + " " + traitsStock(input.traits) + ".");
@@ -468,7 +473,7 @@ std::string conditions(const std::optional<ModifiersQuery>& maybe)
     if (q.threatened.value_or(false)) lines.emplace_back("while Chaos is increasing or an adjacent region has a Monster");
     if (q.historicalBurdens.value_or(0)) lines.push_back("with at least " + decimal(*q.historicalBurdens) + " historical burdens");
     if (q.unique.value_or(false)) lines.emplace_back("does not stack with the same modifier and scope");
-    return lines.empty() ? std::string{} : "; " + join(lines, "; ");
+    return join(lines, "; ");
 }
 
 std::string modifierText(const StructureDefinitionModifiersEntry& mod, double amount, std::string_view candidateStat)
@@ -530,7 +535,7 @@ std::string modifierText(const StructureDefinitionModifiersEntry& mod, double am
         line = "Extra " + std::string(candidateStat) + " for local candidates from " + join(sources, " and ") +
             " (max +" + decimal(mod.cap.value_or(3)) + ")";
     } else line = "+" + n + " " + k + " for " + scope;
-    return line + conditions(mod.query);
+    return line;
 }
 
 CardRules structureRules(const StructureDefinition& def, double qualityBonus)
@@ -549,7 +554,7 @@ CardRules structureRules(const StructureDefinition& def, double qualityBonus)
             double amount = 0;
             if (mod.amount) amount = mod.kind == "capacity" || mod.kind == "outputMultiplier" ?
                 *mod.amount + std::min(3 - baseTier, std::max(0.0, qualityBonus)) : *mod.amount * factor;
-            rules.effects.push_back({{}, modifierText(mod, amount, candidateStat), true});
+            rules.effects.push_back({{}, modifierText(mod, amount, candidateStat), true, conditions(mod.query)});
         }
     if (def.pool != "common" && def.candidateBonus.value_or(0))
         rules.effects.push_back({{}, "+" + decimal(*def.candidateBonus) + " " + candidateStat + " for future local " +
@@ -701,11 +706,10 @@ std::vector<CardSymbol> cardSymbols(const sim::RuntimeState& state, const PieceF
     } else {
         if (face.stockCapacity > 0) {
             add("Stock", "icon", "stock");
-            add("Stock capacity", "glyph", fmt(face.stock) + "/" + fmt(face.stockCapacity));
-            add("Capacity Multiplier", "glyph", times(capacityMultiplier));
+            add("Stock capacity", "glyph", (face.installed ? fmt(face.stock) + "/" : "") + fmt(face.stockCapacity));
             for (const auto& trait : face.stockTraits) add(trait, "trait", trait);
         }
-        if (face.producesStock) add("Output Multiplier", "glyph", times(outputMultiplier));
+        if (std::ranges::any_of(face.production, &FaceYield::variable)) add("Variable Stock output", "glyph", "X");
         if (face.workerCapacity > 0) {
             add("Worker", "drawing", "worker");
             add("Worker multiplier", "glyph", times(face.workerMultiplier));
@@ -757,6 +761,10 @@ std::vector<CardSymbol> cardSymbols(const sim::RuntimeState& state, const PieceF
     }
     for (const auto& entry : rules.mechanics) add(entry.name, "icon", entry.icon);
     add("Quality", "drawing", "jewel");
+    // These fittings live below the installed card. The multiplier beside
+    // the pawn sockets on its face always refers to staffing.
+    if (face.producesStock) add("Output Multiplier", "fitting", times(outputMultiplier));
+    if (face.stockCapacity > 0) add("Capacity Multiplier", "fitting", times(capacityMultiplier));
     std::ranges::stable_sort(rows, [](const auto& a, const auto& b) { return (a.kind == "trait") > (b.kind == "trait"); });
     return rows;
 }

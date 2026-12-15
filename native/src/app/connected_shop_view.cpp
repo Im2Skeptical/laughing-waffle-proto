@@ -71,6 +71,43 @@ std::string_view offerTitle(const ShopItem& item)
     return label;
 }
 
+// A staged piece lives in exactly one place. Its receipt follows the draft
+// order (including moves), not the position originally requested at purchase.
+std::string receiptLocation(const ShopReading& shop, const ShopItem& receipt)
+{
+    if (shop.stagedMandate && receipt.kind == "mandate")
+        return "Seat " + std::to_string(*shop.stagedMandate + 1);
+    const auto slot = std::ranges::find(shop.practices, receipt.id, &ShopPiece::receipt);
+    if (slot != shop.practices.end()) return "Slot " + std::to_string(slot - shop.practices.begin() + 1);
+    const auto building = std::ranges::find(shop.structures, receipt.id, &ShopPiece::receipt);
+    if (building != shop.structures.end()) {
+        const auto first = std::to_string(building->origin + 1);
+        return building->width == 1 ? "Space " + first :
+            "Spaces " + first + "–" + std::to_string(building->origin + building->width);
+    }
+    if (std::ranges::find(shop.discarded, receipt.id, &ShopPiece::receipt) != shop.discarded.end())
+        return "Discarded";
+    return {};
+}
+
+// The full, spoken price stays on the accessible label and at checkout.
+// Keep a three-part calendar together on a single detachable price plate.
+std::string ticketTime(const ShopCost& price)
+{
+    if (price.time.size() < 16) return price.time;
+    const auto [years, moons, phases] = price.parts;
+    std::string time;
+    const auto part = [&](double count, std::string_view unit) {
+        if (!count) return;
+        if (!time.empty()) time += "  ";
+        time += number(count) + " " + std::string(unit);
+    };
+    part(years, "yr");
+    part(moons, "mo");
+    part(phases, phases == 1 ? "phase" : "phases");
+    return time.empty() ? price.time : time;
+}
+
 std::string pixels(float n) { return std::to_string(n) + "px"; }
 
 SDL_FRect borderBox(Rml::Element& element)
@@ -145,7 +182,7 @@ std::string View::shopPieceControl(std::string_view op, std::string id, std::str
         (practice && piece ? " shop-practice-card" : open ? " open-practice" : "") +
         "\" data-op=\"" + std::string(op) + "\" data-id=\"" + escape(id) + "\" data-help=\"" + escape(help) +
         "\" aria-label=\"" + escape(help) + "\"" +
-        (piece ? " data-piece=\"" + escape(piece->id) + "\"" : "") +
+        (piece ? " data-piece=\"" + escape(piece->id) + "\" data-card=\"" + escape(piece->art + "|" + piece->tier) + "\"" : "") +
         (disabled || (!piece && !target) ? " disabled=\"disabled\"" : "") + ">" +
         (practice && piece ? "<div class=\"shop-practice-pose\">" + shopFace(piece->art, piece->tier) + "</div>" : "") +
         (open ? "<div class=\"open-inscription\"><strong>" + escape(caption) +
@@ -153,7 +190,7 @@ std::string View::shopPieceControl(std::string_view op, std::string id, std::str
             practice && !piece ? "<span class=\"shop-slot-mark\">" +
             std::string(locked ? "Locked" : "+") + "</span>" :
             !practice && !piece && !locked ? "<span class=\"plot-mark\"></span>" : "") +
-        (practice && pending ? "<span class=\"shop-pending-mark\">" +
+        (practice && pending && !(target && target->reason.empty() && life_.shop->stage) ? "<span class=\"shop-pending-mark\">" +
             std::string(piece->receipt.empty() ? "Moved" : "New") + "</span>" : "") + "</button>";
 }
 
@@ -171,18 +208,31 @@ std::string View::shopOffers(bool disabled) const
             offer && offer->reason.empty() ? "Choose a seat on the Realm board" : "Choose one Mandate";
         html += "<p class=\"court-invitation\">" + std::string(prompt) + "</p>";
     }
-    html += "<div class=\"shop-rail\">";
-    const auto start = shopPage_ * offersPerPage;
+    const auto start = std::min(shopPage_ * offersPerPage, tickets.size());
     const auto count = std::min(offersPerPage, tickets.size() - start);
-    for (const auto& ticket : std::span(tickets).subspan(start, count)) {
+    const auto page = std::span(tickets).subspan(start, count);
+    // Count printed lines, not just resources. Monster pressure needs two
+    // lines on a phone. Fit the whole shelf to its deepest price tag.
+    int priceRows = 2;
+    for (const auto& ticket : page) {
+        const auto& price = (ticket.receipt ? ticket.receipt : ticket.offer)->price;
+        priceRows = std::max(priceRows, (price.prestige != 0) + (price.currency != 0) +
+            (price.pressure != 0 ? 2 : 0) + !price.time.empty());
+    }
+    html += "<div class=\"shop-rail\" data-price-rows=\"" + std::to_string(priceRows) + "\">";
+    for (const auto& ticket : page) {
         const auto& item = *(ticket.offer ? ticket.offer : ticket.receipt);
         const auto& piece = item.art.empty() ? item.piece : item.art;
-        // The offer compares the untended base yield. Keep the full live
-        // counters for installed pieces, drag ghosts and inspection.
-        const bool illustrated = !item.benefit.empty();
-        auto art = illustrated ? shopArt(piece, "cover") : std::string{};
-        if (art.empty()) art = shopFace(piece, item.tier);
-        const auto picture = item.kind == "mandate" && item.id.starts_with("court:") ?
+        // The card travels to the board. Only the comparison and price
+        // belong to the market. Never substitute a crop of the painting.
+        const auto location = ticket.receipt ? receiptLocation(shop, *ticket.receipt) : std::string{};
+        const bool issued = !location.empty();
+        const auto art = issued ? std::string{} : shopFace(piece, item.tier);
+        const bool physical = !shop.realm && (issued || (!art.empty() && (item.kind == "practice" || item.kind == "structure")));
+        const auto picture = issued ?
+            "<div class=\"shop-receipt\"><span class=\"receipt-seal\"></span><strong>" +
+                escape(location) + "</strong><span>" + escape(offerTitle(item)) + "</span></div>" :
+            item.kind == "mandate" && item.id.starts_with("court:") ?
             "<div class=\"mandate-art\" data-mandate=\"" + escape(item.id.substr(6)) + "\"></div>" :
             item.kind == "connection" ? "<div class=\"shop-art path-travel\"></div>" :
             art.empty() ? cardIcon("prestige") : art;
@@ -192,7 +242,7 @@ std::string View::shopOffers(bool disabled) const
             (item.kind == "structure" || item.kind == "practice");
         const bool reorder = ticket.receipt && item.kind == "practice" && item.mode != "remove";
         std::string inspectId = ticket.offer ? item.id : "";
-        if (!ticket.offer && !art.empty()) {
+        if (!ticket.offer && (issued || !art.empty())) {
             for (const auto* board : {&shop.practices, &shop.structures, &shop.discarded, &shop.demolished}) {
                 const auto piece = std::ranges::find(*board, item.id, &ShopPiece::receipt);
                 if (piece != board->end()) {
@@ -202,31 +252,34 @@ std::string View::shopOffers(bool disabled) const
             }
         }
         // Tap the painting to inspect, drag it to place, or use the price below.
-        const bool inspectable = !inspectId.empty() && !art.empty();
+        const bool inspectable = !inspectId.empty() && (issued || !art.empty());
         const auto op = ticket.offer ? (inspectable ? "cards-shop" : "life-offer") : reorder ? "life-receipt" : "cards-shop";
         const auto& id = ticket.offer ? (inspectable ? inspectId : item.id) : !reorder ? inspectId : item.id;
-        html += "<div class=\"shop-ticket\" data-shop-ticket=\"" + escape(item.id) +
+        html += "<div class=\"shop-ticket" + std::string(physical ? " piece-ticket" : "") + (issued ? " issued" : "") +
+            "\" data-shop-ticket=\"" + escape(item.id) +
             "\"><button class=\"button shop-offer" + std::string(chosen ? " chosen" : "") +
             (ticket.receipt ? " staged" : "") + (item.reason.empty() ? "" : " blocked") +
             "\" data-op=\"" + op + "\" data-id=\"" + escape(id) +
             "\" data-card-quick=\"true\" data-help=\"" + escape(help) + "\" aria-label=\"" +
             escape((inspectable && ticket.offer ? "Inspect " : "") + item.label) +
-            (item.reason.empty() && (item.kind == "practice" || item.kind == "structure") && !art.empty() ?
-                "\" data-card=\"" + escape((item.art.empty() ? item.piece : item.art) + "|" + item.tier) : std::string{}) +
+            (physical && inspectable ? "\" data-card=\"" + escape(piece + "|" + item.tier) : std::string{}) +
             "\" aria-pressed=\"" + (chosen ? "true" : "false") + "\"" +
             (drag ? " data-shop-drag=\"true\" data-drag-op=\"life-offer\" data-drag-id=\"" + escape(item.id) + "\"" : "") +
             (!ticket.offer && (disabled || (!reorder && inspectId.empty())) ? " disabled=\"disabled\"" : "") + ">" +
-            "<div class=\"shop-offer-face\">" + picture;
-        if (illustrated && !item.tier.empty())
-            html += "<span class=\"shop-tier " + escape(item.tier) + "\">" + escape(item.tier) + "</span>";
-        html += "</div><div class=\"shop-caption\"><span class=\"shop-offer-name\">" +
-            escape(offerTitle(item)) + "</span>";
-        if (illustrated) {
+            "<div class=\"shop-offer-face\">" + picture + "</div><div class=\"shop-caption\">";
+        if (issued && shop.realm) {
+            html += "<strong>In draft</strong><span>" + escape(ticket.receipt->description) + "</span>";
+        } else if (issued) {
+            html += "<strong>In draft</strong><span>" + std::string(reorder ? "Move on board" : "View rules") + "</span>";
+        } else if (physical) {
+            if (!item.tier.empty())
+                html += "<span class=\"shop-tier " + escape(item.tier) + "\">" + escape(item.tier) + "</span>";
             html += "<span class=\"shop-benefit\">" + escape(item.benefit) + "</span><span class=\"shop-timing\">" +
                 escape(item.timing) + "</span>";
             if (!item.condition.empty()) html += "<span class=\"shop-condition\">" + escape(item.condition) + "</span>";
-        } else if (!item.description.empty()) {
-            html += "<span class=\"shop-rule\">" + escape(item.description) + "</span>";
+        } else {
+            html += "<span class=\"shop-offer-name\">" + escape(offerTitle(item)) + "</span>";
+            if (!item.description.empty()) html += "<span class=\"shop-rule\">" + escape(item.description) + "</span>";
         }
         html += "</div></button>";
         const auto& price = ticket.receipt ? ticket.receipt->price : item.price;
@@ -236,22 +289,30 @@ std::string View::shopOffers(bool disabled) const
         const auto& cost = ticket.receipt ? ticket.receipt->cost : item.cost;
         auto quote = shop.realm ? (openSeat && !ticket.receipt ? "From " : "") +
             number(price.prestige) + " Prestige" : cost;
-        // Narrow offer plaques can wrap between amounts, never between a
-        // number and its unit. Keep the accessible cost and tooltip intact.
+        if (physical && !price.time.empty() && quote.ends_with(price.time))
+            quote.replace(quote.size() - price.time.size(), price.time.size(), ticketTime(price));
+        // Keep each number with its unit. Stack currencies and time on
+        // separate lines so a wrapped divider never looks like a decimal.
         for (std::size_t i = 1; i < quote.size(); ++i)
             if (quote[i] == ' ' && std::isdigit(static_cast<unsigned char>(quote[i - 1])))
                 quote.replace(i, 1, "\u00a0");
+        auto quoteHtml = escape(quote);
+        if (physical) {
+            constexpr std::string_view separator = " · ";
+            for (auto pos = quoteHtml.find(separator); pos != std::string::npos; pos = quoteHtml.find(separator, pos))
+                quoteHtml.replace(pos, separator.size(), "<br/>");
+        }
         const std::string action = ticket.receipt ? "Undo purchase" : unavailable ? item.blockedLabel : chosen ? "Selected" : "Choose";
         const auto operation = ticket.receipt ? "life-undo-purchase" : "life-offer";
         const auto helpText = unavailable ? item.reason : (ticket.receipt ? "Undo " + item.label + " · " + cost : cost);
         html += "<div class=\"shop-cost" + std::string(ticket.receipt ? " shop-ticket-actions" : "") +
             "\"><button class=\"button offer-price" +
-            std::string(ticket.receipt ? " shop-undo selected" : chosen ? " selected" : unavailable ? " unaffordable" : "") +
+            std::string(ticket.receipt ? " shop-undo selected" : unavailable ? " unaffordable" : chosen ? " selected" : "") +
             "\" data-op=\"" + operation + "\" data-id=\"" + escape(item.id) + "\" aria-label=\"" +
             escape(action + " " + item.label + " · " + cost) + "\" data-help=\"" + escape(helpText) + "\"" +
             (disabled ? " disabled=\"disabled\"" : "") + "><strong>" + action + "</strong><span>" +
-            escape(quote) + "</span></button></div>";
-        if (ticket.receipt && !shop.realm && !ticket.receipt->description.empty())
+            quoteHtml + "</span></button></div>";
+        if (ticket.receipt && !issued && !shop.realm && !ticket.receipt->description.empty())
             html += "<span class=\"shop-receipt-placement\">" + escape(ticket.receipt->description) + "</span>";
         html += "</div>";
     }
@@ -308,6 +369,7 @@ std::string View::shopOffers(bool disabled) const
             const auto help = staged ? shop.staged.front().description :
                 target ? (target->reason.empty() ? target->consequence : target->reason) : slot.rule;
             html += "<button type=\"button\" class=\"button court-slot" +
+                std::string(!art.empty() && slot.active ? " occupied" : "") +
                 std::string(staged ? " staged" : !target ? "" : target->reason.empty() ? " valid-target" : " invalid-target") +
                 "\" data-op=\"life-mandate-slot\" data-id=\"" + id + "\" data-help=\"" + escape(help) + "\"" +
                 (disabled || !target || !slot.active ? " disabled=\"disabled\"" : "") + ">" + caption + "</button>";
@@ -364,7 +426,7 @@ std::string View::shopOffers(bool disabled) const
         html += "<p class=\"quiet\">" + escape(guidance) + "</p>";
     }
     if (shopSource_.second.starts_with("practice:") || shopSource_.second.starts_with("structure:"))
-        html += button("cards-shop", shopSource_.second, "Inspect card", "decision");
+        html += button("cards-shop", shopSource_.second, "Full details", "decision");
     if (!shopSource_.first.empty()) html += button("life-clear-selection", {}, "Cancel", "decision", "Clear the selected card. Keep other draft changes.");
     html += "</div></div><div id=\"shop-recovery\" class=\"shop-recovery\">";
     const auto* discard = shopTarget({"life-scrap", {}});
@@ -381,7 +443,7 @@ std::string View::shopOffers(bool disabled) const
         html += "<button class=\"button shop-recover" + std::string(shopSource_.second == piece.id ? " chosen" : "") +
             "\" data-op=\"life-recover\" data-id=\"" + escape(piece.id) + "\" data-help=\"" + label + "\" aria-label=\"" + label +
             (disabled ? "\" disabled=\"disabled" : "") + "\"><div class=\"shop-recovery-face\">" + shopFace(piece.art, piece.tier) +
-            "</div><span>Recover " + escape(piece.label) + "</span></button>";
+            "</div><span>Recover</span></button>";
     }
     return html + "</div></div>";
 }
@@ -439,9 +501,9 @@ std::string View::shopSpecialties(const Snapshot& snapshot, bool disabled) const
 std::string View::shopBoard(std::string_view op, bool disabled) const
 {
     const auto& shop = *life_.shop;
-    std::string html = op == "life-slot" ? "<div id=\"shop-practices\" class=\"shop-strip shop-practices\">" :
-        "<div id=\"shop-construction\" class=\"shop-strip shop-construction\">";
+    std::string html;
     if (op == "life-slot") {
+        html = "<div id=\"shop-practices\" class=\"shop-strip shop-practices\">";
         for (std::size_t i = 0; i < shop.practices.size(); ++i) {
             const auto& piece = shop.practices[i];
             const auto unlockId = "practice-slot:" + std::to_string(i + 1);
@@ -456,8 +518,13 @@ std::string View::shopBoard(std::string_view op, bool disabled) const
             if (shop.stage && !piece.id.empty()) {
                 const auto* target = shopTarget({std::string(op), std::to_string(i)});
                 const auto valid = target && target->reason.empty() && i < shop.capacity;
-                html += "<span class=\"shop-board-name" + std::string(valid ? " valid-destination" : "") +
-                    "\">" + escape(piece.label) + "</span>";
+                if (valid) {
+                    const auto* offer = selectedOffer();
+                    const auto placement = offer && offer->mode == "learn" ? (shopInsert_ ? "Insert here" : "Replace") :
+                        offer ? "Place here" : "Move here";
+                    html += "<span class=\"shop-board-name valid-destination\">" +
+                        std::string(placement) + "</span>";
+                }
             }
             if (unlock != shop.offers.end()) {
                 html += "<button class=\"button shop-unlock" + std::string(unlock->reason.empty() ? "" : " blocked") +
@@ -470,6 +537,11 @@ std::string View::shopBoard(std::string_view op, bool disabled) const
             html += "</div>";
         }
     } else {
+        const bool pending = std::ranges::any_of(shop.structures, [](const auto& piece) {
+            return !piece.receipt.empty() || piece.moved;
+        });
+        html = "<div id=\"shop-construction\" class=\"shop-strip shop-construction" +
+            std::string(pending ? " has-markers" : "") + "\">";
         for (std::size_t i = 0; i < shop.cells.size();) {
             const auto piece = std::ranges::find(shop.structures, i, &ShopPiece::origin);
             const auto occupied = piece != shop.structures.end();
@@ -574,14 +646,19 @@ void View::refreshShopLayout(bool visible, bool disabled)
     else if (hint.empty()) {
         const auto message = placing ? "Place the selection or cancel it to continue." :
             shop.realm ? "Choose a Mandate, then its place on the Realm board." :
-            !shop.staged.empty() ? "Tap a painting for its rules. Undo a purchase to change the draft." :
-            "Tap a painting to inspect. Drag it to the board or tap Choose.";
+            !shop.staged.empty() ? "Tap a card for its rules. Undo a purchase to change the draft." :
+            "Tap a card for its rules. Drag it to the board or tap Choose.";
         hint = "<p class=\"shop-hint\">" + std::string(message) + "</p>";
     }
+    // An empty checkout has its own time cost. While choosing a slot that
+    // quote would disagree with the price attached to the selected card.
+    const auto* pending = placing && !shop.realm ? selectedOffer() : nullptr;
+    const auto* costLabel = pending ? "Selected price" : placing && shop.realm ? "Time at Court" :
+        shop.changed ? "Draft total" : shop.realm ? "Court visit" : "Leave without buying";
     render("shop-checkout", shopCheckoutMarkup_, hint +
         "<div class=\"shop-total\"><span class=\"shop-total-label\">" +
-        (placing ? "Before placement" : shop.changed ? "Draft total" : shop.realm ? "Court visit" : "On leaving") +
-        "</span>" + costMarkup(shop.checkoutPrice, blocked) + "</div>");
+        costLabel + "</span>" + (pending ? costMarkup(pending->price) : costMarkup(shop.checkoutPrice, blocked)) +
+        "</div>");
     const auto label = placing ? (shop.realm ? "Choose seat" : selectedOffer() ? "Place first" : "Move or cancel") :
         shop.changed ? "Confirm draft" : shop.realm ? "Leave Court" : "Leave shop";
     setDockAction(DockActionSlot::lowerRight, label, shop.changed ? DockActionIcon::check : DockActionIcon::enter,
@@ -734,8 +811,14 @@ std::vector<View::ShopTarget> View::shopDestinations(const ShopControl& source, 
             consequence += " · Shifts the Practice order";
         }
         const auto same = !receipt && card != shop.practices.end() && i == card->origin;
-        add("life-slot", std::to_string(i), std::move(move), std::move(consequence),
-            same ? "Already in this slot." : dragTarget && i >= shop.capacity ? actionReason("invalidPurchaseOrder") : "");
+        std::string reason;
+        if (same) reason = "Already in this slot.";
+        else if (dragTarget && i >= shop.capacity) {
+            const auto* step = shop.stage ? practiceUnlock(i) : nullptr;
+            reason = step ? "Reach " + step->name + " to open Practice slot " + std::to_string(step->slots) + "." :
+                actionReason("invalidPurchaseOrder");
+        }
+        add("life-slot", std::to_string(i), std::move(move), std::move(consequence), std::move(reason));
     }
     const auto* practice = card != shop.practices.end() ? &*card : removed != shop.discarded.end() ? &*removed : nullptr;
     if (dragTarget && practice && !practice->receipt.empty() && wants("shop-return")) {
@@ -925,6 +1008,7 @@ bool View::beginShopDrag()
         if (el->HasAttribute("disabled")) return false;
         const auto& shop = *life_.shop;
         const auto& [sourceOp, sourceId] = press.source;
+        auto* holder = el;
         if (sourceOp == "life-offer") {
             const auto offer = std::ranges::find(shop.offers, sourceId, &ShopItem::id);
             if (offer == shop.offers.end()) return false;
@@ -949,7 +1033,15 @@ bool View::beginShopDrag()
             press.width = piece->width;
             press.structure = piece->id.starts_with("structure:");
             press.returnable = !piece->receipt.empty();
+            // Construction cells share one painted footprint. A receipt is
+            // a handle for the card already on the board or in Recovery.
+            if (sourceOp == "life-piece" && press.structure) holder = el->GetParentNode();
+            if (sourceOp == "life-receipt" && el->QuerySelector(".shop-receipt")) {
+                holder = element("shop-practices").QuerySelector("[data-piece='" + piece->id + "']");
+                if (!holder) holder = element("shop-recovery").QuerySelector("[data-id='" + piece->id + "']");
+            }
         }
+        if (holder) press.holder = holder->GetObserverPtr();
         for (auto* parent = el; parent; parent = parent->GetParentNode()) {
             if (parent->GetId() == "shop-market") press.rail = "shop-market";
             if (parent->GetId() == "shop-recovery") press.rail = "shop-recovery";
@@ -991,6 +1083,19 @@ void View::updateShopDrag(bool releasing)
         }
         shopDragStarted_ = true;
         longPress_ = false;
+        shopError_.clear();
+        element("shop-layer").SetClass("shop-lifting", true);
+        // Picking up the painting and selecting its ticket quote the same
+        // purchase. Keep the price of leaving the shop out of this gesture.
+        if (press.source.first == "life-offer") {
+            const auto& offers = life_.shop->offers;
+            const auto offer = std::ranges::find(offers, press.source.second, &ShopItem::id);
+            if (auto* total = element("shop-checkout").QuerySelector(".shop-total"); total && offer != offers.end()) {
+                total->SetInnerRML("<span class=\"shop-total-label\">Selected price</span>" + costMarkup(offer->price));
+                shopCheckoutMarkup_.clear(); // Rebuild even when cancelled.
+            }
+        }
+        if (auto* holder = press.holder.get()) holder->SetClass("shop-lifted", true);
         element("shop-practices").SetClass("shop-practice-settling", false);
         element("shop-layer").SetClass("shop-practice-held", !press.structure);
         const auto faceArea = borderBox(*element("shop-practices").QuerySelector(".shop-cell"));
@@ -1091,6 +1196,7 @@ void View::refreshShopDrop(const ShopDrop& drop)
     shopHoveredTarget_.reset();
     shopDropPreview_.reset();
     std::string preview, detail;
+    bool snapped = false;
     if (drop.element) {
         const auto& source = shopPressed_->source;
         const bool structure = shopPressed_->structure;
@@ -1101,7 +1207,25 @@ void View::refreshShopDrop(const ShopDrop& drop)
             if (target.reason.empty()) target.reason = candidate.stage(target.command);
             detail = target.reason.empty() ? target.consequence : target.reason;
             if (target.reason.empty()) {
-                preview = shopCandidateMarkup(candidate.board(), drop);
+                const auto next = candidate.board();
+                preview = shopCandidateMarkup(next, drop);
+                // The projection now owns the lifted face. Leave it under
+                // the pointer on returns and unchanged receipt positions.
+                const auto& current = *life_.shop;
+                if (source.first == "life-recover" && !structure) {
+                    const auto displaced = std::ranges::find_if(next.discarded, [&](const ShopPiece& card) {
+                        return std::ranges::find(current.discarded, card.id, &ShopPiece::id) == current.discarded.end();
+                    });
+                    const auto recovered = std::ranges::find(current.discarded, source.second, &ShopPiece::id);
+                    if (displaced != next.discarded.end() && recovered != current.discarded.end())
+                        detail = "Recover " + recovered->label + " · Displaces " + displaced->label;
+                }
+                if (drop.control.first == "life-slot")
+                    snapped = !std::ranges::equal(current.practices, next.practices, sameShopPiece);
+                else if (drop.control.first == "life-origin")
+                    snapped = !std::ranges::equal(current.structures, next.structures, sameShopPiece);
+                else if (drop.control.first == "life-scrap")
+                    snapped = next.discarded.size() > current.discarded.size() || next.demolished.size() > current.demolished.size();
                 if (structure) {
                     const auto support = candidate.supportChanges();
                     element("shop-support").SetInnerRML(support.empty() ? "" :
@@ -1118,6 +1242,7 @@ void View::refreshShopDrop(const ShopDrop& drop)
     }
     if (shopPressed_->structure && (!shopDropPreview_ || !shopDropPreview_->reason.empty()))
         element("shop-support").SetInnerRML(shopSupportMarkup_);
+    element("shop-drag-ghost").SetClass("shop-snapped", snapped);
     element("shop-candidate-layer").SetInnerRML(preview);
     element("shop-layer").SetClass("target-preview", !detail.empty());
     element("shop-target-preview").SetInnerRML(escape(detail));
@@ -1130,10 +1255,15 @@ void View::finishShopDrag(bool release)
     shopDropControl_.reset();
     shopDropPreview_.reset();
     if (!std::exchange(shopDragStarted_, false)) return;
+    element("shop-layer").SetClass("shop-lifting", false);
+    if (press) {
+        if (auto* holder = press->holder.get()) holder->SetClass("shop-lifted", false);
+    }
     if (auto* hover = shopHoveredTarget_.get()) hover->SetClass("drop-hover", false);
     shopHoveredTarget_.reset();
     element("shop-layer").SetClass("shop-practice-held", false);
     auto& ghost = element("shop-drag-ghost");
+    ghost.SetClass("shop-snapped", false);
     ghost.SetProperty("display", "none");
     ghost.SetInnerRML("");
     element("shop-candidate-layer").SetInnerRML("");

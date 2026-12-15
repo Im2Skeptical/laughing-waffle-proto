@@ -233,7 +233,7 @@ void writeCardRules(const Options& options)
             ",\"classLabel\":" + quote(rules->classLabel) + ",\"trigger\":" + quote(rules->trigger) +
             ",\"flavour\":" + quote(rules->flavour) + ",\"effects\":[";
         for (std::size_t i = 0; i < rules->effects.size(); ++i)
-            json += std::string(i ? "," : "") + "[" + quote(rules->effects[i].timing) + "," + quote(rules->effects[i].text) + "]";
+            json += std::string(i ? "," : "") + "[" + quote(rules->effects[i].timing) + "," + quote(rules->effects[i].fullText()) + "]";
         json += "],\"requirements\":[";
         for (std::size_t i = 0; i < rules->requirements.size(); ++i) json += std::string(i ? "," : "") + quote(rules->requirements[i]);
         json += "],\"mechanics\":[";

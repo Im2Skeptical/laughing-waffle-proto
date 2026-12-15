@@ -83,7 +83,9 @@
 <div id="layout-dock">
 <div id="screen-dock" role="group" aria-label="Screen shortcuts">
   <button id="dock-vassal" class="tab auxiliary" data-op="life-location" data-help="Show the viewed Vassal’s settlement."
-    disabled="" aria-label="Locate Vassal"></button>
+    disabled="" aria-label="Locate Vassal">
+    <span id="dock-portrait"></span><span class="crest-socket-ring"></span>
+  </button>
   <button id="live" class="tab auxiliary on" data-op="live" data-help="Return to Present (Home).">
     <span id="outcome-present-rim" aria-hidden="true"></span>
     <span class="present-dial"><span class="present-hand"></span></span><span id="present-label">Present</span>
@@ -92,11 +94,11 @@
     <span id="life-pad-symbol" class="dock-symbol person-symbol"><span class="symbol-head"></span><span class="symbol-body"></span><span class="symbol-link"></span></span>
     <span id="life-pad-label" class="pad-caption">Choose Vassal</span>
   </button>
-  <button id="dock-atlas" class="tab dock-pad pad-left" data-op="life-atlas" data-help="Return to the atlas overview." disabled="">
-    <span class="dock-symbol atlas-symbol"><span class="symbol-fold"></span><span class="symbol-fold right"></span></span><span class="pad-caption">Atlas</span>
-  </button>
   <button id="dock-settlement" class="tab dock-pad pad-right" data-op="life-settlement" data-help="Open the selected settlement or capital." disabled="">
     <span class="dock-symbol house-symbol"><span class="symbol-roof"></span><span class="symbol-walls"></span></span><span class="pad-caption">Settlement</span>
+  </button>
+  <button id="dock-atlas" class="tab dock-pad pad-right" data-op="life-atlas" data-help="Return to the atlas overview." disabled="">
+    <span class="dock-symbol atlas-symbol"><span class="symbol-fold"></span><span class="symbol-fold right"></span></span><span class="pad-caption">Atlas</span>
   </button>
 </div>
 <div id="timegraph">
@@ -126,16 +128,17 @@
     <button class="button" data-op="zoom-in" data-help="Zoom in." aria-label="Zoom in">+</button>
     <button class="button" data-op="zoom-reset" data-help="Reset the atlas camera." aria-label="Reset atlas camera">Reset</button>
   </div>
-  <div id="run-controls" role="slider" aria-label="Time lever" aria-valuemin="-4" aria-valuemax="4" aria-valuenow="0"
-    data-help="Push up to play, pull down to rewind. Release near the centre to hold. Arrow keys step the notches.">
+  <div id="run-controls" role="slider" aria-label="Time lever" aria-orientation="vertical" aria-valuemin="-4" aria-valuemax="4" aria-valuenow="0"
+    data-help="Slide up to play or down to rewind. Centre the lever to pause. Arrow keys step the notches.">
     <div id="run-lever-slot"></div>
-    <span class="lever-word forward">Play</span><span class="lever-word backward">Back</span>
+    <div class="lever-direction forward" aria-hidden="true"><span><i></i></span></div>
+    <div class="lever-direction backward" aria-hidden="true"><span><i></i></span><span><i></i></span></div>
     <div class="run-lever-notch" style="top: 34.1%;"></div>
     <div class="run-lever-notch centre" style="top: 50%;"></div>
     <div class="run-lever-notch" style="top: 65.9%;"></div>
-    <div id="run-lever-handle"><div class="hourglass"><div class="cap top"></div><div class="glass left"></div><div class="glass right"></div><div class="cap bottom"></div></div></div>
+    <div id="run-lever-handle"><div class="grip left"></div><div class="hourglass"></div><div class="grip right"></div></div>
   </div>
-  <div id="run-lever-label">HOLD</div>
+  <div id="run-lever-label">Paused</div>
   <div id="graph-calendar">
     <div class="calendar-face">
       <button id="graph-sun" class="calendar-wheel" data-op="graph-sun-step" aria-label="Scrub the Sun wheel"
@@ -146,15 +149,15 @@
     </div>
     <div class="calendar-face moon-face">
       <button id="graph-moon" class="calendar-wheel" data-op="graph-moon-reference" aria-label="Scrub the Moon wheel"
-        data-help="Turn to scrub one Moon per revolution. Tap a side or use arrow keys to step one phase.">
+        data-help="Turn to scrub one Moon per revolution. Tap a side to step one phase or the centre to read the phases.">
         <div class="wheel-needle"></div>
       </button>
       <div id="graph-phase" class="quiet">Moon</div>
     </div>
+    <button id="graph-moon-reference" class="tab" data-op="graph-moon-reference" aria-expanded="false"
+      aria-label="Moon phase details" aria-controls="graph-moon-report"
+      data-help="Tap the centre to see what happens in each Moon phase."></button>
   </div>
-
-  <button id="graph-moon-reference" class="tab" data-op="graph-moon-reference" aria-expanded="false"
-    data-help="Read rules and Civilization totals for all six Moon phases.">Phases</button>
   <div id="graph-moon-report" class="panel graph-inspector" role="group" aria-label="Moon phase reference">
     <div class="graph-inspector-head"><h3>Moon phases</h3>
       <button class="button" data-op="graph-moon-reference">Close</button></div>

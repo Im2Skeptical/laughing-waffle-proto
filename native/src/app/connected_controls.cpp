@@ -67,7 +67,7 @@ void View::refreshHelp()
         now_ - pressedAt_ >= helpDelay)
         longPress_ = true;
     const bool pointerHelp = longPress_ || (!touch_ && !pointerDown_ && now_ - hoveredAt_ >= helpDelay);
-    const bool showHelp = helpPage_ == HelpPage::closed && !openingTour_ &&
+    const bool showHelp = helpPage_ == HelpPage::closed && !openingTour_ && !glanceOpen_ &&
         (drag_ == Drag::none || !moved_) && (focusHelp || pointerHelp);
     if (showHelp && drag_ != Drag::graph && !overGraphInspector(pointer_) &&
         (!lifeOpen_ || lifeAtlas_) && !dialog_ && shell_.screen() == Screen::game) {
@@ -385,13 +385,14 @@ bool View::key(SDL_Event event)
         } else if (realmOpen_) {
             element("realm-close").Focus(true);
         } else if (helpPage_ != HelpPage::closed || cardOverlayOpen() || settlementReadingOpen_ ||
-            shopOpen_ || (shell_.screen() == Screen::game && !lifeModal_.empty())) {
+            shopOpen_ || (shell_.screen() == Screen::game && (!lifeModal_.empty() || choosingVassal()))) {
             Rml::ElementList controls;
             const bool lifeTableau = helpPage_ == HelpPage::closed && !cardOverlayOpen() &&
-                !settlementReadingOpen_ && !shopOpen_ && !lifeModal_.empty();
+                !settlementReadingOpen_ && !shopOpen_ && (!lifeModal_.empty() || choosingVassal());
             element(helpPage_ != HelpPage::closed ? "help-pin-panel" :
-                inspectedCard_ ? "card-window" : libraryOpen_ ? "research-library" :
-                settlementReadingOpen_ ? "settlement-reading" : shopOpen_ ? "shop-decision" : "life-tableau")
+                glanceOpen_ ? "card-glance" : inspectedCard_ ? "card-window" : libraryOpen_ ? "research-library" :
+                settlementReadingOpen_ ? "settlement-reading" : shopOpen_ ? "shop-decision" :
+                lifeModal_.empty() ? "life-candidate-rail" : "life-tableau")
                 .QuerySelectorAll(controls, "button, input, select");
             if (lifeTableau && lifeModal_ == "world") controls.push_back(&element("map"));
             if ((lifeTableau || (shopOpen_ && helpPage_ == HelpPage::closed && !cardOverlayOpen())) && dockActionSlot_)
@@ -509,7 +510,7 @@ bool View::key(SDL_Event event)
             }
         }
         auto& scrollable = element(helpPage_ != HelpPage::closed ? "help-pin-scroll" :
-            inspectedCard_ ? "card-window-scroll" : libraryOpen_ ? "research-scroll" : shopRail);
+            cardOverlayOpen() ? cardScrollTarget() : shopRail);
         const auto scroll = scrollable.GetScrollTop();
         const auto page = scrollable.GetClientHeight() * .85f;
         if (key == SDLK_PAGEUP) scrollable.SetScrollTop(scroll - page);
@@ -637,13 +638,18 @@ void View::pointer(const SDL_Event& event)
 {
     const bool game = shell_.screen() == Screen::game && !shownOutcome_ && !cardOverlayOpen() &&
         helpPage_ == HelpPage::closed && !loadingVisible_ && !openingTour_;
+    const bool chooser = game && !dialog_ && !realmOpen_ && choosingVassal();
+    const auto outsideChooser = [&](SDL_FPoint point) {
+        return chooser && !overDockAction(point) &&
+            !contains(bounds(lifeModal_.empty() ? "life-candidate-rail" : "life-tableau"), point);
+    };
     if (event.type == SDL_EVENT_MOUSE_MOTION) {
         if (!pointerDown_) touch_ = event.motion.which == SDL_TOUCH_MOUSEID;
         pointer_ = {event.motion.x, event.motion.y};
         keyboardHelp_ = false;
         hoveredAt_ = SDL_GetTicks();
         const auto map = bounds("map");
-        hoverSecond_ = game && !document_->IsClassSet("full-decision") && !touch_ && session_.browseThrough() && contains(plot(), pointer_) &&
+        hoverSecond_ = game && !chooser && !document_->IsClassSet("full-decision") && !touch_ && session_.browseThrough() && contains(plot(), pointer_) &&
             graphWindow_.at((pointer_.x - plot().x) / std::max(1.f, plot().w)) <= *session_.browseThrough()
             ? std::optional(secondAt(pointer_.x)) : std::nullopt;
         if (hoverSecond_ && !pointerDown_ && !eventAt(pointer_) && !lifeEventAt(pointer_))
@@ -679,7 +685,7 @@ void View::pointer(const SDL_Event& event)
                 rail.SetScrollTop(rail.GetScrollTop() + last_.y - pointer_.y);
             }
             if (drag_ == Drag::cards && moved_) {
-                auto& panel = element(inspectedCard_ ? "card-window-scroll" : "research-scroll");
+                auto& panel = element(cardScrollTarget());
                 panel.SetScrollTop(panel.GetScrollTop() + last_.y - pointer_.y);
             }
             if (drag_ == Drag::help && moved_) {
@@ -717,7 +723,7 @@ void View::pointer(const SDL_Event& event)
         const auto eventTime = event.button.timestamp ? SDL_NS_TO_MS(event.button.timestamp) : SDL_GetTicks();
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
             keyboardHelp_ = false;
-            const bool worldInput = game && !realmOpen_ && !overDockAction(pointer_) &&
+            const bool worldInput = game && !realmOpen_ && !overDockAction(pointer_) && (!chooser || overMap(pointer_)) &&
                 !document_->IsClassSet("full-decision");
             touch_ = event.button.which == SDL_TOUCH_MOUSEID;
             if (touch_ || !contains(plot(), pointer_)) hoverSecond_.reset();
@@ -741,7 +747,12 @@ void View::pointer(const SDL_Event& event)
                 return;
             }
             lastMapTapRegion_.clear();
-            if (worldInput && !dialog_ &&
+            // Capture the whole gesture before the graph, lever or RmlUi can
+            // act on it. Leave Atlas drags and pinch zoom available behind
+            // the successor rail, but never select a region on dismissal.
+            if (outsideChooser(pointer_) && !overMap(pointer_)) {
+                drag_ = Drag::chooserBackdrop;
+            } else if (worldInput && !dialog_ &&
                 contains(plot(), pointer_) && !session_.opening() && !session_.busy() && session_.browseThrough()) {
                 session_.setPlayback(0);
                 element("plot").Focus();
@@ -789,7 +800,7 @@ void View::pointer(const SDL_Event& event)
                 else if (touch_ && settlementReadingOpen_ &&
                     contains(bounds("settlement-reading-scroll"), pointer_)) drag_ = Drag::settlementReading;
                 else if (touch_ && cardOverlayOpen() &&
-                    contains(bounds(inspectedCard_ ? "card-window-scroll" : "research-scroll"), pointer_)) drag_ = Drag::cards;
+                    contains(bounds(cardScrollTarget()), pointer_)) drag_ = Drag::cards;
                 if (!dialog_ && !realmOpen_ && touch_ && drag_ == Drag::none && !overGraphInspector(pointer_) &&
                     !(graphicsOpen_ && contains(bounds("map-graphics"), pointer_))) {
                     if (game && !lifeOpen_ && contains(bounds("settlement-scroll"), pointer_)) {
@@ -820,7 +831,12 @@ void View::pointer(const SDL_Event& event)
             }
         } else if (pointerDown_) {
             pointerDown_ = false;
-            if (drag_ == Drag::map) {
+            if (drag_ == Drag::chooserBackdrop || (drag_ == Drag::map && chooser)) {
+                if (!moved_ && !longPress_ && outsideChooser(pointer_) &&
+                    std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) <= 4.f * density_)
+                    setLifeOpen(false);
+                pressedRegion_.clear();
+            } else if (drag_ == Drag::map) {
                 const auto distance = std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y);
                 if (!moved_ && !longPress_ && distance <= 4.f * density_ &&
                     !chooseLifeRegion(pressedRegion_) && !chooseGarrison(pressedRegion_)) {
@@ -851,7 +867,7 @@ void View::pointer(const SDL_Event& event)
                     moved_ |= std::hypot(pointer_.x - pressed_.x, pointer_.y - pressed_.y) > 5.f * density_;
                     updateShopDrag(true);
                 }
-                if (longPress_ || (moved_ && drag_ != Drag::none)) context_.ProcessMouseLeave();
+                if (longPress_ || (moved_ && drag_ != Drag::none) || outsideChooser(pointer_)) context_.ProcessMouseLeave();
                 context_.ProcessMouseButtonUp(0, 0);
                 if (drag_ == Drag::shop) finishShopDrag(true);
             }
@@ -864,7 +880,7 @@ void View::pointer(const SDL_Event& event)
         const bool worldInput = game && !overDockAction(at) && !document_->IsClassSet("full-decision");
         if (slotBook(shell_.screen()) && contains(bounds("slot-scroll"), at))
             scrollSlotBook(-event.wheel.y * 45.f * density_);
-        else if (worldInput && contains(plot(), at) && !session_.opening() && event.wheel.y != 0)
+        else if (worldInput && !chooser && contains(plot(), at) && !session_.opening() && event.wheel.y != 0)
             zoomGraph(std::pow(1.65, -event.wheel.y), graphWindow_.at((at.x - plot().x) / plot().w));
         else if (worldInput && !session_.opening() && overMap(at))
             map_.zoom(event.wheel.y, at, area);
@@ -1053,8 +1069,21 @@ void View::activate(Rml::Element& control)
         }
         return;
     }
+    // The projected outcome exposes the Life pad and explicitly directs
+    // the player there. Treat it as a shortcut through Return to Present,
+    // even when the forecast was opened directly from the live header.
+    if (shownOutcome_ && outcomeProjected_ && shell_.screen() == Screen::game && op == "life-toggle") {
+        const auto* live = session_.liveSnapshot();
+        if (live && !live->terminal) {
+            returnLive();
+            if (!lifeOpen_) setLifeOpen(true);
+        }
+        return;
+    }
     if (shownOutcome_ && shell_.screen() == Screen::game && op != "run-browse" && op != "run-new" &&
         op != "back" && op != "confirm" && !(outcomeProjected_ && op == "live")) return;
+    if (glanceOpen_ && op != "cards-close" && op != "cards-expand" && op != "cards-move") return;
+    if (canReadCard(control) && openCardGlance(control)) return;
     if (op.starts_with("cards-")) {
         activateCards(op, id, control);
         return;

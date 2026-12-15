@@ -226,7 +226,7 @@
 }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) #settlement-head > * { pointer-events: auto; }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-identity {
-  position: absolute; left: 0; top: 10%; width: 23%; height: 84%;
+  position: absolute; left: 0; top: 16%; width: 23%; height: 84%;
 }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-identity-copy {
   padding: 0 2dp; text-align: left;
@@ -238,18 +238,19 @@
   font-size: 11dp; line-height: 12dp;
 }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-step {
-  width: 11%; min-width: 22dp; height: 100%; line-height: 1; min-height: 0; box-sizing: border-box;
+  width: 11%; min-width: 22dp; height: 100%; line-height: 24dp; min-height: 0; box-sizing: border-box;
 }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-tabs {
-  position: absolute; left: 60.5%; width: 19.4%; top: 11%; height: 84%; margin: 0;
+  position: absolute; left: 60%; width: 20.5%; top: 16%; height: 84%; margin: 0; gap: 2dp;
 }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-tab {
-  height: 100%; line-height: 1; box-sizing: border-box; font-size: 12dp;
+  display: flex; align-items: center; justify-content: center; height: 100%; line-height: 16dp;
+  box-sizing: border-box; font-size: 13dp;
 }
-.settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-tab:last-child { flex: 1.54; }
+.settlement-screen:not(.life-open):not(.settlement-garrison-picking) .settlement-tab:last-child { flex: 1.4; }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) #region-return { display: none; }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) #panel #settlement-time {
-  top: 0; right: 6dp; z-index: 1; font-size: 10dp; height: 15dp; line-height: 14dp;
+  top: 3dp; right: 6dp; z-index: 1; width: 68dp; font-size: 13dp; height: 22dp; line-height: 20dp;
 }
 .settlement-screen:not(.life-open):not(.settlement-garrison-picking) #settlement-scroll {
   top: 0; bottom: 0; overflow: hidden; box-sizing: border-box;

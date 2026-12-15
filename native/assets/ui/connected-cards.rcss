@@ -40,6 +40,11 @@
 .rr-chip { font-weight: bold; font-size: .65em; letter-spacing: .5dp; line-height: 1.3em; padding: 3dp 6dp 2dp;
     background-color: #142327; border: 1dp #94754a; color: #f8da9b; }
 .rr-chip.knowledge { background-color: #302c43; color: #c9c2eb; }
+.rr-stud { display: inline-block; vertical-align: middle; width: 1.1em; height: 1.1em; margin-right: .32em; }
+.rr-stock { display: flex; flex-wrap: wrap; gap: 4dp 14dp; align-items: center; padding: 5dp 12dp;
+    font-size: .94em; color: #d4bc92; background-color: #24160e; }
+.rr-good { color: #ffe8b7; white-space: nowrap; }
+.rr-upgrade { margin: 0; padding: 5dp 12dp; color: #f3d897; background-color: #382310; font-size: .94em; }
 .rr-plaque { decorator: stone-fill; image-color: #101314; border: 1dp #8b7049; }
 .rr-title { font-family: var(--text-narrative); font-weight: bold; font-size: 1.42em; line-height: 1.25em; padding: 9dp 12dp;
     background-color: #233638; decorator: bevel; border-bottom: 1dp #957a4e; color: #ffe6b2; }
@@ -48,6 +53,8 @@
 .rr-effects { padding: 10dp 12dp 4dp; background-color: #102624; border-left: 3dp #80c6a4; color: #f7edcf; }
 .rr-effects.charge { background-color: #152321; }
 .rr-line { display: block; margin: 0 0 5dp; line-height: 1.35em; }
+.rr-group { border-left: 2dp #8b4f21; padding-left: 9dp; margin-bottom: 10dp; }
+.rr-group > .rr-timing { margin: 0 0 5dp; line-height: 1.2em; }
 .rr-timing { color: #ffce7c; font-weight: bold; }
 .rr-text { color: #e4f3dc; }
 .rr-text .term-link { color: #a9e4c7; }
@@ -84,15 +91,17 @@
 .sym-wheel .sym-icon { width: .9em; height: .9em; }
 .sym-glyph { white-space: nowrap; }
 .sym-glyph.small { font-size: .72em; }
-.sym-worker { display: block; width: 12dp; }
-.sym-worker .head { display: block; width: 8dp; height: 8dp; margin: 0 2dp 1dp; border: 1dp #777b75; border-radius: 4dp;
-    background-color: #1a2020; }
-.sym-worker .body { display: block; width: 12dp; height: 10dp; border: 1dp #777b75; border-radius: 3dp; background-color: #1a2020; }
-.sym-jewel { display: block; width: 12dp; height: 12dp; border: 1dp #f0dbae; transform: rotate(45deg); }
-.sym-jewel.bronze { background-color: #a47a50; }
-.sym-jewel.silver { background-color: #bdc7c7; }
-.sym-jewel.gold { background-color: #d9b45d; }
-.sym-jewel.diamond { background-color: #92d7dc; }
+@spritesheet card-inlays {
+    src: /ui/folio-inlays.png;
+    stud-bronze: 30px 27px 384px 383px;
+    stud-silver: 475px 27px 380px 383px;
+    stud-gold: 917px 27px 382px 383px;
+    stud-diamond: 1361px 27px 383px 383px;
+    pawn-assigned: 53px 463px 326px 410px;
+    pawn-vacant: 502px 467px 324px 405px;
+    season-spring: 921px 480px 364px 385px;
+    season-autumn: 1349px 461px 397px 400px;
+}
 .sym-meter { display: flex; width: 30dp; height: 12dp; border: 1dp #8b7049; background-color: #152321; }
 .sym-meter span { flex: 1; border-left: 1dp #8b7049; }
 .sym-meter span:first-child { border-left-width: 0; }
@@ -151,6 +160,26 @@
 .research-tier.tier-locked .tier-chance { color: #a2aaa8; font-size: 22dp; }
 .research-tier.tier-current { image-color: #20403b; border-color: #f1c57c; decorator: stone-surface(fine #d1aa70); }
 .research-tier.tier-current .tier-access { color: #aceecf; }
+/* Use the settlement silhouettes for development and the jewel printed on
+   each piece for quality. A locked stage has no offer odds to compare. */
+.library-stud { display: inline-block; flex: none; width: 16dp; height: 16dp; vertical-align: middle; }
+.regional-stages #research-progress .research-summary {
+    left: 32%; justify-content: flex-end; font-size: 15dp; color: #f5d29f; }
+.regional-stages .research-tier {
+    display: flex; align-items: center; gap: 8dp; padding: 5dp 10dp; }
+.regional-stages .research-tier .skyline { width: 43dp; height: 40dp; }
+.regional-stages .research-tier.tier-locked .skyline { opacity: .64; }
+.library-stage, .library-odds {
+    display: flex; flex-direction: column; justify-content: center; gap: 3dp;
+    font-size: 14dp; line-height: 17dp; color: #e2d3b1; white-space: nowrap; }
+.research-tier .library-stage strong {
+    position: relative; top: 0; left: 0; font-size: 17dp; line-height: 21dp; }
+.library-stage .library-stud { margin-right: 5dp; }
+.library-odds { flex: 1; align-items: flex-end; font-size: 12dp; }
+.research-tier .library-odds .tier-chance {
+    position: relative; top: 0; right: 0; font-size: 22dp; line-height: 24dp; }
+.tier-locked .library-odds { font-size: 14dp; color: #c6b99f; }
+.regional-stages #research-library #research-notes { font-size: 13dp; }
 #research-library .card-window-head { image-color: #18282d; padding-left: 10dp; }
 #library-close, #research-filters button, .card-reference-head button { decorator: bevel; border-radius: 3dp; }
 #library-close { background-color: #203f3e; }
@@ -226,13 +255,6 @@
 .building-underway .building-art { opacity: 0.50; }
 .construction-progress-mark { position: absolute; right: 2dp; top: 0; background-color: #151c15df; }
 
-.allegiance-symbol { display: inline-block; position: relative; width: 11dp; height: 10dp; vertical-align: middle; }
-.free-symbol { border-left: 1dp #a4d7c1; }
-.free-symbol span { position: absolute; left: 1dp; top: 0; width: 8dp; height: 6dp; background-color: #72b8a8; }
-.crown-symbol { border-bottom: 2dp #e9aa83; }
-.crown-symbol span { position: absolute; bottom: 1dp; left: 0; width: 3dp; height: 5dp; background-color: #e9aa83; }
-.crown-symbol span:nth-child(2) { left: 4dp; height: 8dp; }
-.crown-symbol span:nth-child(3) { left: 8dp; }
 .board-symbol { display: inline-block; background-color: #191a17f5; color: #f6e4bb; padding: 0 1dp;
   font-size: 10dp; white-space: nowrap; border: 1dp transparent; pointer-events: none; }
 .board-symbol .card-icon { width: 11dp; height: 11dp; margin: 0; }
@@ -254,27 +276,28 @@
 /* N07j-2 shared card face (browser settlement-piece-pixi.js + piece-face-chrome.js).
    .piece-fit is fitted by View::fitPieceFaces: 1em = 10 browser piece units. */
 @spritesheet face-icons {
-    src: /ui/face-icons.png;
-    resolution: 1x;
-    face-freeAllegiance: 0px 0px 64px 64px;
-    face-crown: 64px 0px 64px 64px;
-    face-monster: 128px 0px 64px 64px;
-    face-chaos: 192px 0px 64px 64px;
-    face-population: 256px 0px 64px 64px;
-    face-hourglass: 320px 0px 64px 64px;
-    face-trade: 384px 0px 64px 64px;
-    face-knowledge: 448px 0px 64px 64px;
-    face-research: 0px 64px 64px 64px;
-    face-housingCapacity: 64px 64px 64px 64px;
-    face-foodCapacity: 128px 64px 64px 64px;
-    face-activation: 192px 64px 64px 64px;
-    face-defense: 256px 64px 64px 64px;
-    face-support: 320px 64px 64px 64px;
-    face-danger: 384px 64px 64px 64px;
-    face-campaign: 448px 64px 64px 64px;
-    face-challenge: 0px 128px 64px 64px;
-    face-development: 64px 128px 64px 64px;
-    face-winter: 128px 128px 64px 64px;
+    src: /ui/folio-marks.png;
+    resolution: 4x;
+    face-freeAllegiance: 35px 22px 240px 259px;
+    face-crown: 302px 34px 244px 235px;
+    face-monster: 562px 10px 278px 277px;
+    face-chaos: 845px 16px 271px 270px;
+    face-population: 1125px 47px 246px 222px;
+    face-hourglass: 49px 293px 205px 266px;
+    face-trade: 297px 325px 254px 218px;
+    face-knowledge: 566px 310px 248px 243px;
+    face-research: 828px 335px 292px 229px;
+    face-housingCapacity: 1123px 299px 264px 257px;
+    face-foodCapacity: 27px 586px 248px 236px;
+    face-activation: 308px 581px 233px 245px;
+    face-defense: 578px 568px 230px 271px;
+    face-support: 858px 569px 224px 270px;
+    face-danger: 1120px 588px 255px 224px;
+    face-campaign: 27px 843px 238px 268px;
+    face-challenge: 287px 853px 255px 248px;
+    face-development: 554px 846px 282px 255px;
+    face-winter: 852px 847px 238px 264px;
+    face-prestige: 1120px 852px 255px 257px;
 }
 @spritesheet piece-rim {
     src: /images/dark-fantasy/piece-frames-v1/structure-1.png;
@@ -283,12 +306,11 @@
     rim-inner: 214px 211px 286px 538px;
 }
 .piece-fit { position: absolute; left: 0; top: 0; font-size: 8dp; pointer-events: none; text-align: left; }
-.piece-face { position: absolute; left: 0; top: 0; background-color: #171e1c; border-radius: .5em; }
+.piece-face { position: absolute; left: 0; top: 0; background-color: #150f0a; }
 .piece-art { position: absolute; left: .3em; top: .3em; right: .3em; bottom: .3em; }
 .piece-art.blank { background-color: #25271e; }
 .piece-rim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; decorator: ninepatch(rim-outer, rim-inner); }
-.piece-face.influence .piece-rim { border: .3em #81b4bdf2; border-radius: .5em; }
-.fp, .fr, .fi, .fn, .fw-head, .fw-body, .fc, .fc-lit, .fc-rail, .fc-jewel, .f-jewel, .f-tally { position: absolute; }
+.fp, .fr, .fi, .fn, .fc, .fc-lit, .fc-rail, .fc-jewel, .f-tally { position: absolute; }
 .fp { box-sizing: border-box; background-color: #172122fa; border: 1dp #b18d57; border-top-color: #c2a774;
     border-bottom-color: #3d3020; border-radius: .4em; }
 .fp.silver { background-color: #26383dfa; border-color: #7d827f; border-top-color: #c5c9c1; border-bottom-color: #2a2d2c; }
@@ -298,25 +320,30 @@
 .fn.stock-value, .fn.stock-full, .fn.stock-limit { font-family: var(--text-numeric); font-weight: bold; }
 .fn.stock-full { color: #a5f2c6; }
 .fn.stock-limit { color: #ffedc4; }
+.mark-require { display: inline-block; vertical-align: middle; box-sizing: border-box;
+    width: .5em; height: .5em; border: .105em #f7d880; transform: rotate(45deg); margin-right: .14em; }
+.mark-flow { display: inline-block; vertical-align: middle; position: relative; width: .77em; height: .9em; }
+.mark-flow.down { transform: rotate(180deg); }
+.mark-flow .mark-tip { position: absolute; box-sizing: border-box; left: 14%; top: 11%; width: 72%; height: 62%;
+    border-top: .16em #ffe29a; border-left: .16em #ffe29a; transform: rotate(45deg); }
+.mark-flow .mark-stem { position: absolute; left: 39%; width: 22%; top: 14%; bottom: 0; background-color: #ffe29a; }
 .fp.f-stock { border-color: #c79d5c; }
 .fn.fn-down { color: #e6b98c; }
 .fn.fn-up { color: #a0e2cb; }
-.fn.pf-output { color: #ffe494; }
-.fn.pf-capacity { color: #f2e9d0; }
-.fn.pf-dormant { color: #b2ad9b; }
-.fw-head { box-sizing: border-box; border-radius: 1em; border: 1dp #777b75; background-color: #1a2020; }
-.fw-body { box-sizing: border-box; border-radius: .2em; border: 1dp #777b75; background-color: #1a2020; }
-.fw-head.on, .fw-body.on { border-color: #f6dda1; background-color: #cdb784; }
+.fp.pf { background-color: #241609; border-color: #ac7736; }
 .fc { box-sizing: border-box; border: 1dp #0a1113; background-color: #1b2527; }
 .fc-lit { background-color: #137e79; border-top: 1dp #b6f2d4; }
 .fc-lit.blocked { background-color: #75613b; border-top-color: #c9b98d; }
 .fc-rail { background-color: #b08b4c; }
 .fc-jewel { background-color: #c9a764; border: 1dp #342315; transform: rotate(45deg); }
-.f-jewel { transform: rotate(45deg); border: 1dp #fff0b8; border-bottom-color: #765836; border-right-color: #765836; background-color: #575348; }
-.piece-face.bronze .f-jewel { background-color: #a47a50; }
-.piece-face.silver .f-jewel { background-color: #bdc7c7; }
-.piece-face.gold .f-jewel { background-color: #d9b45d; }
-.piece-face.diamond .f-jewel { background-color: #92d7dc; }
+.f-name { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+    border-top: .14em #d89f62; background-color: #31190e; color: #ffe2b4; padding-bottom: .4em; }
+.f-name span { display: block; font-family: var(--text-narrative); font-weight: bold; text-align: center;
+    line-height: 1.06; white-space: nowrap; letter-spacing: 0; }
+.piece-face.silver .f-name { background-color: #20262e; border-color: #c4cdd3; color: #f2f3ed; }
+.piece-face.gold .f-name { background-color: #432708; border-color: #ffc956; color: #ffe38e; }
+.piece-face.diamond .f-name { background-color: #113237; border-color: #9be3e2; color: #d6fffb; }
+.piece-print { position: absolute; top: .32em; left: .4em; right: .4em; bottom: 0; }
 .f-group.inactive { opacity: .55; }
 .f-tally { box-sizing: border-box; background-color: #493625f8; border: 1dp #c5a571; }
 .f-tally span { position: absolute; left: 8%; top: 25%; width: 16%; height: 45%;

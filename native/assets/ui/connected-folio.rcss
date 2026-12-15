@@ -216,7 +216,7 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 /* Reading surfaces and primary navigation */
 #header, #header #atlas-totals, #header #research-hud, #utility-rail button,
 #header #run-strip button, #header #run-mode, #map-tools button, #region-return,
-#graph-control-row > button, #screen-dock #live, #settlement-reading-close,
+#graph-control-row > button, #settlement-reading-close,
 #research-filters button, #library-close, .card-reference-head button, #shop-heading button,
 #life-tableau-actions button, .shop-tabs button, .shop-paging button, #layout-overlay .card-window-head button,
 #overview-boards button, #settlement-labour, .settlement-population-links button, #map-graphics button {
@@ -229,14 +229,14 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #life-tableau-actions button.primary, #shop-checkout button.primary { decorator: none; background-color: #6c2520;
   image-color: #fff; border-color: transparent; color: #ffdfac; }
 #header #run-outcome.foreseen .quiet, #header #research-hud .research-label { color: #f4dcba; }
-#header #research-hud, #header #run-mode, #screen-dock #live.on, #graph-control-row > button.on,
+#header #research-hud, #header #run-mode, #graph-control-row > button.on,
 #utility-rail button.on, #map-graphics button.on, #research-filters button.on, .shop-tabs button.on,
 #header #run-strip #realm-prestige { decorator: none; background-color: #3e3529; color: #ffe7ac; image-color: #fff; }
-#header button:hover, #header button:focus-visible, #screen-dock #live:hover,
+#header button:hover, #header button:focus-visible,
 #graph-control-row > button:hover, #layout-overlay .card-window-head button:hover,
 #panel .stage-advance-button:hover, #map-tools button:hover, #research-filters button:hover {
   image-color: #fff; border-color: #ffdd8c; color: #fff4ca; }
-#header button:active, #screen-dock button:active, #graph-control-row > button:active,
+#header button:active, #graph-control-row > button:active,
 #layout-overlay button:active, #panel button:active { image-color: #b99977; }
 #screen-dock .dock-pad .dock-symbol, #dock-action #dock-action-symbol {
   width: 44dp; height: 44dp; transform: none; margin: 0 auto 2dp; image-color: #fff; }
@@ -246,11 +246,13 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #dock-action-symbol.dock-check { decorator: image(seal-accept contain); }
 #dock-atlas .dock-symbol { decorator: image(seal-world contain); }
 #dock-settlement .dock-symbol { decorator: image(seal-home contain); }
-#layout-frame #screen-dock #life-toggle.dock-pad, #layout-frame #screen-dock #dock-atlas,
-#layout-frame #screen-dock #dock-settlement { decorator: none; background-color: #16130f; image-color: #fff; color: #f1cf8c; }
-#layout-frame #screen-dock button.dock-pad:hover, #layout-frame #screen-dock button.dock-pad:focus-visible {
-  border-color: #ebc26b; color: #fff3ca; }
-#screen-dock .dock-pad:active .dock-symbol, #dock-action:active #dock-action-symbol { image-color: #b39c7d; }
+#screen-dock .pad-right .dock-symbol { margin: 4dp auto 6dp; }
+#screen-dock .pad-left .dock-symbol, .life-open #screen-dock #dock-settlement .dock-symbol {
+  width: 52dp; height: 52dp; margin: 0 auto 2dp; }
+#screen-dock #life-toggle:not(.life-route) .dock-symbol { width: 46dp; height: 46dp; }
+#screen-dock .dock-pad:active .dock-symbol, #screen-dock .dock-pad.key-down .dock-symbol {
+  transform: translateY(2dp) scale(.91); image-color: #e1ba82; }
+#dock-action:active #dock-action-symbol { image-color: #b39c7d; }
 #layout-overlay #dock-action.dock-action-open { decorator: none; background-color: #852c20; border: 1dp #cf9051; image-color: #fff; color: #fff0c1; }
 
 /* Frame the page once. Keep interior wells low in contrast. */
@@ -290,10 +292,12 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
   diamond-outer: 531px 743px 528px 740px;
   diamond-inner: 605px 817px 380px 592px;
 }
-.piece-face .piece-rim { decorator: ninepatch(bronze-outer, bronze-inner, 8dp); }
-.piece-face.silver .piece-rim { decorator: ninepatch(silver-outer, silver-inner, 8dp); }
-.piece-face.gold .piece-rim { decorator: ninepatch(gold-outer, gold-inner, 8dp); }
-.piece-face.diamond .piece-rim { decorator: ninepatch(diamond-outer, diamond-inner, 8dp); }
+/* The carving scales with the card. Only the straight rails stretch
+   for a building with a wider footprint. */
+.piece-face .piece-rim { decorator: ninepatch(bronze-outer, bronze-inner, 1.6em); }
+.piece-face.silver .piece-rim { decorator: ninepatch(silver-outer, silver-inner, 1.6em); }
+.piece-face.gold .piece-rim { decorator: ninepatch(gold-outer, gold-inner, 1.6em); }
+.piece-face.diamond .piece-rim { decorator: ninepatch(diamond-outer, diamond-inner, 1.6em); }
 @spritesheet deeds {
   src: /ui/folio-deeds.png;
   deed-move: 3px 3px 412px 412px;
@@ -320,9 +324,12 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #life-tableau .cost-footer.selected .cost-frame { border-color: #ffce70; }
 .cost-time { white-space: nowrap; text-align: center; font-family: var(--text-ui); }
 
-.piece-face.influence .piece-rim { border-radius: 0; }
-.piece-face .fp { border-radius: 0; background-color: #25160ff7; border-color: #bd914c; }
-.piece-face .fp.silver { background-color: #242528; border-color: #bcb9ac; }
+.piece-face .fp { border-radius: .25em; background-color: #20130bf5; border: .14em #ae8349;
+  border-top-color: #e0b16e; border-bottom-color: #603b20; }
+.piece-face .fp.silver { background-color: #202023; border-color: #bcb9ac; border-bottom-color: #68665f; }
+.piece-face .fp.f-dial { border-radius: 2em; background-color: #17100c; }
+.piece-face .fp.f-yields { background-color: #241908; border-color: #ebb259; }
+.piece-face .fr { border: .1em #766141; background-color: #130f0bf2; }
 .piece-face .fp.gold { background-color: #432607; border-color: #eab75a; }
 .piece-face .fp.diamond { background-color: #0d2b31; border-color: #8fcccc; }
 
@@ -332,6 +339,22 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
   leaf-center: 286px 286px 682px 682px;
 }
 @decorator leaf : ninepatch { outer: leaf-border; inner: leaf-center; edge: 18dp; }
+/* Metal clasps and tacks stay square as the slip changes height. */
+@spritesheet bound-tickets {
+  src: /ui/folio-tickets.png;
+  ticket-slip: 10px 54px 867px 369px;
+  ticket-paper: 145px 137px 580px 230px;
+  ticket-red: 898px 79px 864px 341px;
+  ticket-red-core: 960px 141px 740px 217px;
+  ticket-iron: 10px 489px 867px 347px;
+  ticket-iron-core: 72px 551px 743px 223px;
+  ticket-gold: 898px 489px 864px 347px;
+  ticket-gold-core: 960px 551px 740px 223px;
+}
+@decorator ticket : ninepatch { outer: ticket-slip; inner: ticket-paper; edge: 15dp; }
+@decorator quoted : ninepatch { outer: ticket-red; inner: ticket-red-core; edge: 12dp; }
+@decorator withheld : ninepatch { outer: ticket-iron; inner: ticket-iron-core; edge: 12dp; }
+@decorator reserved : ninepatch { outer: ticket-gold; inner: ticket-gold-core; edge: 12dp; }
 @spritesheet court-paintings {
   src: /ui/folio-mandates.png;
   law-0: 3px 3px 621px 306px;
@@ -403,10 +426,18 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #panel .census-allegiance .census-grid .census-measure:hover, #panel .census-grid .census-measure:focus-visible {
   background-color: #523012; border-color: #edc379; }
 #panel .census-allegiance > .settlement-measure, #panel .settlement-tabs .settlement-tab, #panel .settlement-step,
-#graph-moon-report button, #graph-moon-reference, #reform-dialog button, #life-tableau-close,
+#reform-dialog button, #life-tableau-close,
 #life-candidate-rail .life-rail-head button, #life-inspector button, #help-pin-panel button { decorator: none; background-color: #171e23;
   image-color: #fff; border-radius: 0; border-color: transparent; }
-#panel .settlement-tabs .settlement-tab.on, #graph-moon-report button.on { decorator: none; background-color: #3e3529; border-color: #e3ac53; }
+#graph-moon-report button { decorator: none; background-color: #211710; border-color: #835d36; color: #f3d3a0; }
+#graph-moon-report button.on { background-color: #62421b; border-color: #e3ac53; color: #fff0c8; }
+#graph-moon-report button:hover { background-color: #56361d; border-color: #ffd896; }
+#graph-moon-report button:active, #graph-moon-report button.key-down { background-color: #30170c; color: #fff5d6; }
+#panel .settlement-tabs .settlement-tab, #panel .settlement-step { background-color: transparent;
+  border: 0; border-bottom: 2dp transparent; color: #d9c5a3; }
+#panel .settlement-tabs .settlement-tab.on { background-color: #62421b94; border-bottom-color: #e4b379; color: #ffe5aa; }
+#panel .settlement-tabs .settlement-tab:hover, #panel .settlement-step:hover { background-color: #69401ed0; }
+#panel .settlement-tabs .settlement-tab:active, #panel .settlement-step:active { background-color: #321d0e; }
 #panel .settlement-tabs .settlement-tab:focus-visible, #panel .settlement-step:focus-visible,
 #graph-moon-report button:focus-visible, #reform-dialog button:focus-visible, #life-tableau-close:focus-visible { border-color: #ffde93; }
 #chaos-control { decorator: none; background-color: #16130f; border-radius: 0; border-color: #b65b37; }
@@ -418,15 +449,8 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #graph-series .graph-tab-face { decorator: none; background-color: #171e23; border-radius: 0; }
 #graph-series button.on .graph-tab-face { decorator: none; background-color: #3e3529; }
 #graph-control-row #graph-tenure-prev, #graph-control-row #graph-tenure-next { decorator: none; background-color: #16130f; color: #ffd292; }
-#transport #run-controls { decorator: none; background-color: #16130f; border-radius: 0; }
-#transport #run-lever-handle { decorator: image(seal-time contain); background-color: transparent;
-  border-color: transparent; height: 30%; transform: translateY(-23.33%); }
-#transport #run-lever-handle .hourglass { display: none; }
 #layout-overlay #dock-action:focus-visible, #layout-overlay #dock-action:hover { border: 1dp #ffecb2; }
 #layout-overlay #dock-action:disabled { color: #bea980; image-color: #84796b; }
-#layout-frame #screen-dock .dock-pad .dock-symbol { width: 49dp; height: 49dp; }
-#layout-frame #screen-dock #life-toggle:hover, #layout-frame #screen-dock #dock-settlement:hover,
-#layout-frame #screen-dock #dock-atlas:hover { decorator: none; background-color: #3e3529; }
 #reform-dialog #dialog-confirm, #layout-overlay #life-tableau-actions button.primary { decorator: none; background-color: #6c2520; }
 #life-screen #life-candidate-rail, #life-overlay.recap #life-tableau, #life-overlay.development #life-tableau,
 #layout-overlay #life-option-reading, #life-overlay #life-world-reading { decorator: none; background-color: #19140f; image-color: #fff; }
@@ -529,7 +553,8 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #layout-overlay #dock-action.dock-right[data-op=life-shop-confirm] {
   bottom: 3.1%; height: 10.5%; width: 17%; right: 2.7%; flex-direction: row; gap: 10dp; }
 #layout-overlay #dock-action[data-op=life-shop-confirm] #dock-action-label { font-size: 17dp; }
-#layout-overlay #dock-action[data-op=life-shop-confirm] #dock-action-symbol { width: 28dp; height: 30dp; transform: none; }
+#layout-overlay #dock-action[data-op=life-shop-confirm] #dock-action-symbol {
+  width: 28dp; height: 30dp; transform: none; margin: 0; flex-shrink: 0; }
 #shop-decision .shop-fitting { padding: 8dp; top: 0; left: 0; right: 0; bottom: 0; background-color: #160d0833; }
 #shop-market, .court-shop .shop-tableau { background-color: #100c09c4; padding: 5dp; box-sizing: border-box; }
 #shop-market { width: 41%; }
@@ -537,16 +562,17 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 .shop-rail { justify-content: center; }
 #shop-decision .shop-ticket { background-color: #180f09; }
 #shop-decision .shop-offer { padding: 4dp; border: 2dp #78532a; decorator: leaf border-box; border-radius: 0; }
+/* Align a route commission and a physical card on a mixed Works shelf. */
+#shop-decision:not(.court-shop) .shop-offer { min-height: 270dp; }
 #shop-decision .shop-offer:focus-visible, #shop-decision .shop-offer:hover,
 #shop-decision .shop-offer.chosen, #shop-decision .shop-offer.staged { border-color: #ffd673; }
 #shop-decision .shop-offer:active { image-color: #dab274; }
 #shop-decision .shop-offer-face { height: 144dp; width: 100%; padding: 0; margin: 0; background-color: #140f0a;
   border: 1dp #865723; }
-#shop-decision .shop-tier { position: absolute; bottom: 0; right: 0; padding: 1dp 6dp; color: #ffd79f;
-  background-color: #25140be6; font-family: var(--text-display); font-size: 13dp; }
-#shop-decision .shop-tier.silver { background-color: #222932e6; color: #ebe6d9; }
-#shop-decision .shop-tier.gold { background-color: #482202e6; color: #ffda72; }
-#shop-decision .shop-tier.diamond { background-color: #0c2529e6; color: #b8fdfc; }
+#shop-decision .shop-tier { display: block; color: #954617; font-family: var(--text-display); font-weight: bold; font-size: 13dp; }
+#shop-decision .shop-tier.silver { color: #485869; }
+#shop-decision .shop-tier.gold { color: #895205; }
+#shop-decision .shop-tier.diamond { color: #07505b; }
 .shop-caption { display: flex; flex-direction: column; justify-content: center; align-items: center;
   min-height: 88dp; padding: 1dp 3dp; font-size: 15dp; line-height: 17dp; color: #291509; }
 #shop-decision .shop-offer-name { display: block; height: auto; width: 100%; color: #671d09;
@@ -557,6 +583,38 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 .regional-market .shop-caption .shop-offer-name { margin-top: 3dp; }
 .shop-caption .shop-condition { display: block; width: 100%; font-size: 14dp; color: #6b2f0a; }
 .shop-caption .shop-timing { color: #60340d; font-size: 14dp; }
+/* A physical offer has its own rim and nameplate. Keep the comparison
+   on a slip below the card, with the price as a separate touch target. */
+#shop-decision .piece-ticket { background-color: transparent; }
+#shop-decision .piece-ticket .shop-offer { padding: 0; decorator: none; background-color: transparent;
+  border-color: transparent; }
+#shop-decision .piece-ticket .shop-offer-face { height: 175dp; border: 0; background-color: transparent; }
+#shop-decision .piece-ticket .shop-caption { box-sizing: border-box; min-height: 91dp; justify-content: center;
+  padding: 8dp 5dp; line-height: 15dp; background-color: transparent; decorator: ticket border-box; }
+.reading-card .piece-face .f-name { background-color: #764113; color: #fff9d1; border-color: #ffdb75; }
+.reading-card .piece-face .piece-rim { border: .28em #ffda76; }
+#shop-decision .piece-ticket .shop-offer.reading-card,
+#shop-decision .piece-ticket .shop-offer.chosen, #shop-decision .piece-ticket .shop-offer.staged,
+#shop-decision .piece-ticket .shop-offer:hover, #shop-decision .piece-ticket .shop-offer:focus-visible {
+  border-color: #ffce65; background-color: #563511; }
+#shop-decision .piece-ticket .shop-offer:active .piece-art { image-color: #e1ba83; }
+#shop-decision .piece-ticket .shop-offer:active .shop-caption { image-color: #efbc7f; }
+/* Keep the original touch and return target but leave the sold card on
+   the board. The stamped receipt is deliberately recessed and unpainted. */
+#shop-decision .issued .shop-offer.staged {
+  background-color: #170e08cf; border-color: #916335; decorator: none; opacity: 1; }
+#shop-decision .piece-ticket.issued .shop-offer:hover,
+#shop-decision .piece-ticket.issued .shop-offer:focus-visible {
+  background-color: #382309; border-color: #ffce65; }
+#shop-decision .piece-ticket.issued .shop-offer:active { background-color: #5d3814; }
+.shop-receipt { height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  flex-direction: column; padding: 5dp; gap: 7dp; font-size: 15dp; line-height: 17dp; color: #dcc9aa; }
+.shop-receipt > span, .shop-receipt > strong { display: block; width: 100%; text-align: center; }
+.shop-receipt strong { font-size: 19dp; line-height: 21dp; color: #ffdb86; }
+.shop-receipt > .receipt-seal { width: 43dp; height: 43dp; decorator: image(seal-accept contain); }
+#shop-decision .issued .shop-caption { decorator: none; background-color: #22170e;
+  border-top: 1dp #735437; color: #ffdf9d; line-height: 18dp; }
+#shop-decision .issued .shop-caption span { color: #ddc09b; font-size: 14dp; }
 #shop-decision .shop-cost { margin: 0; }
 #shop-decision .shop-cost .offer-price { display: flex; flex-direction: column; justify-content: center; align-items: center; width: 100%; text-align: center; padding: 3dp;
   box-sizing: border-box; border: 1dp #ac7737; background-color: #632214; color: #ffe9bc; min-height: 58dp; }
@@ -571,7 +629,26 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #shop-decision .shop-cost .offer-price:active { background-color: #100c09; }
 #shop-decision .shop-cost .offer-price:disabled { background-color: #221a11; color: #d5b882; }
 #shop-decision .shop-undo { margin: 0; }
-#shop-decision:not(.court-shop) .shop-cost .offer-price { min-height: 74dp; }
+#shop-decision:not(.court-shop) .shop-cost .offer-price { min-height: 60dp; padding: 4dp; }
+#shop-decision .shop-ticket .shop-cost .offer-price { decorator: quoted border-box; border-color: transparent;
+  background-color: transparent; }
+#shop-decision .shop-ticket .shop-cost .offer-price.unaffordable,
+#shop-decision .shop-ticket .shop-cost .offer-price:disabled { decorator: withheld border-box; }
+#shop-decision .shop-ticket .shop-cost .offer-price.selected { decorator: reserved border-box; }
+#shop-decision .shop-ticket .shop-cost .offer-price:hover,
+#shop-decision .shop-ticket .shop-cost .offer-price:focus-visible { border-color: #ffdf88; }
+#shop-decision .shop-ticket .shop-cost .offer-price:active { image-color: #b29375; }
+#shop-decision .piece-ticket .offer-price strong { line-height: 18dp; }
+#shop-decision .piece-ticket .offer-price span { line-height: 16dp; }
+#shop-decision:not(.court-shop) .shop-rail[data-price-rows="3"] .shop-offer { min-height: 254dp; }
+#shop-decision:not(.court-shop) .shop-rail[data-price-rows="4"] .shop-offer { min-height: 238dp; }
+#shop-decision:not(.court-shop) .shop-rail[data-price-rows="5"] .shop-offer { min-height: 222dp; }
+#shop-decision .shop-rail[data-price-rows="3"] .piece-ticket .shop-offer-face { height: 159dp; }
+#shop-decision .shop-rail[data-price-rows="4"] .piece-ticket .shop-offer-face { height: 143dp; }
+#shop-decision .shop-rail[data-price-rows="5"] .piece-ticket .shop-offer-face { height: 127dp; }
+#shop-decision:not(.court-shop) .shop-rail[data-price-rows="3"] .offer-price { min-height: 76dp; }
+#shop-decision:not(.court-shop) .shop-rail[data-price-rows="4"] .offer-price { min-height: 92dp; }
+#shop-decision:not(.court-shop) .shop-rail[data-price-rows="5"] .offer-price { min-height: 108dp; }
 #shop-decision .shop-recovery-empty { background-color: #150d0880; border: 1dp #684e2e; border-radius: 0;
   color: #d7c1a0; padding: 0 6dp; display: flex; align-items: center; justify-content: center;
   font-size: 14dp; text-align: center; }
@@ -587,7 +664,7 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #shop-decision .shop-recovery-empty span { display: block; width: 100%; white-space: normal; }
 #shop-decision .shop-recover { text-align: center; font-size: 14dp; line-height: 16dp; }
 #shop-decision .shop-recovery-face { height: 136dp; }
-#shop-decision.regional-market .shop-practices { height: 150dp; margin-bottom: 45dp; }
+#shop-decision.regional-market .shop-practices { height: 151dp; margin-bottom: 30dp; }
 .shop-board-name { position: absolute; left: 0; top: 100%; width: 100%; text-align: center;
   font-size: 14dp; color: #ffdfa1; line-height: 16dp; background-color: #120d09e0; padding: 3dp 0; pointer-events: none; }
 #shop-decision .shop-slot .shop-cell.valid-target { border: 2dp #ffd477; }
@@ -610,9 +687,8 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 .court-shop .shop-cost .offer-price span { font-size: 15dp; }
 #shop-decision.court-shop .shop-offer-face { height: 118dp; }
 #shop-decision.court-shop .shop-caption { min-height: 106dp; }
-#shop-decision .shop-pending-mark { top: auto; bottom: -12dp; left: 12%; right: 12%; text-align: center;
-  color: #f2f7ce; background-color: #244833; border: 0; font-size: 11dp; line-height: 12dp; padding: 0; }
-#shop-decision .shop-footprint .shop-pending-mark { bottom: 0; left: 0; right: auto; }
+#shop-decision .shop-pending-mark { top: 100%; left: 0; right: 0; text-align: center;
+  font-size: 13dp; line-height: 18dp; background-color: #503210; color: #ffe4a6; padding: 1dp 0; }
 
 
 /* The map remains interactive through the right-hand opening at a crossroads. */
@@ -627,15 +703,6 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #life-overlay.world .choice-card .choice-face { background-color: #1e1912; }
 #life-overlay.world .choice-card.chosen .choice-face { border-color: #ffdd80; }
 #life-overlay.world .choice-card .cost-hourglass { opacity: 1; }
-#screen-dock #live { font-family: var(--text-ui); font-size: 13dp; line-height: 14dp; width: 60%; }
-#screen-dock #live:not(.on) { background-color: #622d1a; color: #ffe6b5; border: 1dp #e8c382; }
-#screen-dock #live:hover { background-color: #684528; color: #ffe6b5; }
-#run-controls .lever-word { pointer-events: none; position: absolute; left: 0; right: 0;
-  color: #e6c085; font-size: 11dp; text-align: center; line-height: 13dp; background-color: #181713; }
-#run-controls .forward { top: 1%; }
-#run-controls .backward { bottom: 1%; }
-#run-controls.dragging .lever-word { display: none; }
-#transport #run-lever-handle { decorator: image(time-glass contain); background-color: #2d241a; }
 #panel .construction-empty .plot-mark, #shop-decision .shop-cell .plot-mark {
   position: absolute; display: block; top: 25%; left: 25%; width: 50%; height: 50%;
   decorator: image(guild-mark contain); opacity: .27; background-color: transparent; pointer-events: none;
@@ -713,6 +780,8 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #card-window .rr .rr-effects { padding: 15dp; }
 #card-window .rr .rr-flavour { background-color: transparent; color: #e2c49a; padding: 14dp 2dp; border: 0; }
 #card-window .symbols .sym-row { min-height: 2.3em; }
+#card-window .symbols .fitting-head { margin-top: 13dp; }
+#card-glance.offer-glance:not(.long-reading) { justify-content: flex-end; bottom: 15%; }
 #card-window .symbols .sym-row:hover, #card-window .symbols .sym-row:focus-visible { background-color: #51311c; }
 #card-window .inspection-cost { font-size: 15dp; color: #f0ce8a; }
 
@@ -736,11 +805,11 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 #shop-target-preview { display: none; }
 #shop-layer.target-preview #shop-target-preview { display: block; margin-top: 9dp; }
 #shop-layer.target-preview .shop-commands { display: none; }
+#shop-layer.shop-lifting #shop-checkout .blocked-reason,
+#shop-layer.shop-lifting #shop-checkout .shop-hint { visibility: hidden; }
 .draft-ledger { flex: 1; min-width: 0; margin-top: 0; background-color: #160f0ce6; padding: 7dp 10dp; border-left: 2dp #cf9251;
   font-size: 14dp; color: #f8e8cb; }
 .draft-ledger strong { display: inline-block; width: 74dp; color: #e9b978; }
-#shop-decision .shop-pending-mark { font-size: 13dp; line-height: 18dp; background-color: #503210; color: #ffe4a6; }
-#shop-decision.regional-market .shop-practice-card .shop-pending-mark { left: 0; right: auto; top: 22dp; bottom: auto; padding: 1dp 4dp; }
 #shop-decision .shop-recovery:not(.chosen) { background-color: #150f0ac9; }
 #header #run-strip #run-calendar { color: #ffe0a3; }
 #header #run-calendar #run-year { font-size: 16dp; line-height: 17dp; }
@@ -775,13 +844,9 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 .full-decision #layout-dock { visibility: hidden; }
 /* Decision views keep the current year, reserves, forecast horizon and
    remaining tenures. Detailed readings return with the live Atlas. */
-.full-decision #header #run-season, .full-decision #header #run-best,
-.full-decision #header #run-outcome #run-cause { display: none; }
-.full-decision #header #run-strip .run-reading { font-size: 14dp; line-height: 18dp; }
-.full-decision #header #run-strip button.run-reading { padding: 0; line-height: 27dp; }
-.full-decision #header #run-strip #run-calendar { flex: .78; }
-.full-decision #header #run-strip #run-outcome.foreseen { flex: 1.22; background-color: transparent; border: 0; }
-.full-decision #header #run-strip #run-outcome.foreseen #run-loss-year { font-size: 14dp; color: #efd0a0; }
+/* Quiet the forecast during a decision without moving the player's bearings. */
+.full-decision #header #run-strip #run-outcome.foreseen { background-color: transparent; border-bottom-color: transparent; }
+.full-decision #header #run-strip #run-outcome.foreseen #run-loss-year { color: #efd0a0; }
 .full-decision #layout-overlay #notice { top: 7.5%; bottom: auto; right: 18%; }
 .full-decision #life-scrim, .full-decision #life-shade { bottom: 0; }
 .full-decision #life-shade { background-color: #0a0807eb; }
@@ -790,7 +855,8 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 }
 #layout-overlay #dock-action.dock-action-open.awaiting-choice #dock-action-symbol { opacity: .42; }
 
-#map.life-world #committed-feedback.has-feedback { display: none; }
+#map.life-world #committed-feedback.has-feedback,
+.life-choosing #map #committed-feedback.has-feedback { display: none; }
 .reading-development.settlement-screen #panel-content { opacity: .045; }
 .reading-development #layout-overlay #settlement-reading { padding: 10dp 12dp; }
 .reading-development.settlement-screen #layout-overlay #settlement-reading.stage-advance {
@@ -1092,6 +1158,16 @@ body { --text-muted: #d2bda1; color: #f1dfbd; }
 .court-slot .seat-income { display: block; color: #e4b76e; font-size: 14dp; line-height: 17dp; }
 #shop-decision .court-slot .mandate-art { height: 93dp; }
 #shop-decision .court-slot .vacant-banner { height: 76dp; margin: 10dp auto; }
+#shop-decision .court-slots:not(.court-list) .court-slot.occupied {
+  decorator: leaf border-box; color: #631f09; opacity: 1; border: 2dp #7f5528; }
+#shop-decision .court-slots:not(.court-list) .court-slot.occupied strong { font-weight: bold; }
+#shop-decision .court-slots:not(.court-list) .court-slot.occupied small { color: #351d0c; }
+#shop-decision .court-slots:not(.court-list) .court-slot.occupied .seat-income { color: #79300c; }
+#shop-decision .court-slots:not(.court-list) .court-slot.occupied.staged,
+#shop-decision .court-slots:not(.court-list) .court-slot.occupied.valid-target { border-color: #ffd675; }
+#shop-decision .court-slots:not(.court-list) .court-slot.occupied.valid-target:hover,
+#shop-decision .court-slots:not(.court-list) .court-slot.occupied.valid-target:focus-visible { image-color: #ffeac3; }
+#shop-decision .court-slots:not(.court-list) .court-slot.occupied.valid-target:active { image-color: #d9ae6f; }
 #shop-decision .court-list { flex-direction: column; flex-wrap: nowrap; gap: 2dp; }
 #shop-decision .court-list .court-slot {
   flex: none; width: 100%; min-height: 43dp; display: flex; align-items: center;

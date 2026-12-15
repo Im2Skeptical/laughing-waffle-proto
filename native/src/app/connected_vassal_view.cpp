@@ -231,47 +231,42 @@ std::string candidateCards(const LifeReading& life, std::string_view selected, b
         if (!founder) {
             html += "<div class=\"life-candidate-slot" + std::string(chosen ? " chosen" : "") +
                 "\"><button class=\"button successor-face\" data-op=\"life-candidate\" data-id=\"" + id +
-                "\" aria-pressed=\"" + (chosen ? "true" : "false") + "\"><div class=\"successor-identity\">" +
-                portrait(candidate.art, "life-portrait") + "<div><h3>Vassal " + std::to_string(i + 1) +
-                "</h3><p>" + escape(candidate.name) + " · " + escape(candidate.location) + "</p><p>Age " +
-                number(candidate.age) + " · " + number(candidate.prestige) + " Prestige</p></div></div>" +
+                "\" aria-pressed=\"" + (chosen ? "true" : "false") + "\"><div class=\"successor-reading\">"
+                "<div class=\"successor-identity\">" + portrait(candidate.art, "life-portrait") +
+                "<div class=\"successor-details\"><h3>Vassal " + std::to_string(i + 1) +
+                " <span>· " + escape(candidate.name) + "</span></h3><p>" + escape(candidate.location) +
+                "</p><p>Age " + number(candidate.age) + " · " + number(candidate.prestige) + " Prestige</p>"
                 "<p class=\"life-candidate-stat\">";
             for (const auto& [trait, value] : candidate.stats)
                 html += "<span>" + escape(trait.substr(0, 3)) + " <strong>" + number(value) + "</strong></span>";
-            html += "</p>";
+            html += "</p></div></div>";
             if (!candidate.signature.empty())
-                html += "<p class=\"candidate-signature\">" + escape(candidate.signature) + "</p><p>" +
-                    escape(candidate.signatureDetail) + "</p>";
-            html += "</button>";
-            html += chosen ? button("life-appoint", {}, "Selected · Double-tap to confirm", "successor-footer", {}, disabled) :
-                "<p class=\"successor-footer\">Tap to preview</p>";
+                html += "<p class=\"successor-gift\"><strong class=\"candidate-signature\">" + escape(candidate.signature) +
+                    "</strong> · " + escape(candidate.signatureDetail) + "</p>";
+            html += "</div></button>";
+            html += chosen ? button("life-appoint", {}, "Appoint Vassal " + std::to_string(i + 1), "successor-footer",
+                "Begin this tenure. You can also double-tap the selected portrait.", disabled) :
+                "<p class=\"successor-footer\">Show on map ›</p>";
             html += "</div>";
             continue;
         }
-        // protovassal-introduction-pixi.js: a 520-unit painted panel in the
-        // class colours, the framed founder portrait, name, unlock and playstyle.
         const bool warrior = candidate.identity == "warrior";
-        std::string name;
-        for (const char c : candidate.name) name += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
         html += "<button class=\"button founder-card class-" + candidate.identity + (chosen ? " chosen" : "") +
             "\" data-op=\"life-candidate\" data-id=\"" + id + "\" aria-pressed=\"" + (chosen ? "true" : "false") +
             "\" aria-label=\"" + escape(candidate.name) + " details\"><div class=\"founder-fill\"></div>" +
-            paintedPanel() +
-            portrait(founderArt(warrior), "founder-crest") +
-            "<div class=\"founder-name titling\">" + escape(name) + "</div><div class=\"founder-unlocks\">UNLOCKS " +
-            (warrior ? "WARRIOR" : "SCHOLAR") + "</div><div class=\"founder-playstyle\">" +
-            std::string(classSummary(candidate.identity)) + "</div>" + (chosen ? "<div class=\"founder-focus\"></div>" : "") +
-            "</button>";
+            paintedPanel() + portrait(founderArt(warrior), "founder-crest") +
+            "<div class=\"founder-copy\"><h3>" + escape(candidate.name) + "</h3><p class=\"founder-unlocks\">Unlocks " +
+            (warrior ? "Warrior" : "Scholar") + "</p><p class=\"founder-playstyle\">" +
+            std::string(classSummary(candidate.identity)) + "</p><p class=\"founder-more\">View abilities ›</p></div></button>";
     }
-    if (founder) {
-        for (std::size_t i = life.candidates.size(); i < 4; ++i) {
-            html += "<div class=\"founder-card locked\" data-help=\"" + escape(lockedTip) + "\">"
-                "<div class=\"founder-fill\"></div>" + paintedPanel() +
-                portrait(mysteryArt, "founder-crest founder-mystery") +
-                "<div class=\"founder-question titling\">?</div><div class=\"founder-name titling\">LOCKED</div></div>";
-        }
+    html += "</div>";
+    if (founder && life.candidates.size() < 4) {
+        const auto locked = 4 - life.candidates.size();
+        html += "<p class=\"founder-locked\" data-help=\"" + escape(lockedTip) + "\">" +
+            std::to_string(locked) + (locked == 1 ? " founding tradition is" : " founding traditions are") +
+            " locked for this run.</p>";
     }
-    return html + "</div>";
+    return html;
 }
 
 std::string candidateDossier(const LifeReading& life, const LifeCandidate& candidate,

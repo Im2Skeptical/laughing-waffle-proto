@@ -57,6 +57,7 @@ public:
     SettlementReading settlement(const Region& region, SettlementTab tab,
         std::optional<std::size_t> slot, std::string_view stockDetail = {}) const;
     sim::vassal::ResearchProgression research() const;
+    std::string viewedVassalRegion() const;
     ResearchLibrary researchLibrary() const;
     std::optional<CardReading> card(std::string_view id, std::string_view tier = {}) const;
     std::optional<PieceFace> pieceFace(std::string_view id, std::string_view tier = {}) const;

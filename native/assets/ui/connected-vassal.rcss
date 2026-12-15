@@ -55,6 +55,7 @@
 #life-inspector [data-op=life-pin]:hover, #life-inspector [data-op=life-pin]:focus-visible { border-color: #ffe3a7; }
 #life-inspector [data-op=life-pin]:active { background-color: #112524; }
 .life-dock-covered #graph-calendar, .life-dock-covered #graph-moon-reference { display: none; }
+.life-choosing #screen-dock #live { visibility: hidden; }
 .life-legend { position: absolute; bottom: 8dp; left: 16%; padding: 3dp 8dp; background-color: #0a1216dc;
   font-family: var(--text-ui); font-size: 12dp; color: #d5c5a7; white-space: nowrap; pointer-events: none; }
 .life-node { position: absolute; width: 29dp; height: 29dp; margin: -14.5dp 0 0 -14.5dp;
@@ -72,17 +73,22 @@
 .life-entry, .life-summary { font-size: 12dp; }
 .life-state { margin: 3dp 0 5dp; }
 
-/* The successor drawer sits across the lower Atlas, above its dock. */
-#life-candidate-rail { display: none; position: absolute; bottom: 0; left: 50%; width: 64.4%; margin-left: -32.2%; height: 58%;
-  z-index: 3; padding: 5dp; box-sizing: border-box; pointer-events: auto;
-  background-color: #101f25f8; border: 1dp #ac8e5d; border-radius: 5dp; }
+/* Keep the selected birthplace visible above the drawer. The extra width
+   gives the portrait and its four attributes one shared vertical band. */
+.life-open.life-choosing #map.life-atlas ~ #layout-dock #map-tools { display: none; }
+#life-candidate-rail { display: none; position: absolute; bottom: 0; left: 50%; width: 88%; margin-left: -44%; height: 58%;
+  z-index: 3; padding: 4dp 7dp; box-sizing: border-box; pointer-events: auto;
+  background-color: #19140f; border: 1dp #ac8e5d; }
 #life-screen.with-candidate-rail #life-candidate-rail { display: block; }
-#life-screen.founder-atlas-preview #life-candidate-rail { top: 2%; bottom: auto; height: auto; }
-.life-rail-head { display: flex; align-items: center; gap: 5dp; }
-.life-rail-head h2 { flex: 1; color: #f1d49a; font-size: 16dp; }
-.life-rail-head button { min-height: 19dp; padding: 1dp 5dp; font-size: 11dp; }
-.life-candidates { display: flex; align-items: stretch; justify-content: center; gap: 6dp; height: 100%; }
-#life-candidate-rail .life-candidates { position: absolute; top: 29dp; bottom: 5dp; left: 5dp; right: 5dp; height: auto; }
+#life-screen.founder-atlas-preview #life-candidate-rail { top: 2%; bottom: auto; width: 56%; margin-left: -28%; height: auto; }
+.life-rail-head { display: flex; align-items: center; height: 34dp; gap: 7dp; }
+.life-rail-head h2 { flex: 1; color: #f1d49a; font-size: 19dp; line-height: 24dp; margin: 0; }
+#life-screen #life-candidate-rail .life-rail-head button { height: 34dp; padding: 0 14dp; margin: 0; box-sizing: border-box;
+  font-size: 15dp; line-height: 32dp; background-color: #281c12; border: 1dp #855f39; color: #f6dba5; }
+#life-screen #life-candidate-rail .life-rail-head button:hover,
+#life-screen #life-candidate-rail .life-rail-head button:focus-visible { background-color: #533318; border-color: #f5d18d; }
+.life-candidates { display: flex; align-items: stretch; justify-content: center; gap: 8dp; height: 100%; }
+#life-candidate-rail .life-candidates { position: absolute; top: 42dp; bottom: 4dp; left: 7dp; right: 7dp; height: auto; }
 .life-candidate { flex: 1; min-width: 0; padding: 5dp; text-align: center; white-space: normal;
   border-radius: 4dp; background-color: #292b22; border: 1dp #8d7852; overflow: hidden; }
 .life-candidate.chosen { border-color: #d7e1a1; background-color: #363e2a; }
@@ -90,25 +96,31 @@
 .life-portrait { width: 100%; height: 56%; margin: 0 auto 3dp; }
 .life-candidate h3 { font-size: 14dp; color: #f2d397; }
 .life-candidate p { font-size: 11dp; line-height: 1.14; margin-top: 2dp; }
-.life-candidate-slot { position: relative; flex: 1; min-width: 0; overflow: hidden;
-  background-color: #192d32; decorator: bevel; border: 1dp #8f7850; border-radius: 4dp; }
-.life-candidate-slot.chosen { border-color: #f8cf75; background-color: #204b41; }
-.successor-face { position: absolute; left: 0; right: 0; top: 0; bottom: 19dp;
-  padding: 4dp; border: 0; background-color: transparent; text-align: left; overflow-y: auto; white-space: normal; }
-.successor-face:hover, .successor-face:focus-visible { background-color: #e4c06c19; }
-.successor-face:active { background-color: #142221; }
-.successor-face p { font-family: var(--text-ui); font-size: 12dp; line-height: 1.14; margin: 2dp 0; }
-.successor-face h3 { margin: 0; font-size: 15dp; color: #f1d398; }
-.successor-identity { display: flex; gap: 5dp; align-items: center; }
-.successor-identity .life-portrait { width: 51dp; height: 51dp; flex: 0 0 51dp; margin: 0; }
-.successor-footer { position: absolute; left: 0; right: 0; bottom: 0; height: 19dp; padding: 0 4dp;
-  box-sizing: border-box; line-height: 17dp; text-align: center; font-size: 11dp; color: #e9ce9b; background-color: #0d171a; }
-button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
-.candidate-signature { color: #eacb8c; }
-.life-candidate-stat { display: flex; gap: 2dp; color: #bcd7ce; }
-.life-candidate-stat span { flex: 1; text-align: center; padding: 3dp 0; background-color: #0e1d21; }
+.life-candidate-slot { position: relative; flex: 1; min-width: 0; overflow: hidden; border: 1dp #8f7850; }
+#life-candidate-rail .life-candidate-slot.chosen { border-color: #ffcc70; }
+.successor-face { position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box;
+  padding: 0; margin: 0; border: 0; text-align: left; white-space: normal; }
+#life-screen #life-candidate-rail .successor-face:focus-visible { background-color: #4f391f; }
+#life-screen #life-candidate-rail .successor-face:active { background-color: #261d12; }
+.successor-reading { position: absolute; top: 4dp; left: 6dp; right: 6dp; bottom: 33dp; overflow-y: auto; overflow-x: hidden; }
+.successor-identity { display: flex; gap: 9dp; align-items: center; }
+.successor-identity .life-portrait { width: 76dp; height: 76dp; flex: 0 0 76dp; margin: 0; }
+.successor-details { flex: 1; min-width: 0; }
+.successor-details h3 { margin: 0; font-size: 17dp; line-height: 20dp; color: #f1d398; }
+.successor-details h3 span { font-size: 14dp; font-weight: normal; color: #d6bf99; }
+.successor-details p { font-size: 14dp; line-height: 17dp; margin: 0; }
+.life-candidate-stat { display: flex; gap: 2dp; }
+.successor-details .life-candidate-stat { margin-top: 2dp; font-size: 13dp; line-height: 19dp; }
+.life-candidate-stat span { flex: 1; text-align: center; }
 .life-candidate-stat strong { color: #ffe6ac; }
-.successor-face .candidate-signature { font-weight: bold; color: #f6ce8b; }
+.successor-gift { font-size: 14dp; line-height: 16dp; margin: 3dp 0 0; }
+.candidate-signature { color: #f6ce8b; }
+.successor-footer { position: absolute; left: 0; width: 100%; bottom: 0; height: 32dp; padding: 0; margin: 0;
+  box-sizing: border-box; line-height: 30dp; text-align: center; font-size: 15dp; color: #edcf94; background-color: #271e14; }
+p.successor-footer { pointer-events: none; }
+button.successor-footer { background-color: #74291b; border: 1dp #dda755; color: #fff0c4; font-weight: bold; }
+button.successor-footer:hover, button.successor-footer:focus-visible { background-color: #9f3922; border-color: #ffe8aa; }
+button.successor-footer:active, button.successor-footer.key-down { background-color: #4f170d; }
 
 /* Chronicle crest (vassal-life-hud-pixi.js). 1em is 10 browser stage units. */
 .crest, .crest div, .crest .button { position: absolute; }
@@ -153,7 +165,8 @@ button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
 #life-scrim, #life-shade { position: absolute; left: 0; right: 0; top: 13.4%; bottom: 22%; pointer-events: auto; }
 #life-shade { bottom: 0; pointer-events: none; background-color: #0b0d0b8c; }
 #life-overlay.world #life-shade, #life-overlay.closing #life-shade { display: none; }
-#life-overlay.founder #life-shade, #life-overlay.dossier #life-shade { top: 0; }
+#life-overlay.founder #life-shade, #life-overlay.dossier #life-shade {
+  top: 0; background-color: #0a0807d9; }
 #life-overlay.founder #life-scrim, #life-overlay.dossier #life-scrim { top: 0; }
 #life-tableau { position: absolute; left: 1.8%; right: 1.8%; top: 12.4%; bottom: 22%;
   box-sizing: border-box; border: 4dp transparent; background-color: transparent;
@@ -256,40 +269,39 @@ button.successor-footer { background-color: #4b593a; border-color: #93a66d; }
 #layout-overlay #reform-dialog.life-confirmation { left: 29%; right: 29%; top: 28%; }
 #layout-overlay #reform-dialog.life-confirmation #dialog-confirm { float: right; }
 
-/* protovassal-introduction-pixi.js: four 520-unit painted panels, 28 apart,
-   148 units below the window top under a 64-unit title. */
-#life-overlay.founder #life-tableau-title { left: 0; right: 0; top: 22dp; padding: 0; text-align: center;
-  background-color: transparent; border: 0; decorator: none; font-size: 32dp; color: #eadcb8; }
-#life-overlay.founder #life-tableau-close { display: none; }
-#life-overlay.founder #life-tableau-body { top: 74dp; left: 0; right: 0; bottom: 0; overflow: visible; clip: none; }
+/* The two playable founders are the only large targets. Keep the locked
+   tradition count in the margin and the full explanation on inspection. */
+#life-overlay.founder #life-tableau-title { left: 10%; right: 10%; top: 19dp; margin: 0; padding: 0; text-align: center;
+  background-color: transparent; border: 0; decorator: none; font-size: 28dp; line-height: 38dp; color: #eadcb8; }
+#life-overlay.founder #life-tableau-close { top: 19dp; right: 2.5%; height: 36dp; padding: 0 16dp;
+  line-height: 34dp; box-sizing: border-box; font-size: 15dp; }
+#life-overlay.founder #life-tableau-body { top: 65dp; left: 2.5%; right: 2.5%; bottom: 17dp; overflow: visible; clip: none; }
 #life-overlay.founder #life-tableau-actions { display: none; }
-#life-overlay.founder .life-candidates { gap: 14dp; height: 260dp; align-items: flex-start; }
-.founder-card { position: relative; flex: 0 0 auto; width: 260dp; height: 260dp; margin: 0; padding: 0;
-  background-color: transparent; border: 0; border-radius: 0; color: #eadcb8; text-align: center; white-space: normal;
+#life-overlay.founder .life-candidates { position: absolute; top: 0; left: 0; right: 0; bottom: 29dp; height: auto; gap: 17dp; }
+.founder-card { position: relative; flex: 1; min-width: 0; height: 100%; margin: 0; padding: 0;
+  background-color: transparent; border: 0; border-radius: 0; color: #eadcb8; text-align: left; white-space: normal;
   transition: transform 0.12s cubic-out; }
 .founder-card > div { position: absolute; }
-.founder-fill { left: 2.5dp; top: 2.5dp; right: 2.5dp; bottom: 2.5dp; decorator: stone-edge; image-color: #242928; }
-.founder-card.class-warrior .founder-fill { image-color: #3b1f1d; }
-.founder-card.class-scholar .founder-fill { image-color: #1b2438; }
-.founder-card .painted-panel .rim-ink { image-color: #85877d; }
+.founder-fill { left: 2.5dp; top: 2.5dp; right: 2.5dp; bottom: 2.5dp; }
+.founder-card.class-warrior .founder-fill { background-color: #2b1811; }
+.founder-card.class-scholar .founder-fill { background-color: #171e25; }
 .founder-card.class-warrior .painted-panel .rim-ink { image-color: #ffc9b8; }
 .founder-card.class-scholar .painted-panel .rim-ink { image-color: #bfd0ff; }
-.founder-card.class-warrior:hover .painted-panel .rim-ink, .founder-card.class-scholar:hover .painted-panel .rim-ink { image-color: #fff4dc; }
-.founder-card.class-warrior:hover, .founder-card.class-scholar:hover { transform: translateY(-3dp); }
-.founder-card.class-warrior:active, .founder-card.class-scholar:active { transform: translateY(0dp) scale(.985); }
-.founder-crest { left: 80dp; top: 21dp; width: 100dp; height: 115dp; }
-.founder-card.locked .founder-fill { image-color: #151e21; }
-.founder-mystery { height: 103dp; opacity: .65; }
-.founder-name { left: 10dp; right: 10dp; top: 134dp; font-size: 18dp; letter-spacing: 1dp; color: #eadcb8; }
-.founder-card.locked .founder-name { color: #a2a493; }
-.founder-question { left: 0; right: 0; top: 34dp; font-size: 57dp; color: #a2a493; }
-.founder-unlocks { left: 10dp; right: 10dp; top: 157dp; font-family: var(--text-ui); font-weight: bold; font-size: 10dp;
-  letter-spacing: 1.5dp; }
-.founder-card.class-warrior .founder-unlocks { color: #e08a64; }
-.founder-card.class-scholar .founder-unlocks { color: #9fb8ec; }
-.founder-playstyle { font-family: var(--text-ui); left: 20dp; right: 20dp; top: 177dp; font-size: 14dp; line-height: 17dp; }
-.founder-focus { left: 9dp; top: 9dp; right: 9dp; bottom: 9dp; border: 1dp #e08a6499; border-radius: 3dp; }
-.founder-card.class-scholar .founder-focus { border-color: #9fb8ec99; }
+.founder-card.class-warrior:hover .painted-panel .rim-ink, .founder-card.class-scholar:hover .painted-panel .rim-ink,
+#life-tableau .founder-card:focus-visible .rim-ink { image-color: #fff4dc; }
+.founder-card:hover .founder-fill, #life-tableau .founder-card:focus-visible .founder-fill { background-color: #403121; }
+.founder-card:hover { transform: translateY(-2dp); }
+.founder-card:active, .founder-card.key-down { transform: translateY(0dp) scale(.985); }
+.founder-crest { left: 3%; top: 6%; width: 39%; height: 88%; }
+.founder-copy { left: 44%; right: 5%; top: 6%; bottom: 6%; display: flex; flex-direction: column; justify-content: center; }
+.founder-copy h3 { font-family: var(--text-display); font-size: 26dp; line-height: 31dp; color: #ffe8b7; margin: 0; }
+.founder-unlocks { font-size: 15dp; line-height: 20dp; font-weight: bold; }
+.founder-card.class-warrior .founder-unlocks { color: #f6a37c; }
+.founder-card.class-scholar .founder-unlocks { color: #b5d1ef; }
+.founder-playstyle { margin: 12dp 0; font-size: 16dp; line-height: 20dp; }
+.founder-more { font-size: 15dp; line-height: 20dp; color: #ffcf7c; }
+.founder-locked { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; color: #cabfa9;
+  font-size: 14dp; line-height: 22dp; }
 
 .heirloom-tabs { display: flex; gap: 4dp; }
 .heirloom-tab.chosen { color: #f1d294; border-color: #f1d294; background-color: #42402a; }

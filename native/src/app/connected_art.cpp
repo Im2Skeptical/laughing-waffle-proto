@@ -20,24 +20,75 @@ void premultiply(unsigned char* dst, const unsigned char* src)
     dst[3] = src[3];
 }
 
+// The sheet contains portraits, two-cell buildings and panoramas. Pack them
+// at one scale and let the card's cover crop frame the original composition.
+// Replicate the outer pixel so linear filtering never borrows a neighbour.
+struct CardShelf {
+    int x{}, y{}, rowHeight{};
+
+    SDL_Rect append(ArtworkPixels& atlas, const unsigned char* image, int stride, SDL_Rect source)
+    {
+        const auto scaled = [](int n) { return std::max(1, (n * 2 + 2) / 5); };
+        const int w = scaled(source.w), h = scaled(source.h);
+        if (x + w + 2 > atlas.width) {
+            y += rowHeight;
+            x = rowHeight = 0;
+        }
+        if (w + 2 > atlas.width || y + h + 2 > 4096)
+            throw std::runtime_error("Card paintings exceed the mobile atlas");
+        const SDL_Rect tile{x + 1, y + 1, w, h};
+        x += w + 2;
+        rowHeight = std::max(rowHeight, h + 2);
+        atlas.height = y + rowHeight;
+        atlas.rgba.resize(static_cast<std::size_t>(atlas.width) * atlas.height * 4);
+
+        // Average a centred 2x2 sample in premultiplied space. Picking one
+        // texel lost narrow strokes on windows, branches and distant figures.
+        const auto sample = [](int i, int extent, int count) {
+            return std::max(0, (2 * std::clamp(i, 0, count - 1) + 1) * extent / (2 * count) - 1);
+        };
+        for (int dy = -1; dy <= h; ++dy) {
+            const int sy = source.y + sample(dy, source.h, h);
+            const auto* row = image + (static_cast<std::size_t>(sy) * stride + source.x) * 4;
+            auto* dest = atlas.rgba.data() + (static_cast<std::size_t>(tile.y + dy) * atlas.width + tile.x - 1) * 4;
+            for (int dx = -1; dx <= w; ++dx, dest += 4) {
+                const auto* a = row + sample(dx, source.w, w) * 4;
+                const auto* b = a + (source.w > 1 ? 4 : 0);
+                const auto* c = a + (source.h > 1 ? stride * 4 : 0);
+                const auto* d = c + (b - a);
+                for (int channel = 0; channel < 3; ++channel)
+                    dest[channel] = static_cast<unsigned char>((a[channel] * a[3] + b[channel] * b[3] +
+                        c[channel] * c[3] + d[channel] * d[3] + 510) / 1020);
+                dest[3] = static_cast<unsigned char>((a[3] + b[3] + c[3] + d[3] + 2) / 4);
+            }
+        }
+        return tile;
+    }
+};
+
 Artwork buildArtwork(
 #if WAFFLE_DEVELOPMENT
     const std::map<std::string, std::string, std::less<>>& current
 #endif
 )
 {
-    constexpr int columns = 16, tileWidth = 96, tileHeight = 128;
+    CardShelf shelf;
     constexpr std::array wheelArt{"solar-wheel", "moon-wheel", "birth", "food",
         "housing", "faith", "migration", "death", "lunar-bezel"};
-    constexpr int wheelColumns = static_cast<int>(wheelArt.size());
+    // A landscape Pixel draws the solar wheel at 384px. Keep the sheet's
+    // 376px square wheels intact instead of compressing them to card tiles.
+    // Pack the smaller phase glyphs and hub into a third square.
+    constexpr int wheelEdge = 376, glyphEdge = wheelEdge / 3;
+    static_assert(wheelArt.size() <= 2 + 3 * 3);
     const std::string directory = "images/sprite-sheets/";
     Artwork art;
     auto& cards = art.cards;
     auto& title = art.title;
     auto& calendar = art.calendar;
-    cards.width = columns * tileWidth;
-    calendar.width = wheelColumns * tileWidth;
-    calendar.height = tileHeight;
+    cards.width = 2560;
+    cards.rgba.reserve(static_cast<std::size_t>(cards.width) * 4096 * 4);
+    calendar.width = 3 * wheelEdge;
+    calendar.height = wheelEdge;
     calendar.rgba.resize(static_cast<std::size_t>(calendar.width) * calendar.height * 4);
     art.css = "<style>@spritesheet connectedCards { src: /connected-cards;";
 #if WAFFLE_DEVELOPMENT
@@ -59,7 +110,8 @@ Artwork buildArtwork(
         for (const auto& row : artField(manifest, "frames").as_object()) {
             auto key = std::filesystem::path(row.key).stem().string();
             if (name == "full-map-chaos-dictator" && key.starts_with("chaos_")) key.erase(0, 6);
-            if (wheel && std::ranges::find(wheelArt, key) == wheelArt.end()) continue;
+            const auto wheelSlot = wheel ? std::ranges::find(wheelArt, key) : wheelArt.end();
+            if (wheel && wheelSlot == wheelArt.end()) continue;
             const auto& frame = artField(row.value, "frame");
             const auto coord = [&](std::string_view name) { return static_cast<int>(artField(frame, name).as_number()); };
             const auto sx = coord("x"), sy = coord("y"), sw = coord("w"), sh = coord("h");
@@ -76,36 +128,35 @@ Artwork buildArtwork(
                     premultiply(dst, src);
                 }
             }
-            auto& target = wheel ? calendar : cards;
-#if WAFFLE_DEVELOPMENT
-            if (!wheel && art.sprites.contains(key)) continue;
-            const auto existing = current.find(key);
-            const int index = wheel ? static_cast<int>(art.calendarFrames.size()) :
-                existing == current.end() ? nextIndex++ : std::stoi(existing->second.substr(4));
-#else
-            const int index = static_cast<int>(wheel ? art.calendarFrames.size() : art.sprites.size());
-#endif
-            const int targetColumns = wheel ? wheelColumns : columns;
-            const int x = index % targetColumns * tileWidth, y = index / targetColumns * tileHeight;
+            SDL_Rect tile{};
             if (wheel) {
-                if (!art.calendarFrames.emplace(key,
-                    SDL_FRect{static_cast<float>(x), static_cast<float>(y), tileWidth, tileHeight}).second) continue;
+                const int slot = static_cast<int>(wheelSlot - wheelArt.begin());
+                if (slot < 2) tile = {slot * wheelEdge, 0, wheelEdge, wheelEdge};
+                else tile = {2 * wheelEdge + (slot - 2) % 3 * glyphEdge, (slot - 2) / 3 * glyphEdge, glyphEdge, glyphEdge};
+                if (!art.calendarFrames.emplace(key, SDL_FRect{static_cast<float>(tile.x), static_cast<float>(tile.y),
+                    static_cast<float>(tile.w), static_cast<float>(tile.h)}).second) continue;
             } else {
+#if WAFFLE_DEVELOPMENT
+                if (art.sprites.contains(key)) continue;
+                const auto existing = current.find(key);
+                const int index = existing == current.end() ? nextIndex++ : std::stoi(existing->second.substr(4));
+#else
+                const int index = static_cast<int>(art.sprites.size());
+#endif
                 const auto sprite = "card" + std::to_string(index);
                 if (!art.sprites.emplace(key, sprite).second) continue;
-                if (y >= cards.height) {
-                    cards.height = y + tileHeight;
-                    cards.rgba.resize(static_cast<std::size_t>(cards.width) * cards.height * 4);
-                }
-                art.css += sprite + ": " + std::to_string(x) + "px " + std::to_string(y) + "px " +
-                    std::to_string(tileWidth) + "px " + std::to_string(tileHeight) + "px;";
+                tile = shelf.append(cards, image.get(), width, {sx, sy, sw, sh});
+                art.css += sprite + ": " + std::to_string(tile.x) + "px " + std::to_string(tile.y) + "px " +
+                    std::to_string(tile.w) + "px " + std::to_string(tile.h) + "px;";
+                continue;
             }
-            for (int dy = 0; dy < tileHeight; ++dy) {
-                const auto fromY = sy + dy * sh / tileHeight;
-                for (int dx = 0; dx < tileWidth; ++dx) {
-                    const auto fromX = sx + dx * sw / tileWidth;
+            for (int dy = 0; dy < tile.h; ++dy) {
+                const auto fromY = sy + dy * sh / tile.h;
+                for (int dx = 0; dx < tile.w; ++dx) {
+                    const auto fromX = sx + dx * sw / tile.w;
                     const auto* src = image.get() + (static_cast<std::size_t>(fromY) * width + fromX) * 4;
-                    auto* dst = target.rgba.data() + (static_cast<std::size_t>(y + dy) * target.width + x + dx) * 4;
+                    auto* dst = calendar.rgba.data() +
+                        (static_cast<std::size_t>(tile.y + dy) * calendar.width + tile.x + dx) * 4;
                     premultiply(dst, src);
                 }
             }
@@ -116,6 +167,8 @@ Artwork buildArtwork(
     art.crests = prepareCrestArtwork();
     const auto& resources = art.crests->atlas;
     const auto top = cards.height;
+    if (resources.pixels.width > cards.width || top + resources.pixels.height > 4096)
+        throw std::runtime_error("Resource symbols exceed the mobile atlas");
     cards.height += resources.pixels.height;
     cards.rgba.resize(static_cast<std::size_t>(cards.width) * cards.height * 4);
     for (int y = 0; y < resources.pixels.height; ++y) for (int x = 0; x < resources.pixels.width; ++x) {

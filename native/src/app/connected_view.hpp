@@ -150,7 +150,10 @@ private:
     bool backSettlement();
     bool keySettlement(SDL_Keycode key, Rml::Element* focus);
     Rml::Element& settlementScrollTarget(Rml::Element* target) const;
-    bool cardOverlayOpen() const { return libraryOpen_ || inspectedCard_.has_value(); }
+    bool cardOverlayOpen() const { return libraryOpen_ || glanceOpen_ || inspectedCard_.has_value(); }
+    bool canReadCard(const Rml::Element& source) const;
+    bool openCardGlance(Rml::Element& source);
+    const char* cardScrollTarget() const;
     bool backCards();
     void activateCards(std::string_view op, const std::string& id, Rml::Element& control);
     void refreshResearch();
@@ -181,7 +184,7 @@ private:
         const PieceFace* face, const CardTerms* terms) const;
     std::string cardSymbolsMarkup(const std::vector<CardSymbol>&, const PieceFace&, const CardTerms&) const;
     std::string linkTerms(std::string_view text, const CardTerms&, std::string_view exclude = {}) const;
-    std::string cardQuickRead(std::string_view key) const;
+    std::string cardQuickRead(std::string_view key, bool* longReading = nullptr) const;
     void renderCardReference(Rml::Element* anchor);
     std::string cardProgress(double current, double limit) const;
     std::string multiplierFittings(double output, double capacity) const;
@@ -216,6 +219,7 @@ private:
     void drawLifeRoute(const Snapshot&);
     void continueLife();
     void setLifeOpen(bool open);
+    bool choosingVassal() const;
     void activateLife(std::string_view op, const std::string& id);
     void submitLife(const LifeCommand& command);
     void drawLifePaths();
@@ -231,6 +235,7 @@ private:
     };
     struct ShopPress {
         ShopControl source;
+        Rml::ObserverPtr<Rml::Element> holder;
         const char* rail{};
         std::uint64_t revision{};
         std::string art, tier;
@@ -419,7 +424,8 @@ private:
     std::optional<CommittedReading> committedReading_;
     std::string panelMarkup_, currentReadout_, currentHelp_;
     Rml::Vector2i helpPosition_{-1,-1};
-    bool libraryOpen_{};
+    bool libraryOpen_{}, regionalLibrary_{}, glanceOpen_{};
+    Rml::ObserverPtr<Rml::Element> glanceOpener_;
     std::uint64_t researchRevision_ = ~std::uint64_t{};
     std::string researchHud_;
     sim::vassal::ResearchProgression research_;
@@ -662,7 +668,7 @@ private:
     bool measureMapDraw_{};
     SDL_FPoint pointer_{}, last_{}, pressed_{};
     enum class Drag { none, map, graph, wheel, overview, panel, shell, help, lifePanel, lifeRoute,
-        lifeTableau, lifeOffers, shop, cards, chaos, settlementReading, pinch, lever };
+        lifeTableau, lifeOffers, shop, cards, chaos, settlementReading, pinch, lever, chooserBackdrop };
     std::optional<double> leverDrag_;
     std::string leverLabel_, leverTone_, leverTop_;
     float density_ = 1;

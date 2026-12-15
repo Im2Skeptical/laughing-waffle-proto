@@ -2,6 +2,59 @@
 
 ## Handoff
 
+**15 Dec 2026 · Pixel controls and gamepieces · Ready for device playtest, unclaimed on `t3/polish-native-strategy-ux`**
+
+- Work from `744ebb74` on Regional Stages. Cover the HUD and offer tier,
+  consistent gamepieces with separate shop prices, tap for a quick read,
+  explicit expansion, mobile controls and chooser entry from the forecast.
+  Keep simulation, saves, RNG and replay unchanged. Pixel 6 Pro first.
+  Coordination and evidence in `artifacts/ux/day/STATUS.md`.
+- 11:23 candidate. Regional stages set the offer ceiling. Research still
+  affects odds, so the Library retains its explanation. Corrected inherited
+  button line heights and portrait resampling of square and wide art.
+  One printed face now travels from the market to the board. Tap the card
+  for a reading, tap Full details to expand, or use the price to place it.
+  Opening the chooser restores Present. Tap outside it to dismiss.
+- Checked all 275 catalogue faces and readings at four sizes, compared 279
+  exported rule records byte for byte across the grouping change, and
+  exercised the clock and reload at Pixel and compact. Fresh Regional
+  Dev reopens and touch captures under `artifacts/ux/regional/day12/pixel6pro`.
+  Superseded by the review pass below.
+- 11:28 review pass. Independent Opus and Astra reviews identified duplicate
+  pieces, incompatible quotes, clipped names, and offer comparisons hidden
+  by their own readings. The staged card now occupies its destination and
+  leaves a receipt. Compare two paintings without dismissing the first
+  reading. Tap a board piece for Full details or Move. Dragging and tapping
+  an active placement target remain direct. The Library explains development
+  and base quality. Upgraded readings show their gains. The new inlays and
+  price plates are documented in [card-inlays.md](assets/card-inlays.md).
+- Reopen Practice Reform at second 0 and Court at 1247 in Development.
+  Exercise price, replacement, recovery, Undo, cancellation and blocked
+  choices. Pixel and compact captures are in `artifacts/ux/regional/day22`
+  and `day22-stress`. All five extra Court fixtures passed on both layouts.
+  Optimized checks also cover payments with multiple currencies, all 275
+  catalogue faces and readings, large Structures and the time controls.
+- 12:23 Android pass. Reopen Practice Reform and tap adjacent cards to
+  compare quick readings. The dragged piece now leaves its socket and
+  previews the destination, displaced card or required stage. Confirm and
+  visit the Food Shop to check the full price including Monster pressure.
+  The Library tracks the viewed Vassal. Choose Vassal also works over a
+  projected ending, restores Present and supports outside dismissal.
+- Tested on a private Pixel 6 Pro Android 14 x86_64 emulator with 145 px
+  left inset. See `artifacts/ux/day/PIXEL.md` for touch sequences and
+  limitations. No physical ARM test. Day28 passed the 16 Regional checks
+  across Pixel and compact, Pixel reload and all 31 native Quick checks.
+- Release preflight passed `npm run verify` and the full native verifier
+  with `-Dev -Package` (123 passed, no skips). See
+  `artifacts/verify-native/20261215T021538885Z-b0070b9b/summary.json`.
+  Both compilers agreed on forecasts through second 32000. The matching
+  build, cases and final verification are indexed in
+  `artifacts/ux/day/PLAYTEST.md` and `artifacts/ux/day/STATUS.md`.
+  On a physical Pixel check the first launch in landscape, drag precision
+  and the lever. Compare the two affected Practices by scrolling the
+  market rail after placing the Granary. The emulator returned to the
+  launcher once during initial rotation. Later cold starts succeeded.
+
 **15 Dec 2026 · Overnight Pixel pass · Regional Stages ready for local playtest, unclaimed on `t3/polish-native-strategy-ux`**
 
 - Windows full verification passed 100/100 with no skips on the overnight

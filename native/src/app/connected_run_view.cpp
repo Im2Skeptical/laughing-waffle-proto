@@ -143,7 +143,8 @@ void View::refreshRealmBoard(const Snapshot* snapshot)
     const auto caption = number(snapshot->prestige) + " Prestige";
     if (readout.GetAttribute<Rml::String>("aria-label", "") != caption) {
         readout.SetAttribute("aria-label", caption);
-        readout.SetInnerRML(escape(caption));
+        readout.SetInnerRML("<span class=\"prestige-value\">" + number(snapshot->prestige) +
+            "</span><span class=\"prestige-label\">Prestige</span>");
     }
     if (!realmOpen_) return;
     auto html = "<p class=\"quiet\">" + std::to_string(active) +
@@ -346,6 +347,7 @@ void View::refreshRun()
     const auto first = session_.chart().start;
     const auto best = std::max(session_.bestSurvivalYear(), viewed->bestSurvivalYear);
     const int left = std::clamp(viewed->tenuresRemaining, 0, 10);
+    const bool regional = viewed->realm.has_value();
     const char* mode = key.preview ? (key.previous ? "Old forecast" :
         viewed->second <= live->second ? "History" : "Forecast") : live->terminal ? "Run ended" : "Live";
     const std::string boundary = live->terminal ? "End " : "Live ";
@@ -353,7 +355,8 @@ void View::refreshRun()
         {"time-state-name", mode},
         {"run-year", "Year " + markup::number(viewed->year)},
         {"run-season", viewed->season},
-        {"run-tenure-count", "Tenures " + std::to_string(left) + "/10"},
+        {"run-tenure-count", regional ? std::to_string(left) + (left == 1 ? " Tenure" : " Tenures") :
+            "Tenures " + std::to_string(left) + "/10"},
         {"run-best", std::to_string(10 - left) + " used" + (best ? " · Best " + std::to_string(best) : "")},
         {"run-cause", end ? ending(end->reason).cause : "Survival"},
         {"run-loss-year", end ? std::string(live->terminal ? "Ended · Year " : "Foreseen · Year ") +
@@ -368,6 +371,8 @@ void View::refreshRun()
     for (std::size_t i = 0; i < labels.size(); ++i) {
         auto& [id, value] = labels[i];
         if (runLabels_[i] == value) continue;
+        if (std::string_view(id) == "run-best")
+            element("run-tenures").SetAttribute("data-help", value + ". Focus the viewed Vassal tenure.");
         auto& node = element(id);
         if (auto* child = node.GetChild(0)) static_cast<Rml::ElementText*>(child)->SetText(value);
         else node.SetInnerRML(markup::escape(value));
@@ -382,7 +387,8 @@ void View::refreshRun()
     }
     if (returnChanged) {
         auto& returnButton = element("live");
-        element("present-label").SetInnerRML(live->terminal ? "End" : "Present");
+        element("present-label").SetInnerRML(live->terminal ? (key.preview ? "Go to End" : "End") :
+            (key.preview ? "Go to Present" : "Present"));
         returnButton.SetAttribute("data-help", live->terminal ?
             "Return to the confirmed end (Home)." : "Return to Present (Home).");
         element("run-mode").SetClass("read-only", key.preview || live->terminal);
@@ -409,13 +415,15 @@ void View::refreshLever(bool active)
         for (const auto* name : {"hold", "reverse", "fast"}) handle.SetClass(name, name == std::string_view(tone));
         leverTone_ = tone;
     }
-    auto label = session_.followingForecast() ? std::string("AUTO") :
-        std::abs(control) < leverSticky && !leverDrag_ ? std::string("HOLD") : rateText(rate);
+    const bool automatic = session_.followingForecast();
+    auto label = automatic ? std::string("AUTO") : rate == 0 ? std::string("Paused") : rateText(rate);
     if (label != leverLabel_) {
         element("run-lever-label").SetInnerRML(markup::escape(label));
+        lever.SetClass("playing", !automatic && rate > 0);
+        lever.SetClass("rewinding", !automatic && rate < 0);
         lever.SetAttribute("aria-valuenow", markup::number(control, 2));
-        lever.SetAttribute("aria-valuetext", label == "HOLD" ? std::string("Hold") : label == "AUTO" ?
-            std::string("Following the forecast") : label + " speed");
+        lever.SetAttribute("aria-valuetext", automatic ? std::string("Following the forecast") : rate == 0 ? label :
+            (rate < 0 ? "Rewinding at " : "Playing at ") + rateText(std::abs(rate)) + " speed");
         leverLabel_ = std::move(label);
     }
 }

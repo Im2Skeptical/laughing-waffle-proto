@@ -363,10 +363,13 @@ void View::syncWindow()
     const auto crestScale = std::clamp(11.f / (24.f * cssPerUnit), 1.f, 1.3f);
     element("life-hud").SetProperty("font-size", number(5.f * crestScale, 3) + "dp");
     auto& compass = element("graph-calendar");
-    const auto diameter = number(std::round(frameWidth * .11f)) + "px";
+    const auto wheelSize = std::round(frameWidth * .129f);
+    const auto diameter = number(wheelSize) + "px";
     compass.SetProperty("width", diameter);
     compass.SetProperty("height", diameter);
-    element("map-tools").SetProperty("bottom", number(std::round(frameWidth * .11f + 30 * density_)) + "px");
+    // The phase reference is part of the hub. Reserve only the lower
+    // bearing (2dp) and the 6dp separation between wheel and camera rail.
+    element("map-tools").SetProperty("bottom", number(std::round(wheelSize + 8 * density_)) + "px");
     markersDirty_ = markerSizesDirty_ = pieceFacesDirty_ = true;
     updateLayout();
 }
@@ -749,7 +752,11 @@ void View::prepareFrame()
         const auto screen = shell_.screen();
         const bool settlementInspection = (inspectedCard_ && element("card-window").IsClassSet("settlement-anchored")) ||
             (settlementReadingOpen_ && helpPage_ != HelpPage::closed);
-        const bool backdrop = screen == Screen::game && (shownOutcome_ || settlementInspection || shopOpen_) &&
+        // For a quick reading or appointment, keep both the graph and the
+        // calendar in place. Draw them below the scrim and any overhanging
+        // controls, never through the candidate or tooltip.
+        const bool backdrop = screen == Screen::game && (shownOutcome_ || settlementInspection || shopOpen_ ||
+            (glanceOpen_ && !libraryOpen_) || choosingVassal()) &&
             !loadingVisible_ && session_.displayed();
         if (timelineBackdrop_ != backdrop) {
             timelineBackdrop_ = backdrop;
@@ -887,7 +894,7 @@ void View::drawFrame()
         }
         else if (recapPassage_ && lifeOpen_ && !cardOverlayOpen()) drawPassage(*recapPassage_, false);
     }
-    if (showRun && showTimeline && !shownOutcome_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
+    if (showRun && showTimeline && !timelineBackdrop_ && !shownOutcome_ && !cardOverlayOpen() && helpPage_ == HelpPage::closed) {
         drawGraph();
         if (drawDockCalendar) drawCalendar();
     }

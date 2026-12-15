@@ -738,6 +738,10 @@ std::string View::practiceBoard(const Snapshot& snapshot, const Region& site) co
             add("Stock", piece.stock, piece.stockCapacity);
             add("Charge", piece.charge, piece.chargeThreshold);
             add("Workers", piece.workers, piece.workerCapacity);
+            if (face.multipliers && *face.multipliers != std::pair{1., 1.}) {
+                if (!counters.empty()) counters += "   ·   ";
+                counters += "Output ×" + qty(face.multipliers->first) + "   ·   Capacity ×" + qty(face.multipliers->second);
+            }
             if (!counters.empty()) html += "\" data-counters=\"" + escape(counters);
         }
         html += "\" data-op=\"settlement-practice\" data-id=\"" + std::to_string(i) + "\" aria-label=\"" +
@@ -924,7 +928,7 @@ void View::refreshPanel(const Snapshot* snapshot)
                 const auto index = std::to_string(i);
                 header += "<button class=\"tab settlement-tab\" role=\"tab\" aria-controls=\"settlement-scroll\""
                     " id=\"settlement-tab-" + index + "\" data-op=\"settlement-tab\" data-id=\"" +
-                    index + "\">" + tabNames[i] + "</button>";
+                    index + "\"><span>" + tabNames[i] + "</span></button>";
             }
             header += "</div>";
         }
@@ -1147,17 +1151,19 @@ void View::openSettlementCard(Rml::Element* opener)
 void View::refreshSettlementTime()
 {
     const auto* snapshot = session_.displayed();
-    std::string text;
+    std::string mode, text;
     if (snapshot && document_->IsClassSet("settlement-selected")) {
-        const char* mode = !session_.previewing() ? "Live" : !session_.previewReady() ? "Showing" :
-            session_.previousPreview() ? "Previous" : "Preview";
-        text = std::string(mode) + " · s " + std::to_string(snapshot->second);
+        mode = !session_.previewing() ? "Live" : !session_.previewReady() ? "Seeking" :
+            session_.previousPreview() ? "History" : "Forecast";
+        text = mode + " · Second " + std::to_string(snapshot->second);
     }
     auto& time = element("settlement-time");
     if (text != settlementTime_) {
         settlementTime_ = std::move(text);
-        if (auto* child = time.GetChild(0)) static_cast<Rml::ElementText*>(child)->SetText(settlementTime_);
-        else if (!settlementTime_.empty()) time.SetInnerRML(settlementTime_);
+        time.SetAttribute("aria-label", settlementTime_);
+        time.SetAttribute("data-help", settlementTime_ + ". Only Live permits decisions.");
+        if (auto* child = time.GetChild(0)) static_cast<Rml::ElementText*>(child)->SetText(mode);
+        else if (!mode.empty()) time.SetInnerRML(mode);
     }
     if (time.IsClassSet("preview-time") != session_.previewing())
         time.SetClass("preview-time", session_.previewing());

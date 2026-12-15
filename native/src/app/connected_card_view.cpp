@@ -1,4 +1,5 @@
 #include "connected_view.hpp"
+#include "connected_development.hpp"
 #include "connected_markup.hpp"
 #include "sdl_asset_file.hpp"
 
@@ -85,17 +86,8 @@ std::string View::cardGlossary(std::string_view selected) const
 
 std::string View::cardIcon(std::string_view icon) const
 {
-    if (icon == "freeAllegiance") return "<span class=\"allegiance-symbol free-symbol\"><span></span></span>";
-    if (icon == "crown") return "<span class=\"allegiance-symbol crown-symbol\"><span></span><span></span><span></span></span>";
-    if (icon == "population") icon = "staff";
-    if (icon == "research") icon = "stock-knowledge";
-    if (icon == "staff") icon = "housing";
-    if (icon == "activation") icon = "phase";
-    if (icon == "pressure") icon = "death";
-    std::string path;
-    if (icon == "hourglass") path = "/images/dark-fantasy/heirlooms-v1/hourglass.png";
-    else if (const auto art = sprites_.find("resource:" + std::string(icon)); art != sprites_.end()) path = art->second;
-    else if (const auto stock = sprites_.find("resource:stock"); stock != sprites_.end()) path = stock->second;
+    // A price, a rule and its key must all point at the same inlay.
+    const auto path = faceSprite(icon == "pressure" ? "monster" : icon);
     return path.empty() ? "" : "<span class=\"card-icon\" style=\"decorator:image(" + path + " contain);\"></span>";
 }
 
@@ -103,7 +95,8 @@ std::string View::cardFace(const CardReading& card) const
 {
     const auto face = session_.pieceFace(card.id, card.tier);
     return "<div class=\"library-face\">" + (face ? pieceFace(*face) : shopArt(card.id, "cover")) +
-        "</div><p class=\"library-card-name\">" + escape(card.name) + "</p><p class=\"library-card-type\">" +
+        "</div>" + (face ? "" : "<p class=\"library-card-name\">" + escape(card.name) + "</p>") +
+        "<p class=\"library-card-type\">" +
         (card.pool == "common" ? "Generic" : title(card.pool)) + " · " + title(card.type) + "</p>";
 }
 
@@ -155,7 +148,11 @@ std::string View::linkTerms(std::string_view text, const CardTerms& terms, std::
                 (at + name.first.size() == text.size() || !wordChar(text[at + name.first.size()]));
         });
         if (match == names.end() || match->second == exclude) { ++at; continue; }
-        html += escape(text.substr(plain, at - plain)) + "<span class=\"term-link\" data-op=\"cards-term\" data-id=\"" +
+        // RmlUi drops the whitespace-only node between neighbouring links.
+        // Keep e.g. "Water Stock" distinct without changing either target.
+        const auto gap = text.substr(plain, at - plain);
+        html += (plain && gap == " " ? "\xc2\xa0" : escape(gap)) +
+            "<span class=\"term-link\" data-op=\"cards-term\" data-id=\"" +
             escape(match->second) + "\">" + escape(text.substr(at, match->first.size())) + "</span>";
         at += match->first.size();
         plain = at;
@@ -168,6 +165,9 @@ std::string View::cardReadingMarkup(const CardRules& rules, std::string_view lab
 {
     const auto copy = [&](std::string_view text) { return terms ? linkTerms(text, *terms) : escape(text); };
     std::string html = "<div class=\"rr\"><div class=\"rr-chips\">";
+    if (!terms && face && !face->tier.empty())
+        html += "<span class=\"rr-chip rr-quality\"><span class=\"rr-stud\" style=\"decorator:image(stud-" +
+            face->tier + " contain);\"></span>" + upper(face->tier) + "</span>";
     std::vector<std::string> chips{rules.classLabel, rules.type};
     chips.insert(chips.end(), tags.begin(), tags.end());
     for (std::size_t i = 0; i < chips.size(); ++i) {
@@ -176,6 +176,32 @@ std::string View::cardReadingMarkup(const CardRules& rules, std::string_view lab
         html += "<span class=\"rr-chip" + std::string(chips[i] == "Knowledge" ? " knowledge" : "") + "\">" + copy(upper(chips[i])) + "</span>";
     }
     html += "</div><div class=\"rr-plaque\"><div class=\"rr-title\">" + escape(label) + "</div>";
+    if (face && face->tier != "bronze") {
+        const auto base = session_.pieceFace(face->id);
+        if (base && base->tier != face->tier) {
+            // Compare printed values only. A live capacity may also include
+            // terrain and local support, which are explained on the board.
+            const auto printed = face->installed ? session_.pieceFace(face->id, face->tier) : std::nullopt;
+            const auto& quality = printed ? *printed : *face;
+            auto gain = title(base->tier) + " › " + title(face->tier);
+            if (quality.stockCapacity > base->stockCapacity)
+                gain += " · +" + number(quality.stockCapacity - base->stockCapacity) + " Stock capacity";
+            if (quality.workerCapacity > base->workerCapacity) {
+                const auto extra = quality.workerCapacity - base->workerCapacity;
+                gain += " · +" + number(extra) + (extra == 1 ? " worker slot" : " worker slots");
+            }
+            html += "<p class=\"rr-upgrade\">" + escape(gain) + "</p>";
+        }
+    }
+    if (face && face->stockCapacity > 0 && !face->stockTraits.empty()) {
+        // These are traits of one Stock, not separate stacks or payments.
+        html += "<div class=\"rr-stock\"><span>" + copy("Stock traits") + "</span>";
+        for (const auto& trait : face->stockTraits) {
+            html += "<span class=\"rr-good\"><span class=\"rr-icon\" style=\"decorator:image(" +
+                faceSprite("trait:" + trait) + " contain);\"></span>" + copy(trait) + "</span>";
+        }
+        html += "</div>";
+    }
     if (face && face->completedCycles) {
         html += "<div class=\"rr-construction\"><p class=\"rr-construction-head\">CONSTRUCTION · " + number(*face->completedCycles) + "/" +
             number(face->requiredCycles) + " paid " + title(rules.constructionPhase) + " phases</p>";
@@ -192,12 +218,22 @@ std::string View::cardReadingMarkup(const CardRules& rules, std::string_view lab
         html += "</div>";
     }
     html += "<div class=\"rr-effects" + std::string(rules.type == "Charge" ? " charge" : "") + "\">";
-    for (const auto& effect : rules.effects) {
+    for (std::size_t i = 0; i < rules.effects.size(); ++i) {
+        const auto& effect = rules.effects[i];
+        const auto& when = effect.condition;
+        const bool previous = !when.empty() && i && rules.effects[i - 1].condition == when;
+        const bool next = !when.empty() && i + 1 < rules.effects.size() && rules.effects[i + 1].condition == when;
+        if (next && !previous)
+            html += "<div class=\"rr-group\"><p class=\"rr-timing\">" + copy(title(when)) + "</p>";
         const bool passive = rules.passive || effect.passive;
         html += "<p class=\"rr-line" + std::string(passive ? " passive" : "") + "\">";
-        if (!passive && !effect.timing.empty()) html += "<span class=\"rr-timing\">" + copy(effect.timing) + "</span>";
-        if (!passive) html += "<span class=\"rr-arrow\">›</span>";
-        html += "<span class=\"rr-text\">" + copy(effect.text) + "</span></p>";
+        if (!passive) {
+            const bool stacked = !terms && effect.timing.size() >= 20;
+            if (!effect.timing.empty()) html += "<span class=\"rr-timing\">" + copy(effect.timing) + "</span>";
+            html += stacked ? "<br/>" : "<span class=\"rr-arrow\">›</span>";
+        }
+        html += "<span class=\"rr-text\">" + copy(previous || next ? effect.text : effect.fullText()) + "</span></p>";
+        if (previous && !next) html += "</div>";
     }
     if (rules.effects.empty())
         html += "<p class=\"rr-line passive\"><span class=\"rr-text\">" +
@@ -234,19 +270,24 @@ std::string View::cardSymbolsMarkup(const std::vector<CardSymbol>& rows, const P
         return "<span class=\"sym-icon\" style=\"decorator:image(" + std::string(sprite) + " contain);" + std::string(extra) + "\"></span>";
     };
     std::string html = "<div class=\"symbols\"><p class=\"symbols-head\">SYMBOLS</p>";
+    bool fittings = false;
     for (const auto& row : rows) {
+        if (row.kind == "fitting" && !fittings) {
+            fittings = true;
+            html += "<p class=\"symbols-head fitting-head\">BOARD MODIFIERS</p>";
+        }
         std::string mark;
         if (row.kind == "trait") mark = image(faceSprite("trait:" + row.value));
         else if (row.kind == "icon") mark = image(faceSprite(row.value));
         else if (row.kind == "season") mark = row.value == "summer" ? image(faceSprite("year")) : row.value == "winter" ?
-            image(faceSprite("winter")) : image(faceSprite("trait:Plant"), row.value == "autumn" ? "image-color:#e0a05a;" : "image-color:#bde897;");
+            image(faceSprite("winter")) : image(row.value == "autumn" ? "season-autumn" : "season-spring");
         else if (row.kind == "wheel")
             mark = "<span class=\"sym-wheel\" style=\"decorator:image(/images/dark-fantasy/resource-language-v1/" + row.value +
                 ".png contain);\">" + image(faceSprite(row.icon)) + "</span>";
-        else if (row.kind == "glyph") mark = "<span class=\"sym-glyph" + std::string(glyphs(row.value) > 3 ? " small" : "") + "\">" +
-            escape(row.value) + "</span>";
-        else if (row.value == "worker") mark = "<span class=\"sym-worker\"><span class=\"head\"></span><span class=\"body\"></span></span>";
-        else if (row.value == "jewel") mark = "<span class=\"sym-jewel " + face.tier + "\"></span>";
+        else if (row.kind == "glyph" || row.kind == "fitting") mark = "<span class=\"sym-glyph" + std::string(glyphs(row.value) > 3 ? " small" : "") + "\">" +
+            cardValue(row.value) + "</span>";
+        else if (row.value == "worker") mark = image(face.workers > 0 ? "pawn-assigned" : "pawn-vacant");
+        else if (row.value == "jewel") mark = image("stud-" + face.tier);
         else if (row.value == "capacity") mark = "<span class=\"sym-capacity\"></span>";
         else if (row.value == "meter") {
             const auto steps = static_cast<int>(std::clamp(face.chargeThreshold > 0 ? face.chargeThreshold : 1., 1., 12.));
@@ -255,7 +296,11 @@ std::string View::cardSymbolsMarkup(const std::vector<CardSymbol>& rows, const P
             mark += "</span>";
         }
         const bool known = std::ranges::any_of(terms, [&](const auto& term) { return term.first == row.name; });
-        const auto label = "<span class=\"sym-mark\">" + mark + "</span><span>" + escape(row.name) + "</span>";
+        const auto detail = row.value == "worker" ? " · " + (face.installed ?
+            number(face.workers) + "/" + number(face.workerCapacity) + " assigned" :
+            number(face.workerCapacity) + (face.workerCapacity == 1 ? " slot" : " slots")) :
+            row.value == "jewel" ? " · " + title(face.tier) : std::string{};
+        const auto label = "<span class=\"sym-mark\">" + mark + "</span><span>" + escape(row.name + detail) + "</span>";
         if (known)
             html += "<button class=\"sym-row term-link\" data-op=\"cards-term\" data-id=\"" + escape(row.name) +
                 "\">" + label + "<span class=\"sym-open\">›</span></button>";
@@ -264,8 +309,8 @@ std::string View::cardSymbolsMarkup(const std::vector<CardSymbol>& rows, const P
     return html + "</div>";
 }
 
-// data-card="id|tier|inactive": the hover and long-press quick read.
-std::string View::cardQuickRead(std::string_view key) const
+// data-card="id|tier|inactive": hover, long press and pinned tap share the same rules.
+std::string View::cardQuickRead(std::string_view key, bool* longReading) const
 {
     const auto bar = key.find('|');
     const auto id = key.substr(0, bar);
@@ -275,9 +320,92 @@ std::string View::cardQuickRead(std::string_view key) const
     const auto rules = session_.cardRulesAt(id, tier);
     const auto card = session_.card(id, tier);
     if (!rules || !card) return {};
+    if (longReading) {
+        // Short effects sit beside the card. Long rules need a longer line
+        // measure on landscape phones, especially with a construction bill.
+        auto length = rules->trigger.size();
+        for (const auto& line : rules->requirements) length += line.size();
+        for (const auto& line : rules->effects) length += line.timing.size() + line.text.size() + line.condition.size();
+        *longReading = length > 165 || rules->effects.size() >= 5;
+    }
     auto face = session_.pieceFace(id, tier);
     if (face) face->inactive = inactive;
     return cardReadingMarkup(*rules, card->name, card->tags, face ? &*face : nullptr, nullptr);
+}
+
+const char* View::cardScrollTarget() const
+{
+    return glanceOpen_ ? "card-glance-rules" : inspectedCard_ ? "card-window-scroll" : "research-scroll";
+}
+
+bool View::canReadCard(const Rml::Element& source) const
+{
+    if (!source.HasAttribute("data-card") || source.HasAttribute("disabled") ||
+        inspectedCard_ || settlementReadingOpen_) return false;
+    const auto op = source.GetAttribute<Rml::String>("data-op", "");
+    if (libraryOpen_) return op == "cards-card";
+    if (shopOpen_) return op == "cards-shop" ||
+        (shopSource_.first.empty() && (op == "life-slot" || op == "life-origin"));
+    return op == "settlement-practice" || op == "settlement-building";
+}
+
+// Construction spaces are separate drop targets over a single printed face.
+static void markReading(Rml::Element& source, bool reading)
+{
+    auto* frame = source.GetAttribute<Rml::String>("data-op", "") == "life-origin" ?
+        source.GetParentNode() : &source;
+    if (frame) frame->SetClass("reading-card", reading);
+}
+
+bool View::openCardGlance(Rml::Element& source)
+{
+    bool longReading = false;
+    auto markup = cardQuickRead(source.GetAttribute<Rml::String>("data-card", ""), &longReading);
+    if (markup.empty()) return false;
+    const auto counters = source.GetAttribute<Rml::String>("data-counters", "");
+    if (!counters.empty()) markup += "<p class=\"rr-counters\">" + escape(counters) + "</p>";
+
+    // Keep the original piece and its price in view. The compact reading owns
+    // the next tap so dismissing it over a ticket cannot also buy the card.
+    const auto safe = bounds("layout-frame");
+    const bool market = shopOpen_ && source.IsClassSet("shop-offer");
+    // Keep the reading in one place while comparing neighbours. A panel
+    // beside a single piece can put Full details on top of the next one.
+    const auto op = source.GetAttribute<Rml::String>("data-op", "");
+    const bool settlement = op == "settlement-practice" || op == "settlement-building";
+    const auto at = market ? bounds("shop-market") :
+        shopOpen_ && source.HasAttribute("data-piece") ? bounds("shop-practices") :
+        settlement ? bounds("settlement-practices") : bounds(source);
+    const auto gap = 7.f * density_;
+    const auto left = at.x - safe.x;
+    const auto right = left + at.w;
+    const auto room = std::max(safe.w - right, left) - 2 * gap;
+    const auto width = std::min((longReading ? 500.f : 346.f) * density_,
+        std::clamp(room, .3f * safe.w, .43f * safe.w));
+    const bool placeRight = safe.w - right >= left;
+    // In a scrolling catalogue the adjacent column is usually the next
+    // comparison. Keep that column clear by using the far edge.
+    const auto x = libraryOpen_ ? (placeRight ? safe.w - width - gap : gap) :
+        (placeRight ? right + gap : left - width - gap);
+    auto& panel = element("card-glance");
+    panel.SetClass("long-reading", longReading);
+    panel.SetClass("offer-glance", market);
+    panel.SetClass("movable", shopOpen_ && source.HasAttribute("data-piece"));
+    if (auto* previous = glanceOpener_.get()) markReading(*previous, false);
+    markReading(source, true);
+    const auto percent = [&](float value) { return number(value * 100 / std::max(1.f, safe.w), 2) + "%"; };
+    panel.SetProperty("width", percent(width));
+    panel.SetProperty("left", percent(std::clamp(x, gap, std::max(gap, safe.w - width - gap))));
+    auto& rules = element("card-glance-rules");
+    rules.SetInnerRML(markup);
+    rules.SetScrollTop(0);
+    glanceOpener_ = source.GetObserverPtr();
+    glanceOpen_ = true;
+    show(element("cards-layer"), true);
+    show(element("card-glance-dismiss"), true);
+    show(panel, true);
+    element("card-expand").Focus(true);
+    return true;
 }
 
 void View::renderCardReference(Rml::Element* anchor)
@@ -380,43 +508,86 @@ std::string View::supportMarkup(std::span<const SupportChange> changes) const
 
 void View::refreshResearch()
 {
-    if (!session_.displayed() || researchRevision_ == session_.viewRevision()) return;
-    const bool force = researchRevision_ == ~std::uint64_t{};
+    const auto* snapshot = session_.displayed();
+    if (!snapshot || researchRevision_ == session_.viewRevision()) return;
+    const bool regional = snapshot->realm.has_value();
+    const bool force = researchRevision_ == ~std::uint64_t{} || regional != regionalLibrary_;
+    regionalLibrary_ = regional;
     researchRevision_ = session_.viewRevision();
     const auto progression = session_.research();
-    if (!force && progression == research_) return;
+    auto& button = element("research-hud");
+    // A new appointment (or move to another Hamlet) may leave the numerical
+    // odds unchanged. This is the Vassal's location, independent of map focus.
+    const auto location = regional ? session_.viewedVassalRegion() : std::string{};
+    const bool moved = regional && button.GetAttribute<Rml::String>("data-library-region", "") != location;
+    if (!force && !moved && progression == research_) return;
     bool accessChanged = force;
     for (std::size_t i = 0; i < progression.tiers.size(); ++i)
         accessChanged |= progression.tiers[i].unlocked != research_.tiers[i].unlocked;
     research_ = progression;
     const auto current = title(research_.tiers[research_.tier].id);
     const auto total = number(research_.total, research_.total != std::floor(research_.total) ? 1 : 0);
-    const auto hud = "<span class=\"research-label\">Research ›</span><span class=\"research-value\">" +
-        total + " · " + current + "</span>";
-    auto& button = element("research-hud");
+    const auto stages = developmentSteps();
+    const auto& stage = stages[research_.tier];
+    const auto here = std::ranges::find(snapshot->regions, location, &Region::id);
+    const bool stationed = !location.empty() && here != snapshot->regions.end();
+    std::string hud;
+    if (regional) {
+        button.SetAttribute("data-library-region", location);
+        hud = stationed ? "<span>Library</span><span class=\"library-stud\" style=\"decorator:image(stud-" +
+            std::string(research_.tiers[research_.tier].id) + " contain);\"></span><strong>" + stage.name + "</strong>" :
+            cardIcon("research") + "<span>Library</span>";
+        const auto context = stationed ? "Vassal in " + here->name + " · " + stage.name + ". Offers up to " + current + "." :
+            "Your Vassal’s location determines which tiers can appear.";
+        button.SetAttribute("aria-label", "Open Card Library. " + context);
+        button.SetAttribute("data-help", "Browse cards. " + context);
+    } else {
+        hud = "<span class=\"research-label\">Research ›</span><span class=\"research-value\">" +
+            total + " · " + current + "</span>";
+    }
     if (hud != researchHud_) {
         button.SetInnerRML(researchHud_ = hud);
-        button.SetAttribute("aria-label", "Research " + total + ", " + current + ". Open Research Library.");
-        const auto next = nextMilestone(research_);
-        button.SetAttribute("data-help", "Research " + total + " · " + current + (next ? " · " +
-            next->label + " at " + number(next->threshold) : " · All tiers unlocked"));
+        if (!regional) {
+            button.SetAttribute("aria-label", "Research " + total + ", " + current + ". Open Research Library.");
+            const auto next = nextMilestone(research_);
+            button.SetAttribute("data-help", "Research " + total + " · " + current + (next ? " · " +
+                next->label + " at " + number(next->threshold) : " · All tiers unlocked"));
+        }
     }
     if (!libraryOpen_) return;
-    const auto next = nextMilestone(research_);
-    std::string html = "<div class=\"research-summary\"><strong>" + cardIcon("research") + total + " Research · " +
-        current + "</strong><span class=\"quiet\">" + (next ? escape(next->label) + " at " + number(next->threshold) +
-        " (" + number(next->threshold - research_.total, 1) + " to go)" : "All tiers unlocked") + "</span></div>";
-    html += "<div class=\"research-tiers\">";
-    for (const auto& tier : research_.tiers) {
+    std::string html = "<div class=\"research-summary\"><strong>";
+    if (regional) {
+        html += (stationed ? "Vassal in " + escape(here->name) + " · " + stage.name + " · Up to " + current :
+            "No Vassal · Showing Hamlet odds") + "</strong>";
+        element("research-notes").SetInnerRML("Local development unlocks tiers. Research" +
+            (research_.total > 0 ? " (" + total + ")" : std::string{}) +
+            " improves the odds of the highest tier. Ingenuity can raise the final quality.");
+    } else {
+        const auto next = nextMilestone(research_);
+        html += cardIcon("research") + total + " Research · " + current + "</strong><span class=\"quiet\">" +
+            (next ? escape(next->label) + " at " + number(next->threshold) + " (" +
+                number(next->threshold - research_.total, 1) + " to go)" : "All tiers unlocked") + "</span>";
+    }
+    html += "</div><div class=\"research-tiers\">";
+    for (std::size_t i = 0; i < research_.tiers.size(); ++i) {
+        const auto& tier = research_.tiers[i];
         const auto chance = tier.chance * 100;
+        const auto percent = number(chance, std::abs(chance - std::round(chance)) > 0.0001 ? 1 : 0) + "%";
         html += "<div class=\"research-tier " + std::string(tier.id) + (tier.unlocked ? "" : " tier-locked") +
-            (tier.id == research_.tiers[research_.tier].id ? " tier-current" : "") +
-            "\"><p class=\"tier-access\">" + (tier.unlocked ? "Unlocked" : "Locked") +
+            (i == research_.tier ? " tier-current" : "") + "\">";
+        if (regional) {
+            html += skyline(stages[i].rank) + "<div class=\"library-stage\"><span>" + stages[i].name +
+                "</span><strong><span class=\"library-stud\" style=\"decorator:image(stud-" + std::string(tier.id) +
+                " contain);\"></span>" + title(tier.id) + "</strong></div><div class=\"library-odds\">" +
+                (tier.unlocked ? "<span class=\"tier-chance\">" + percent + "</span><span>Practice odds</span>" :
+                    "<span>Locked</span>") + "</div></div>";
+            continue;
+        }
+        html += "<p class=\"tier-access\">" + std::string(tier.unlocked ? "Unlocked" : "Locked") +
             "</p><strong>" + title(tier.id) + "</strong><p class=\"tier-requirement\">" +
             (tier.threshold ? number(tier.threshold) + " Research" : "Starting tier") +
-            "</p><p class=\"tier-chance\">" + (tier.unlocked ?
-                number(chance, std::abs(chance - std::round(chance)) > 0.0001 ? 1 : 0) : "0") +
-            "%</p><p class=\"tier-chance-label\">Offer chance</p></div>";
+            "</p><p class=\"tier-chance\">" + (tier.unlocked ? percent : "0%") +
+            "</p><p class=\"tier-chance-label\">Offer chance</p></div>";
     }
     element("research-progress").SetInnerRML(html + "</div>");
     if (accessChanged) refreshLibraryCards();
@@ -427,7 +598,8 @@ void View::refreshLibraryCards()
     const auto matching = [&](const CardReading& card) { return matchesResearchFilters(card, researchFilters_, research_); };
     std::string html;
     std::size_t count = 0;
-    for (const auto& tier : research_.tiers) {
+    for (std::size_t i = 0; i < research_.tiers.size(); ++i) {
+        const auto& tier = research_.tiers[i];
         std::string group;
         for (const auto& card : library_.cards) {
             if (card.tier != tier.id || !matching(card)) continue;
@@ -438,14 +610,15 @@ void View::refreshLibraryCards()
                 escape(card.rule) + "\">" + cardFace(card) + "</button>";
         }
         if (!group.empty()) {
-            const auto unlock = tier.threshold ? number(tier.threshold) + " Research" : "Starting tier";
+            const auto unlock = regionalLibrary_ ? developmentSteps()[i].name :
+                tier.threshold ? number(tier.threshold) + " Research" : "Starting tier";
             html += "<div class=\"library-tier " + std::string(tier.id) + "\"><h3>" + title(tier.id) +
                 "</h3><span>" + unlock + (tier.unlocked ? " · Unlocked" : " · Locked") + "</span></div>" +
                 "<div class=\"library-grid\">" + group + "</div>";
         }
     }
     element("research-results").SetInnerRML(std::to_string(count) + " of " + std::to_string(library_.cards.size()) +
-        " cards <span class=\"quiet\">· Practice offer chances before Ingenuity</span>");
+        " cards <span class=\"quiet\">· " + (regionalLibrary_ ? "Base quality shown" : "Practice offer chances before Ingenuity") + "</span>");
     auto& body = element("research-scroll");
     const auto scroll = body.GetScrollTop();
     body.SetInnerRML(count ? html : "<p class=\"empty-reading\">No cards match these filters.</p>");
@@ -538,6 +711,19 @@ void View::openCard(CardReading card, std::string detail, std::optional<PieceFac
 
 bool View::backCards()
 {
+    if (glanceOpen_) {
+        glanceOpen_ = false;
+        show(element("card-glance"), false);
+        show(element("card-glance-dismiss"), false);
+        show(element("cards-layer"), cardOverlayOpen());
+        if (auto* opener = glanceOpener_.get()) {
+            markReading(*opener, false);
+            opener->Focus(true);
+        }
+        else if (libraryOpen_) element("library-close").Focus(true);
+        glanceOpener_.reset();
+        return true;
+    }
     if (inspectedCard_ && !cardTermPath_.empty()) {
         cardTermPath_.pop_back();
         renderCardReference(nullptr);
@@ -572,7 +758,31 @@ bool View::backCards()
 
 void View::activateCards(std::string_view op, const std::string& id, Rml::Element& control)
 {
-    if (op == "cards-close") {
+    if ((op == "cards-expand" || op == "cards-move") && glanceOpen_) {
+        const auto source = glanceOpener_;
+        backCards();
+        if (auto* opener = source.get()) {
+            const auto action = opener->GetAttribute<Rml::String>("data-op", "");
+            const auto key = opener->GetAttribute<Rml::String>("data-id", "");
+            if (action == "life-slot" || action == "life-origin") {
+                if (!shopOpen_ || !shopSource_.first.empty() || opener->HasAttribute("disabled")) return;
+                if (op == "cards-move") activateShop(action, key);
+                else activateCards("cards-shop", opener->GetAttribute<Rml::String>("data-piece", ""), *opener);
+            } else if (op == "cards-move") return;
+            else if (action == "cards-card" || action == "cards-shop") activateCards(action, key, *opener);
+            else if (action == "settlement-practice" || action == "settlement-building")
+                activateSettlement(action, key, *opener);
+        }
+    } else if (op == "cards-close") {
+        // Hit-test visible paint, including clipped Library rows. The scrim
+        // consumes the tap. Never dispatch it to a price or placement.
+        if (glanceOpen_ && control.GetId() == "card-glance-dismiss") {
+            const auto* ignore = libraryOpen_ ? &control : &element("cards-layer");
+            auto* target = context_.GetElementAtPoint({pointer_.x, pointer_.y}, ignore);
+            while (target && !target->HasAttribute("data-op")) target = target->GetParentNode();
+            if (target && target != glanceOpener_.get() && canReadCard(*target) &&
+                openCardGlance(*target)) return;
+        }
         cardTermPath_.clear();
         backCards();
     } else if (op == "cards-term" && inspectedCard_) {
@@ -622,6 +832,11 @@ void View::activateCards(std::string_view op, const std::string& id, Rml::Elemen
         }
     } else if (op == "cards-library" && session_.displayed()) {
         libraryOpener_ = element("research-hud").GetObserverPtr();
+        const bool regional = session_.displayed()->realm.has_value();
+        const auto* heading = regional ? "Card Library" : "Research Library";
+        element("library-title").SetInnerRML(heading);
+        element("research-library").SetAttribute("aria-label", heading);
+        if (!regional) element("research-notes").SetInnerRML("Structures keep their printed tier.");
         library_ = session_.researchLibrary();
         libraryOpen_ = true;
         researchFilters_ = {.pool = library_.lineagePool.empty() ? "common" : library_.lineagePool + "+common"};

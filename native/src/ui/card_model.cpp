@@ -7,6 +7,26 @@
 #include <sstream>
 
 namespace waffle::connected {
+
+std::string variableStockFormula(const sim::browser::PracticeEffectgenerateStock& effect, std::string_view activation)
+{
+    using sim::vassal::detail::decimal;
+    if (effect.amount != 0 || effect.seasonAmounts) return {};
+    if (effect.populationBand.value_or(0) > 0)
+        return "1 per " + decimal(*effect.populationBand) + " residents, up to 3 before Structure bonuses";
+    if (effect.localDeathScale.value_or(false))
+        return "1 per local death this moon, up to " + decimal(effect.localDeathCap.value_or(2));
+    if (effect.externalConnectionScale.value_or(false))
+        return "1 per road to an external holding, up to 3";
+    if (effect.activationAmounts && effect.historyScale == "deathsSinceSpring") {
+        if (activation == "season" && effect.activationAmounts->season)
+            return decimal(*effect.activationAmounts->season) + ", plus 1 if anyone here has died since last Spring";
+        if (activation == "death" && effect.activationAmounts->death)
+            return decimal(*effect.activationAmounts->death) + " if anyone here dies this moon";
+    }
+    return {};
+}
+
 namespace {
 using namespace sim::vassal::detail;
 
@@ -90,8 +110,11 @@ void stockOutput(CardReading& card, const sim::browser::PracticeDefinition& def)
     if (def.mode != "charge" && def.activation.also)
         for (const auto& phase : *def.activation.also) addActivation(phase);
     std::vector<std::string> values;
+    const bool variable = std::ranges::any_of(stock, [&](const auto* effect) {
+        return !variableStockFormula(*effect, def.activation.type).empty();
+    });
     for (const auto& [timing, amount] : amounts)
-        values.push_back((amounts.size() > 1 ? title(std::string(timing)) + " " : "") + decimal(amount));
+        values.push_back((amounts.size() > 1 ? title(std::string(timing)) + " " : "") + (variable ? "X" : decimal(amount)));
     const CardFigure figure{def.stockTraits.empty() ? "stock" : "stock-" + lower(def.stockTraits.front()),
         "Stock output", join(values) + (def.stockTraits.empty() ? "" : " · " + join(def.stockTraits))};
     card.figures.insert(card.figures.begin(), figure);
@@ -202,6 +225,7 @@ PieceFace practiceFace(const sim::RuntimeState& state, const sim::browser::Pract
 {
     PieceFace face;
     face.id = def.id;
+    face.name = def.label;
     face.kind = "practice";
     face.tier = std::move(tier);
     face.category = def.category.value_or("resource");
@@ -219,7 +243,11 @@ PieceFace practiceFace(const sim::RuntimeState& state, const sim::browser::Pract
             using Entry = std::decay_t<decltype(entry)>;
             if constexpr (std::is_same_v<Entry, sim::browser::PracticeEffectaddChaos>) chaos += std::max(0.0, entry.amount);
             else if constexpr (std::is_same_v<Entry, sim::browser::PracticeEffectaddMonsterPressure>) pressure += std::max(0.0, entry.amount);
-            if constexpr (std::is_same_v<Entry, sim::browser::PracticeEffectgenerateStock>) face.producesStock = true;
+            bool variable = false;
+            if constexpr (std::is_same_v<Entry, sim::browser::PracticeEffectgenerateStock>) {
+                face.producesStock = true;
+                variable = !variableStockFormula(entry, def.activation.type).empty();
+            }
             if constexpr (std::is_same_v<Entry, sim::browser::PracticeEffectconvertPopulation>) conversion += entry.amount;
             if constexpr (std::is_same_v<Entry, sim::browser::PracticeEffectpoliticalForce>) force += entry.amount;
             const auto icon = effectIcons[index];
@@ -235,10 +263,10 @@ PieceFace practiceFace(const sim::RuntimeState& state, const sim::browser::Pract
             }
             if (def.activation.type == "season" && def.activation.seasonKeys && !def.activation.seasonKeys->empty()) {
                 for (const auto& season : *def.activation.seasonKeys)
-                    face.production.push_back({std::string(icon), season, entry.amount});
+                    face.production.push_back({std::string(icon), season, entry.amount, variable});
                 return;
             }
-            face.production.push_back({std::string(icon), {}, entry.amount});
+            face.production.push_back({std::string(icon), {}, entry.amount, variable});
         }, effect);
     }
     for (const auto* list : {&def.consume, &def.require})
@@ -279,6 +307,7 @@ PieceFace structureFace(const sim::browser::StructureDefinition& def, double qua
 {
     PieceFace face;
     face.id = def.id;
+    face.name = def.label;
     face.kind = "structure";
     const auto base = quality_index(def.minimumQuality);
     constexpr std::array<std::string_view, 4> tiers{"bronze", "silver", "gold", "diamond"};
@@ -310,7 +339,14 @@ std::optional<PieceFace> readPieceFace(const sim::RuntimeState& state, std::stri
     }); };
     if (const auto it = find(defs.practices); it != defs.practices.end())
         return practiceFace(state, it->second, tier.empty() ? it->second.minimumQuality : std::string(tier));
-    if (const auto it = find(defs.structures); it != defs.structures.end()) return structureFace(it->second, qualityBonus);
+    if (const auto it = find(defs.structures); it != defs.structures.end()) {
+        // Printed offers, ghosts and inspection know the final tier. Installed
+        // buildings carry the quality bonus directly. Never apply both.
+        if (!tier.empty() && qualityBonus == 0)
+            qualityBonus = std::max(0.0, static_cast<double>(quality_index(tier)) -
+                static_cast<double>(quality_index(it->second.minimumQuality)));
+        return structureFace(it->second, qualityBonus);
+    }
     return {};
 }
 
